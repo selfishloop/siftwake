@@ -1,0 +1,32 @@
+{
+  "start_utc": "2026-11-18T16:06:55.8893182+00:00",
+  "state": "completed",
+  "executable": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\release\\siftwake.exe",
+  "executable_sha256": "9BE1FD3292968E61E9E22A92F48CE11560D9F9ADD9946F7B1C84361C04372B80",
+  "corpus_path": "D:\\frunner-corpus\\trwiki-100k-cap200k\\corpus.payload-bench",
+  "corpus_file_bytes": 352892513,
+  "corpus_sha256": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+  "corpus_file_documents": 100000,
+  "benchmark_documents": 50000,
+  "slot": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\data\\benchmark-work\\fdb",
+  "condition": "warmed single process, stdio exact, limit 200",
+  "samples_per_query": 60,
+  "code_head": "0bc22f3c642ff3de753d1f5ad0908417ffecdc3f",
+  "initial_db_stats": {
+    "compaction_running": false,
+    "delta_keys": 1804,
+    "disk_index_bytes": 233931620,
+    "disk_posting_entries": 46440686,
+    "documents": 50000,
+    "generation": 1541,
+    "log_bytes": 6642082,
+    "resident_documents": 0,
+    "resident_text_bytes": 0,
+    "segments": 39,
+    "sequence": 3101,
+    "source_bytes": 285934017
+  },
+  "exit_code": 0,
+  "finish_utc": "2026-11-18T16:08:10.1001109+00:00",
+  "slot_content_delta": []
+}

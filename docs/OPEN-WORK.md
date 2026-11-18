@@ -1,5 +1,10 @@
 # Siftwake açık işler
 
+18 Kasım — C ABI Aşama 1 tasarımı ve mevcut 50k CLI okuma tanısı yazıldı.
+Native mtime top-k motorda yok ve p95'i ölçülmedi. V2 için global sıralama
+veya anahtar penceresi kararı, gerçek ABI ölçümleri ve §10 kabulü açık.
+[Tasarım ve ham kanıt](C-ABI-STAGE1-20261118.md)
+
 17 Kasım — Paket, Rust crate, CLI ve Python istemcisi Siftwake olarak
 yeniden adlandırıldı. README'de Siftwake/SQLite/Tantivy yan yana
 özet ve 41 sorgunun p95 tablosu bulunur. SQLite sütunu aynı 50k korpusun
