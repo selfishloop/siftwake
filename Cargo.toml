@@ -7,6 +7,11 @@ rust-version = "1.89"
 description = "Siftwake embedded document database and content search engine"
 license = "MIT"
 
+[workspace]
+members = ["capi"]
+exclude = ["tools/native_sqlite", "tools/native_tantivy", "tools/ram_text_probe", "data/**"]
+resolver = "3"
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }

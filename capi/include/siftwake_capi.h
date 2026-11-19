@@ -1,0 +1,123 @@
+#ifndef SIFTWAKE_CAPI_H
+#define SIFTWAKE_CAPI_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#if defined(_WIN32)
+#define SW_CALL __cdecl
+#else
+#define SW_CALL
+#endif
+
+enum sw_status {
+    SW_OK = 0,
+    SW_INVALID_HANDLE = -1,
+    SW_INVALID_ARG = -2,
+    SW_INVALID_UTF8 = -3,
+    SW_BUFFER_TOO_SMALL = -4,
+    SW_TERM_TOO_SHORT = -5,
+    SW_REBUILD_REQUIRED = -6,
+    SW_NOT_READY = -7,
+    SW_NOT_FOUND = -8,
+    SW_IO_ERROR = -9,
+    SW_CANCELLED = -10,
+    SW_PANIC = -11,
+    SW_CLOSED = -12,
+    SW_LOCKED = -13,
+    SW_POISONED = -14,
+    SW_LIMIT_EXCEEDED = -15
+};
+
+enum sw_total_kind { SW_EXACT = 0, SW_AT_LEAST = 1 };
+enum sw_tick_state { SW_IDLE = 0, SW_PROGRESSED = 1, SW_PENDING = 2 };
+enum sw_search_flags { SW_CONTENT_ONLY = 1 };
+enum sw_revision_state {
+    SW_REVISION_IDLE = 0,
+    SW_REVISION_RUNNING = 1,
+    SW_REVISION_READY = 2,
+    SW_REVISION_CLEANUP = 3
+};
+enum sw_stat_mask {
+    SW_STAT_DOCUMENT_COUNT = 1 << 0,
+    SW_STAT_SEQUENCE = 1 << 1,
+    SW_STAT_GENERATION = 1 << 2,
+    SW_STAT_RUN_COUNT = 1 << 3,
+    SW_STAT_ACTIVE_WAL_BYTES = 1 << 4,
+    SW_STAT_RETAINED_BYTES = 1 << 5,
+    SW_STAT_LIVE_PAYLOAD_BYTES = 1 << 6,
+    SW_STAT_LIVE_DISK_BYTES = 1 << 7,
+    SW_STAT_PINNED_RETIRED_BYTES = 1 << 8,
+    SW_STAT_REVISION_STATE = 1 << 9,
+    SW_STAT_PENDING_REVISION_JOBS = 1 << 10,
+    SW_STAT_CLEANUP_PENDING = 1 << 11
+};
+
+typedef uint64_t sw_content_handle;
+
+typedef struct sw_content_hit_v1 {
+    uint64_t doc_id;
+    int32_t score;
+    uint32_t position;
+} sw_content_hit_v1;
+
+typedef struct sw_content_stats_v1 {
+    uint32_t struct_size;
+    uint32_t reserved0;
+    uint64_t valid_mask;
+    uint64_t document_count;
+    uint64_t sequence;
+    uint64_t generation;
+    uint64_t run_count;
+    uint64_t active_wal_bytes;
+    uint64_t retained_bytes;
+    uint64_t live_payload_bytes;
+    uint64_t live_disk_bytes;
+    uint64_t pinned_retired_bytes;
+    uint32_t revision_state;
+    uint32_t pending_revision_jobs;
+    uint32_t cleanup_pending;
+    uint32_t reserved1;
+} sw_content_stats_v1;
+
+/*
+ * All callers own their buffers. Pointer ranges must be live, disjoint and
+ * aligned for their element type until the call returns. Inputs must stay
+ * initialized and immutable. A zero-length range may be NULL. Out parameters
+ * are required. Discard output buffers on failure except required lengths.
+ * UTF-8 lengths are bytes, without a trailing NUL. ID/hit capacities are
+ * element counts. Handles are opaque integers, with 0 reserved.
+ */
+uint32_t SW_CALL sw_abi_version(void);
+int32_t SW_CALL sw_engine_version(uint8_t *buf, uint32_t cap, uint32_t *out_len);
+int32_t SW_CALL sw_content_open(const uint8_t *dir, uint32_t len, sw_content_handle *out);
+int32_t SW_CALL sw_content_close(sw_content_handle h);
+int32_t SW_CALL sw_content_upsert(sw_content_handle h, uint64_t id, const uint8_t *title,
+    uint32_t title_len, int64_t mtime, uint64_t size, const uint8_t *text, uint32_t text_len);
+int32_t SW_CALL sw_content_upsert_batch(sw_content_handle h, const uint8_t *bytes, uint32_t len,
+    uint32_t *applied);
+int32_t SW_CALL sw_content_remove(sw_content_handle h, uint64_t id);
+int32_t SW_CALL sw_content_remove_batch(sw_content_handle h, const uint64_t *ids, uint32_t count);
+int32_t SW_CALL sw_content_doc_stat(sw_content_handle h, uint64_t id, int64_t *mtime, uint64_t *size);
+int32_t SW_CALL sw_content_list_doc_ids(sw_content_handle h, uint64_t *buf, uint32_t cap,
+    uint32_t *out_len);
+/* max=0 selects 50. Valid explicit max 1..200. Timeout 0 is unlimited. */
+int32_t SW_CALL sw_content_search(sw_content_handle h, const uint8_t *query, uint32_t query_len,
+    uint32_t max, uint32_t flags, uint32_t timeout_ms, sw_content_hit_v1 *buf, uint32_t cap,
+    uint32_t *out_count, uint32_t *out_total, uint32_t *out_total_kind);
+int32_t SW_CALL sw_content_flush(sw_content_handle h);
+int32_t SW_CALL sw_content_tick(sw_content_handle h, uint32_t budget_ms, uint32_t *out_state);
+/* Set out->struct_size to sizeof(sw_content_stats_v1) before each call. */
+int32_t SW_CALL sw_content_stats(sw_content_handle h, sw_content_stats_v1 *out);
+int32_t SW_CALL sw_content_stats_detailed(sw_content_handle h, sw_content_stats_v1 *out);
+/* Read on the same calling thread. Use h=0 for errors without a session. */
+int32_t SW_CALL sw_content_last_error(sw_content_handle h, uint8_t *buf, uint32_t cap,
+    uint32_t *out_len);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

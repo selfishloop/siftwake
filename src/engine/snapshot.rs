@@ -97,6 +97,24 @@ impl Drop for WriterGuard<'_> {
     }
 }
 impl Reclaimer {
+    pub(super) fn content_pending(&self) -> Result<bool> {
+        self.state
+            .lock()
+            .map(|state| state.pending)
+            .map_err(|_| Error::Poisoned)
+    }
+
+    pub(super) fn content_state(&self) -> Result<(bool, BTreeSet<(Kind, u64)>)> {
+        let state = self.state.lock().map_err(|_| Error::Poisoned)?;
+        let pins = state
+            .pins
+            .iter()
+            .filter_map(Weak::upgrade)
+            .flat_map(|pin| pin.sources.clone())
+            .collect();
+        Ok((state.pending, pins))
+    }
+
     pub(super) fn writer_guard(&self) -> Result<WriterGuard<'_>> {
         let guard = self
             .state
@@ -238,6 +256,11 @@ impl SnapshotReader {
     }
 }
 impl Snapshot {
+    /// Visit visible keys in key order without reading document payloads.
+    pub fn visit_keys(&self, visit: impl FnMut(&Key) -> Result<()>) -> Result<()> {
+        self.view().visit_content_keys(visit)
+    }
+
     fn view(&self) -> &Database {
         self.data.view.as_ref().unwrap()
     }

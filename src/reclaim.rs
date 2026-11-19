@@ -6,7 +6,7 @@ use crate::{
 };
 use std::{collections::BTreeSet, fs, path::Path};
 
-fn owned(name: &str) -> Option<(Kind, u64, &str)> {
+pub(crate) fn owned(name: &str) -> Option<(Kind, u64, &str)> {
     let (kind, tail) = if let Some(tail) = name.strip_prefix("generation-") {
         (Kind::Legacy, tail)
     } else {
@@ -32,7 +32,7 @@ fn owned(name: &str) -> Option<(Kind, u64, &str)> {
 fn decimal(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
-fn temporary(name: &str) -> bool {
+pub(crate) fn temporary(name: &str) -> bool {
     if let Some(input) = name
         .strip_prefix("input-")
         .and_then(|s| s.strip_suffix(".tmp"))

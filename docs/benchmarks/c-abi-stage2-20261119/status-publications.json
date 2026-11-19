@@ -1,0 +1,10 @@
+{
+  "phase": "abi-publications",
+  "start_utc": "2026-11-19T18:49:44.1037589+00:00",
+  "binary": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\siftwake_capi-cde58fd2769ce90c.exe",
+  "sha256": "5779412D4B6C874CCB65B4A05EF0C643A688CFC60048D17C1DF0D293E8775F8C",
+  "fixture_corpus_bytes": 10,
+  "fixture_corpus_texts": 2,
+  "external_corpus_bytes": 0,
+  "fixture_dir": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\capi-fixture-model-97912"
+}

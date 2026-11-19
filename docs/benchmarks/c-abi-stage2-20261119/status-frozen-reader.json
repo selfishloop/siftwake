@@ -1,0 +1,10 @@
+{
+  "phase": "frozen-engine-reader",
+  "start_utc": "2026-11-19T18:54:59.0452592+00:00",
+  "binary": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\release\\siftwake.exe",
+  "sha256": "9BE1FD3292968E61E9E22A92F48CE11560D9F9ADD9946F7B1C84361C04372B80",
+  "fixture_corpus_bytes": 34,
+  "fixture_documents": 2,
+  "external_corpus_bytes": 0,
+  "index_dir": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\capi-stage2-interop\\index-verified-ışık"
+}

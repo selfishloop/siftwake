@@ -51,6 +51,7 @@ mod wal_delta;
 pub mod write_budget;
 #[cfg(feature = "bounded-engine")]
 pub use engine::{ChunkedCommit, ChunkedCommitError};
+pub use engine::{ContentStats, MaintenanceStep};
 pub use engine::{
     Database, Snapshot, SnapshotAdmission, SnapshotPublication, SnapshotReader, SnapshotRelease,
 };
@@ -60,6 +61,8 @@ pub use engine::{OpeningDatabase, OpeningFailure};
 pub use engine::{WriteFrame, WritePhase, WriteTrace};
 pub use model::*;
 pub type Result<T> = std::result::Result<T, Error>;
+/// Version of the linked storage and search engine.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Explicit, reversible cache conversion. Native bounded writers use
 /// BinarySourceReferences by default; readable older caches remain supported.

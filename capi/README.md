@@ -1,0 +1,87 @@
+# Siftwake Content C ABI v1
+
+The Windows x64 DLL exposes the embedded Siftwake content index to C and .NET
+P/Invoke. See the [C header](include/siftwake_capi.h) for types, status values
+and buffer ownership.
+
+## Build
+
+From the workspace root in Windows PowerShell:
+
+```powershell
+$env:RUSTFLAGS = '-C target-feature=+crt-static'
+cargo build --locked --release --target x86_64-pc-windows-msvc -p siftwake-capi
+```
+
+The DLL is `target/x86_64-pc-windows-msvc/release/siftwake_capi.dll`.
+The workspace release profile supplies ThinLTO and one codegen unit.
+Build with the default unwind panic strategy.
+
+## Index lifecycle
+
+Use a dedicated index directory. Open checks the engine sources strictly and
+checks a small content-profile marker. The engine source, WAL, manifest and
+index formats are shared with the Rust engine. An existing populated engine
+directory without the corresponding marker must be rebuilt by the caller.
+The ABI returns `SW_REBUILD_REQUIRED` for an incompatible profile or corrupt
+source. A session that encounters corruption or a panic must be closed.
+On `SW_POISONED`, close and try strict reopen before deciding to rebuild.
+The caller owns any rebuild or directory removal.
+
+Handles are opaque integers. Writes, flush, tick and stats serialize per
+handle. Read operations acquire and release their own snapshots without
+taking the writer mutex. Close cancels in-flight queries, waits for active
+operations and engine workers, then releases the index lock. Leave DLL
+unloading to the hosting process lifecycle.
+
+`sw_content_last_error` reads the latest error message for that handle on
+the calling thread. Use handle zero for open and engine-version failures.
+Error strings are diagnostic UTF-8. Use the numeric status for control flow.
+
+## Writes and search
+
+A document uses scope `frunner`, collection `files` and a lowercase,
+16-digit hex encoding of its unsigned document ID. The path stays with the
+caller. Each document stores both 64-bit metadata fields and an empty title.
+The supplied title is checked as UTF-8.
+
+`upsert_batch` is a single streamed atomic commit. The little-endian packet
+starts with a `u32 count`. For each of its 1–10,000 entries write
+`[u64 doc_id][i64 mtime][u64 size][u32 title_len][u32 text_len][title][text]`.
+Lengths are UTF-8 bytes. The encoded engine entry limit is 256 KiB.
+Frame, key and index workspace budgets also apply. Duplicate IDs, count
+mismatches and trailing bytes fail the batch. An error raised while a record
+is being parsed includes the zero-based record index in the error message.
+A successful remove is idempotent for an absent document.
+
+Search verifies an AND of space-separated substring terms with Turkish
+folding. Terms shorter than three Unicode scalar values fail with
+`SW_TERM_TOO_SHORT`. Passing max zero selects 50. Explicit max values are
+1–200. Provide a hit buffer of at least max elements. On
+`SW_BUFFER_TOO_SMALL`, `out_count` contains that capacity. Successful hits
+are in ascending document ID order, with score 0 and position
+`UINT32_MAX`. `AtLeast` is a verified lower bound. Frunner can reorder
+these IDs using its own mtime map. The first-page cap applies before that
+reordering. A timeout or close cancels cooperatively and discards partial
+search output. Blocked OS I/O can delay cancellation.
+
+For `list_doc_ids`, probe with capacity zero and retry using `out_len`.
+The two calls may see different snapshots during writes, in which case retry
+on `SW_BUFFER_TOO_SMALL`. The cursor scans visible keys and tombstones
+without decoding document bodies.
+
+## Maintenance and stats
+
+Call `tick` between batches or on an idle writer loop. A zero budget only
+checks whether there is work. A positive budget lets one maintenance step
+advance. `PENDING` includes unfinished work and files waiting for an existing
+snapshot pin. The budget is soft once filesystem I/O or publication begins.
+
+Initialize `struct_size` before each stats call. Fields with a cleared
+`valid_mask` bit are absent. Cheap stats provide the publication counters,
+active WAL length and current maintenance flags. Detailed stats additionally
+scan visible payload lengths and engine-owned file sizes. A changing file
+inventory can invalidate byte fields. Retained bytes include owned scratch
+files while present. Live disk includes manifest-selected file families and
+their internal dead records. Pinned retired bytes count files retained by
+snapshots. These are logical byte counts.

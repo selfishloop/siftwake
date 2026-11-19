@@ -1,0 +1,22 @@
+Microsoft (R) COFF/PE Dumper Version 14.51.36260.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file target\x86_64-pc-windows-msvc\release\siftwake_capi.dll
+
+File Type: DLL
+
+  Image has the following dependencies:
+
+    api-ms-win-core-synch-l1-2-0.dll
+    KERNEL32.dll
+    ntdll.dll
+
+  Summary
+
+        2000 .data
+        1000 .fptable
+       10000 .pdata
+       61000 .rdata
+        1000 .reloc
+      1E4000 .text

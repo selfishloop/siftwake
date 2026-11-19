@@ -1,0 +1,12 @@
+{
+  "phase": "dotnet-pinvoke",
+  "start_utc": "2026-11-19T18:54:57.7547658+00:00",
+  "dll": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\x86_64-pc-windows-msvc\\release\\siftwake_capi.dll",
+  "sha256": "24CA73071C8CD6DA85D8A0840B64911CDFD8AC7729217ECB78C31577B6CDF57A",
+  "dll_bytes": 2449408,
+  "host_sha256": "2A6769A3330DC1084D0154BFDE7D164AB750CA7F700F313F9D417C1BE78B2233",
+  "fixture_corpus_bytes": 34,
+  "fixture_documents": 2,
+  "external_corpus_bytes": 0,
+  "index_dir": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\capi-stage2-interop\\index-verified-ışık"
+}

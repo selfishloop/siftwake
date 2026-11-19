@@ -21,6 +21,10 @@ struct Prepared {
 }
 
 impl State {
+    pub(super) fn cleanup_pending(&self) -> bool {
+        self.collect
+    }
+
     pub(super) fn pending(&self) -> bool {
         self.job.is_some()
     }
@@ -60,17 +64,20 @@ fn prefix_matches(runs: &[Run], base: &[Source]) -> bool {
 }
 
 impl Database {
-    pub(super) fn schedule_background_revision(&mut self) -> Result<bool> {
+    pub(super) fn revision_can_start(&self) -> bool {
         let state = &self.background_revision;
-        if !self.revision_reclamation
-            || !self.revision_responsive
-            || self.job.is_some()
-            || state.pending()
-            || self.runs.is_empty()
-            || state.examined.as_ref().is_some_and(|base| {
+        self.revision_reclamation
+            && self.revision_responsive
+            && self.job.is_none()
+            && !state.pending()
+            && !self.runs.is_empty()
+            && !state.examined.as_ref().is_some_and(|base| {
                 base.len() == self.runs.len() && prefix_matches(&self.runs, base)
             })
-        {
+    }
+
+    pub(super) fn schedule_background_revision(&mut self) -> Result<bool> {
+        if !self.revision_can_start() {
             return Ok(false);
         }
 

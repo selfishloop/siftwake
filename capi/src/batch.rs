@@ -1,0 +1,108 @@
+use crate::{Failure, Result, code, key, utf8};
+use siftwake::{Document, Guard, Mutation};
+use std::collections::BTreeMap;
+
+pub(crate) const MAX_RECORDS: u32 = 10_000;
+pub(crate) const MAX_ENTRY_BYTES: usize = 256 * 1024;
+
+pub(crate) fn count(n: u32) -> Result<()> {
+    match n {
+        0 => Err(Failure::arg("empty batch")),
+        n if n > MAX_RECORDS => Err(Failure::new(
+            code::LIMIT_EXCEEDED,
+            "more than 10000 records",
+        )),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn put(id: u64, mtime: i64, size: u64, text: &str) -> Mutation {
+    Mutation::Put {
+        document: Document {
+            key: key(id),
+            title: String::new(),
+            text: text.to_owned(),
+            fields: BTreeMap::from([("mtime".into(), mtime.into()), ("size".into(), size.into())]),
+            links: Vec::new(),
+        },
+        guard: Guard::Any,
+    }
+}
+
+pub(crate) fn delete(id: u64) -> Mutation {
+    Mutation::Delete {
+        key: key(id),
+        guard: Guard::Any,
+    }
+}
+
+pub(crate) struct Packet<'a> {
+    remaining: &'a [u8],
+    pub count: u32,
+    pub consumed: u32,
+}
+
+impl<'a> Packet<'a> {
+    pub fn parse(bytes: &'a [u8]) -> Result<Self> {
+        let (header, remaining) = bytes
+            .split_first_chunk()
+            .ok_or_else(|| Failure::arg("batch count missing"))?;
+        let n = u32::from_le_bytes(*header);
+        count(n)?;
+        Ok(Self {
+            remaining,
+            count: n,
+            consumed: 0,
+        })
+    }
+
+    fn take(&mut self, n: usize) -> Result<&'a [u8]> {
+        let (part, remaining) = self
+            .remaining
+            .split_at_checked(n)
+            .ok_or_else(|| Failure::arg("truncated batch record"))?;
+        self.remaining = remaining;
+        Ok(part)
+    }
+
+    fn number<const N: usize>(&mut self) -> Result<[u8; N]> {
+        Ok(self.take(N)?.try_into().unwrap())
+    }
+
+    fn record(&mut self) -> Result<Mutation> {
+        let id = u64::from_le_bytes(self.number()?);
+        let mtime = i64::from_le_bytes(self.number()?);
+        let size = u64::from_le_bytes(self.number()?);
+        let title_len = u32::from_le_bytes(self.number()?) as usize;
+        let text_len = u32::from_le_bytes(self.number()?) as usize;
+        check_entry(title_len, text_len)?;
+        utf8(self.take(title_len)?)?;
+        let text = utf8(self.take(text_len)?)?;
+        if self.consumed == self.count && !self.remaining.is_empty() {
+            return Err(Failure::arg("trailing bytes in batch"));
+        }
+        Ok(put(id, mtime, size, text))
+    }
+}
+
+pub(crate) fn check_entry(title_len: usize, text_len: usize) -> Result<()> {
+    if title_len.saturating_add(text_len) > MAX_ENTRY_BYTES {
+        return Err(Failure::new(
+            code::LIMIT_EXCEEDED,
+            "title and text exceed 256 KiB",
+        ));
+    }
+    Ok(())
+}
+
+impl Iterator for Packet<'_> {
+    type Item = Result<Mutation>;
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.consumed == self.count {
+            return None;
+        }
+        let index = self.consumed;
+        self.consumed += 1;
+        Some(self.record().map_err(|error| error.at(index)))
+    }
+}

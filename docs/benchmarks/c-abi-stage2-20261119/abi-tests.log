@@ -1,0 +1,33 @@
+
+running 9 tests
+test tests::abi_crash_child ... ignored, subprocess helper
+test tests::layouts_and_bad_arguments ... ok
+
+thread 'tests::panic_poison_and_corrupt_profile_or_source' (112492) panicked at capi\src\tests.rs:324:35:
+injected ABI panic
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+running 1 test
+test tests::timeout_and_concurrent_close_discard_search_results ... ok
+test tests::process_kill_reopens_abi_commit ... ok
+test tests::panic_poison_and_corrupt_profile_or_source ... ok
+
+thread 'tests::abi_model_after_prefix_merge_revision_and_gc' (59008) panicked at capi\src\tests.rs:551:9:
+assertion failed: db.wait_for_compaction()?
+
+thread 'tests::abi_model_after_prefix_merge_revision_and_gc' (59008) panicked at capi\src\tests.rs:316:5:
+assertion `left == right` failed: Rust panic contained at ABI boundary
+  left: -11
+ right: 0
+test tests::abi_model_after_prefix_merge_revision_and_gc ... FAILED
+test tests::atomic_batches_capped_search_and_stats ... ok
+test tests::concurrent_reader_sees_whole_abi_batch ... ok
+test tests::random_abi_batches_match_model has been running for over 60 seconds
+test tests::random_abi_batches_match_model ... ok
+
+failures:
+
+failures:
+    tests::abi_model_after_prefix_merge_revision_and_gc
+
+test result: FAILED. 7 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 118.75s

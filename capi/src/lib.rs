@@ -1,0 +1,560 @@
+//! The pointer and buffer contract for every export is in ../include/siftwake_capi.h.
+#![allow(clippy::missing_safety_doc)]
+mod batch;
+mod session;
+
+use siftwake::{ContentStats, Error, Key, MatchTotal, Query};
+use std::{mem, path::Path, ptr, slice, str, time::Duration};
+
+pub mod code {
+    pub const OK: i32 = 0;
+    pub const INVALID_HANDLE: i32 = -1;
+    pub const INVALID_ARG: i32 = -2;
+    pub const INVALID_UTF8: i32 = -3;
+    pub const BUFFER_TOO_SMALL: i32 = -4;
+    pub const TERM_TOO_SHORT: i32 = -5;
+    pub const REBUILD_REQUIRED: i32 = -6;
+    pub const NOT_READY: i32 = -7;
+    pub const NOT_FOUND: i32 = -8;
+    pub const IO_ERROR: i32 = -9;
+    pub const CANCELLED: i32 = -10;
+    pub const PANIC: i32 = -11;
+    pub const CLOSED: i32 = -12;
+    pub const LOCKED: i32 = -13;
+    pub const POISONED: i32 = -14;
+    pub const LIMIT_EXCEEDED: i32 = -15;
+}
+const SCOPE: &str = "frunner";
+const COLLECTION: &str = "files";
+const DEFAULT_LIMIT: u32 = 50;
+const MAX_LIMIT: u32 = 200;
+const CONTENT_ONLY: u32 = 1;
+
+type Result<T> = std::result::Result<T, Failure>;
+struct Failure {
+    code: i32,
+    message: String,
+}
+
+impl Failure {
+    fn new(code: i32, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+    fn arg(message: &str) -> Self {
+        Self::new(code::INVALID_ARG, message)
+    }
+    fn handle() -> Self {
+        Self::new(code::INVALID_HANDLE, "invalid handle")
+    }
+    fn poisoned() -> Self {
+        Self::new(code::POISONED, "session must be closed and reopened")
+    }
+    fn at(self, index: u32) -> Self {
+        Self::new(self.code, format!("record {index}: {}", self.message))
+    }
+    fn poisons_session(&self) -> bool {
+        matches!(
+            self.code,
+            code::REBUILD_REQUIRED | code::POISONED | code::PANIC
+        )
+    }
+}
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Self {
+        let status = match &error {
+            Error::Corrupt(_) | Error::Json(_) => code::REBUILD_REQUIRED,
+            Error::Locked => code::LOCKED,
+            Error::Io(_) => code::IO_ERROR,
+            Error::Cancelled => code::CANCELLED,
+            Error::Poisoned => code::POISONED,
+            Error::Conflict(_) => code::INVALID_ARG,
+            Error::Invalid(message)
+                if message.starts_with("streamed transaction") && message.contains("allowance") =>
+            {
+                code::LIMIT_EXCEEDED
+            }
+            Error::Invalid(message) if message.ends_with("worker panicked") => code::PANIC,
+            Error::Invalid(_) => code::INVALID_ARG,
+        };
+        Self::new(status, error.to_string())
+    }
+}
+impl From<std::io::Error> for Failure {
+    fn from(error: std::io::Error) -> Self {
+        Self::from(Error::Io(error))
+    }
+}
+
+fn key(id: u64) -> Key {
+    Key::new(SCOPE, COLLECTION, &format!("{id:016x}"))
+}
+
+fn parse_id(key: &Key) -> Result<u64> {
+    if key.scope != SCOPE
+        || key.collection != COLLECTION
+        || key.id.len() != 16
+        || !key
+            .id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(Failure::new(code::REBUILD_REQUIRED, "invalid content key"));
+    }
+    u64::from_str_radix(&key.id, 16)
+        .map_err(|_| Failure::new(code::REBUILD_REQUIRED, "invalid content document ID"))
+}
+
+fn utf8(bytes: &[u8]) -> Result<&str> {
+    str::from_utf8(bytes).map_err(|_| Failure::new(code::INVALID_UTF8, "invalid UTF-8"))
+}
+
+fn checked<T>(pointer: *const T, n: u32) -> Result<usize> {
+    let len = n as usize;
+    if len != 0
+        && (pointer.is_null()
+            || !pointer.is_aligned()
+            || len > isize::MAX as usize / mem::size_of::<T>())
+    {
+        return Err(Failure::arg("null, unaligned or oversized pointer range"));
+    }
+    Ok(len)
+}
+
+unsafe fn input<'a, T>(pointer: *const T, len: u32) -> Result<&'a [T]> {
+    let len = checked(pointer, len)?;
+    if len == 0 {
+        return Ok(&[]);
+    }
+    // The caller owns this initialized range for the duration of the ABI call.
+    Ok(unsafe { slice::from_raw_parts(pointer, len) })
+}
+
+unsafe fn reset<T: Default>(pointer: *mut T) -> Result<()> {
+    checked(pointer, 1)?;
+    unsafe { pointer.write(T::default()) };
+    Ok(())
+}
+
+unsafe fn copy_string(value: &str, buf: *mut u8, cap: u32, out_len: *mut u32) -> Result<()> {
+    unsafe { reset(out_len)? };
+    let cap = checked(buf, cap)?;
+    unsafe { out_len.write(value.len() as u32) };
+    if cap < value.len() {
+        return Err(Failure::new(
+            code::BUFFER_TOO_SMALL,
+            "UTF-8 buffer too small",
+        ));
+    }
+    if !value.is_empty() {
+        unsafe { ptr::copy_nonoverlapping(value.as_ptr(), buf, value.len()) };
+    }
+    Ok(())
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct SearchHitV1 {
+    pub doc_id: u64,
+    pub score: i32,
+    pub position: u32,
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct ContentStatsV1 {
+    pub struct_size: u32,
+    pub reserved0: u32,
+    pub valid_mask: u64,
+    pub document_count: u64,
+    pub sequence: u64,
+    pub generation: u64,
+    pub run_count: u64,
+    pub active_wal_bytes: u64,
+    pub retained_bytes: u64,
+    pub live_payload_bytes: u64,
+    pub live_disk_bytes: u64,
+    pub pinned_retired_bytes: u64,
+    pub revision_state: u32,
+    pub pending_revision_jobs: u32,
+    pub cleanup_pending: u32,
+    pub reserved1: u32,
+}
+
+impl From<ContentStats> for ContentStatsV1 {
+    fn from(stats: ContentStats) -> Self {
+        let mut valid_mask = 0xE1F;
+        for (bit, value) in [
+            stats.retained_bytes,
+            stats.live_payload_bytes,
+            stats.live_disk_bytes,
+            stats.pinned_retired_bytes,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if value.is_some() {
+                valid_mask |= 1 << (bit + 5);
+            }
+        }
+        Self {
+            struct_size: mem::size_of::<Self>() as u32,
+            valid_mask,
+            document_count: stats.document_count as u64,
+            sequence: stats.sequence,
+            generation: stats.generation,
+            run_count: stats.run_count as u64,
+            active_wal_bytes: stats.active_wal_bytes,
+            retained_bytes: stats.retained_bytes.unwrap_or_default(),
+            live_payload_bytes: stats.live_payload_bytes.unwrap_or_default(),
+            live_disk_bytes: stats.live_disk_bytes.unwrap_or_default(),
+            pinned_retired_bytes: stats.pinned_retired_bytes.unwrap_or_default(),
+            revision_state: stats.revision_state,
+            pending_revision_jobs: stats.pending_revision_jobs,
+            cleanup_pending: u32::from(stats.cleanup_pending),
+            ..Self::default()
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sw_abi_version() -> u32 {
+    1
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_engine_version(buf: *mut u8, cap: u32, out_len: *mut u32) -> i32 {
+    session::boundary(0, || unsafe {
+        copy_string(siftwake::VERSION, buf, cap, out_len)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_open(dir: *const u8, len: u32, out: *mut u64) -> i32 {
+    session::boundary(0, || {
+        unsafe { reset(out)? };
+        let path = utf8(unsafe { input(dir, len)? })?;
+        if path.is_empty() || path.contains('\0') {
+            return Err(Failure::arg("invalid index path"));
+        }
+        let handle = session::open(Path::new(path))?;
+        unsafe { out.write(handle) };
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sw_content_close(handle: u64) -> i32 {
+    session::boundary(handle, || session::close(handle))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_upsert_batch(
+    handle: u64,
+    bytes: *const u8,
+    len: u32,
+    applied: *mut u32,
+) -> i32 {
+    session::call(handle, |session, resources| {
+        unsafe { reset(applied)? };
+        let mut packet = batch::Packet::parse(unsafe { input(bytes, len)? })?;
+        let mut parse_error = None;
+        session.write(resources, |db| {
+            let commit = db.commit_streamed(packet.by_ref().map(|row| {
+                row.map_err(|error| {
+                    parse_error = Some(error);
+                    Error::Invalid("invalid ABI batch".into())
+                })
+            }));
+            if let Some(error) = parse_error {
+                return Err(error);
+            }
+            commit.map_err(|error| Failure::from(error).at(packet.consumed.saturating_sub(1)))?;
+            Ok(())
+        })?;
+        unsafe { applied.write(packet.count) };
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_upsert(
+    handle: u64,
+    id: u64,
+    title: *const u8,
+    title_len: u32,
+    mtime: i64,
+    size: u64,
+    text: *const u8,
+    text_len: u32,
+) -> i32 {
+    session::call(handle, |session, resources| {
+        batch::check_entry(title_len as usize, text_len as usize)?;
+        utf8(unsafe { input(title, title_len)? })?;
+        let text = utf8(unsafe { input(text, text_len)? })?;
+        session.write(resources, |db| {
+            db.commit_streamed(std::iter::once(Ok(batch::put(id, mtime, size, text))))
+                .map_err(|error| Failure::from(error).at(0))?;
+            Ok(())
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sw_content_remove(handle: u64, id: u64) -> i32 {
+    unsafe { sw_content_remove_batch(handle, &id, 1) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_remove_batch(handle: u64, ids: *const u64, count: u32) -> i32 {
+    session::call(handle, |session, resources| {
+        batch::count(count)?;
+        let ids = unsafe { input(ids, count)? };
+        session.write(resources, |db| {
+            db.commit_streamed(ids.iter().copied().map(|id| Ok(batch::delete(id))))?;
+            Ok(())
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_doc_stat(
+    handle: u64,
+    id: u64,
+    mtime: *mut i64,
+    size: *mut u64,
+) -> i32 {
+    session::call(handle, |_, resources| {
+        unsafe {
+            reset(mtime)?;
+            reset(size)?;
+        }
+        let stored = resources
+            .reader
+            .acquire()?
+            .get(&key(id))?
+            .ok_or_else(|| Failure::new(code::NOT_FOUND, "document not found"))?;
+        let metadata = || Failure::new(code::REBUILD_REQUIRED, "invalid content metadata");
+        let ticks = stored
+            .document
+            .fields
+            .get("mtime")
+            .and_then(|v| v.as_i64())
+            .ok_or_else(metadata)?;
+        let bytes = stored
+            .document
+            .fields
+            .get("size")
+            .and_then(|v| v.as_u64())
+            .ok_or_else(metadata)?;
+        unsafe {
+            mtime.write(ticks);
+            size.write(bytes);
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_list_doc_ids(
+    handle: u64,
+    buf: *mut u64,
+    cap: u32,
+    out_len: *mut u32,
+) -> i32 {
+    session::call(handle, |session, resources| {
+        unsafe { reset(out_len)? };
+        let cap = checked(buf, cap)?;
+        let view = resources.reader.acquire()?;
+        let count = view.document_count();
+        let required = u32::try_from(count)
+            .map_err(|_| Failure::new(code::LIMIT_EXCEEDED, "too many document IDs"))?;
+        if cap < count {
+            unsafe { out_len.write(required) };
+            return Err(Failure::new(
+                code::BUFFER_TOO_SMALL,
+                "document ID buffer too small",
+            ));
+        }
+        let mut n = 0;
+        view.visit_keys(|key| {
+            if session.closing.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            if n >= count {
+                return Err(Error::Corrupt("document count mismatch".into()));
+            }
+            let id = parse_id(key).map_err(|error| Error::Corrupt(error.message))?;
+            unsafe { buf.add(n).write(id) };
+            n += 1;
+            Ok(())
+        })?;
+        if n != count {
+            return Err(Failure::new(
+                code::REBUILD_REQUIRED,
+                "document count mismatch",
+            ));
+        }
+        unsafe { out_len.write(required) };
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_search(
+    handle: u64,
+    query: *const u8,
+    query_len: u32,
+    max: u32,
+    flags: u32,
+    timeout_ms: u32,
+    buf: *mut SearchHitV1,
+    cap: u32,
+    out_count: *mut u32,
+    out_total: *mut u32,
+    out_total_kind: *mut u32,
+) -> i32 {
+    session::call(handle, |session, resources| {
+        unsafe {
+            reset(out_count)?;
+            reset(out_total)?;
+            reset(out_total_kind)?;
+        }
+        let cap = checked(buf, cap)?;
+        let max = if max == 0 { DEFAULT_LIMIT } else { max };
+        if max > MAX_LIMIT || flags & !CONTENT_ONLY != 0 || query_len > 4096 {
+            return Err(Failure::arg("invalid search arguments"));
+        }
+        let text = utf8(unsafe { input(query, query_len)? })?;
+        let mut terms = text.split_whitespace().peekable();
+        if terms.peek().is_none() {
+            return Err(Failure::arg("empty query"));
+        }
+        if terms.any(|term| term.chars().take(3).count() < 3) {
+            return Err(Failure::new(
+                code::TERM_TOO_SHORT,
+                "term has fewer than 3 characters",
+            ));
+        }
+        if cap < max as usize {
+            unsafe { out_count.write(max) };
+            return Err(Failure::new(
+                code::BUFFER_TOO_SMALL,
+                "search buffer too small",
+            ));
+        }
+        let token = if timeout_ms == 0 {
+            session.closing.clone()
+        } else {
+            session
+                .closing
+                .with_timeout(Duration::from_millis(timeout_ms.into()))
+        };
+        #[cfg(test)]
+        tests::before_search();
+        let mut q = Query::new(SCOPE);
+        q.collection = Some(COLLECTION.into());
+        q.text = text.into();
+        q.limit = max as usize;
+        let page = resources
+            .reader
+            .acquire()?
+            .search_first_hybrid_cancellable(&q, 200, &token)?;
+        let (total, kind) = match page.total {
+            MatchTotal::Exact(n) => (n as u32, 0),
+            MatchTotal::AtLeast(n) => (n as u32, 1),
+        };
+        let mut hits = [SearchHitV1::default(); MAX_LIMIT as usize];
+        for (dst, hit) in hits.iter_mut().zip(&page.hits) {
+            *dst = SearchHitV1 {
+                doc_id: parse_id(&hit.document.key)?,
+                score: 0,
+                position: u32::MAX,
+            };
+        }
+        if token.is_cancelled() {
+            return Err(Error::Cancelled.into());
+        }
+        unsafe {
+            if !page.hits.is_empty() {
+                ptr::copy_nonoverlapping(hits.as_ptr(), buf, page.hits.len());
+            }
+            out_total.write(total);
+            out_total_kind.write(kind);
+            out_count.write(page.hits.len() as u32);
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sw_content_flush(handle: u64) -> i32 {
+    session::call(handle, |session, resources| {
+        session.write(resources, |db| {
+            db.flush()?;
+            Ok(())
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_tick(handle: u64, budget_ms: u32, out: *mut u32) -> i32 {
+    session::call(handle, |session, resources| {
+        unsafe { reset(out)? };
+        let step = session.write(resources, |db| {
+            Ok(db.maintenance_step(Duration::from_millis(budget_ms.into()))?)
+        })?;
+        unsafe { out.write(step as u32) };
+        Ok(())
+    })
+}
+
+unsafe fn stats(handle: u64, out: *mut ContentStatsV1, detailed: bool) -> i32 {
+    session::call(handle, |session, resources| {
+        checked(out, 1)?;
+        let provided = unsafe { out.cast::<u32>().read() };
+        if provided < mem::size_of::<ContentStatsV1>() as u32 {
+            return Err(Failure::new(
+                code::BUFFER_TOO_SMALL,
+                "content stats struct too small",
+            ));
+        }
+        unsafe { reset(out)? };
+        let stats = session.write(resources, |db| {
+            Ok(if detailed {
+                db.content_stats_detailed()?
+            } else {
+                db.content_stats()?
+            })
+        })?;
+        unsafe { out.write(stats.into()) };
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_stats(handle: u64, out: *mut ContentStatsV1) -> i32 {
+    unsafe { stats(handle, out, false) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_stats_detailed(handle: u64, out: *mut ContentStatsV1) -> i32 {
+    unsafe { stats(handle, out, true) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_last_error(
+    handle: u64,
+    buf: *mut u8,
+    cap: u32,
+    out_len: *mut u32,
+) -> i32 {
+    session::guarded(|| unsafe { copy_string(&session::last_error(handle), buf, cap, out_len) })
+        .map_or_else(|error| error.code, |()| code::OK)
+}
+
+#[cfg(test)]
+mod tests;

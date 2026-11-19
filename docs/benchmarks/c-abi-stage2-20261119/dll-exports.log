@@ -1,0 +1,44 @@
+Microsoft (R) COFF/PE Dumper Version 14.51.36260.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file target\x86_64-pc-windows-msvc\release\siftwake_capi.dll
+
+File Type: DLL
+
+  Section contains the following exports for siftwake_capi.dll
+
+    00000000 characteristics
+    FFFFFFFF time date stamp
+        0.00 version
+           1 ordinal base
+          16 number of functions
+          16 number of names
+
+    ordinal hint RVA      name
+
+          1    0 001AEBD0 sw_abi_version = sw_abi_version
+          2    1 001AEBE0 sw_content_close = sw_content_close
+          3    2 001AF610 sw_content_doc_stat = sw_content_doc_stat
+          4    3 001B0A00 sw_content_flush = sw_content_flush
+          5    4 001B18F0 sw_content_last_error = sw_content_last_error
+          6    5 001B1C20 sw_content_list_doc_ids = sw_content_list_doc_ids
+          7    6 001B2CC0 sw_content_open = sw_content_open
+          8    7 001B2E20 sw_content_remove = sw_content_remove
+          9    8 001B2E40 sw_content_remove_batch = sw_content_remove_batch
+         10    9 001B7290 sw_content_search = sw_content_search
+         11    A 001B89B0 sw_content_stats = sw_content_stats
+         12    B 001B8A00 sw_content_stats_detailed = sw_content_stats_detailed
+         13    C 001B8A50 sw_content_tick = sw_content_tick
+         14    D 001B9B20 sw_content_upsert = sw_content_upsert
+         15    E 001BA860 sw_content_upsert_batch = sw_content_upsert_batch
+         16    F 001BA8D0 sw_engine_version = sw_engine_version
+
+  Summary
+
+        2000 .data
+        1000 .fptable
+       10000 .pdata
+       61000 .rdata
+        1000 .reloc
+      1E4000 .text

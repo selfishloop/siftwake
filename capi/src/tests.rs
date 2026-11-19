@@ -1,0 +1,648 @@
+use super::*;
+use std::{
+    cell::RefCell,
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Barrier,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    thread,
+    time::Instant,
+};
+
+struct Temp(PathBuf);
+impl Temp {
+    fn new() -> Self {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let root = std::env::var_os("SW_ABI_TEST_ROOT")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join("siftwake-capi-tests"));
+        let dir = root.join(format!(
+            "{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+}
+impl Drop for Temp {
+    fn drop(&mut self) {
+        if std::env::var_os("SW_ABI_TEST_ROOT").is_none() {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+fn open(path: &Path) -> (i32, u64) {
+    let path = path.to_str().unwrap();
+    let mut handle = u64::MAX;
+    let status = unsafe { sw_content_open(path.as_ptr(), path.len() as u32, &mut handle) };
+    (status, handle)
+}
+
+struct Handle(u64);
+impl Handle {
+    fn open(path: &Path) -> Self {
+        let (status, handle) = open(path);
+        assert_eq!(status, code::OK, "{}", session::last_error(0));
+        Self(handle)
+    }
+}
+impl Drop for Handle {
+    fn drop(&mut self) {
+        sw_content_close(self.0);
+    }
+}
+
+fn put(h: u64, id: u64, text: &str, ticks: i64) {
+    let title = b"title-marker";
+    assert_eq!(
+        unsafe {
+            sw_content_upsert(
+                h,
+                id,
+                title.as_ptr(),
+                title.len() as u32,
+                ticks,
+                text.len() as u64,
+                text.as_ptr(),
+                text.len() as u32,
+            )
+        },
+        code::OK,
+        "{}",
+        session::last_error(h)
+    );
+}
+
+fn search(h: u64, q: &str, max: u32, timeout: u32) -> (i32, Vec<u64>, u32, u32) {
+    let mut hits = [SearchHitV1::default(); 200];
+    let (mut n, mut total, mut kind) = (99, 99, 99);
+    let status = unsafe {
+        sw_content_search(
+            h,
+            q.as_ptr(),
+            q.len() as u32,
+            max,
+            CONTENT_ONLY,
+            timeout,
+            hits.as_mut_ptr(),
+            hits.len() as u32,
+            &mut n,
+            &mut total,
+            &mut kind,
+        )
+    };
+    if status != code::OK {
+        return (status, vec![], total, kind);
+    }
+    assert!(
+        hits[..n as usize]
+            .iter()
+            .all(|hit| hit.score == 0 && hit.position == u32::MAX)
+    );
+    (
+        status,
+        hits[..n as usize].iter().map(|hit| hit.doc_id).collect(),
+        total,
+        kind,
+    )
+}
+
+fn list(h: u64) -> Vec<u64> {
+    let mut n = 0;
+    let result = unsafe { sw_content_list_doc_ids(h, ptr::null_mut(), 0, &mut n) };
+    if result == code::OK {
+        assert_eq!(n, 0);
+        return vec![];
+    }
+    assert_eq!(result, code::BUFFER_TOO_SMALL);
+    let mut ids = vec![0; n as usize];
+    assert_eq!(
+        unsafe { sw_content_list_doc_ids(h, ids.as_mut_ptr(), n, &mut n) },
+        code::OK
+    );
+    assert_eq!(n as usize, ids.len());
+    ids
+}
+
+fn stats(h: u64, detailed: bool) -> ContentStatsV1 {
+    let mut data = ContentStatsV1 {
+        struct_size: mem::size_of::<ContentStatsV1>() as u32,
+        ..Default::default()
+    };
+    let status = if detailed {
+        unsafe { sw_content_stats_detailed(h, &mut data) }
+    } else {
+        unsafe { sw_content_stats(h, &mut data) }
+    };
+    assert_eq!(status, code::OK, "{}", session::last_error(h));
+    data
+}
+
+fn packet(records: &[(u64, i64, &[u8])]) -> Vec<u8> {
+    let mut bytes = (records.len() as u32).to_le_bytes().to_vec();
+    for (id, mtime, text) in records {
+        bytes.extend(id.to_le_bytes());
+        bytes.extend(mtime.to_le_bytes());
+        bytes.extend((text.len() as u64).to_le_bytes());
+        bytes.extend(0u32.to_le_bytes());
+        bytes.extend((text.len() as u32).to_le_bytes());
+        bytes.extend(*text);
+    }
+    bytes
+}
+
+fn upsert_batch(h: u64, bytes: &[u8]) -> (i32, u32) {
+    let mut applied = u32::MAX;
+    let status =
+        unsafe { sw_content_upsert_batch(h, bytes.as_ptr(), bytes.len() as u32, &mut applied) };
+    (status, applied)
+}
+
+#[test]
+fn layouts_and_bad_arguments() {
+    assert_eq!(sw_abi_version(), 1);
+    assert_eq!(
+        (
+            mem::size_of::<SearchHitV1>(),
+            mem::align_of::<SearchHitV1>()
+        ),
+        (16, 8)
+    );
+    assert_eq!(mem::offset_of!(SearchHitV1, position), 12);
+    assert_eq!(mem::size_of::<ContentStatsV1>(), 104);
+    assert_eq!(mem::offset_of!(ContentStatsV1, retained_bytes), 56);
+    assert_eq!(sw_content_close(0), code::INVALID_HANDLE);
+    assert_eq!(sw_content_remove(u64::MAX, 5), code::INVALID_HANDLE);
+    let mut h = 1;
+    assert_eq!(
+        unsafe { sw_content_open(ptr::null(), 1, &mut h) },
+        code::INVALID_ARG
+    );
+    assert_eq!(h, 0);
+    assert_eq!(
+        unsafe { sw_content_open([255].as_ptr(), 1, &mut h) },
+        code::INVALID_UTF8
+    );
+    let mut len = 0;
+    assert_eq!(
+        unsafe { sw_content_last_error(0, ptr::null_mut(), 0, &mut len) },
+        code::BUFFER_TOO_SMALL
+    );
+    let mut text = vec![0; len as usize];
+    assert_eq!(
+        unsafe { sw_content_last_error(0, text.as_mut_ptr(), len, &mut len) },
+        code::OK
+    );
+    assert_eq!(str::from_utf8(&text).unwrap(), "invalid UTF-8");
+    assert_eq!(
+        unsafe { sw_engine_version(ptr::null_mut(), 0, &mut len) },
+        code::BUFFER_TOO_SMALL
+    );
+    assert_eq!(len as usize, siftwake::VERSION.len());
+}
+
+#[test]
+fn atomic_batches_capped_search_and_stats() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    assert_eq!(open(&dir.0), (code::LOCKED, 0));
+    let mut tick = 42;
+    assert_eq!(unsafe { sw_content_tick(h.0, 0, &mut tick) }, code::OK);
+    assert_eq!(tick, 0);
+    put(h.0, 0, "Özgün ŞARTNAME IŞIK", i64::MIN);
+    assert_eq!(
+        search(h.0, "sartname ısık", 0, 0),
+        (code::OK, vec![0], 1, 0)
+    );
+    assert_eq!(search(h.0, "title-marker", 0, 0).1, Vec::<u64>::new());
+    assert_eq!(search(h.0, "ış", 0, 0).0, code::TERM_TOO_SHORT);
+    assert_eq!(search(h.0, "  ", 0, 0).0, code::INVALID_ARG);
+    assert_eq!(search(h.0, "ışık", 201, 0).0, code::INVALID_ARG);
+    let mut outputs = [0u32; 3];
+    let [count, total, kind] = &mut outputs;
+    assert_eq!(
+        unsafe {
+            sw_content_search(
+                h.0,
+                b"test".as_ptr(),
+                4,
+                0,
+                0,
+                0,
+                ptr::null_mut(),
+                0,
+                count,
+                total,
+                kind,
+            )
+        },
+        code::BUFFER_TOO_SMALL
+    );
+    assert_eq!(outputs, [50, 0, 0]);
+    let seq = stats(h.0, false).sequence;
+    assert_eq!(
+        upsert_batch(h.0, &packet(&[(7, 0, b"valid"), (8, 0, &[255])])),
+        (code::INVALID_UTF8, 0)
+    );
+    assert_eq!(
+        upsert_batch(h.0, &packet(&[(7, 0, b"valid"), (7, 0, b"duplicate")])).1,
+        0
+    );
+    let mut trailing = packet(&[(7, 0, b"valid")]);
+    trailing.push(0);
+    assert_eq!(upsert_batch(h.0, &trailing), (code::INVALID_ARG, 0));
+    let oversized = vec![b'x'; batch::MAX_ENTRY_BYTES];
+    assert_eq!(
+        upsert_batch(h.0, &packet(&[(7, 0, b"valid"), (8, 0, &oversized)])),
+        (code::LIMIT_EXCEEDED, 0)
+    );
+    assert!(session::last_error(h.0).contains("record 1"));
+    assert_eq!(stats(h.0, false).sequence, seq);
+    assert_eq!(list(h.0), vec![0]);
+    let entries: Vec<_> = (1..=205)
+        .map(|id| (id, -1, &b"common marker"[..]))
+        .collect();
+    for group in entries.chunks(50) {
+        assert_eq!(
+            upsert_batch(h.0, &packet(group)),
+            (code::OK, group.len() as u32)
+        );
+    }
+    assert_eq!(
+        search(h.0, "marker", 0, 0),
+        (code::OK, (1..=50).collect(), 50, 1)
+    );
+    assert_eq!(
+        search(h.0, "marker", 200, 0),
+        (code::OK, (1..=200).collect(), 200, 1)
+    );
+    assert_eq!(list(h.0), (0..=205).collect::<Vec<_>>());
+    let (mut ticks, mut size) = (0, 0);
+    assert_eq!(
+        unsafe { sw_content_doc_stat(h.0, 0, &mut ticks, &mut size) },
+        code::OK
+    );
+    assert_eq!(
+        (ticks, size),
+        (i64::MIN, "Özgün ŞARTNAME IŞIK".len() as u64)
+    );
+    assert_eq!(
+        unsafe { sw_content_doc_stat(h.0, u64::MAX, &mut ticks, &mut size) },
+        code::NOT_FOUND
+    );
+    assert_eq!(sw_content_remove(h.0, u64::MAX), code::OK);
+    assert_eq!(sw_content_flush(h.0), code::OK);
+    let cheap = stats(h.0, false);
+    assert_eq!(cheap.valid_mask, 0xE1F);
+    let detailed = stats(h.0, true);
+    assert_eq!(detailed.valid_mask & 1 << 6, 1 << 6);
+    assert!(detailed.live_payload_bytes > 0);
+    assert_eq!(detailed.document_count, 206);
+    assert_eq!(sw_content_close(h.0), code::OK);
+    assert_eq!(sw_content_close(h.0), code::INVALID_HANDLE);
+    let reopened = Handle::open(&dir.0);
+    assert_eq!(stats(reopened.0, false).document_count, 206);
+}
+
+fn engine(h: u64, work: impl FnOnce(&mut siftwake::Database) -> siftwake::Result<()>) {
+    let result = session::call(h, |session, resources| {
+        session.write(resources, |db| Ok(work(db)?))
+    });
+    assert_eq!(result, code::OK, "{}", session::last_error(h));
+}
+
+#[test]
+fn panic_poison_and_corrupt_profile_or_source() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    BEFORE_SEARCH.with(|hook| {
+        *hook.borrow_mut() = Some(Box::new(|| panic!("injected ABI panic")));
+    });
+    assert_eq!(search(h.0, "witness", 0, 0).0, code::PANIC);
+    assert_eq!(sw_content_remove(h.0, 1), code::POISONED);
+    assert_eq!(sw_content_close(h.0), code::OK);
+    let h = Handle::open(&dir.0);
+    put(h.0, 1, "corruption witness", 0);
+    assert_eq!(sw_content_flush(h.0), code::OK);
+    assert_eq!(sw_content_close(h.0), code::OK);
+    let source = fs::read_dir(&dir.0)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| {
+            p.file_name().unwrap().to_string_lossy().starts_with("run-")
+                && p.extension().is_some_and(|e| e == "fdb")
+        })
+        .unwrap();
+    let mut bytes = fs::read(&source).unwrap();
+    let mid = bytes.len() / 2;
+    bytes[mid] ^= 1;
+    fs::write(&source, bytes).unwrap();
+    assert_eq!(open(&dir.0), (code::REBUILD_REQUIRED, 0));
+    let unrelated = Temp::new();
+    {
+        let mut db = siftwake::Database::open(&unrelated.0).unwrap();
+        db.commit(vec![batch::put(9, 0, 0, "old profile")]).unwrap();
+    }
+    assert_eq!(open(&unrelated.0), (code::REBUILD_REQUIRED, 0));
+
+    let runtime = Temp::new();
+    let h = Handle::open(&runtime.0);
+    assert_eq!(
+        session::call(h.0, |_, _| Err(
+            Error::Corrupt("runtime witness".into()).into()
+        )),
+        code::REBUILD_REQUIRED
+    );
+    assert_eq!(search(h.0, "witness", 0, 0).0, code::POISONED);
+}
+
+thread_local! {
+    static BEFORE_SEARCH: RefCell<Option<Box<dyn FnOnce()>>> = RefCell::new(None);
+}
+pub(super) fn before_search() {
+    if let Some(hook) = BEFORE_SEARCH.with(|hook| hook.borrow_mut().take()) {
+        hook();
+    }
+}
+
+#[test]
+fn timeout_and_concurrent_close_discard_search_results() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    put(h.0, 1, "marker", 0);
+    BEFORE_SEARCH.with(|hook| {
+        *hook.borrow_mut() = Some(Box::new(|| thread::sleep(Duration::from_millis(15))))
+    });
+    assert_eq!(search(h.0, "marker", 0, 1), (code::CANCELLED, vec![], 0, 0));
+    assert_eq!(search(h.0, "marker", 0, 0).1, vec![1]);
+    let start = Arc::new(Barrier::new(2));
+    let release = Arc::new(Barrier::new(2));
+    let id = h.0;
+    thread::scope(|pool| {
+        let reader = pool.spawn(|| {
+            let start = start.clone();
+            let release = release.clone();
+            BEFORE_SEARCH.with(|hook| {
+                *hook.borrow_mut() = Some(Box::new(move || {
+                    start.wait();
+                    release.wait();
+                }))
+            });
+            search(id, "marker", 0, 0)
+        });
+        start.wait();
+        let close = pool.spawn(|| sw_content_close(id));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut removed = false;
+        while Instant::now() < deadline {
+            if session::call(id, |_, _| Ok(())) != code::OK {
+                removed = true;
+                break;
+            }
+            thread::yield_now();
+        }
+        release.wait();
+        assert!(removed);
+        assert_eq!(reader.join().unwrap(), (code::CANCELLED, vec![], 0, 0));
+        assert_eq!(close.join().unwrap(), code::OK);
+    });
+    assert_eq!(search(h.0, "marker", 0, 0).0, code::INVALID_HANDLE);
+}
+
+#[test]
+fn concurrent_reader_sees_whole_abi_batch() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    let done = AtomicBool::new(false);
+    thread::scope(|pool| {
+        let worker = pool.spawn(|| {
+            let mut reads = 0;
+            while !done.load(Ordering::Acquire) || reads == 0 {
+                let (status, ids, _, _) = search(h.0, "together", 0, 0);
+                assert_eq!(status, code::OK);
+                assert!(ids.is_empty() || ids == [1, 2]);
+                reads += 1;
+            }
+        });
+        for n in 0..24 {
+            let text = if n % 2 == 0 {
+                &b"together"[..]
+            } else {
+                &b"separate"[..]
+            };
+            let (code, applied) = upsert_batch(h.0, &packet(&[(1, n, text), (2, n, text)]));
+            if code != code::OK || applied != 2 {
+                done.store(true, Ordering::Release);
+                panic!("batch error {code} {applied}");
+            }
+        }
+        done.store(true, Ordering::Release);
+        worker.join().unwrap();
+    });
+}
+
+type Model = BTreeMap<u64, (i64, &'static str)>;
+
+fn oracle(h: u64, model: &Model) {
+    assert_eq!(list(h), model.keys().copied().collect::<Vec<_>>());
+    for q in ["alpha", "bravo", "alpha bravo", "missing"] {
+        let ids = model
+            .iter()
+            .filter(|(_, (_, text))| q.split_whitespace().all(|term| text.contains(term)))
+            .map(|(&id, _)| id)
+            .collect::<Vec<_>>();
+        let n = ids.len() as u32;
+        assert_eq!(search(h, q, 200, 0), (code::OK, ids, n, 0));
+    }
+    for (&id, &(expected_mtime, expected_text)) in model {
+        let (mut mtime, mut size) = (0, 0);
+        assert_eq!(
+            unsafe { sw_content_doc_stat(h, id, &mut mtime, &mut size) },
+            code::OK
+        );
+        assert_eq!((mtime, size), (expected_mtime, expected_text.len() as u64));
+    }
+}
+
+#[test]
+fn random_abi_batches_match_model() {
+    const TEXTS: [&str; 3] = ["alpha marker", "bravo marker", "alpha bravo"];
+    for seed in 1..=16 {
+        let dir = Temp::new();
+        let h = Handle::open(&dir.0);
+        if seed % 2 == 0 {
+            engine(h.0, |db| db.set_streamed_wal_layer(true));
+        }
+        let mut model = Model::new();
+        let mut state = seed;
+        for i in 0..64 {
+            let mut random = || {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state
+            };
+            let id = random() % 32;
+            let other = (id + 1) % 32;
+            match random() % 4 {
+                0 => {
+                    assert_eq!(sw_content_remove(h.0, id), code::OK);
+                    model.remove(&id);
+                }
+                1 => {
+                    let ids = [id, other];
+                    assert_eq!(
+                        unsafe { sw_content_remove_batch(h.0, ids.as_ptr(), 2) },
+                        code::OK
+                    );
+                    for id in ids {
+                        model.remove(&id);
+                    }
+                }
+                _ => {
+                    let a = TEXTS[(random() % 3) as usize];
+                    let b = TEXTS[(random() % 3) as usize];
+                    assert_eq!(
+                        upsert_batch(
+                            h.0,
+                            &packet(&[(id, i, a.as_bytes()), (other, -i, b.as_bytes())])
+                        ),
+                        (code::OK, 2)
+                    );
+                    model.insert(id, (i, a));
+                    model.insert(other, (-i, b));
+                }
+            }
+            if i % 8 == 0 {
+                let mut state = 0;
+                assert_eq!(unsafe { sw_content_tick(h.0, 5, &mut state) }, code::OK);
+            }
+            oracle(h.0, &model);
+        }
+        oracle(h.0, &model);
+        assert_eq!(sw_content_close(h.0), code::OK);
+        let reopen = Handle::open(&dir.0);
+        oracle(reopen.0, &model);
+    }
+}
+
+#[test]
+fn abi_model_after_prefix_merge_revision_and_gc() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    let mut model = Model::new();
+    engine(h.0, |db| {
+        db.set_revision_reclamation(false);
+        db.set_streamed_wal_layer(true)
+    });
+    for id in 0..8 {
+        put(h.0, id, "alpha", 1);
+        model.insert(id, (1, "alpha"));
+    }
+    let old = stats(h.0, false);
+    assert_eq!(old.run_count, 0);
+    let mut state = 0;
+    assert_eq!(unsafe { sw_content_tick(h.0, 0, &mut state) }, code::OK);
+    assert_eq!(state, 2);
+    assert_eq!(unsafe { sw_content_tick(h.0, 5, &mut state) }, code::OK);
+    engine(h.0, |db| {
+        db.wait_for_compaction()?;
+        db.set_streamed_wal_layer(false)
+    });
+    assert_eq!(stats(h.0, false).run_count, 1);
+    assert!(stats(h.0, false).generation > old.generation);
+    oracle(h.0, &model);
+
+    let second: Vec<_> = (8..16).map(|id| (id, 1, &b"alpha"[..])).collect();
+    assert_eq!(upsert_batch(h.0, &packet(&second)), (code::OK, 8));
+    for id in 8..16 {
+        model.insert(id, (1, "alpha"));
+    }
+    assert_eq!(sw_content_flush(h.0), code::OK);
+    let before_merge = stats(h.0, false).run_count;
+    engine(h.0, |db| {
+        assert!(db.start_compaction()?);
+        assert!(db.wait_for_compaction()?);
+        Ok(())
+    });
+    assert!(stats(h.0, false).run_count < before_merge);
+    oracle(h.0, &model);
+
+    let mut old_snapshot = None;
+    assert_eq!(
+        session::call(h.0, |_, r| {
+            old_snapshot = Some(r.reader.acquire()?);
+            Ok(())
+        }),
+        code::OK
+    );
+    let replacement: Vec<_> = (0..16).map(|id| (id, 2, &b"bravo"[..])).collect();
+    assert_eq!(upsert_batch(h.0, &packet(&replacement)), (code::OK, 16));
+    for id in 0..16 {
+        model.insert(id, (2, "bravo"));
+    }
+    assert_eq!(sw_content_flush(h.0), code::OK);
+    let before_revision = stats(h.0, false);
+    engine(h.0, |db| {
+        db.set_revision_reclamation(true);
+        assert!(db.start_revision_reclamation()?);
+        assert!(db.wait_for_compaction()?);
+        Ok(())
+    });
+    let pinned = stats(h.0, true);
+    assert!(pinned.generation > before_revision.generation);
+    assert!(pinned.pinned_retired_bytes > 0);
+    oracle(h.0, &model);
+    let view = old_snapshot.take().unwrap();
+    assert_eq!(view.get(&key(1)).unwrap().unwrap().document.text, "alpha");
+    assert!(view.release().reclaimed_files > 0);
+    let gc = stats(h.0, true);
+    assert_eq!(gc.pinned_retired_bytes, 0);
+    assert!(gc.retained_bytes < pinned.retained_bytes);
+    oracle(h.0, &model);
+}
+
+#[test]
+#[ignore = "subprocess helper"]
+fn abi_crash_child() {
+    let target = std::env::var_os("SW_ABI_CRASH_PATH").expect("parent test");
+    let h = Handle::open(Path::new(&target));
+    assert_eq!(
+        upsert_batch(h.0, &packet(&[(1, 5, b"alpha"), (2, 6, b"bravo")])),
+        (code::OK, 2)
+    );
+    fs::write(Path::new(&target).join("ack"), b"ok").unwrap();
+    loop {
+        thread::park();
+    }
+}
+
+#[test]
+fn process_kill_reopens_abi_commit() {
+    let dir = Temp::new();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "tests::abi_crash_child", "--ignored"])
+        .env("SW_ABI_CRASH_PATH", &dir.0)
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let result = loop {
+        if dir.0.join("ack").exists()
+            || Instant::now() >= deadline
+            || child.try_wait().unwrap().is_some()
+        {
+            break dir.0.join("ack").exists();
+        }
+        thread::sleep(Duration::from_millis(5));
+    };
+    let _ = child.kill();
+    child.wait().unwrap();
+    assert!(result);
+    let h = Handle::open(&dir.0);
+    oracle(h.0, &BTreeMap::from([(1, (5, "alpha")), (2, (6, "bravo"))]));
+}

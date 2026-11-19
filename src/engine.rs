@@ -7,10 +7,12 @@ use crate::{
     validate_doc, validate_key,
 };
 mod background_revision;
+mod content_support;
 pub(crate) mod maintenance;
 #[cfg(feature = "experimental-paged-metadata")]
 mod open_masks;
 mod revisions;
+pub use content_support::{ContentStats, MaintenanceStep};
 mod snapshot;
 #[cfg(test)]
 mod test_jobs;
@@ -2658,14 +2660,7 @@ impl Database {
         }
         self.start_revision_reclamation()
     }
-    fn start_normal_compaction(&mut self, _automatic: bool) -> Result<bool> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _plan = crate::timing::maintenance::span("planning_metadata");
-        self.healthy()?;
-        self.ensure_sources()?;
-        if self.job.is_some() {
-            return Ok(false);
-        }
+    fn normal_compaction_range(&self, _automatic: bool) -> Option<(usize, usize)> {
         #[cfg(feature = "experimental-write-merge-policy")]
         let selected = select_merge(&self.descriptors(), _automatic);
         #[cfg(not(feature = "experimental-write-merge-policy"))]
@@ -2694,7 +2689,18 @@ impl Database {
             }
             selected
         };
-        let Some((start, end)) = selected else {
+        selected
+    }
+
+    fn start_normal_compaction(&mut self, automatic: bool) -> Result<bool> {
+        #[cfg(feature = "diagnostic-timing")]
+        let _plan = crate::timing::maintenance::span("planning_metadata");
+        self.healthy()?;
+        self.ensure_sources()?;
+        if self.job.is_some() {
+            return Ok(false);
+        }
+        let Some((start, end)) = self.normal_compaction_range(automatic) else {
             return Ok(false);
         };
         let inputs = self.runs[start..end].to_vec();

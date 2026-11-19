@@ -1,0 +1,76 @@
+{
+  "phase": "workspace-validation",
+  "start_utc": "2026-11-19T18:53:54.3249661+00:00",
+  "binaries": [
+    {
+      "name": "wal_delta",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\wal_delta-fa8be8aff89ce4bd.exe",
+      "sha256": "9B3500B2B0845255DF3C954AA9BEEFFF6894326DDB28F902413F55F994002F6D"
+    },
+    {
+      "name": "rkyv_payload",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\rkyv_payload-f57008ffe316d0b8.exe",
+      "sha256": "788288DA17C1318B9E5214196E0EC480518C06B9DE64032936B4CDD958009CC8"
+    },
+    {
+      "name": "siftwake",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\siftwake-9be5d15d6ea311ca.exe",
+      "sha256": "86FF9EB4C0B159652476034CF2EEA0FDC99B910FB1A359407FDC358E70B2433A"
+    },
+    {
+      "name": "siftwake-import-sdb",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\siftwake_import_sdb-0dee3cea1dfde36e.exe",
+      "sha256": "9C77A89C4AC0F4760E991ABCF746AE553C3C6444265CF2AC4A20EDC2A89CA7C3"
+    },
+    {
+      "name": "siftwake",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\siftwake-fcfe37ebe1e863b1.exe",
+      "sha256": "4CC16546C4BC2EA8B116A2C10B0F692D1E0C573A28A2A2FF5F5CADF6F1CC6661"
+    },
+    {
+      "name": "compact_cache",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\compact_cache-6f8b5b7fd6b117b5.exe",
+      "sha256": "6B595F67B035A8422D7F0F4233DBCC56CEC7D6BDBFE136CB051A0D3EFBFCDE9D"
+    },
+    {
+      "name": "disk",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\disk-0cecf58cf52a4d79.exe",
+      "sha256": "FA006310020EDF6D212BC3123470DBB60C191D480FD50FCD4D9F5D4CD11DC3F3"
+    },
+    {
+      "name": "native_binary",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\native_binary-e30a39a17764a03e.exe",
+      "sha256": "77E6014F1F844A8A73372A78281C898460AC252A5D81C8924DD6A6ABF33D3A7E"
+    },
+    {
+      "name": "write_budget",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\write_budget-da53f6f351777355.exe",
+      "sha256": "75B8749D93C0EB8D0B27635FF3BBDF09E055764785A025C6E6BE8014AE7E13CA"
+    },
+    {
+      "name": "engine",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\engine-49c8fd59e4a82d2b.exe",
+      "sha256": "16BAF6821586D19EE90D3E42B55D04BE3801754895E8B0B65CECDF61DDA223DC"
+    },
+    {
+      "name": "segments",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\segments-780c95f1611e7c33.exe",
+      "sha256": "3B04268ECC99796E1F9E0A147FF613EF8BCB61BB39940531E29C5CBCD553CE61"
+    },
+    {
+      "name": "streamed_transactions",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\streamed_transactions-9146b264410fe0e3.exe",
+      "sha256": "06C79A13C874EAAAE476F8351CA21C61F04B49DA1C9ABB4089CE974A17C497CE"
+    },
+    {
+      "name": "siftwake_capi",
+      "path": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\debug\\deps\\siftwake_capi-cde58fd2769ce90c.exe",
+      "sha256": "D3CB4CD408834BFFE4DADF723067088025444612681791E5DA1E6E06FAD112A9"
+    }
+  ],
+  "external_corpus_bytes": 0,
+  "model_fixture_text_bytes": 35,
+  "model_seeds": 16,
+  "model_steps_per_seed": 64,
+  "fixture_dir": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\target\\capi-fixture-verified-118040"
+}

@@ -300,6 +300,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "siftwake-capi"
+version = "0.1.5-preview"
+dependencies = [
+ "siftwake",
+]
+
+[[package]]
 name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
