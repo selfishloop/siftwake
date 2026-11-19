@@ -1,0 +1,1018 @@
+{
+  "plain": {
+    "seed": {
+      "bytes": 296027303,
+      "ingest_ms": 111083.6823,
+      "kind": "seed",
+      "maintenance_ms": 7826.851900000001,
+      "stats": {
+        "compaction_running": false,
+        "delta_keys": 0,
+        "disk_index_bytes": 132878371,
+        "disk_posting_entries": 27991493,
+        "documents": 50000,
+        "generation": 1673,
+        "log_bytes": 45,
+        "resident_documents": 0,
+        "resident_text_bytes": 0,
+        "segments": 3,
+        "sequence": 500,
+        "source_bytes": 163148571
+      }
+    },
+    "baseline": {
+      "bytes": 296027303,
+      "kind": "baseline",
+      "stats": {
+        "compaction_running": false,
+        "delta_keys": 0,
+        "disk_index_bytes": 132878371,
+        "disk_posting_entries": 27991493,
+        "documents": 50000,
+        "generation": 1673,
+        "log_bytes": 45,
+        "resident_documents": 0,
+        "resident_text_bytes": 0,
+        "segments": 3,
+        "sequence": 500,
+        "source_bytes": 163148571
+      }
+    },
+    "events": {
+      "n": 24,
+      "passed": 24,
+      "visibility_ms": {
+        "n": 24,
+        "p50": 55.4886,
+        "p95": 61.9835,
+        "p99": 87.825,
+        "p999": 87.825,
+        "max": 87.825
+      },
+      "commit_ms": {
+        "n": 24,
+        "p50": 54.4878,
+        "p95": 60.4835,
+        "p99": 86.9645,
+        "p999": 86.9645,
+        "max": 86.9645
+      },
+      "prepare_ms": {
+        "n": 24,
+        "p50": 0.0736,
+        "p95": 0.1209,
+        "p99": 0.1264,
+        "p999": 0.1264,
+        "max": 0.1264
+      },
+      "queue_ms": {
+        "n": 24,
+        "p50": 0.3125,
+        "p95": 0.5876,
+        "p99": 0.6594,
+        "p999": 0.6594,
+        "max": 0.6594
+      },
+      "search_ms": {
+        "n": 24,
+        "p50": 0.4904,
+        "p95": 0.642,
+        "p99": 1.7459,
+        "p999": 1.7459,
+        "max": 1.7459
+      },
+      "by_offset": [
+        {
+          "offset_ms": 50,
+          "visibility_ms": {
+            "n": 6,
+            "p50": 50.0956,
+            "p95": 87.825,
+            "p99": 87.825,
+            "p999": 87.825,
+            "max": 87.825
+          }
+        },
+        {
+          "offset_ms": 500,
+          "visibility_ms": {
+            "n": 6,
+            "p50": 50.7626,
+            "p95": 61.5422,
+            "p99": 61.5422,
+            "p999": 61.5422,
+            "max": 61.5422
+          }
+        },
+        {
+          "offset_ms": 1500,
+          "visibility_ms": {
+            "n": 6,
+            "p50": 57.0033,
+            "p95": 60.0731,
+            "p99": 60.0731,
+            "p999": 60.0731,
+            "max": 60.0731
+          }
+        },
+        {
+          "offset_ms": 3000,
+          "visibility_ms": {
+            "n": 6,
+            "p50": 50.6767,
+            "p95": 61.0277,
+            "p99": 61.0277,
+            "p999": 61.0277,
+            "max": 61.0277
+          }
+        }
+      ]
+    },
+    "commits": {
+      "n": 2999,
+      "commit_ms": {
+        "n": 2999,
+        "p50": 129.9264,
+        "p95": 1177.4132,
+        "p99": 1742.8526,
+        "p999": 2669.9784,
+        "max": 2710.3295
+      },
+      "prepare_ms": {
+        "n": 2999,
+        "p50": 1.5051,
+        "p95": 2.0743,
+        "p99": 2.7097,
+        "p999": 13.0869,
+        "max": 21.3997
+      },
+      "business_ms": {
+        "n": 2999,
+        "p50": 132.0216,
+        "p95": 1178.8766,
+        "p99": 1744.3015,
+        "p999": 2671.5655,
+        "max": 2712.1321
+      },
+      "commit_over_1s": 215,
+      "worst": {
+        "business_ms": 2712.1321,
+        "commit_ms": 2710.3295,
+        "group": 60,
+        "kind": "commit",
+        "logical_ops": 100,
+        "mutations": 100,
+        "oracle": true,
+        "prepare_ms": 1.8026,
+        "round": 19,
+        "sequence": 2384
+      },
+      "throughput_commits_only": 294.9
+    },
+    "rounds": {
+      "n": 30,
+      "passed": 16,
+      "disk_outlier_rounds": [
+        1,
+        2,
+        5,
+        8,
+        9,
+        10,
+        13,
+        14,
+        15,
+        20,
+        24,
+        25,
+        26,
+        28
+      ],
+      "final": {
+        "bytes": 370630591,
+        "dead_payload": 30476018,
+        "idle_ms": 2000.3391000000001,
+        "kind": "round",
+        "liveness_ms": 97.4633,
+        "progressed": 14,
+        "ratio": 1.2520148893158007,
+        "records": 74147,
+        "resume_split": false,
+        "round": 30,
+        "stats": {
+          "compaction_running": true,
+          "delta_keys": 0,
+          "disk_index_bytes": 167604275,
+          "disk_posting_entries": 34240608,
+          "documents": 50000,
+          "generation": 10862,
+          "log_bytes": 45,
+          "resident_documents": 0,
+          "resident_text_bytes": 0,
+          "segments": 8,
+          "sequence": 3524,
+          "source_bytes": 195539546
+        },
+        "tombstones": 14849,
+        "visible_run_records": 63841,
+        "write_ms": 21414.408900000002
+      },
+      "highest_disk": {
+        "bytes": 470172029,
+        "dead_payload": 49408876,
+        "idle_ms": 2000.5948999999998,
+        "kind": "round",
+        "liveness_ms": 117.53030000000001,
+        "progressed": 4,
+        "ratio": 1.5882725148497536,
+        "records": 78650,
+        "resume_split": false,
+        "round": 20,
+        "stats": {
+          "compaction_running": true,
+          "delta_keys": 0,
+          "disk_index_bytes": 182295256,
+          "disk_posting_entries": 37419066,
+          "documents": 50000,
+          "generation": 7839,
+          "log_bytes": 45,
+          "resident_documents": 0,
+          "resident_text_bytes": 0,
+          "segments": 10,
+          "sequence": 2524,
+          "source_bytes": 214453280
+        },
+        "tombstones": 13803,
+        "visible_run_records": 60827,
+        "write_ms": 47113.0173
+      },
+      "total_write_wall_ms": 1012762.6430999998,
+      "total_idle_wall_ms": 60030.18220000001,
+      "total_liveness_ms": 3725.9431999999997
+    },
+    "queries": [
+      {
+        "phase": "idle_final",
+        "query": "bir",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 0.6374,
+          "p95": 0.9163,
+          "p99": 1.0801,
+          "p999": 1.0801,
+          "max": 1.0801
+        }
+      },
+      {
+        "phase": "idle_final",
+        "query": "bir",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 1.9066,
+          "p95": 2.3027,
+          "p99": 3.1284,
+          "p999": 3.1284,
+          "max": 3.1284
+        }
+      },
+      {
+        "phase": "idle_final",
+        "query": "kendisine çıkacağını",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 63.9709,
+          "p95": 67.6358,
+          "p99": 72.227,
+          "p999": 72.227,
+          "max": 72.227
+        }
+      },
+      {
+        "phase": "idle_final",
+        "query": "kendisine çıkacağını",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 64.0138,
+          "p95": 67.3633,
+          "p99": 71.1688,
+          "p999": 71.1688,
+          "max": 71.1688
+        }
+      },
+      {
+        "phase": "idle_final",
+        "query": "olduğu",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 1.6698,
+          "p95": 2.0589,
+          "p99": 2.8787,
+          "p999": 2.8787,
+          "max": 2.8787
+        }
+      },
+      {
+        "phase": "idle_final",
+        "query": "olduğu",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 5.5996,
+          "p95": 6.4905,
+          "p99": 25.652,
+          "p999": 25.652,
+          "max": 25.652
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "bir",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 0.5626,
+          "p95": 0.7615,
+          "p99": 0.9359,
+          "p999": 0.9359,
+          "max": 0.9359
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "bir",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 1.4967,
+          "p95": 2.025,
+          "p99": 2.4121,
+          "p999": 2.4121,
+          "max": 2.4121
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "kendisine çıkacağını",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 92.1321,
+          "p95": 97.3518,
+          "p99": 99.7642,
+          "p999": 99.7642,
+          "max": 99.7642
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "kendisine çıkacağını",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 92.7768,
+          "p95": 98.1889,
+          "p99": 99.4332,
+          "p999": 99.4332,
+          "max": 99.4332
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "olduğu",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 1.6906,
+          "p95": 2.1564,
+          "p99": 2.2421,
+          "p999": 2.2421,
+          "max": 2.2421
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "olduğu",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 5.6713,
+          "p95": 7.1371,
+          "p99": 8.1178,
+          "p999": 8.1178,
+          "max": 8.1178
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "bir",
+        "limit": 50,
+        "ms": {
+          "n": 5986,
+          "p50": 1.0105,
+          "p95": 1.8608,
+          "p99": 2.4471,
+          "p999": 4.8841,
+          "max": 16.2288
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "bir",
+        "limit": 200,
+        "ms": {
+          "n": 5983,
+          "p50": 2.7542,
+          "p95": 4.5397,
+          "p99": 6.5781,
+          "p999": 18.5175,
+          "max": 26.1791
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "kendisine çıkacağını",
+        "limit": 50,
+        "ms": {
+          "n": 5971,
+          "p50": 67.8958,
+          "p95": 90.5342,
+          "p99": 104.1964,
+          "p999": 119.3664,
+          "max": 276.6778
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "kendisine çıkacağını",
+        "limit": 200,
+        "ms": {
+          "n": 5979,
+          "p50": 67.9154,
+          "p95": 90.3893,
+          "p99": 105.0465,
+          "p999": 117.0778,
+          "max": 161.6539
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "olduğu",
+        "limit": 50,
+        "ms": {
+          "n": 5987,
+          "p50": 2.2477,
+          "p95": 4.2871,
+          "p99": 5.8161,
+          "p999": 18.9143,
+          "max": 31.5041
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "olduğu",
+        "limit": 200,
+        "ms": {
+          "n": 5986,
+          "p50": 7.1333,
+          "p95": 10.9129,
+          "p99": 18.3254,
+          "p999": 28.6762,
+          "max": 33.809
+        }
+      }
+    ],
+    "resume": {
+      "bytes_after_recovery": 372740811,
+      "completed_commits": 1717,
+      "kind": "resume",
+      "last_logged_ack": 2240,
+      "missing_latency_samples": 1,
+      "oracle": true,
+      "round_logs_before": 17,
+      "sequence": 2241
+    },
+    "reopen": {
+      "documents": 50000,
+      "elapsed_ms": 1408.2060000000001,
+      "kind": "reopen_oracle",
+      "oracle": true,
+      "sequence": 3524
+    },
+    "failures": []
+  },
+  "ranked": {
+    "seed": {
+      "bytes": 315813457,
+      "ingest_ms": 117379.3144,
+      "kind": "seed",
+      "maintenance_ms": 9257.6978,
+      "stats": {
+        "compaction_running": false,
+        "delta_keys": 0,
+        "disk_index_bytes": 145114489,
+        "disk_posting_entries": 28141493,
+        "documents": 100000,
+        "generation": 1620,
+        "log_bytes": 45,
+        "resident_documents": 0,
+        "resident_text_bytes": 0,
+        "segments": 3,
+        "sequence": 500,
+        "source_bytes": 170698608
+      }
+    },
+    "baseline": {
+      "bytes": 315813457,
+      "kind": "baseline",
+      "stats": {
+        "compaction_running": false,
+        "delta_keys": 0,
+        "disk_index_bytes": 145114489,
+        "disk_posting_entries": 28141493,
+        "documents": 100000,
+        "generation": 1620,
+        "log_bytes": 45,
+        "resident_documents": 0,
+        "resident_text_bytes": 0,
+        "segments": 3,
+        "sequence": 500,
+        "source_bytes": 170698608
+      }
+    },
+    "events": {
+      "n": 24,
+      "passed": 24,
+      "visibility_ms": {
+        "n": 24,
+        "p50": 60.6959,
+        "p95": 83.6306,
+        "p99": 87.76,
+        "p999": 87.76,
+        "max": 87.76
+      },
+      "commit_ms": {
+        "n": 24,
+        "p50": 59.1924,
+        "p95": 82.0029,
+        "p99": 86.4383,
+        "p999": 86.4383,
+        "max": 86.4383
+      },
+      "prepare_ms": {
+        "n": 24,
+        "p50": 0.1518,
+        "p95": 0.2413,
+        "p99": 0.2507,
+        "p999": 0.2507,
+        "max": 0.2507
+      },
+      "queue_ms": {
+        "n": 24,
+        "p50": 0.3982,
+        "p95": 0.5977,
+        "p99": 0.7631,
+        "p999": 0.7631,
+        "max": 0.7631
+      },
+      "search_ms": {
+        "n": 24,
+        "p50": 0.7327,
+        "p95": 0.9643,
+        "p99": 1.5633,
+        "p999": 1.5633,
+        "max": 1.5633
+      },
+      "by_offset": [
+        {
+          "offset_ms": 50,
+          "visibility_ms": {
+            "n": 6,
+            "p50": 69.5584,
+            "p95": 87.76,
+            "p99": 87.76,
+            "p999": 87.76,
+            "max": 87.76
+          }
+        },
+        {
+          "offset_ms": 500,
+          "visibility_ms": {
+            "n": 6,
+            "p50": 54.3431,
+            "p95": 61.0774,
+            "p99": 61.0774,
+            "p999": 61.0774,
+            "max": 61.0774
+          }
+        },
+        {
+          "offset_ms": 1500,
+          "visibility_ms": {
+            "n": 6,
+            "p50": 57.8087,
+            "p95": 68.7645,
+            "p99": 68.7645,
+            "p999": 68.7645,
+            "max": 68.7645
+          }
+        },
+        {
+          "offset_ms": 3000,
+          "visibility_ms": {
+            "n": 6,
+            "p50": 63.5684,
+            "p95": 65.5798,
+            "p99": 65.5798,
+            "p999": 65.5798,
+            "max": 65.5798
+          }
+        }
+      ]
+    },
+    "commits": {
+      "n": 3000,
+      "commit_ms": {
+        "n": 3000,
+        "p50": 199.7595,
+        "p95": 787.2052,
+        "p99": 1556.1974,
+        "p999": 2466.4144,
+        "max": 3845.0447
+      },
+      "prepare_ms": {
+        "n": 3000,
+        "p50": 15.5641,
+        "p95": 32.8437,
+        "p99": 40.8053,
+        "p999": 55.0709,
+        "max": 68.6129
+      },
+      "business_ms": {
+        "n": 3000,
+        "p50": 219.0977,
+        "p95": 805.2073,
+        "p99": 1570.4419,
+        "p999": 2480.569,
+        "max": 3851.5291
+      },
+      "commit_over_1s": 116,
+      "worst": {
+        "business_ms": 3851.5290999999997,
+        "commit_ms": 3845.0447,
+        "group": 8,
+        "kind": "commit",
+        "logical_ops": 100,
+        "mutations": 250,
+        "oracle": true,
+        "prepare_ms": 6.484400000000001,
+        "round": 9,
+        "sequence": 1332
+      },
+      "throughput_commits_only": 310.39
+    },
+    "rounds": {
+      "n": 30,
+      "passed": 1,
+      "disk_outlier_rounds": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30
+      ],
+      "final": {
+        "bytes": 560198883,
+        "dead_payload": 110525116,
+        "idle_ms": 2000.2887999999998,
+        "kind": "round",
+        "liveness_ms": 1364.0487,
+        "progressed": 7,
+        "ratio": 1.7738284122579362,
+        "records": 274912,
+        "round": 30,
+        "stats": {
+          "compaction_running": true,
+          "delta_keys": 0,
+          "disk_index_bytes": 270982685,
+          "disk_posting_entries": 47697195,
+          "documents": 100000,
+          "generation": 10229,
+          "log_bytes": 45,
+          "resident_documents": 0,
+          "resident_text_bytes": 0,
+          "segments": 16,
+          "sequence": 3524,
+          "source_bytes": 289214655
+        },
+        "tombstones": 110512,
+        "visible_run_records": 202290,
+        "write_ms": 32860.5605
+      },
+      "highest_disk": {
+        "bytes": 577112581,
+        "dead_payload": 118113417,
+        "idle_ms": 2000.5345000000002,
+        "kind": "round",
+        "liveness_ms": 859.7506000000001,
+        "progressed": 4,
+        "ratio": 1.8273843884999492,
+        "records": 282214,
+        "round": 29,
+        "stats": {
+          "compaction_running": true,
+          "delta_keys": 0,
+          "disk_index_bytes": 280121076,
+          "disk_posting_entries": 48980853,
+          "documents": 100000,
+          "generation": 9945,
+          "log_bytes": 45,
+          "resident_documents": 0,
+          "resident_text_bytes": 0,
+          "segments": 21,
+          "sequence": 3424,
+          "source_bytes": 296989528
+        },
+        "tombstones": 113312,
+        "visible_run_records": 204850,
+        "write_ms": 29555.8955
+      },
+      "total_write_wall_ms": 1017405.1185999998,
+      "total_idle_wall_ms": 60545.2254,
+      "total_liveness_ms": 24364.9721
+    },
+    "queries": [
+      {
+        "phase": "idle_final",
+        "query": "bir",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 0.8159,
+          "p95": 1.7371,
+          "p99": 2.1622,
+          "p999": 2.1622,
+          "max": 2.1622
+        }
+      },
+      {
+        "phase": "idle_final",
+        "query": "bir",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 1.7363,
+          "p95": 2.6678,
+          "p99": 3.7411,
+          "p999": 3.7411,
+          "max": 3.7411
+        }
+      },
+      {
+        "phase": "idle_final",
+        "query": "kendisine çıkacağını",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 72.3294,
+          "p95": 77.8543,
+          "p99": 83.0437,
+          "p999": 83.0437,
+          "max": 83.0437
+        }
+      },
+      {
+        "phase": "idle_final",
+        "query": "kendisine çıkacağını",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 73.6908,
+          "p95": 77.2885,
+          "p99": 84.3454,
+          "p999": 84.3454,
+          "max": 84.3454
+        }
+      },
+      {
+        "phase": "idle_final",
+        "query": "olduğu",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 2.5146,
+          "p95": 5.1506,
+          "p99": 6.4267,
+          "p999": 6.4267,
+          "max": 6.4267
+        }
+      },
+      {
+        "phase": "idle_final",
+        "query": "olduğu",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 8.7853,
+          "p95": 11.4544,
+          "p99": 14.8044,
+          "p999": 14.8044,
+          "max": 14.8044
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "bir",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 0.6258,
+          "p95": 0.8797,
+          "p99": 1.0622,
+          "p999": 1.0622,
+          "max": 1.0622
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "bir",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 2.1315,
+          "p95": 2.5071,
+          "p99": 2.7913,
+          "p999": 2.7913,
+          "max": 2.7913
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "kendisine çıkacağını",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 92.1851,
+          "p95": 100.5019,
+          "p99": 119.0183,
+          "p999": 119.0183,
+          "max": 119.0183
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "kendisine çıkacağını",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 91.8196,
+          "p95": 99.6357,
+          "p99": 101.288,
+          "p999": 101.288,
+          "max": 101.288
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "olduğu",
+        "limit": 50,
+        "ms": {
+          "n": 60,
+          "p50": 1.632,
+          "p95": 2.1826,
+          "p99": 2.6185,
+          "p999": 2.6185,
+          "max": 2.6185
+        }
+      },
+      {
+        "phase": "idle_initial",
+        "query": "olduğu",
+        "limit": 200,
+        "ms": {
+          "n": 60,
+          "p50": 5.9346,
+          "p95": 7.2255,
+          "p99": 7.9099,
+          "p999": 7.9099,
+          "max": 7.9099
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "bir",
+        "limit": 50,
+        "ms": {
+          "n": 4117,
+          "p50": 1.9581,
+          "p95": 4.0323,
+          "p99": 5.1694,
+          "p999": 20.5666,
+          "max": 23.2086
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "bir",
+        "limit": 200,
+        "ms": {
+          "n": 4114,
+          "p50": 3.74,
+          "p95": 7.488,
+          "p99": 9.7276,
+          "p999": 23.1185,
+          "max": 29.7727
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "kendisine çıkacağını",
+        "limit": 50,
+        "ms": {
+          "n": 4102,
+          "p50": 97.7481,
+          "p95": 134.4184,
+          "p99": 151.9253,
+          "p999": 174.4097,
+          "max": 182.3996
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "kendisine çıkacağını",
+        "limit": 200,
+        "ms": {
+          "n": 4108,
+          "p50": 97.6912,
+          "p95": 134.95,
+          "p99": 152.9035,
+          "p999": 172.3219,
+          "max": 177.2042
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "olduğu",
+        "limit": 50,
+        "ms": {
+          "n": 4117,
+          "p50": 4.6401,
+          "p95": 9.1099,
+          "p99": 11.739,
+          "p999": 28.3992,
+          "max": 31.3574
+        }
+      },
+      {
+        "phase": "writer_overlap",
+        "query": "olduğu",
+        "limit": 200,
+        "ms": {
+          "n": 4118,
+          "p50": 12.6236,
+          "p95": 19.8297,
+          "p99": 30.8441,
+          "p999": 44.3168,
+          "max": 66.0505
+        }
+      }
+    ],
+    "resume": null,
+    "reopen": {
+      "documents": 50000,
+      "elapsed_ms": 4293.4298,
+      "kind": "reopen_oracle",
+      "oracle": true,
+      "sequence": 3524
+    },
+    "failures": []
+  }
+}

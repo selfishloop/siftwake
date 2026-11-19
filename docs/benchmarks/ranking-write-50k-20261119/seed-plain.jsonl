@@ -1,0 +1,6 @@
+{"documents":10000,"kind":"seed_progress","ms":20834.3561}
+{"documents":20000,"kind":"seed_progress","ms":43615.3949}
+{"documents":30000,"kind":"seed_progress","ms":65660.8029}
+{"documents":40000,"kind":"seed_progress","ms":88180.549}
+{"documents":50000,"kind":"seed_progress","ms":111083.3977}
+{"bytes":296027303,"ingest_ms":111083.6823,"kind":"seed","maintenance_ms":7826.851900000001,"stats":{"compaction_running":false,"delta_keys":0,"disk_index_bytes":132878371,"disk_posting_entries":27991493,"documents":50000,"generation":1673,"log_bytes":45,"resident_documents":0,"resident_text_bytes":0,"segments":3,"sequence":500,"source_bytes":163148571}}

@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+19 Kasım — Sıralama yazma adımında ters-mtime + stable ID eşlemesi için
+olay görünürlüğü 24/24 ve tam reopen oracle geçti. 30. tur retained disk
+1,774×, en yüksek tur 1,827×, 1,3× kapısı KALDI. Düz ikiz son 1,252×,
+en yüksek 1,588×. N50/N200 nadir sorgu 30 ms kapısında kaldı. ABI ve
+adım 3–5 onay bekliyor. [Yazma deneyi](FRUNNER-RANKING-WRITE-50K-20261119.md)
+
 19 Kasım — Eski 39 run (10 B sayısal anahtar) ve temiz 3 run (33 B ters mtime)
 karşılaştırıldı. ThinLTO ve CGU1 farkı dar sorguyu hızlandırdı. N50 ve N200
 her iki slotta 30 ms nadir/dar kapısında kaldı. 31 Ekim eşzamanlı kapısı
