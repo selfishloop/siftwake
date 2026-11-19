@@ -1,5 +1,10 @@
 # Siftwake açık işler
 
+19 Kasım — Eski 39 run (10 B sayısal anahtar) ve temiz 3 run (33 B ters mtime)
+karşılaştırıldı. ThinLTO ve CGU1 farkı dar sorguyu hızlandırdı. N50 ve N200
+her iki slotta 30 ms nadir/dar kapısında kaldı. 31 Ekim eşzamanlı kapısı
+bu salt okuma kontrolünde ölçülmedi. [Ek kontrol](FRUNNER-RANKING-CONTROL-50K-20261119.md)
+
 19 Kasım — Kullanıcı Frunner sıralamasını motorda istedi. Temiz 50k'da
 ters mtime anahtarı ve 200'lük puanlı pencere oracle'ı geçti. 30 ms sorgu
 kapısı üç kolda da KALDI. Nadir AND sorgusunda ters-mtime hibrit p95

@@ -1,5 +1,7 @@
 # Frunner için motor içi sıralama — 50k tasarım ve ölçüm
 
+Kapı kapsamı ve eski slot kontrolü [ek raporda](FRUNNER-RANKING-CONTROL-50K-20261119.md). Mutlak 30 ms yalnız nadir/dar sınıf için uygulanır. 31 Ekim yük kapısı ayrıdır.
+
 19 Kasım 2026 kararı: sıralama motorun görevi. [C ABI Aşama 1](C-ABI-STAGE1-20261118.md) içindeki istemciye bırakılan anahtar penceresi önerisi bu kararla geçersiz. ABI Aşama 2 sıralama seçimini ve kullanıcı onayını bekler.
 
 ## Ürün sözleşmesi
