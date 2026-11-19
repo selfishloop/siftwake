@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+19 Kasım — Kullanıcı Frunner sıralamasını motorda istedi. Temiz 50k'da
+ters mtime anahtarı ve 200'lük puanlı pencere oracle'ı geçti. 30 ms sorgu
+kapısı üç kolda da KALDI. Nadir AND sorgusunda ters-mtime hibrit p95
+128,90 ms. Atomik ID eşlemesi, churn ve kalıcı sıralama tasarımının seçimi
+açık. ABI Aşama 2 bekliyor. [Tasarım ve kanıt](FRUNNER-RANKING-DESIGN-50K-20261119.md)
+
 18 Kasım — C ABI Aşama 1 tasarımı ve mevcut 50k CLI okuma tanısı yazıldı.
 Native mtime top-k motorda yok ve p95'i ölçülmedi. V2 için global sıralama
 veya anahtar penceresi kararı, gerçek ABI ölçümleri ve §10 kabulü açık.

@@ -1,0 +1,182 @@
+{
+  "source_commit": "a33516799530a42ce1df616983133027d7260b82",
+  "slot": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\data\\benchmark-work\\siftwake-ranking\\db",
+  "corpus": "D:\\frunner-corpus\\trwiki-100k-cap200k\\corpus.payload-bench",
+  "slot_files_after_seed": [
+    {
+      "name": "generation-000000000000067c.fdb",
+      "bytes": 45,
+      "sha256": "7E04680AD7C907A30BE0CA0EE45BC00FA37E658E596BEA6A1FC708D0B278D6FE"
+    },
+    {
+      "name": "generation-0000000000000688.ready",
+      "bytes": 361,
+      "sha256": "221151D8DFC301F3CBE7B921685E9B926523DD22DEB51AB527FFAFBC158BB160"
+    },
+    {
+      "name": "LOCK",
+      "bytes": 0,
+      "sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+    },
+    {
+      "name": "run-0000000000000681.fdb",
+      "bytes": 59608106,
+      "sha256": "5909506910B80B04E05D5FCF2EEA1B829511CA5220E3642D7E729EED6FC475E5"
+    },
+    {
+      "name": "run-0000000000000681.idx",
+      "bytes": 47295503,
+      "sha256": "84C063ABC1D5E24E1A11AFF2E2F51E7B58CC829BDD546991571AF8894632EE18"
+    },
+    {
+      "name": "run-0000000000000681.records04.idx",
+      "bytes": 1162040,
+      "sha256": "7EE092866AADB88AEC88E4D158121EB4CB2F8A5074DFC1B1B57C57BF0E87D321"
+    },
+    {
+      "name": "run-0000000000000683.fdb",
+      "bytes": 63052932,
+      "sha256": "2C21C5E3536DE3156C04C6B015AE474AE51C8DBECFE2FFB3A09FDCDD4E7BBA99"
+    },
+    {
+      "name": "run-0000000000000683.idx",
+      "bytes": 50263383,
+      "sha256": "D4D921038E99910FD0E9BE0A020C6D0098EA8C3CF35115E0BA0FAED1418C0619"
+    },
+    {
+      "name": "run-0000000000000683.records04.idx",
+      "bytes": 1238927,
+      "sha256": "04830E1F77FB72E8D27F4CB490E0C6C7CB74E4D27C877BDCC02324EB77856EF5"
+    },
+    {
+      "name": "run-0000000000000685.fdb",
+      "bytes": 41337488,
+      "sha256": "C5380A1902ACC7AD610A7ED916EA41AD71FA111656B65CDF44350FEF3DA21784"
+    },
+    {
+      "name": "run-0000000000000685.idx",
+      "bytes": 33961357,
+      "sha256": "90CA66C0BA06C9CF338574BFCF9629445487B31EF585A4ECB5E166CC516F897B"
+    },
+    {
+      "name": "run-0000000000000685.records04.idx",
+      "bytes": 827267,
+      "sha256": "ECF8C35EDA4A410A4CC0FC50AFBFD276206A1134F00DA7385B14604B443B0C94"
+    }
+  ],
+  "runs": [
+    {
+      "phase": "seed",
+      "start_utc": "2026-11-19T16:18:32.4126212+00:00",
+      "state": "completed",
+      "executable_sha256": "0A5AB952F7728CEEC543B123B4BEAFCABE4098CD6608631F73D16BC217CF0182",
+      "executable_bytes": 2536448,
+      "corpus_sha256": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+      "corpus_file_bytes": 352892513,
+      "corpus_file_documents": 100000,
+      "indexed_documents": 50000,
+      "release": "cargo release / standalone harness default profile",
+      "samples": "500 streamed commits of 100",
+      "exit_code": 0,
+      "oracle_sha256": "61BB3AC41BB07828AD58797E3E48B6279A6F3CF3803DC43D14A86D923ABEE389",
+      "finished_utc": "2026-11-19T16:20:41.7740924+00:00",
+      "output_bytes": 0
+    },
+    {
+      "phase": "profile",
+      "start_utc": "2026-11-19T16:20:42.4257232+00:00",
+      "state": "completed",
+      "executable_sha256": "A50033C10F083C9421B77654A5E925D96E4C6BD45D8CECE694E142C863269825",
+      "executable_bytes": 2712064,
+      "corpus_sha256": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+      "corpus_file_bytes": 352892513,
+      "corpus_file_documents": 100000,
+      "indexed_documents": 50000,
+      "release": "cargo release / standalone harness default profile",
+      "samples": "A/B 12 per query +3 warmup",
+      "exit_code": 0,
+      "finished_utc": "2026-11-19T16:20:46.3419798+00:00",
+      "output_bytes": 31070
+    },
+    {
+      "phase": "normal",
+      "start_utc": "2026-11-19T16:20:46.9100348+00:00",
+      "state": "completed",
+      "executable_sha256": "0A5AB952F7728CEEC543B123B4BEAFCABE4098CD6608631F73D16BC217CF0182",
+      "executable_bytes": 2536448,
+      "corpus_sha256": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+      "corpus_file_bytes": 352892513,
+      "corpus_file_documents": 100000,
+      "indexed_documents": 50000,
+      "release": "cargo release / standalone harness default profile",
+      "samples": "A/B 60 C 20 per query +3 warmup",
+      "exit_code": 0,
+      "finished_utc": "2026-11-19T16:21:50.6824901+00:00",
+      "output_bytes": 154057
+    }
+  ],
+  "slot_files_after_measure": [
+    {
+      "name": "generation-000000000000067c.fdb",
+      "bytes": 45,
+      "sha256": "7E04680AD7C907A30BE0CA0EE45BC00FA37E658E596BEA6A1FC708D0B278D6FE"
+    },
+    {
+      "name": "generation-0000000000000688.ready",
+      "bytes": 361,
+      "sha256": "221151D8DFC301F3CBE7B921685E9B926523DD22DEB51AB527FFAFBC158BB160"
+    },
+    {
+      "name": "LOCK",
+      "bytes": 0,
+      "sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+    },
+    {
+      "name": "run-0000000000000681.fdb",
+      "bytes": 59608106,
+      "sha256": "5909506910B80B04E05D5FCF2EEA1B829511CA5220E3642D7E729EED6FC475E5"
+    },
+    {
+      "name": "run-0000000000000681.idx",
+      "bytes": 47295503,
+      "sha256": "84C063ABC1D5E24E1A11AFF2E2F51E7B58CC829BDD546991571AF8894632EE18"
+    },
+    {
+      "name": "run-0000000000000681.records04.idx",
+      "bytes": 1162040,
+      "sha256": "7EE092866AADB88AEC88E4D158121EB4CB2F8A5074DFC1B1B57C57BF0E87D321"
+    },
+    {
+      "name": "run-0000000000000683.fdb",
+      "bytes": 63052932,
+      "sha256": "2C21C5E3536DE3156C04C6B015AE474AE51C8DBECFE2FFB3A09FDCDD4E7BBA99"
+    },
+    {
+      "name": "run-0000000000000683.idx",
+      "bytes": 50263383,
+      "sha256": "D4D921038E99910FD0E9BE0A020C6D0098EA8C3CF35115E0BA0FAED1418C0619"
+    },
+    {
+      "name": "run-0000000000000683.records04.idx",
+      "bytes": 1238927,
+      "sha256": "04830E1F77FB72E8D27F4CB490E0C6C7CB74E4D27C877BDCC02324EB77856EF5"
+    },
+    {
+      "name": "run-0000000000000685.fdb",
+      "bytes": 41337488,
+      "sha256": "C5380A1902ACC7AD610A7ED916EA41AD71FA111656B65CDF44350FEF3DA21784"
+    },
+    {
+      "name": "run-0000000000000685.idx",
+      "bytes": 33961357,
+      "sha256": "90CA66C0BA06C9CF338574BFCF9629445487B31EF585A4ECB5E166CC516F897B"
+    },
+    {
+      "name": "run-0000000000000685.records04.idx",
+      "bytes": 827267,
+      "sha256": "ECF8C35EDA4A410A4CC0FC50AFBFD276206A1134F00DA7385B14604B443B0C94"
+    }
+  ],
+  "slot_byte_total": 298747409.0,
+  "harness_byte_total": 5267087.0
+}
