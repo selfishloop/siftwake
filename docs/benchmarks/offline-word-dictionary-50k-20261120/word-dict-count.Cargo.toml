@@ -1,0 +1,15 @@
+[package]
+name = "word-dict-count"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Offline measurement only. Reads the existing corpus, writes no database.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+crc32fast = "=1.5.0"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

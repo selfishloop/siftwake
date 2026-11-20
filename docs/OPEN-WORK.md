@@ -1,5 +1,20 @@
 # Siftwake açık işler
 
+20 Kasım — Kelime sözlüğü (opt-in, SWWRD002). 39 run'lı 50k slotta 41/41
+sonuç eşit, nadir AND ilk 50 p95 76,92 → 14,77 ms, 30 ms kapısı bu slotta
+GEÇTİ. Kesişen aday kelime eşiği ve sınır tablosuyla ilk sayfa 37/41, exact
+40/41 daha hızlı. 1,2× üstü tek gerileme `ölümü` 7,21 → 9,23 ms. Gram hacmi
+kuralı reddedildi. Sözlük diski 183,98 MB. Varsayılan değişmedi. Disk,
+flush/merge üretimi, 4R ve soğuk cache açık.
+[Rapor](WORD-DICTIONARY-50K-20261120.md)
+
+20 Kasım — Kelime sözlüğü aday yolu offline sayımı. İlk 50k'da 41/41 sorgu
+kaba kuvvetle birebir aynı. Trigram yolu 37 sorguda 94.139 yanlış aday
+üretiyor; `kendisine çıkacağını` 2.519 aday / 17 gerçek. Kelime yolu bu
+sorguda gövde doğrulamasını 17 belgeye indirir. Kısa yaygın terimler mevcut
+yolda kalmalı. Ham posting 0,82×, kodlanmış disk ve motor p95 ölçülmedi.
+Motor prototipi onay bekliyor. [Sayım](OFFLINE-WORD-DICTIONARY-50K-20261120.md)
+
 20 Kasım — [C ABI 50k disk ölçümünde](C-ABI-DISK-50K-20261120.md) %20 stres
 kolunda 17/30, %5 gerçekçi kolda 19/30 tur sonu ≤1,3×. 30. tur oranları
 sırasıyla 1,5139× ve 1,2473×. Son 10 turun maksimumları 1,5139× ve

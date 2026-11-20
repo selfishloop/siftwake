@@ -1,0 +1,169 @@
+{
+  "started_utc": "2026-11-20T17:45:26.3438639Z",
+  "exe_sha256": "8B3013D2FAE192C18D3A14221743B39A8698738FA8C5508F4AB60213704F96FA",
+  "catalog_sha256": "1191BC106279D1C330C37BF0634EBE11369168A4CB0D3797280608098741CD96",
+  "slot": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\data\\benchmark-work\\fdb",
+  "files_before": 124,
+  "samples_per_arm": 12,
+  "dictionary_files": [
+    {
+      "name": "run-00000000000003b8.words.idx",
+      "bytes": 9790727
+    },
+    {
+      "name": "run-00000000000003c9.words.idx",
+      "bytes": 7744294
+    },
+    {
+      "name": "run-00000000000003da.words.idx",
+      "bytes": 4655664
+    },
+    {
+      "name": "run-00000000000003df.words.idx",
+      "bytes": 2253590
+    },
+    {
+      "name": "run-00000000000003f8.words.idx",
+      "bytes": 8494713
+    },
+    {
+      "name": "run-0000000000000449.words.idx",
+      "bytes": 20580721
+    },
+    {
+      "name": "run-000000000000046c.words.idx",
+      "bytes": 10072048
+    },
+    {
+      "name": "run-00000000000004cf.words.idx",
+      "bytes": 22143435
+    },
+    {
+      "name": "run-00000000000004e3.words.idx",
+      "bytes": 9757238
+    },
+    {
+      "name": "run-00000000000004f4.words.idx",
+      "bytes": 7966219
+    },
+    {
+      "name": "run-00000000000004f5.words.idx",
+      "bytes": 136
+    },
+    {
+      "name": "run-00000000000004f8.words.idx",
+      "bytes": 136
+    },
+    {
+      "name": "run-0000000000000510.words.idx",
+      "bytes": 119975
+    },
+    {
+      "name": "run-000000000000051a.words.idx",
+      "bytes": 10099798
+    },
+    {
+      "name": "run-000000000000051e.words.idx",
+      "bytes": 136
+    },
+    {
+      "name": "run-0000000000000521.words.idx",
+      "bytes": 136
+    },
+    {
+      "name": "run-0000000000000531.words.idx",
+      "bytes": 4717670
+    },
+    {
+      "name": "run-0000000000000534.words.idx",
+      "bytes": 2216275
+    },
+    {
+      "name": "run-0000000000000536.words.idx",
+      "bytes": 2495842
+    },
+    {
+      "name": "run-000000000000053b.words.idx",
+      "bytes": 4630843
+    },
+    {
+      "name": "run-0000000000000546.words.idx",
+      "bytes": 136
+    },
+    {
+      "name": "run-0000000000000568.words.idx",
+      "bytes": 9654039
+    },
+    {
+      "name": "run-0000000000000579.words.idx",
+      "bytes": 7630673
+    },
+    {
+      "name": "run-000000000000057a.words.idx",
+      "bytes": 136
+    },
+    {
+      "name": "run-000000000000058a.words.idx",
+      "bytes": 2100530
+    },
+    {
+      "name": "run-000000000000058d.words.idx",
+      "bytes": 136
+    },
+    {
+      "name": "run-0000000000000595.words.idx",
+      "bytes": 136
+    },
+    {
+      "name": "run-00000000000005b9.words.idx",
+      "bytes": 136
+    },
+    {
+      "name": "run-00000000000005be.words.idx",
+      "bytes": 2635100
+    },
+    {
+      "name": "run-00000000000005d5.words.idx",
+      "bytes": 1533222
+    },
+    {
+      "name": "run-00000000000005d8.words.idx",
+      "bytes": 4650932
+    },
+    {
+      "name": "run-00000000000005db.words.idx",
+      "bytes": 2560161
+    },
+    {
+      "name": "run-00000000000005e0.words.idx",
+      "bytes": 15421190
+    },
+    {
+      "name": "run-00000000000005e2.words.idx",
+      "bytes": 5881572
+    },
+    {
+      "name": "run-00000000000005e4.words.idx",
+      "bytes": 716007
+    },
+    {
+      "name": "run-00000000000005e7.words.idx",
+      "bytes": 1408009
+    },
+    {
+      "name": "run-00000000000005fc.words.idx",
+      "bytes": 6787364
+    },
+    {
+      "name": "run-00000000000005fd.words.idx",
+      "bytes": 136
+    },
+    {
+      "name": "run-0000000000000600.words.idx",
+      "bytes": 2741542
+    }
+  ],
+  "files_after": 124,
+  "inventory_equal": true,
+  "finished_utc": "2026-11-20T17:52:24.9756817Z"
+}

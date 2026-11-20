@@ -49,6 +49,8 @@ pub mod timing;
 mod wal_delta;
 #[cfg(feature = "experimental-write-buffer-budget")]
 pub mod write_budget;
+#[cfg(feature = "experimental-word-dictionary")]
+pub use engine::WordIndexReport;
 #[cfg(feature = "bounded-engine")]
 pub use engine::{ChunkedCommit, ChunkedCommitError};
 pub use engine::{ContentStats, MaintenanceStep};
@@ -60,6 +62,8 @@ pub use engine::{OpeningDatabase, OpeningFailure};
 #[cfg(feature = "bounded-engine")]
 pub use engine::{WriteFrame, WritePhase, WriteTrace};
 pub use model::*;
+#[cfg(feature = "experimental-word-dictionary")]
+pub use segment::WordBuildStats;
 pub type Result<T> = std::result::Result<T, Error>;
 /// Version of the linked storage and search engine.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

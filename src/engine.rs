@@ -633,12 +633,96 @@ fn open_source_policy(
         index.bind_text_source(source.path(dir, "fdb"), file)?;
         index
     };
+    #[cfg(feature = "experimental-word-dictionary")]
+    let index = {
+        let mut index = index;
+        attach_words(dir, &source, &mut index);
+        index
+    };
     Ok(Run {
         source,
         index: Arc::new(index),
         deferred: None,
         source_records: None,
     })
+}
+
+#[cfg(feature = "experimental-word-dictionary")]
+fn word_binding(source: &Source, index: &DiskIndex) -> crate::segment::words::Binding {
+    crate::segment::words::Binding {
+        run: source.id,
+        end: source.end,
+        checksum: source.checksum,
+        sequence: source.sequence,
+        slots: index.len() as u64,
+    }
+}
+
+/// Derived cache: a missing, stale or unreadable dictionary leaves the run
+/// on the trigram path and never fails the open.
+#[cfg(feature = "experimental-word-dictionary")]
+fn attach_words(dir: &Path, source: &Source, index: &mut DiskIndex) {
+    if source.kind != Kind::Run {
+        return;
+    }
+    let path = source.path(dir, crate::segment::words::SUFFIX);
+    if let Ok(words) = crate::segment::words::WordIndex::load(&path, word_binding(source, index)) {
+        index.set_words(words);
+    }
+}
+
+#[cfg(feature = "experimental-word-dictionary")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WordIndexReport {
+    /// Immutable runs in the current view.
+    pub runs: u64,
+    /// Runs whose dictionary is attached to this open handle.
+    pub attached: u64,
+    /// Valid dictionaries on disk that attach on the next open.
+    pub ready_after_reopen: u64,
+    pub built: crate::segment::WordBuildStats,
+}
+
+#[cfg(feature = "experimental-word-dictionary")]
+impl Database {
+    /// Experimental: write missing word dictionaries for current runs. They
+    /// are used after the next open; this handle keeps its trigram choice.
+    pub fn prepare_word_indexes(&mut self) -> Result<WordIndexReport> {
+        self.healthy()?;
+        let _reader = self.maintenance_activity.read();
+        let mut report = WordIndexReport::default();
+        for run in &self.runs {
+            if run.source.kind != Kind::Run {
+                continue;
+            }
+            report.runs += 1;
+            if run.index.word_bytes().is_some() {
+                report.attached += 1;
+                continue;
+            }
+            let path = run.source.path(&self.dir, crate::segment::words::SUFFIX);
+            let binding = word_binding(&run.source, &run.index);
+            if crate::segment::words::WordIndex::load(&path, binding).is_ok() {
+                report.ready_after_reopen += 1;
+                continue;
+            }
+            let stats = run.index.build_words(&path, binding)?;
+            crate::segment::words::WordIndex::load(&path, binding)?;
+            report.ready_after_reopen += 1;
+            let b = &mut report.built;
+            b.documents += stats.documents;
+            b.tokens += stats.tokens;
+            b.grams += stats.grams;
+            b.word_postings += stats.word_postings;
+            b.gram_postings += stats.gram_postings;
+            b.bytes += stats.bytes;
+        }
+        Ok(report)
+    }
+    /// Bytes of attached word dictionaries in this handle.
+    pub fn word_index_bytes(&self) -> u64 {
+        self.runs.iter().filter_map(|r| r.index.word_bytes()).sum()
+    }
 }
 
 #[cfg(all(test, not(feature = "experimental-streaming-open")))]

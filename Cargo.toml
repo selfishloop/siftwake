@@ -33,6 +33,8 @@ experimental-paged-metadata = ["experimental-grouped-read"]
 experimental-streaming-open = ["experimental-paged-metadata"]
 experimental-wal-delta = ["serde_json/raw_value"]
 experimental-shared-documents = []
+# Opt-in derived per-run word dictionary (SWWRD001); candidate path only.
+experimental-word-dictionary = ["bounded-engine"]
 # Compatibility alias for existing callers and archived benchmark commands.
 experimental-builder-budget = ["bounded-engine"]
 # Opt-in benchmark/API control; enabled builds still default to synced commits.

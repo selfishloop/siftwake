@@ -34,6 +34,159 @@ pub(crate) use covering::SourceLease;
 mod posting_spool;
 #[cfg(feature = "experimental-streaming-open")]
 mod term_pages;
+#[cfg(feature = "experimental-word-dictionary")]
+pub(crate) mod words;
+#[cfg(feature = "experimental-word-dictionary")]
+pub use words::WordBuildStats;
+
+/// Per-run outcome of the experimental word dictionary for one query.
+#[cfg(feature = "experimental-word-dictionary")]
+pub(crate) struct WordFilter {
+    /// Terms answered exactly by the dictionary; same order as query terms.
+    pub covered: Vec<bool>,
+    /// The same terms as folded strings, for verification filtering.
+    pub covered_terms: Vec<String>,
+    /// Sorted run slots containing every covered term (visibility not applied).
+    pub slots: Vec<u32>,
+}
+
+#[cfg(feature = "experimental-word-dictionary")]
+/// Per query term: candidate dictionary tokens, or `None` for the trigram path.
+type WordPlans = Vec<Option<Vec<u32>>>;
+
+#[cfg(feature = "experimental-word-dictionary")]
+impl DiskIndex {
+    /// Must run before the index is placed in an `Arc`.
+    pub(crate) fn set_words(&mut self, words: words::WordIndex) {
+        self.words = Some(words);
+    }
+    pub(crate) fn word_bytes(&self) -> Option<u64> {
+        self.words.as_ref().map(|w| w.bytes)
+    }
+    pub(crate) fn build_words(
+        &self,
+        path: &Path,
+        binding: words::Binding,
+    ) -> Result<WordBuildStats> {
+        words::build(self, path, binding)
+    }
+    /// Whether this run answers the query's eligible terms from the dictionary.
+    /// Deterministic for one handle, query and `limit`, so candidate
+    /// generation and verification always make the same choice.
+    ///
+    /// Counting every match (`limit: None`) and AND queries with two or more
+    /// eligible terms always use it: trigram false positives multiply there.
+    /// A first page for one eligible term uses it only when few candidate
+    /// tokens remain; a broad term keeps the trigram path's early exit.
+    fn word_plans(&self, terms: &[String], limit: Option<usize>) -> Result<Option<WordPlans>> {
+        let Some(w) = &self.words else {
+            return Ok(None);
+        };
+        let plans = terms
+            .iter()
+            .map(|t| w.plan(t))
+            .collect::<Result<WordPlans>>()?;
+        let eligible: Vec<&Vec<u32>> = plans.iter().flatten().collect();
+        let use_words = match eligible.as_slice() {
+            [] => false,
+            // An absent gram proves an empty result without reading any list.
+            many if many.iter().any(|p| p.is_empty()) => true,
+            [single] if limit.is_some() => single.len() <= words::FIRST_PAGE_SINGLE_TOKENS as usize,
+            _ => true,
+        };
+        Ok(use_words.then_some(plans))
+    }
+    /// Folded query terms the dictionary answers for this query and limit.
+    pub(crate) fn word_covered_terms(
+        &self,
+        q: &Query,
+        limit: Option<usize>,
+    ) -> Result<Vec<String>> {
+        let Some(w) = &self.words else {
+            return Ok(Vec::new());
+        };
+        let terms = Self::query_terms(q);
+        let covered = match w.cached_decision(&terms, limit) {
+            Some(covered) => covered,
+            None => {
+                let covered = self.word_covered(&terms, limit)?;
+                w.remember_decision(&terms, limit, &covered);
+                covered
+            }
+        };
+        Ok(terms
+            .into_iter()
+            .zip(covered)
+            .filter(|(_, c)| *c)
+            .map(|(t, _)| t)
+            .collect())
+    }
+    fn word_covered(&self, terms: &[String], limit: Option<usize>) -> Result<Vec<bool>> {
+        Ok(match self.word_plans(terms, limit)? {
+            Some(plans) => plans.iter().map(Option::is_some).collect(),
+            None => vec![false; terms.len()],
+        })
+    }
+    pub(crate) fn word_filter(
+        &self,
+        terms: &[String],
+        limit: Option<usize>,
+        cancel: Option<&crate::CancelToken>,
+    ) -> Result<Option<WordFilter>> {
+        let Some(w) = &self.words else {
+            return Ok(None);
+        };
+        let Some(plans) = self.word_plans(terms, limit)? else {
+            w.remember_decision(terms, limit, &vec![false; terms.len()]);
+            return Ok(None);
+        };
+        let covered: Vec<bool> = plans.iter().map(Option::is_some).collect();
+        w.remember_decision(terms, limit, &covered);
+        let covered_terms = terms
+            .iter()
+            .zip(&covered)
+            .filter(|(_, c)| **c)
+            .map(|(t, _)| t.clone())
+            .collect();
+        let mut order: Vec<usize> = (0..terms.len()).filter(|&n| covered[n]).collect();
+        order.sort_by_key(|&n| plans[n].as_ref().map_or(0, Vec::len));
+        let mut slots: Option<Vec<u32>> = None;
+        for n in order {
+            if slots.as_ref().is_some_and(Vec::is_empty) {
+                break;
+            }
+            let found = w.term_slots(&terms[n], plans[n].as_ref().unwrap(), cancel)?;
+            slots = Some(match slots {
+                None => found,
+                Some(previous) => {
+                    let mut out = Vec::with_capacity(previous.len().min(found.len()));
+                    let (mut a, mut b) = (0, 0);
+                    while a < previous.len() && b < found.len() {
+                        match previous[a].cmp(&found[b]) {
+                            std::cmp::Ordering::Less => a += 1,
+                            std::cmp::Ordering::Greater => b += 1,
+                            std::cmp::Ordering::Equal => {
+                                out.push(previous[a]);
+                                a += 1;
+                                b += 1;
+                            }
+                        }
+                    }
+                    out
+                }
+            });
+        }
+        let slots = slots.unwrap_or_default();
+        if slots.last().is_some_and(|&s| s as usize >= self.len()) {
+            return Err(Error::Corrupt("word dictionary slot bounds".into()));
+        }
+        Ok(Some(WordFilter {
+            covered,
+            covered_terms,
+            slots,
+        }))
+    }
+}
 #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
 pub(crate) fn term_cache_diagnostics() -> serde_json::Value {
     term_pages::isolated::diagnostics()
@@ -1049,6 +1202,10 @@ struct PackedRecord {
 }
 
 pub(crate) struct DiskIndex {
+    /// Attached only before the index is shared, so every query on a handle
+    /// sees one fixed choice for candidate generation and verification.
+    #[cfg(feature = "experimental-word-dictionary")]
+    words: Option<words::WordIndex>,
     #[cfg(feature = "bounded-engine")]
     compact_directory: bool,
     #[cfg(feature = "bounded-engine")]
@@ -1318,6 +1475,8 @@ impl DiskIndex {
                 parsed.bloom,
             )?);
             return Ok(Self {
+                #[cfg(feature = "experimental-word-dictionary")]
+                words: None,
                 #[cfg(feature = "bounded-engine")]
                 compact_directory,
                 #[cfg(feature = "bounded-engine")]
@@ -1354,6 +1513,8 @@ impl DiskIndex {
                 parsed.bloom,
             )?);
             Ok(Self {
+                #[cfg(feature = "experimental-word-dictionary")]
+                words: None,
                 #[cfg(feature = "bounded-engine")]
                 compact_directory,
                 #[cfg(feature = "bounded-engine")]
@@ -1459,6 +1620,8 @@ impl DiskIndex {
                 });
             }
             Ok(Self {
+                #[cfg(feature = "experimental-word-dictionary")]
+                words: None,
                 file,
                 verification,
                 binary_payload,
@@ -2369,6 +2532,69 @@ impl DiskIndex {
             })
         })
     }
+    /// Exact search over the dictionary's slot list. Remaining posting groups
+    /// filter it and only terms the dictionary does not answer are verified.
+    #[cfg(feature = "experimental-word-dictionary")]
+    fn word_matches(
+        &self,
+        word: WordFilter,
+        groups: &[Vec<Posting>],
+        verification_terms: &[String],
+        hidden: impl Fn(u32) -> bool,
+    ) -> Result<Vec<u32>> {
+        if groups.iter().any(Vec::is_empty) {
+            return Ok(Vec::new());
+        }
+        let verify: Vec<String> = verification_terms
+            .iter()
+            .filter(|t| !word.covered_terms.contains(t))
+            .cloned()
+            .collect();
+        let mut budget = 256 * 1024usize;
+        let mut posting_pages = posting_pages::Pages::new(groups, &mut budget, self.live_records);
+        let mut cached = Vec::with_capacity(groups.len());
+        for group in groups {
+            let count = group.iter().map(|p| p.count as usize).sum::<usize>();
+            if count <= 4096 && count * 4 <= budget && count < self.len() {
+                cached.push(Some(self.read_small_group(group)?));
+                budget -= count * 4;
+            } else {
+                cached.push(None);
+            }
+        }
+        let mut folded = BTreeMap::<String, String>::new();
+        let mut folded_bytes = 0usize;
+        let mut scratch = QueryTextScratch::default();
+        let mut matched = Vec::new();
+        'slots: for id in word.slots {
+            if hidden(id) || self.deleted(id) {
+                continue;
+            }
+            for (group, cache) in groups.iter().zip(&cached) {
+                let found = match cache {
+                    Some(ids) => ids.binary_search(&id).is_ok(),
+                    None => posting_pages.contains_group(self, group, id)?,
+                };
+                if !found {
+                    continue 'slots;
+                }
+            }
+            if !verify.is_empty() {
+                let include = if self.binary_payload {
+                    self.binary_matches(id, &mut scratch, &verify, &mut folded, &mut folded_bytes)?
+                } else {
+                    let d = self.read_document(id)?.document;
+                    scratch.matches(&d, &verify, &mut folded, &mut folded_bytes)
+                };
+                if !include {
+                    continue;
+                }
+            }
+            matched.push(id);
+        }
+        Ok(matched)
+    }
+
     pub fn matches(
         &self,
         q: &Query,
@@ -2416,7 +2642,17 @@ impl DiskIndex {
         if let Some(key) = &q.linked_to {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
-        for term in &terms {
+        #[cfg(feature = "experimental-word-dictionary")]
+        let word = self.word_filter(&terms, None, None)?;
+        #[cfg_attr(
+            not(feature = "experimental-word-dictionary"),
+            allow(clippy::unused_enumerate_index)
+        )]
+        for (_n, term) in terms.iter().enumerate() {
+            #[cfg(feature = "experimental-word-dictionary")]
+            if word.as_ref().is_some_and(|w| w.covered[_n]) {
+                continue;
+            }
             for gram in grams(term) {
                 let posting = self.one(Term::Gram(q.scope.clone(), gram))?;
                 #[cfg(feature = "experimental-streaming-open")]
@@ -2425,6 +2661,10 @@ impl DiskIndex {
                 }
                 groups.push(posting);
             }
+        }
+        #[cfg(feature = "experimental-word-dictionary")]
+        if let Some(word) = word {
+            return self.word_matches(word, &groups, &verification_terms, hidden);
         }
         groups.sort_by_key(|g| g.iter().map(|p| p.count as u64).sum::<u64>());
         if groups[0].is_empty() {
@@ -2732,7 +2972,17 @@ impl DiskIndex {
         if let Some(key) = &q.linked_to {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
-        for term in &terms {
+        #[cfg(feature = "experimental-word-dictionary")]
+        let word = self.word_filter(&terms, None, None)?;
+        #[cfg_attr(
+            not(feature = "experimental-word-dictionary"),
+            allow(clippy::unused_enumerate_index)
+        )]
+        for (_n, term) in terms.iter().enumerate() {
+            #[cfg(feature = "experimental-word-dictionary")]
+            if word.as_ref().is_some_and(|w| w.covered[_n]) {
+                continue;
+            }
             for gram in grams(term) {
                 let posting = self.one(Term::Gram(q.scope.clone(), gram))?;
                 #[cfg(feature = "experimental-streaming-open")]
@@ -2741,6 +2991,16 @@ impl DiskIndex {
                 }
                 groups.push(posting);
             }
+        }
+        // Ascending exact slots; payloads are not read, so nothing is captured.
+        #[cfg(feature = "experimental-word-dictionary")]
+        if let Some(word) = word {
+            let _ = (visible_total, prune, capture_limit, &capture);
+            let ids = self.word_matches(word, &groups, &verification_terms, &hidden)?;
+            for &id in &ids {
+                emit(id, 0);
+            }
+            return Ok(ids.len());
         }
         groups.sort_by_key(|g| g.iter().map(|p| p.count as u64).sum::<u64>());
         if groups[0].is_empty() {

@@ -1,0 +1,11 @@
+{
+  "documents": 50000,
+  "catalog_sha256": "1191BC106279D1C330C37BF0634EBE11369168A4CB0D3797280608098741CD96",
+  "corpus_sha256_after": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+  "exit_code": 0,
+  "exe_sha256": "DC8E848430F3C3E35CD38014E73752DD2B956C6AFC3E747C39FD04BBF0C13FFC",
+  "catalog": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\docs\\benchmarks\\trwiki-cap200k-20261029-v3-catalog.json",
+  "corpus": "D:\\frunner-corpus\\trwiki-100k-cap200k\\corpus.payload-bench",
+  "corpus_sha256_before": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+  "utc": "2026-11-20T16:06:57.7661742Z"
+}

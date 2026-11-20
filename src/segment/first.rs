@@ -45,6 +45,8 @@ pub(crate) struct Candidates<'a> {
     posting_pages: posting_pages::Pages,
     previous: Option<u32>,
     pub(crate) keys: KeyCursor,
+    #[cfg(feature = "experimental-word-dictionary")]
+    word: Option<(Vec<u32>, usize)>,
 }
 impl<'a> Candidates<'a> {
     pub(crate) fn new_cancellable(
@@ -92,8 +94,18 @@ impl<'a> Candidates<'a> {
         if let Some(key) = &q.linked_to {
             groups.push(index.one(Term::Link(key.clone()))?);
         }
-        for term in &terms {
+        #[cfg(feature = "experimental-word-dictionary")]
+        let word = index.word_filter(&terms, Some(q.offset + q.limit), cancel)?;
+        #[cfg_attr(
+            not(feature = "experimental-word-dictionary"),
+            allow(clippy::unused_enumerate_index)
+        )]
+        for (_n, term) in terms.iter().enumerate() {
             crate::cancel::check(cancel)?;
+            #[cfg(feature = "experimental-word-dictionary")]
+            if word.as_ref().is_some_and(|w| w.covered[_n]) {
+                continue;
+            }
             for gram in grams(term) {
                 groups.push(index.one(Term::Gram(q.scope.clone(), gram))?);
             }
@@ -102,6 +114,33 @@ impl<'a> Candidates<'a> {
             groups = vec![vec![]];
         }
         groups.sort_by_key(|g| g.iter().map(|p| u64::from(p.count)).sum::<u64>());
+        // The exact dictionary slot list replaces the posting seed; every
+        // remaining group (scope/collection, fields, uncovered grams) filters it.
+        #[cfg(feature = "experimental-word-dictionary")]
+        let word = match word {
+            Some(w) => {
+                let slots = if groups.iter().any(Vec::is_empty) {
+                    Vec::new()
+                } else {
+                    w.slots
+                };
+                if slots.len().saturating_mul(4) > *budget {
+                    return Err(Error::Invalid(
+                        "first-page posting workspace allowance".into(),
+                    ));
+                }
+                *budget -= slots.len() * 4;
+                Some((slots, 0usize))
+            }
+            None => None,
+        };
+        #[cfg(feature = "experimental-word-dictionary")]
+        let smallest = if word.is_some() {
+            Vec::new()
+        } else {
+            groups.remove(0)
+        };
+        #[cfg(not(feature = "experimental-word-dictionary"))]
         let smallest = groups.remove(0);
         if smallest.len().saturating_mul(4096) > *budget {
             return Err(Error::Invalid(
@@ -145,7 +184,25 @@ impl<'a> Candidates<'a> {
             posting_pages: posting_pages::Pages::empty(),
             previous: None,
             keys: KeyCursor::default(),
+            #[cfg(feature = "experimental-word-dictionary")]
+            word,
         })
+    }
+    #[cfg(feature = "experimental-word-dictionary")]
+    fn included(&mut self, id: u32) -> Result<bool> {
+        if self.index.deleted(id) || self.mask[id as usize / 64] & (1u64 << (id % 64)) != 0 {
+            return Ok(false);
+        }
+        for (g, cache) in self.groups.iter().zip(&self.cached) {
+            if !if let Some(ids) = cache {
+                ids.binary_search(&id).is_ok()
+            } else {
+                self.posting_pages.contains_group(self.index, g, id)?
+            } {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
     // Optional pages never take admission space from a later mandatory seed.
     pub(crate) fn prepare_pages(&mut self, budget: &mut usize) {
@@ -157,6 +214,26 @@ impl<'a> Candidates<'a> {
         let _profile = crate::timing::span("first.posting_intersection");
         crate::cancel::check(self.cancel)?;
         let mut scanned = 0usize;
+        #[cfg(feature = "experimental-word-dictionary")]
+        if self.word.is_some() {
+            loop {
+                let id = {
+                    let (slots, at) = self.word.as_mut().unwrap();
+                    let Some(&id) = slots.get(*at) else {
+                        return Ok(None);
+                    };
+                    *at += 1;
+                    id
+                };
+                scanned += 1;
+                if scanned.is_multiple_of(64) {
+                    crate::cancel::check(self.cancel)?;
+                }
+                if self.included(id)? {
+                    return Ok(Some(id));
+                }
+            }
+        }
         while let Some(Reverse((id, n))) = self.heap.pop() {
             scanned += 1;
             if scanned.is_multiple_of(64) {
@@ -213,7 +290,14 @@ impl<'a> Verifier<'a> {
         cancel: Option<&'a crate::CancelToken>,
     ) -> Result<Self> {
         let terms = DiskIndex::query_terms(q);
-        let terms = index.verification_terms(q, &terms)?.into_owned();
+        #[cfg_attr(not(feature = "experimental-word-dictionary"), allow(unused_mut))]
+        let mut terms = index.verification_terms(q, &terms)?.into_owned();
+        #[cfg(feature = "experimental-word-dictionary")]
+        {
+            // Candidates for the same handle, query and limit proved these exactly.
+            let covered = index.word_covered_terms(q, Some(q.offset + q.limit))?;
+            terms.retain(|t| !covered.contains(t));
+        }
         let scratch = QueryTextScratch {
             reuse_crc: execution.reuse_validated_source_crc
                 && index.source_references
