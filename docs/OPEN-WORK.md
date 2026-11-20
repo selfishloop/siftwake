@@ -1,5 +1,12 @@
 # Siftwake açık işler
 
+20 Kasım — Sözlük ve mtime sütunu bakımda kendiliğinden üretiliyor (opt-in).
+50k akışlı ingest, sınırlı bellekli kurucu: commit gecikmesi aynı, bakım
+5,4 s → 21–22 s, disk 307,7 → 386,3 MB, nadir AND ilk 50 82–84 → 5,7–6,5 ms.
+Bakım dahil tepe private commit 15,7–16,1 → 17,6–18,5 MiB (bellek içi kurucu
+165–166 MiB'tı). Çıktı bayt bayt aynı. Bakım süresi ve yazma sırasında üretim
+açık. [Rapor](DERIVED-INGEST-50K-20261120.md)
+
 20 Kasım — Motor içi mtime sıralaması (opt-in, SWORD001, `search_recent`).
 C ABI realistic slotunda (11 run, 50k) sırasız, sıralı N50 ve N200 özetleri
 dört kolda aynı. Sıralı N50/N200 30 ms kapısında 40/41; `kendisine çıkacağını`

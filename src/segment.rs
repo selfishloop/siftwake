@@ -39,6 +39,8 @@ mod term_pages;
 #[cfg(feature = "experimental-word-dictionary")]
 pub(crate) mod words;
 #[cfg(feature = "experimental-word-dictionary")]
+pub(crate) mod words_build;
+#[cfg(feature = "experimental-word-dictionary")]
 pub use words::WordBuildStats;
 
 /// Per-run outcome of the experimental word dictionary for one query.

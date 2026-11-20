@@ -14,17 +14,19 @@
 use super::{DiskIndex, Error, File, Path, Result, read_at};
 use crate::access::TrackedMutex as Mutex;
 use crate::format::crc;
+#[cfg(test)]
 use std::collections::{BTreeMap, HashMap};
+#[cfg(test)]
 use std::io::Write;
 
-const MAGIC: &[u8; 8] = b"SWWRD002";
-const VERSION: u32 = 2;
-const BLOCK: u64 = 64 * 1024;
-const HEADER: u64 = 128;
-const GRAM_ENTRY: u64 = 32;
-const FENCE_ENTRY: u64 = 16;
-const CHUNK: u64 = 128;
-const MAX_GRAM_BYTES: usize = 12;
+pub(super) const MAGIC: &[u8; 8] = b"SWWRD002";
+pub(super) const VERSION: u32 = 2;
+pub(super) const BLOCK: u64 = 64 * 1024;
+pub(super) const HEADER: u64 = 128;
+pub(super) const GRAM_ENTRY: u64 = 32;
+pub(super) const FENCE_ENTRY: u64 = 16;
+pub(super) const CHUNK: u64 = 128;
+pub(super) const MAX_GRAM_BYTES: usize = 12;
 pub(crate) const SUFFIX: &str = "words.idx";
 /// A term whose rarest trigram names more dictionary tokens stays on the
 /// existing trigram/early-exit path.
@@ -96,7 +98,7 @@ fn u64_at(b: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(b[at..at + 8].try_into().unwrap())
 }
 
-fn put_varint(out: &mut Vec<u8>, mut value: u64) {
+pub(super) fn put_varint(out: &mut Vec<u8>, mut value: u64) {
     while value >= 0x80 {
         out.push((value as u8) | 0x80);
         value >>= 7;
@@ -146,6 +148,7 @@ fn read_sorted(
     Ok(())
 }
 
+#[cfg(test)]
 fn put_sorted(out: &mut Vec<u8>, values: &[u32]) {
     let mut previous = None;
     for &v in values {
@@ -157,7 +160,7 @@ fn put_sorted(out: &mut Vec<u8>, values: &[u32]) {
     }
 }
 
-fn token_grams(token: &str) -> Vec<String> {
+pub(super) fn token_grams(token: &str) -> Vec<String> {
     crate::index::grams(token).into_iter().collect()
 }
 
@@ -495,8 +498,20 @@ impl WordIndex {
     }
 }
 
-/// Build from the run's own checked documents and publish atomically.
+/// Build from the run's own checked documents and publish atomically,
+/// with bounded memory.
 pub(crate) fn build(index: &DiskIndex, path: &Path, binding: Binding) -> Result<WordBuildStats> {
+    super::words_build::build(index, path, binding, super::words_build::SORT_BUDGET)
+}
+
+/// Reference builder that holds the whole run in memory. Tests compare the
+/// bounded builder against it byte for byte.
+#[cfg(test)]
+pub(crate) fn build_in_memory(
+    index: &DiskIndex,
+    path: &Path,
+    binding: Binding,
+) -> Result<WordBuildStats> {
     if binding.slots != index.len() as u64 {
         return Err(Error::Invalid("word dictionary slot binding".into()));
     }
@@ -673,9 +688,11 @@ pub(crate) fn build(index: &DiskIndex, path: &Path, binding: Binding) -> Result<
     Ok(stats)
 }
 
+#[cfg(test)]
 trait EntryRef {
     fn entry_ref_or_insert(&mut self, key: &str) -> &mut Vec<u32>;
 }
+#[cfg(test)]
 impl EntryRef for HashMap<String, Vec<u32>> {
     fn entry_ref_or_insert(&mut self, key: &str) -> &mut Vec<u32> {
         if !self.contains_key(key) {

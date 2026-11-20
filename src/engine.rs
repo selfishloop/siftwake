@@ -8,6 +8,8 @@ use crate::{
 };
 mod background_revision;
 mod content_support;
+#[cfg(feature = "experimental-word-dictionary")]
+mod derived;
 pub(crate) mod maintenance;
 #[cfg(feature = "experimental-paged-metadata")]
 mod open_masks;
@@ -430,6 +432,8 @@ pub struct Database {
     light_flush: Option<light_flush::Pending>,
     #[cfg(feature = "bounded-engine")]
     write_profile: Option<profile::CaptureHandle>,
+    #[cfg(feature = "experimental-word-dictionary")]
+    derived: derived::State,
 }
 
 fn open_source(dir: &Path, source: Source, legacy_unknown: bool) -> Result<Run> {
@@ -1601,6 +1605,8 @@ impl Database {
             light_flush: None,
             #[cfg(feature = "bounded-engine")]
             write_profile: None,
+            #[cfg(feature = "experimental-word-dictionary")]
+            derived: derived::State::default(),
         };
         if !deferred {
             crate::reclaim::collect_open_temporaries(&db.dir)?;
@@ -3074,6 +3080,10 @@ impl Database {
         if self.light_flush_ready(false)? {
             return Ok(true);
         }
+        #[cfg(feature = "experimental-word-dictionary")]
+        if self.collect_derived(false)? {
+            return Ok(true);
+        }
         if self.poll_compaction()?
             || self.collect_background_revision()?
             || self.schedule_background_revision()?
@@ -3090,6 +3100,11 @@ impl Database {
         if self.start_light_flush()? {
             return Ok(true);
         }
+        // Lowest priority: never delays flush, merge or revision work.
+        #[cfg(feature = "experimental-word-dictionary")]
+        if self.start_derived()? {
+            return Ok(true);
+        }
         Ok(false)
     }
     /// One synchronous idle notification drains flush/merge/revision jobs and
@@ -3101,6 +3116,8 @@ impl Database {
         while self.start_compaction()? {
             self.wait_for_compaction()?;
         }
+        #[cfg(feature = "experimental-word-dictionary")]
+        self.drain_derived()?;
         // Advance above abandoned unpublished IDs before collecting their files.
         // This preserves allocator high-water safety without a new disk counter.
         let id = self.allocate()?;
@@ -3180,6 +3197,8 @@ impl Drop for Database {
         if let Some(job) = self.job.take() {
             let _ = job.handle.join();
         }
+        #[cfg(feature = "experimental-word-dictionary")]
+        self.finish_derived_on_close();
         self.background_revision.finish_on_close();
     }
 }

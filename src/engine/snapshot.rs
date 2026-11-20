@@ -803,6 +803,11 @@ impl Database {
             light_flush: None,
             #[cfg(feature = "bounded-engine")]
             write_profile: None,
+            #[cfg(feature = "experimental-word-dictionary")]
+            derived: super::derived::State {
+                disabled: true,
+                ..Default::default()
+            },
         };
         #[cfg(feature = "bounded-engine")]
         if self.write_profile.is_some() {
