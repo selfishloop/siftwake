@@ -49,6 +49,8 @@ pub mod timing;
 mod wal_delta;
 #[cfg(feature = "experimental-write-buffer-budget")]
 pub mod write_budget;
+#[cfg(feature = "experimental-mtime-order")]
+pub use engine::OrderIndexReport;
 #[cfg(feature = "experimental-word-dictionary")]
 pub use engine::WordIndexReport;
 #[cfg(feature = "bounded-engine")]

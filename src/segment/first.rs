@@ -47,6 +47,8 @@ pub(crate) struct Candidates<'a> {
     pub(crate) keys: KeyCursor,
     #[cfg(feature = "experimental-word-dictionary")]
     word: Option<(Vec<u32>, usize)>,
+    #[cfg(feature = "experimental-mtime-order")]
+    bits: Option<Vec<u64>>,
 }
 impl<'a> Candidates<'a> {
     pub(crate) fn new_cancellable(
@@ -56,6 +58,34 @@ impl<'a> Candidates<'a> {
         budget: &mut usize,
         cancel: Option<&'a crate::CancelToken>,
     ) -> Result<Self> {
+        Self::build(index, q, mask, budget, cancel, false)
+    }
+    /// Membership tester for ranked pages: without a dictionary slot list, no
+    /// posting becomes a seed and every group stays for `included`.
+    #[cfg(feature = "experimental-mtime-order")]
+    pub(crate) fn new_probe(
+        index: &'a DiskIndex,
+        q: &Query,
+        mask: &'a [u64],
+        budget: &mut usize,
+        cancel: Option<&'a crate::CancelToken>,
+    ) -> Result<Self> {
+        Self::build(index, q, mask, budget, cancel, true)
+    }
+    #[cfg(feature = "experimental-mtime-order")]
+    pub(crate) fn word_mode(&self) -> bool {
+        self.word.is_some()
+    }
+    fn build(
+        index: &'a DiskIndex,
+        q: &Query,
+        mask: &'a [u64],
+        budget: &mut usize,
+        cancel: Option<&'a crate::CancelToken>,
+        probe: bool,
+    ) -> Result<Self> {
+        #[cfg(not(feature = "experimental-word-dictionary"))]
+        let _ = probe;
         #[cfg(feature = "diagnostic-timing")]
         let _profile = crate::timing::span("first.posting_setup");
         crate::cancel::check(cancel)?;
@@ -135,13 +165,32 @@ impl<'a> Candidates<'a> {
             None => None,
         };
         #[cfg(feature = "experimental-word-dictionary")]
-        let smallest = if word.is_some() {
+        let smallest = if word.is_some() || probe {
             Vec::new()
         } else {
             groups.remove(0)
         };
         #[cfg(not(feature = "experimental-word-dictionary"))]
         let smallest = groups.remove(0);
+        // A ranked walk visits slots out of key order. The most selective group
+        // becomes a bitset so most rejections need no posting page.
+        #[cfg(feature = "experimental-mtime-order")]
+        let bits = if probe && word.is_none() && !groups.is_empty() {
+            let n = groups[0].iter().map(|p| p.count as usize).sum::<usize>();
+            if n * 4 + index.len() / 8 <= *budget {
+                let ids = index.read_small_group(&groups.remove(0))?;
+                *budget -= n * 4 + index.len() / 8;
+                let mut bits = vec![0u64; index.len().div_ceil(64)];
+                for id in ids {
+                    bits[id as usize / 64] |= 1 << (id % 64);
+                }
+                Some(bits)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         if smallest.len().saturating_mul(4096) > *budget {
             return Err(Error::Invalid(
                 "first-page posting workspace allowance".into(),
@@ -186,11 +235,21 @@ impl<'a> Candidates<'a> {
             keys: KeyCursor::default(),
             #[cfg(feature = "experimental-word-dictionary")]
             word,
+            #[cfg(feature = "experimental-mtime-order")]
+            bits,
         })
     }
     #[cfg(feature = "experimental-word-dictionary")]
-    fn included(&mut self, id: u32) -> Result<bool> {
+    pub(crate) fn included(&mut self, id: u32) -> Result<bool> {
         if self.index.deleted(id) || self.mask[id as usize / 64] & (1u64 << (id % 64)) != 0 {
+            return Ok(false);
+        }
+        #[cfg(feature = "experimental-mtime-order")]
+        if self
+            .bits
+            .as_ref()
+            .is_some_and(|b| b[id as usize / 64] & (1u64 << (id % 64)) == 0)
+        {
             return Ok(false);
         }
         for (g, cache) in self.groups.iter().zip(&self.cached) {

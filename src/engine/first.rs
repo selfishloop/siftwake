@@ -772,6 +772,184 @@ impl Database {
     }
 }
 
+/// One ranked candidate: `mtime DESC, key ASC`, then source and slot.
+#[cfg(feature = "experimental-mtime-order")]
+type Ranked = (std::cmp::Reverse<i64>, Key, usize, u32);
+
+/// Per-source stream of verified hits in rank order.
+#[cfg(feature = "experimental-mtime-order")]
+enum RankStream<'a> {
+    /// Every verified hit of the source, already sorted.
+    Sorted(std::vec::IntoIter<Ranked>),
+    /// Walk the run's mtime order; stop as soon as enough hits are merged.
+    Walk(Box<Walker<'a>>),
+}
+
+#[cfg(feature = "experimental-mtime-order")]
+struct Walker<'a> {
+    source: usize,
+    order: &'a [u32],
+    mtime: &'a [i64],
+    at: usize,
+    probe: Candidates<'a>,
+    verifier: Verifier<'a>,
+}
+
+#[cfg(feature = "experimental-mtime-order")]
+impl RankStream<'_> {
+    fn next(&mut self, token: Option<&CancelToken>) -> Result<Option<Ranked>> {
+        match self {
+            Self::Sorted(items) => Ok(items.next()),
+            Self::Walk(walker) => {
+                let Walker {
+                    source,
+                    order,
+                    mtime,
+                    at,
+                    probe,
+                    verifier,
+                } = walker.as_mut();
+                while let Some(&id) = order.get(*at) {
+                    *at += 1;
+                    if (*at).is_multiple_of(64) {
+                        crate::cancel::check(token)?;
+                    }
+                    if !probe.included(id)? || !verifier.one(id)? {
+                        continue;
+                    }
+                    let key = probe.key(id)?;
+                    return Ok(Some((
+                        std::cmp::Reverse(mtime[id as usize]),
+                        key,
+                        *source,
+                        id,
+                    )));
+                }
+                Ok(None)
+            }
+        }
+    }
+}
+
+#[cfg(feature = "experimental-mtime-order")]
+impl Database {
+    /// Experimental ranked first page: newest `fields.mtime` first, ties by
+    /// key, offset 0 and limit 1..200. Same matching and visibility as
+    /// `search_first`. A run without an order cache is ranked exhaustively.
+    pub fn search_recent(&self, q: &Query) -> Result<FirstPage> {
+        self.search_recent_mode(q, None)
+    }
+    pub fn search_recent_cancellable(&self, q: &Query, token: &CancelToken) -> Result<FirstPage> {
+        self.search_recent_mode(q, Some(token))
+    }
+    fn search_recent_mode(&self, q: &Query, token: Option<&CancelToken>) -> Result<FirstPage> {
+        validate(q, SearchExecution::default(), true)?;
+        let _reader = self.maintenance_activity.read();
+        self.first_ready(token)?;
+        let masks = (0..self.runs.len())
+            .map(|n| {
+                crate::cancel::check(token)?;
+                self.first_mask(n)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut streams = Vec::with_capacity(self.runs.len() + 1);
+        for (n, run) in self.runs.iter().enumerate() {
+            crate::cancel::check(token)?;
+            let index = &run.index;
+            let mut budget = 512 * 1024;
+            let columns = index.order_columns()?;
+            let mut probe = Candidates::new_probe(index, q, &masks[n], &mut budget, token)?;
+            let mut verifier =
+                Verifier::new_cancellable(index, q, SearchExecution::default(), token)?;
+            match columns {
+                Some(c) if !probe.word_mode() => {
+                    probe.prepare_pages(&mut budget);
+                    streams.push(RankStream::Walk(Box::new(Walker {
+                        source: n,
+                        order: &c.order,
+                        mtime: &c.mtime,
+                        at: 0,
+                        probe,
+                        verifier,
+                    })));
+                }
+                _ => {
+                    // Exact dictionary set, or no order cache: rank every hit.
+                    let mut cursor = if probe.word_mode() {
+                        probe
+                    } else {
+                        Candidates::new_cancellable(index, q, &masks[n], &mut budget, token)?
+                    };
+                    cursor.prepare_pages(&mut budget);
+                    let mut items = Vec::new();
+                    while let Some(id) = cursor.next()? {
+                        crate::cancel::check(token)?;
+                        if !verifier.one(id)? {
+                            continue;
+                        }
+                        let mtime = match columns {
+                            Some(c) => c.mtime[id as usize],
+                            None => crate::segment::order::document_mtime(
+                                &index.read_selected_document(id)?.document.fields,
+                            ),
+                        };
+                        items.push((std::cmp::Reverse(mtime), cursor.key(id)?, n, id));
+                    }
+                    items.sort_unstable();
+                    streams.push(RankStream::Sorted(items.into_iter()));
+                }
+            }
+        }
+        let delta = self.runs.len();
+        let mut items = Vec::new();
+        for key in self.first_delta(q, token, None)? {
+            crate::cancel::check(token)?;
+            let key = key.as_ref().clone();
+            let stored = self
+                .get(&key)?
+                .ok_or_else(|| Error::Corrupt("missing delta hit".into()))?;
+            let mtime = crate::segment::order::document_mtime(&stored.document.fields);
+            items.push((std::cmp::Reverse(mtime), key, delta, 0));
+        }
+        items.sort_unstable();
+        streams.push(RankStream::Sorted(items.into_iter()));
+
+        let mut heap = BinaryHeap::new();
+        for (n, stream) in streams.iter_mut().enumerate() {
+            if let Some(item) = stream.next(token)? {
+                heap.push(Reverse((item, n)));
+            }
+        }
+        let mut hits = Vec::with_capacity(q.limit);
+        while let Some(Reverse(((_, key, source, id), n))) = heap.pop() {
+            crate::cancel::check(token)?;
+            hits.push(if source == delta {
+                self.get(&key)?
+                    .ok_or_else(|| Error::Corrupt("missing delta hit".into()))?
+            } else {
+                self.runs[source].index.read_selected_document(id)?
+            });
+            if hits.len() == q.limit {
+                return Ok(FirstPage {
+                    total: MatchTotal::AtLeast(q.limit),
+                    sequence: self.sequence,
+                    hits,
+                    validation: ValidationStatus::Verified,
+                });
+            }
+            if let Some(item) = streams[n].next(token)? {
+                heap.push(Reverse((item, n)));
+            }
+        }
+        Ok(FirstPage {
+            total: MatchTotal::Exact(hits.len()),
+            sequence: self.sequence,
+            hits,
+            validation: ValidationStatus::Verified,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

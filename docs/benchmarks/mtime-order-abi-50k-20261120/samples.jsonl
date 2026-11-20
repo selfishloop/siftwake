@@ -1,0 +1,1242 @@
+{"arm":"base","block":0,"documents":50000,"first_digest":1931984722,"first_ranked_query_ms":396.6162,"open_ms":242.1796,"order_index_bytes":0,"phase":"open","private_bytes_after_first":7155712,"word_index_bytes":0}
+{"arm":"base","block":0,"digests":[[1135106351,1931984722,102470019],[1692721009,1616778078,1634056561],[557314970,674452763,807830488],[1451084417,2950168667,2480110946],[1723389874,1364686909,2864299743],[2600273015,2711187716,434968113],[4101176663,764549849,3845787926],[3654698114,2149584638,3775358447],[1754339237,1470662133,1850410426],[1824429861,3599545273,3917591972],[3573829165,1641576651,83532305],[1673455530,1810103363,960039491],[3217737460,1137517554,2968085446],[2712916891,427359227,1854908053],[1096210692,643547281,1271700985],[1519941535,227020501,470646790],[1405909900,2126805393,2767256303],[3476505664,794015488,1122770147],[30313626,1034431950,792532310],[361062771,2954650583,1870164379],[3321587841,4096076672,4096076672],[3912283725,1434264911,1434264911],[2703184778,1100716929,1931667481],[1813186118,1636299983,1636299983],[3207914133,1282539185,1282539185],[1334096250,2006665885,2006665885],[4099919580,3954002648,1059243215],[169327646,64865088,1732261970],[1543287142,1645815856,570926906],[897477376,3073051360,3073051360],[998616125,2632747953,1132496474],[524506609,2595100951,2595100951],[2716014328,2716014328,2716014328],[2408481125,3160318334,3160318334],[2198703150,2288472083,2288472083],[3920334147,307154618,3034020013],[3194223169,2826208974,4254082304],[2784606876,2805323989,540311469],[4207604952,1182453253,1182453253],[2128223193,2128223193,2128223193],[2128223193,2128223193,2128223193]],"phase":"digests"}
+{"arm":"base","block":0,"case":0,"phase":"sample","ranked200_ms":395.8704,"ranked50_ms":406.4476,"round":0,"text":"olduğu","unranked_ms":4.0894}
+{"arm":"base","block":0,"case":17,"phase":"sample","ranked200_ms":30.1728,"ranked50_ms":28.9062,"round":0,"text":"joseph","unranked_ms":3.4795999999999996}
+{"arm":"base","block":0,"case":34,"phase":"sample","ranked200_ms":196.2129,"ranked50_ms":193.3338,"round":0,"text":"kendisine çıkacağını","unranked_ms":94.27879999999999}
+{"arm":"base","block":0,"case":10,"phase":"sample","ranked200_ms":352.70279999999997,"ranked50_ms":339.2151,"round":0,"text":"isimli","unranked_ms":9.2612}
+{"arm":"base","block":0,"case":27,"phase":"sample","ranked200_ms":94.3784,"ranked50_ms":92.8356,"round":0,"text":"ilçesine köyleri","unranked_ms":8.594600000000002}
+{"arm":"base","block":0,"case":3,"phase":"sample","ranked200_ms":555.6789,"ranked50_ms":577.0074,"round":0,"text":"arasında","unranked_ms":5.9712000000000005}
+{"arm":"base","block":0,"case":20,"phase":"sample","ranked200_ms":6.9279,"ranked50_ms":7.269699999999999,"round":0,"text":"furlong","unranked_ms":9.552200000000001}
+{"arm":"base","block":0,"case":37,"phase":"sample","ranked200_ms":724.7624000000001,"ranked50_ms":730.1877,"round":0,"text":"id","unranked_ms":1.167}
+{"arm":"base","block":0,"case":13,"phase":"sample","ranked200_ms":114.8767,"ranked50_ms":110.3671,"round":0,"text":"akarsu","unranked_ms":15.6112}
+{"arm":"base","block":0,"case":30,"phase":"sample","ranked200_ms":288.298,"ranked50_ms":290.7927,"round":0,"text":"kısım dişli","unranked_ms":127.73780000000001}
+{"arm":"base","block":0,"case":6,"phase":"sample","ranked200_ms":391.52959999999996,"ranked50_ms":394.7186,"round":0,"text":"görenler","unranked_ms":8.817200000000001}
+{"arm":"base","block":0,"case":23,"phase":"sample","ranked200_ms":252.60729999999998,"ranked50_ms":253.83270000000002,"round":0,"text":"yanıklarda","unranked_ms":115.3229}
+{"arm":"base","block":0,"case":40,"phase":"sample","ranked200_ms":2.0029000000000003,"ranked50_ms":2.3356000000000003,"round":0,"text":"transubstantiationz","unranked_ms":6.0742}
+{"arm":"base","block":0,"case":16,"phase":"sample","ranked200_ms":203.1623,"ranked50_ms":198.2351,"round":0,"text":"üreticisi","unranked_ms":44.9107}
+{"arm":"base","block":0,"case":33,"phase":"sample","ranked200_ms":67.0504,"ranked50_ms":66.2058,"round":0,"text":"oyuncudur atlanta","unranked_ms":51.7138}
+{"arm":"base","block":0,"case":9,"phase":"sample","ranked200_ms":299.63640000000004,"ranked50_ms":298.0209,"round":0,"text":"toplam","unranked_ms":3.8019}
+{"arm":"base","block":0,"case":26,"phase":"sample","ranked200_ms":176.4856,"ranked50_ms":172.1788,"round":0,"text":"yüklük","unranked_ms":23.622600000000002}
+{"arm":"base","block":0,"case":2,"phase":"sample","ranked200_ms":414.07300000000004,"ranked50_ms":409.0449,"round":0,"text":"ayrıca","unranked_ms":3.8746}
+{"arm":"base","block":0,"case":19,"phase":"sample","ranked200_ms":103.11869999999999,"ranked50_ms":100.4109,"round":0,"text":"protest","unranked_ms":7.7316}
+{"arm":"base","block":0,"case":36,"phase":"sample","ranked200_ms":778.2909999999999,"ranked50_ms":744.6641000000001,"round":0,"text":"if","unranked_ms":2.0374}
+{"arm":"base","block":0,"case":12,"phase":"sample","ranked200_ms":339.1148,"ranked50_ms":339.4176,"round":0,"text":"ölümü","unranked_ms":5.4805}
+{"arm":"base","block":0,"case":29,"phase":"sample","ranked200_ms":6.787,"ranked50_ms":7.6579,"round":0,"text":"chicago studio","unranked_ms":9.051}
+{"arm":"base","block":0,"case":5,"phase":"sample","ranked200_ms":339.31640000000004,"ranked50_ms":333.7778,"round":0,"text":"sanat","unranked_ms":3.8284000000000002}
+{"arm":"base","block":0,"case":22,"phase":"sample","ranked200_ms":331.79429999999996,"ranked50_ms":331.289,"round":0,"text":"ormanların","unranked_ms":105.3015}
+{"arm":"base","block":0,"case":39,"phase":"sample","ranked200_ms":0.1116,"ranked50_ms":0.1211,"round":0,"text":"qzxkvwnever","unranked_ms":1.3915}
+{"arm":"base","block":0,"case":15,"phase":"sample","ranked200_ms":299.615,"ranked50_ms":290.1402,"round":0,"text":"çalışmalarıyla","unranked_ms":95.3602}
+{"arm":"base","block":0,"case":32,"phase":"sample","ranked200_ms":92.52720000000001,"ranked50_ms":92.7988,"round":0,"text":"İnternetten hazinem","unranked_ms":62.0602}
+{"arm":"base","block":0,"case":8,"phase":"sample","ranked200_ms":349.1746,"ranked50_ms":379.2175,"round":0,"text":"ikinci","unranked_ms":4.0352}
+{"arm":"base","block":0,"case":25,"phase":"sample","ranked200_ms":15.325099999999999,"ranked50_ms":15.9053,"round":0,"text":"timmy","unranked_ms":21.51}
+{"arm":"base","block":0,"case":1,"phase":"sample","ranked200_ms":376.027,"ranked50_ms":382.3881,"round":0,"text":"büyük","unranked_ms":3.3023000000000002}
+{"arm":"base","block":0,"case":18,"phase":"sample","ranked200_ms":233.6279,"ranked50_ms":227.81019999999998,"round":0,"text":"leyla","unranked_ms":67.6949}
+{"arm":"base","block":0,"case":35,"phase":"sample","ranked200_ms":542.4244,"ranked50_ms":561.5294,"round":0,"text":"ve","unranked_ms":0.8251000000000001}
+{"arm":"base","block":0,"case":11,"phase":"sample","ranked200_ms":175.5068,"ranked50_ms":174.8768,"round":0,"text":"öldürür","unranked_ms":32.964800000000004}
+{"arm":"base","block":0,"case":28,"phase":"sample","ranked200_ms":218.6977,"ranked50_ms":212.0388,"round":0,"text":"geldiği buldu","unranked_ms":51.3804}
+{"arm":"base","block":0,"case":4,"phase":"sample","ranked200_ms":402.6631,"ranked50_ms":387.4128,"round":0,"text":"birlikte","unranked_ms":5.1926000000000005}
+{"arm":"base","block":0,"case":21,"phase":"sample","ranked200_ms":32.1326,"ranked50_ms":31.266000000000002,"round":0,"text":"korkaklığa","unranked_ms":37.8293}
+{"arm":"base","block":0,"case":38,"phase":"sample","ranked200_ms":308.577,"ranked50_ms":268.8605,"round":0,"text":"zx","unranked_ms":116.3749}
+{"arm":"base","block":0,"case":14,"phase":"sample","ranked200_ms":49.8439,"ranked50_ms":53.575900000000004,"round":0,"text":"demokratik","unranked_ms":7.003900000000001}
+{"arm":"base","block":0,"case":31,"phase":"sample","ranked200_ms":27.4018,"ranked50_ms":26.1067,"round":0,"text":"güzeli zafer","unranked_ms":24.733600000000003}
+{"arm":"base","block":0,"case":7,"phase":"sample","ranked200_ms":89.96079999999999,"ranked50_ms":101.0168,"round":0,"text":"millî","unranked_ms":2.2379000000000002}
+{"arm":"base","block":0,"case":24,"phase":"sample","ranked200_ms":166.65540000000001,"ranked50_ms":163.722,"round":0,"text":"külliyatı","unranked_ms":75.9805}
+{"arm":"base","block":0,"case":13,"phase":"sample","ranked200_ms":89.734,"ranked50_ms":86.5296,"round":1,"text":"akarsu","unranked_ms":11.142199999999999}
+{"arm":"base","block":0,"case":30,"phase":"sample","ranked200_ms":228.5981,"ranked50_ms":226.65009999999998,"round":1,"text":"kısım dişli","unranked_ms":93.6853}
+{"arm":"base","block":0,"case":6,"phase":"sample","ranked200_ms":310.11499999999995,"ranked50_ms":311.517,"round":1,"text":"görenler","unranked_ms":6.1476}
+{"arm":"base","block":0,"case":23,"phase":"sample","ranked200_ms":207.6792,"ranked50_ms":200.4285,"round":1,"text":"yanıklarda","unranked_ms":85.52550000000001}
+{"arm":"base","block":0,"case":40,"phase":"sample","ranked200_ms":1.6172,"ranked50_ms":1.8898000000000001,"round":1,"text":"transubstantiationz","unranked_ms":5.0103}
+{"arm":"base","block":0,"case":16,"phase":"sample","ranked200_ms":159.7435,"ranked50_ms":159.7363,"round":1,"text":"üreticisi","unranked_ms":36.521499999999996}
+{"arm":"base","block":0,"case":33,"phase":"sample","ranked200_ms":51.1641,"ranked50_ms":53.3874,"round":1,"text":"oyuncudur atlanta","unranked_ms":46.3084}
+{"arm":"base","block":0,"case":9,"phase":"sample","ranked200_ms":240.55190000000002,"ranked50_ms":231.7313,"round":1,"text":"toplam","unranked_ms":2.5574}
+{"arm":"base","block":0,"case":26,"phase":"sample","ranked200_ms":142.9293,"ranked50_ms":140.2947,"round":1,"text":"yüklük","unranked_ms":18.5838}
+{"arm":"base","block":0,"case":2,"phase":"sample","ranked200_ms":321.853,"ranked50_ms":326.83889999999997,"round":1,"text":"ayrıca","unranked_ms":2.8404}
+{"arm":"base","block":0,"case":19,"phase":"sample","ranked200_ms":85.62440000000001,"ranked50_ms":78.0772,"round":1,"text":"protest","unranked_ms":5.9877}
+{"arm":"base","block":0,"case":36,"phase":"sample","ranked200_ms":567.9433,"ranked50_ms":554.9535,"round":1,"text":"if","unranked_ms":1.7082}
+{"arm":"base","block":0,"case":12,"phase":"sample","ranked200_ms":257.1976,"ranked50_ms":262.2166,"round":1,"text":"ölümü","unranked_ms":3.0502}
+{"arm":"base","block":0,"case":29,"phase":"sample","ranked200_ms":5.2555,"ranked50_ms":5.1542,"round":1,"text":"chicago studio","unranked_ms":8.0373}
+{"arm":"base","block":0,"case":5,"phase":"sample","ranked200_ms":262.1576,"ranked50_ms":257.7928,"round":1,"text":"sanat","unranked_ms":3.8448}
+{"arm":"base","block":0,"case":22,"phase":"sample","ranked200_ms":254.1889,"ranked50_ms":257.8718,"round":1,"text":"ormanların","unranked_ms":77.0851}
+{"arm":"base","block":0,"case":39,"phase":"sample","ranked200_ms":0.1014,"ranked50_ms":0.0992,"round":1,"text":"qzxkvwnever","unranked_ms":1.156}
+{"arm":"base","block":0,"case":15,"phase":"sample","ranked200_ms":223.3689,"ranked50_ms":222.4648,"round":1,"text":"çalışmalarıyla","unranked_ms":66.51559999999999}
+{"arm":"base","block":0,"case":32,"phase":"sample","ranked200_ms":69.38669999999999,"ranked50_ms":72.17949999999999,"round":1,"text":"İnternetten hazinem","unranked_ms":45.9197}
+{"arm":"base","block":0,"case":8,"phase":"sample","ranked200_ms":268.3791,"ranked50_ms":269.2858,"round":1,"text":"ikinci","unranked_ms":3.6318}
+{"arm":"base","block":0,"case":25,"phase":"sample","ranked200_ms":11.9963,"ranked50_ms":11.0749,"round":1,"text":"timmy","unranked_ms":13.0864}
+{"arm":"base","block":0,"case":1,"phase":"sample","ranked200_ms":288.3989,"ranked50_ms":288.1531,"round":1,"text":"büyük","unranked_ms":2.1212}
+{"arm":"base","block":0,"case":18,"phase":"sample","ranked200_ms":183.3787,"ranked50_ms":180.0504,"round":1,"text":"leyla","unranked_ms":50.8581}
+{"arm":"base","block":0,"case":35,"phase":"sample","ranked200_ms":417.7321,"ranked50_ms":415.2025,"round":1,"text":"ve","unranked_ms":0.6288}
+{"arm":"base","block":0,"case":11,"phase":"sample","ranked200_ms":140.7862,"ranked50_ms":138.5341,"round":1,"text":"öldürür","unranked_ms":24.5739}
+{"arm":"base","block":0,"case":28,"phase":"sample","ranked200_ms":171.05020000000002,"ranked50_ms":166.2813,"round":1,"text":"geldiği buldu","unranked_ms":33.739900000000006}
+{"arm":"base","block":0,"case":4,"phase":"sample","ranked200_ms":286.041,"ranked50_ms":290.65590000000003,"round":1,"text":"birlikte","unranked_ms":4.0684}
+{"arm":"base","block":0,"case":21,"phase":"sample","ranked200_ms":23.377,"ranked50_ms":22.3801,"round":1,"text":"korkaklığa","unranked_ms":26.809199999999997}
+{"arm":"base","block":0,"case":38,"phase":"sample","ranked200_ms":200.30790000000002,"ranked50_ms":201.937,"round":1,"text":"zx","unranked_ms":77.2885}
+{"arm":"base","block":0,"case":14,"phase":"sample","ranked200_ms":49.160500000000006,"ranked50_ms":48.5574,"round":1,"text":"demokratik","unranked_ms":5.3740000000000006}
+{"arm":"base","block":0,"case":31,"phase":"sample","ranked200_ms":25.0342,"ranked50_ms":26.6022,"round":1,"text":"güzeli zafer","unranked_ms":24.1892}
+{"arm":"base","block":0,"case":7,"phase":"sample","ranked200_ms":87.2834,"ranked50_ms":85.0443,"round":1,"text":"millî","unranked_ms":1.8597}
+{"arm":"base","block":0,"case":24,"phase":"sample","ranked200_ms":161.2363,"ranked50_ms":161.452,"round":1,"text":"külliyatı","unranked_ms":70.6697}
+{"arm":"base","block":0,"case":0,"phase":"sample","ranked200_ms":305.7036,"ranked50_ms":307.1171,"round":1,"text":"olduğu","unranked_ms":3.2144}
+{"arm":"base","block":0,"case":17,"phase":"sample","ranked200_ms":23.1413,"ranked50_ms":22.613,"round":1,"text":"joseph","unranked_ms":2.8600000000000003}
+{"arm":"base","block":0,"case":34,"phase":"sample","ranked200_ms":154.333,"ranked50_ms":153.1051,"round":1,"text":"kendisine çıkacağını","unranked_ms":68.8654}
+{"arm":"base","block":0,"case":10,"phase":"sample","ranked200_ms":263.0964,"ranked50_ms":260.3121,"round":1,"text":"isimli","unranked_ms":5.5877}
+{"arm":"base","block":0,"case":27,"phase":"sample","ranked200_ms":72.6613,"ranked50_ms":70.287,"round":1,"text":"ilçesine köyleri","unranked_ms":5.7192}
+{"arm":"base","block":0,"case":3,"phase":"sample","ranked200_ms":565.8219,"ranked50_ms":426.1486,"round":1,"text":"arasında","unranked_ms":3.4083}
+{"arm":"base","block":0,"case":20,"phase":"sample","ranked200_ms":7.181500000000001,"ranked50_ms":7.0374,"round":1,"text":"furlong","unranked_ms":9.3513}
+{"arm":"base","block":0,"case":37,"phase":"sample","ranked200_ms":766.6117999999999,"ranked50_ms":729.1762000000001,"round":1,"text":"id","unranked_ms":1.2793999999999999}
+{"arm":"base","block":0,"case":26,"phase":"sample","ranked200_ms":183.3901,"ranked50_ms":179.5496,"round":2,"text":"yüklük","unranked_ms":23.348}
+{"arm":"base","block":0,"case":2,"phase":"sample","ranked200_ms":408.0607,"ranked50_ms":410.1798,"round":2,"text":"ayrıca","unranked_ms":3.8041}
+{"arm":"base","block":0,"case":19,"phase":"sample","ranked200_ms":101.6498,"ranked50_ms":100.42280000000001,"round":2,"text":"protest","unranked_ms":7.8048}
+{"arm":"base","block":0,"case":36,"phase":"sample","ranked200_ms":787.5988000000001,"ranked50_ms":734.0867,"round":2,"text":"if","unranked_ms":2.4405}
+{"arm":"base","block":0,"case":12,"phase":"sample","ranked200_ms":354.3005,"ranked50_ms":368.047,"round":2,"text":"ölümü","unranked_ms":5.7007}
+{"arm":"base","block":0,"case":29,"phase":"sample","ranked200_ms":8.411,"ranked50_ms":8.0679,"round":2,"text":"chicago studio","unranked_ms":10.0872}
+{"arm":"base","block":0,"case":5,"phase":"sample","ranked200_ms":338.8063,"ranked50_ms":381.5623,"round":2,"text":"sanat","unranked_ms":4.601100000000001}
+{"arm":"base","block":0,"case":22,"phase":"sample","ranked200_ms":362.6832,"ranked50_ms":334.6133,"round":2,"text":"ormanların","unranked_ms":107.141}
+{"arm":"base","block":0,"case":39,"phase":"sample","ranked200_ms":0.1196,"ranked50_ms":0.1409,"round":2,"text":"qzxkvwnever","unranked_ms":1.5121}
+{"arm":"base","block":0,"case":15,"phase":"sample","ranked200_ms":307.87710000000004,"ranked50_ms":308.5779,"round":2,"text":"çalışmalarıyla","unranked_ms":91.3175}
+{"arm":"base","block":0,"case":32,"phase":"sample","ranked200_ms":91.9263,"ranked50_ms":91.79719999999999,"round":2,"text":"İnternetten hazinem","unranked_ms":58.3175}
+{"arm":"base","block":0,"case":8,"phase":"sample","ranked200_ms":344.39730000000003,"ranked50_ms":353.5108,"round":2,"text":"ikinci","unranked_ms":3.1177}
+{"arm":"base","block":0,"case":25,"phase":"sample","ranked200_ms":15.818100000000001,"ranked50_ms":15.1316,"round":2,"text":"timmy","unranked_ms":16.3931}
+{"arm":"base","block":0,"case":1,"phase":"sample","ranked200_ms":381.1176,"ranked50_ms":401.19129999999996,"round":2,"text":"büyük","unranked_ms":2.639}
+{"arm":"base","block":0,"case":18,"phase":"sample","ranked200_ms":244.2705,"ranked50_ms":234.5966,"round":2,"text":"leyla","unranked_ms":71.4578}
+{"arm":"base","block":0,"case":35,"phase":"sample","ranked200_ms":548.4812999999999,"ranked50_ms":539.3183,"round":2,"text":"ve","unranked_ms":0.8489}
+{"arm":"base","block":0,"case":11,"phase":"sample","ranked200_ms":175.6256,"ranked50_ms":176.4596,"round":2,"text":"öldürür","unranked_ms":34.5683}
+{"arm":"base","block":0,"case":28,"phase":"sample","ranked200_ms":229.491,"ranked50_ms":213.75379999999998,"round":2,"text":"geldiği buldu","unranked_ms":48.5015}
+{"arm":"base","block":0,"case":4,"phase":"sample","ranked200_ms":370.6769,"ranked50_ms":388.85560000000004,"round":2,"text":"birlikte","unranked_ms":4.6427}
+{"arm":"base","block":0,"case":21,"phase":"sample","ranked200_ms":28.6118,"ranked50_ms":29.0274,"round":2,"text":"korkaklığa","unranked_ms":36.0508}
+{"arm":"base","block":0,"case":38,"phase":"sample","ranked200_ms":265.9504,"ranked50_ms":257.5906,"round":2,"text":"zx","unranked_ms":112.3907}
+{"arm":"base","block":0,"case":14,"phase":"sample","ranked200_ms":66.2317,"ranked50_ms":63.2643,"round":2,"text":"demokratik","unranked_ms":6.8191}
+{"arm":"base","block":0,"case":31,"phase":"sample","ranked200_ms":34.777,"ranked50_ms":33.4398,"round":2,"text":"güzeli zafer","unranked_ms":32.613099999999996}
+{"arm":"base","block":0,"case":7,"phase":"sample","ranked200_ms":116.1092,"ranked50_ms":110.3899,"round":2,"text":"millî","unranked_ms":2.8867}
+{"arm":"base","block":0,"case":24,"phase":"sample","ranked200_ms":212.3284,"ranked50_ms":225.0302,"round":2,"text":"külliyatı","unranked_ms":94.969}
+{"arm":"base","block":0,"case":0,"phase":"sample","ranked200_ms":408.09040000000005,"ranked50_ms":409.6491,"round":2,"text":"olduğu","unranked_ms":3.2112}
+{"arm":"base","block":0,"case":17,"phase":"sample","ranked200_ms":31.9858,"ranked50_ms":29.694499999999998,"round":2,"text":"joseph","unranked_ms":2.8144}
+{"arm":"base","block":0,"case":34,"phase":"sample","ranked200_ms":214.7507,"ranked50_ms":204.52349999999998,"round":2,"text":"kendisine çıkacağını","unranked_ms":92.242}
+{"arm":"base","block":0,"case":10,"phase":"sample","ranked200_ms":384.7294,"ranked50_ms":371.0593,"round":2,"text":"isimli","unranked_ms":9.493}
+{"arm":"base","block":0,"case":27,"phase":"sample","ranked200_ms":103.2028,"ranked50_ms":98.0491,"round":2,"text":"ilçesine köyleri","unranked_ms":9.578899999999999}
+{"arm":"base","block":0,"case":3,"phase":"sample","ranked200_ms":632.8580999999999,"ranked50_ms":615.7962,"round":2,"text":"arasında","unranked_ms":4.7978}
+{"arm":"base","block":0,"case":20,"phase":"sample","ranked200_ms":6.3809000000000005,"ranked50_ms":7.766900000000001,"round":2,"text":"furlong","unranked_ms":9.2941}
+{"arm":"base","block":0,"case":37,"phase":"sample","ranked200_ms":849.582,"ranked50_ms":854.5749999999999,"round":2,"text":"id","unranked_ms":1.1838}
+{"arm":"base","block":0,"case":13,"phase":"sample","ranked200_ms":129.58839999999998,"ranked50_ms":126.0464,"round":2,"text":"akarsu","unranked_ms":15.0762}
+{"arm":"base","block":0,"case":30,"phase":"sample","ranked200_ms":295.4818,"ranked50_ms":337.3053,"round":2,"text":"kısım dişli","unranked_ms":131.6686}
+{"arm":"base","block":0,"case":6,"phase":"sample","ranked200_ms":386.44050000000004,"ranked50_ms":388.2229,"round":2,"text":"görenler","unranked_ms":9.6032}
+{"arm":"base","block":0,"case":23,"phase":"sample","ranked200_ms":250.73909999999998,"ranked50_ms":248.80669999999998,"round":2,"text":"yanıklarda","unranked_ms":122.75120000000001}
+{"arm":"base","block":0,"case":40,"phase":"sample","ranked200_ms":1.9445000000000001,"ranked50_ms":2.5393999999999997,"round":2,"text":"transubstantiationz","unranked_ms":5.2156}
+{"arm":"base","block":0,"case":16,"phase":"sample","ranked200_ms":203.8724,"ranked50_ms":197.3582,"round":2,"text":"üreticisi","unranked_ms":45.049}
+{"arm":"base","block":0,"case":33,"phase":"sample","ranked200_ms":66.34769999999999,"ranked50_ms":66.3156,"round":2,"text":"oyuncudur atlanta","unranked_ms":51.2701}
+{"arm":"base","block":0,"case":9,"phase":"sample","ranked200_ms":302.55,"ranked50_ms":297.4796,"round":2,"text":"toplam","unranked_ms":3.356}
+{"arm":"base","block":0,"os_lifetime_peak_private_commit_bytes":22093824,"phase":"done","private_bytes":10903552}
+{"arm":"cached","block":1,"documents":50000,"first_digest":1931984722,"first_ranked_query_ms":34.8517,"open_ms":229.99020000000002,"order_index_bytes":713144,"phase":"open","private_bytes_after_first":6144000,"word_index_bytes":98922534}
+{"arm":"cached","block":1,"digests":[[1135106351,1931984722,102470019],[1692721009,1616778078,1634056561],[557314970,674452763,807830488],[1451084417,2950168667,2480110946],[1723389874,1364686909,2864299743],[2600273015,2711187716,434968113],[4101176663,764549849,3845787926],[3654698114,2149584638,3775358447],[1754339237,1470662133,1850410426],[1824429861,3599545273,3917591972],[3573829165,1641576651,83532305],[1673455530,1810103363,960039491],[3217737460,1137517554,2968085446],[2712916891,427359227,1854908053],[1096210692,643547281,1271700985],[1519941535,227020501,470646790],[1405909900,2126805393,2767256303],[3476505664,794015488,1122770147],[30313626,1034431950,792532310],[361062771,2954650583,1870164379],[3321587841,4096076672,4096076672],[3912283725,1434264911,1434264911],[2703184778,1100716929,1931667481],[1813186118,1636299983,1636299983],[3207914133,1282539185,1282539185],[1334096250,2006665885,2006665885],[4099919580,3954002648,1059243215],[169327646,64865088,1732261970],[1543287142,1645815856,570926906],[897477376,3073051360,3073051360],[998616125,2632747953,1132496474],[524506609,2595100951,2595100951],[2716014328,2716014328,2716014328],[2408481125,3160318334,3160318334],[2198703150,2288472083,2288472083],[3920334147,307154618,3034020013],[3194223169,2826208974,4254082304],[2784606876,2805323989,540311469],[4207604952,1182453253,1182453253],[2128223193,2128223193,2128223193],[2128223193,2128223193,2128223193]],"phase":"digests"}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":11.183800000000002,"ranked50_ms":4.364599999999999,"round":0,"text":"protest","unranked_ms":6.0974}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":8.1735,"ranked50_ms":2.0347,"round":0,"text":"if","unranked_ms":1.7271999999999998}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":3.9778000000000002,"ranked50_ms":2.5989,"round":0,"text":"ölümü","unranked_ms":4.2568}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":3.1951,"ranked50_ms":4.0805,"round":0,"text":"chicago studio","unranked_ms":3.4877}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":3.7662,"ranked50_ms":2.663,"round":0,"text":"sanat","unranked_ms":3.5411}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":7.449199999999999,"ranked50_ms":4.6136,"round":0,"text":"ormanların","unranked_ms":4.992}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.1157,"ranked50_ms":0.131,"round":0,"text":"qzxkvwnever","unranked_ms":0.3078}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":5.983,"ranked50_ms":3.7390000000000003,"round":0,"text":"çalışmalarıyla","unranked_ms":3.2084}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":1.4093,"ranked50_ms":1.4327,"round":0,"text":"İnternetten hazinem","unranked_ms":2.0208}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":5.8104000000000005,"ranked50_ms":4.7358,"round":0,"text":"ikinci","unranked_ms":3.3965}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":1.5398,"ranked50_ms":1.6472,"round":0,"text":"timmy","unranked_ms":1.4716}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":3.6507,"ranked50_ms":1.8497999999999999,"round":0,"text":"büyük","unranked_ms":2.6273999999999997}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":5.7377,"ranked50_ms":3.8222,"round":0,"text":"leyla","unranked_ms":2.2527}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.2517,"ranked50_ms":0.7196,"round":0,"text":"ve","unranked_ms":0.9132}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":7.2557,"ranked50_ms":5.013199999999999,"round":0,"text":"öldürür","unranked_ms":2.0776000000000003}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":12.6737,"ranked50_ms":7.3965000000000005,"round":0,"text":"geldiği buldu","unranked_ms":6.2515}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":10.2375,"ranked50_ms":10.188600000000001,"round":0,"text":"birlikte","unranked_ms":3.3508}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.6622,"ranked50_ms":0.6528,"round":0,"text":"korkaklığa","unranked_ms":1.0116999999999998}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":406.6272,"ranked50_ms":408.8508,"round":0,"text":"zx","unranked_ms":112.6859}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":9.0463,"ranked50_ms":5.6984,"round":0,"text":"demokratik","unranked_ms":2.6933000000000002}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":3.3432,"ranked50_ms":4.0934,"round":0,"text":"güzeli zafer","unranked_ms":4.2249}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":9.1068,"ranked50_ms":7.5253000000000005,"round":0,"text":"millî","unranked_ms":1.8808}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":1.3296000000000001,"ranked50_ms":1.6094,"round":0,"text":"külliyatı","unranked_ms":1.9854999999999998}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":3.7081000000000004,"ranked50_ms":2.5447,"round":0,"text":"olduğu","unranked_ms":3.5442}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":8.5259,"ranked50_ms":5.2763,"round":0,"text":"joseph","unranked_ms":2.6431}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":4.0859,"ranked50_ms":3.6204,"round":0,"text":"kendisine çıkacağını","unranked_ms":4.150799999999999}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":9.7904,"ranked50_ms":7.8122,"round":0,"text":"isimli","unranked_ms":2.9238}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":8.9489,"ranked50_ms":8.786900000000001,"round":0,"text":"ilçesine köyleri","unranked_ms":5.2414000000000005}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":7.787299999999999,"ranked50_ms":6.5579,"round":0,"text":"arasında","unranked_ms":4.0214}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.6298,"ranked50_ms":0.611,"round":0,"text":"furlong","unranked_ms":0.9808}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":3.8396,"ranked50_ms":0.9366,"round":0,"text":"id","unranked_ms":1.2332}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":7.3289,"ranked50_ms":3.9977,"round":0,"text":"akarsu","unranked_ms":2.6917}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":8.039900000000001,"ranked50_ms":6.8628,"round":0,"text":"kısım dişli","unranked_ms":5.8291}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":9.955300000000001,"ranked50_ms":7.353400000000001,"round":0,"text":"görenler","unranked_ms":2.4322}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":1.7729,"ranked50_ms":2.4287,"round":0,"text":"yanıklarda","unranked_ms":2.2171}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":0.8099,"ranked50_ms":0.7261000000000001,"round":0,"text":"transubstantiationz","unranked_ms":0.9491999999999999}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":7.0358,"ranked50_ms":4.0893,"round":0,"text":"üreticisi","unranked_ms":2.235}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":2.2404,"ranked50_ms":2.2404,"round":0,"text":"oyuncudur atlanta","unranked_ms":2.5239}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":3.9455,"ranked50_ms":2.6761,"round":0,"text":"toplam","unranked_ms":3.4512}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":7.2033000000000005,"ranked50_ms":4.1868,"round":0,"text":"yüklük","unranked_ms":2.4214}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":9.1569,"ranked50_ms":7.5786,"round":0,"text":"ayrıca","unranked_ms":3.1009}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":1.3002999999999998,"ranked50_ms":1.4139000000000002,"round":1,"text":"İnternetten hazinem","unranked_ms":1.6793}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":5.8705,"ranked50_ms":5.2067,"round":1,"text":"ikinci","unranked_ms":2.9396999999999998}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":1.0251,"ranked50_ms":1.4165,"round":1,"text":"timmy","unranked_ms":1.5162}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":3.8976,"ranked50_ms":2.7377000000000002,"round":1,"text":"büyük","unranked_ms":3.1591}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":5.8497,"ranked50_ms":3.4672,"round":1,"text":"leyla","unranked_ms":2.2642}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.1169000000000002,"ranked50_ms":0.7031999999999999,"round":1,"text":"ve","unranked_ms":0.9103}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":6.9137,"ranked50_ms":3.8194000000000004,"round":1,"text":"öldürür","unranked_ms":2.3888}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":11.5911,"ranked50_ms":7.5532,"round":1,"text":"geldiği buldu","unranked_ms":6.2845}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":10.0635,"ranked50_ms":8.435599999999999,"round":1,"text":"birlikte","unranked_ms":3.5128999999999997}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.7512000000000001,"ranked50_ms":0.6514,"round":1,"text":"korkaklığa","unranked_ms":1.2029}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":408.86129999999997,"ranked50_ms":404.5238,"round":1,"text":"zx","unranked_ms":112.6256}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":7.5331,"ranked50_ms":5.1998,"round":1,"text":"demokratik","unranked_ms":3.6466}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":3.7245999999999997,"ranked50_ms":3.6497,"round":1,"text":"güzeli zafer","unranked_ms":4.2896}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":9.2319,"ranked50_ms":8.056600000000001,"round":1,"text":"millî","unranked_ms":1.8921999999999999}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":1.7096,"ranked50_ms":2.0136,"round":1,"text":"külliyatı","unranked_ms":2.1885}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":3.5814000000000004,"ranked50_ms":2.2239,"round":1,"text":"olduğu","unranked_ms":3.2096}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":7.8835999999999995,"ranked50_ms":5.7642,"round":1,"text":"joseph","unranked_ms":2.4624}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":4.534599999999999,"ranked50_ms":3.7526,"round":1,"text":"kendisine çıkacağını","unranked_ms":5.905600000000001}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":10.454400000000001,"ranked50_ms":7.843100000000001,"round":1,"text":"isimli","unranked_ms":3.3148}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":9.052299999999999,"ranked50_ms":7.6274999999999995,"round":1,"text":"ilçesine köyleri","unranked_ms":4.7964}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":8.9649,"ranked50_ms":6.662000000000001,"round":1,"text":"arasında","unranked_ms":3.8116}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.444,"ranked50_ms":0.481,"round":1,"text":"furlong","unranked_ms":0.9734}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":4.0277,"ranked50_ms":1.063,"round":1,"text":"id","unranked_ms":1.2149}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":6.6171,"ranked50_ms":4.0143,"round":1,"text":"akarsu","unranked_ms":2.8919}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":8.2901,"ranked50_ms":6.8724,"round":1,"text":"kısım dişli","unranked_ms":6.686}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":10.3593,"ranked50_ms":7.3113,"round":1,"text":"görenler","unranked_ms":2.9088}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":1.5153,"ranked50_ms":1.3152000000000001,"round":1,"text":"yanıklarda","unranked_ms":1.8700999999999999}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":0.6604,"ranked50_ms":0.6887,"round":1,"text":"transubstantiationz","unranked_ms":0.9316}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":6.1270999999999995,"ranked50_ms":4.027,"round":1,"text":"üreticisi","unranked_ms":2.0237}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":2.6865,"ranked50_ms":2.2879,"round":1,"text":"oyuncudur atlanta","unranked_ms":2.4901}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":3.5204,"ranked50_ms":2.4022,"round":1,"text":"toplam","unranked_ms":3.5227}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":6.982,"ranked50_ms":4.8503,"round":1,"text":"yüklük","unranked_ms":2.6216}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":9.7775,"ranked50_ms":7.3785,"round":1,"text":"ayrıca","unranked_ms":3.0869999999999997}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":10.933200000000001,"ranked50_ms":3.7883999999999998,"round":1,"text":"protest","unranked_ms":5.601}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":6.6338,"ranked50_ms":2.1365999999999996,"round":1,"text":"if","unranked_ms":1.7165}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":3.7342999999999997,"ranked50_ms":2.7812,"round":1,"text":"ölümü","unranked_ms":4.0614}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":3.0972999999999997,"ranked50_ms":3.2709,"round":1,"text":"chicago studio","unranked_ms":3.1637000000000004}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":3.6929,"ranked50_ms":2.5199,"round":1,"text":"sanat","unranked_ms":4.082}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":7.9635,"ranked50_ms":4.8965,"round":1,"text":"ormanların","unranked_ms":4.4213000000000005}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.1196,"ranked50_ms":0.1318,"round":1,"text":"qzxkvwnever","unranked_ms":0.3103}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":5.6508,"ranked50_ms":3.6183,"round":1,"text":"çalışmalarıyla","unranked_ms":2.369}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":9.1985,"ranked50_ms":8.1754,"round":2,"text":"birlikte","unranked_ms":3.4756}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.635,"ranked50_ms":0.6828,"round":2,"text":"korkaklığa","unranked_ms":1.1557}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":409.7462,"ranked50_ms":405.8001,"round":2,"text":"zx","unranked_ms":114.4651}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":7.687399999999999,"ranked50_ms":5.6029,"round":2,"text":"demokratik","unranked_ms":2.5033}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":3.5201,"ranked50_ms":3.8217,"round":2,"text":"güzeli zafer","unranked_ms":4.3864}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":9.393600000000001,"ranked50_ms":8.1247,"round":2,"text":"millî","unranked_ms":1.8927}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":2.0524,"ranked50_ms":1.5997,"round":2,"text":"külliyatı","unranked_ms":2.3365}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":4.5313,"ranked50_ms":2.4656000000000002,"round":2,"text":"olduğu","unranked_ms":2.907}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":8.5036,"ranked50_ms":5.9940999999999995,"round":2,"text":"joseph","unranked_ms":2.3695}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":4.4358,"ranked50_ms":5.2624,"round":2,"text":"kendisine çıkacağını","unranked_ms":5.7372}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":9.7275,"ranked50_ms":7.912000000000001,"round":2,"text":"isimli","unranked_ms":3.0155999999999996}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":10.381400000000001,"ranked50_ms":7.7344,"round":2,"text":"ilçesine köyleri","unranked_ms":4.5276}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":7.808,"ranked50_ms":7.213500000000001,"round":2,"text":"arasında","unranked_ms":4.5374}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.4239,"ranked50_ms":0.44949999999999996,"round":2,"text":"furlong","unranked_ms":0.9646}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":4.2659,"ranked50_ms":1.1029,"round":2,"text":"id","unranked_ms":1.1177}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":6.3888,"ranked50_ms":3.7653,"round":2,"text":"akarsu","unranked_ms":2.4638}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":9.4071,"ranked50_ms":6.0315,"round":2,"text":"kısım dişli","unranked_ms":6.4539}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":9.6675,"ranked50_ms":9.7321,"round":2,"text":"görenler","unranked_ms":3.2504}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":2.1734,"ranked50_ms":1.3977,"round":2,"text":"yanıklarda","unranked_ms":1.9292}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":0.9089,"ranked50_ms":1.1736,"round":2,"text":"transubstantiationz","unranked_ms":1.2765}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":6.3512,"ranked50_ms":3.4746,"round":2,"text":"üreticisi","unranked_ms":2.0343}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":2.6475,"ranked50_ms":2.3909000000000002,"round":2,"text":"oyuncudur atlanta","unranked_ms":2.8501}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":3.6582,"ranked50_ms":2.4653,"round":2,"text":"toplam","unranked_ms":3.3011}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":7.2048,"ranked50_ms":4.1883,"round":2,"text":"yüklük","unranked_ms":3.2041999999999997}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":9.3161,"ranked50_ms":7.3561,"round":2,"text":"ayrıca","unranked_ms":3.474}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":11.5106,"ranked50_ms":4.1973,"round":2,"text":"protest","unranked_ms":5.0229}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":7.7767,"ranked50_ms":2.079,"round":2,"text":"if","unranked_ms":1.8712}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":3.8948,"ranked50_ms":2.5968,"round":2,"text":"ölümü","unranked_ms":4.124499999999999}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":2.9426,"ranked50_ms":3.2084,"round":2,"text":"chicago studio","unranked_ms":4.3729}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":4.6475,"ranked50_ms":3.2965999999999998,"round":2,"text":"sanat","unranked_ms":4.1368}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":8.8601,"ranked50_ms":4.3583,"round":2,"text":"ormanların","unranked_ms":4.5132}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.1392,"ranked50_ms":0.126,"round":2,"text":"qzxkvwnever","unranked_ms":0.3417}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":6.3747,"ranked50_ms":3.261,"round":2,"text":"çalışmalarıyla","unranked_ms":2.1472}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":1.4993,"ranked50_ms":1.6359000000000001,"round":2,"text":"İnternetten hazinem","unranked_ms":2.069}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":7.1777999999999995,"ranked50_ms":4.9007,"round":2,"text":"ikinci","unranked_ms":2.9102}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":0.9427,"ranked50_ms":0.9032,"round":2,"text":"timmy","unranked_ms":1.5408}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":4.465,"ranked50_ms":2.0042,"round":2,"text":"büyük","unranked_ms":2.5713}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":5.5996,"ranked50_ms":3.2194,"round":2,"text":"leyla","unranked_ms":2.6865}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.0467,"ranked50_ms":1.0652000000000001,"round":2,"text":"ve","unranked_ms":1.1402999999999999}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":7.7475,"ranked50_ms":3.4267999999999996,"round":2,"text":"öldürür","unranked_ms":2.5654}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":12.950800000000001,"ranked50_ms":7.7337,"round":2,"text":"geldiği buldu","unranked_ms":5.2848}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":8.2269,"ranked50_ms":6.653700000000001,"round":3,"text":"joseph","unranked_ms":2.9290000000000003}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":3.9318,"ranked50_ms":3.9160999999999997,"round":3,"text":"kendisine çıkacağını","unranked_ms":5.0351}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":10.1289,"ranked50_ms":8.4489,"round":3,"text":"isimli","unranked_ms":3.032}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":10.495000000000001,"ranked50_ms":12.498099999999999,"round":3,"text":"ilçesine köyleri","unranked_ms":5.234}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":9.577499999999999,"ranked50_ms":7.9030000000000005,"round":3,"text":"arasında","unranked_ms":4.8149999999999995}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.9462,"ranked50_ms":0.6668000000000001,"round":3,"text":"furlong","unranked_ms":1.0649}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":4.958200000000001,"ranked50_ms":1.3935,"round":3,"text":"id","unranked_ms":1.2068999999999999}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":8.767900000000001,"ranked50_ms":4.7142,"round":3,"text":"akarsu","unranked_ms":3.0196}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":9.159,"ranked50_ms":6.1259,"round":3,"text":"kısım dişli","unranked_ms":8.5432}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":10.503,"ranked50_ms":7.8403,"round":3,"text":"görenler","unranked_ms":2.5281000000000002}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":1.6457,"ranked50_ms":1.6988,"round":3,"text":"yanıklarda","unranked_ms":2.0286000000000004}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":1.0225,"ranked50_ms":1.1286,"round":3,"text":"transubstantiationz","unranked_ms":0.945}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":5.7786,"ranked50_ms":3.643,"round":3,"text":"üreticisi","unranked_ms":2.2767999999999997}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":2.2757,"ranked50_ms":2.7493000000000003,"round":3,"text":"oyuncudur atlanta","unranked_ms":2.5465}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":3.6484,"ranked50_ms":2.5372,"round":3,"text":"toplam","unranked_ms":3.5542}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":7.102200000000001,"ranked50_ms":4.1761,"round":3,"text":"yüklük","unranked_ms":3.1670000000000003}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":8.5006,"ranked50_ms":7.784400000000001,"round":3,"text":"ayrıca","unranked_ms":2.9362}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":10.258099999999999,"ranked50_ms":3.8918,"round":3,"text":"protest","unranked_ms":5.8066}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":7.2257,"ranked50_ms":2.1409,"round":3,"text":"if","unranked_ms":2.0140000000000002}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":3.9277,"ranked50_ms":2.7217000000000002,"round":3,"text":"ölümü","unranked_ms":4.4178999999999995}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":3.4723,"ranked50_ms":3.9883,"round":3,"text":"chicago studio","unranked_ms":3.5987}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":3.3576,"ranked50_ms":2.5336999999999996,"round":3,"text":"sanat","unranked_ms":3.8899999999999997}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":6.9356,"ranked50_ms":4.1785,"round":3,"text":"ormanların","unranked_ms":4.5562}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.1841,"ranked50_ms":0.23479999999999998,"round":3,"text":"qzxkvwnever","unranked_ms":0.31320000000000003}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":5.3571,"ranked50_ms":3.0842,"round":3,"text":"çalışmalarıyla","unranked_ms":2.8508999999999998}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":1.7132,"ranked50_ms":1.2172,"round":3,"text":"İnternetten hazinem","unranked_ms":1.6930999999999998}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":5.958,"ranked50_ms":5.1074,"round":3,"text":"ikinci","unranked_ms":3.4579}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":1.4422,"ranked50_ms":1.9516,"round":3,"text":"timmy","unranked_ms":1.9089}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":3.7369,"ranked50_ms":2.474,"round":3,"text":"büyük","unranked_ms":3.9105}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":5.737500000000001,"ranked50_ms":3.5278,"round":3,"text":"leyla","unranked_ms":2.7350999999999996}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.1557999999999997,"ranked50_ms":0.6829,"round":3,"text":"ve","unranked_ms":0.804}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":7.2642,"ranked50_ms":3.9359,"round":3,"text":"öldürür","unranked_ms":2.5153}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":13.608699999999999,"ranked50_ms":6.9418,"round":3,"text":"geldiği buldu","unranked_ms":5.591600000000001}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":10.1091,"ranked50_ms":8.6144,"round":3,"text":"birlikte","unranked_ms":3.3364000000000003}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.8662,"ranked50_ms":1.0366,"round":3,"text":"korkaklığa","unranked_ms":1.132}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":407.17379999999997,"ranked50_ms":409.1305,"round":3,"text":"zx","unranked_ms":114.4936}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":8.0672,"ranked50_ms":5.4962,"round":3,"text":"demokratik","unranked_ms":2.7632}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":3.7676,"ranked50_ms":3.6523,"round":3,"text":"güzeli zafer","unranked_ms":4.1465}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":9.335700000000001,"ranked50_ms":7.241499999999999,"round":3,"text":"millî","unranked_ms":1.8452}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":1.2864,"ranked50_ms":1.6039999999999999,"round":3,"text":"külliyatı","unranked_ms":2.114}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":3.6668,"ranked50_ms":2.8788,"round":3,"text":"olduğu","unranked_ms":3.8902}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":9.7097,"ranked50_ms":8.0961,"round":4,"text":"kısım dişli","unranked_ms":7.2775}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":10.010700000000002,"ranked50_ms":7.1614,"round":4,"text":"görenler","unranked_ms":2.4225000000000003}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":1.5992,"ranked50_ms":1.7846,"round":4,"text":"yanıklarda","unranked_ms":2.0616}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":0.7703,"ranked50_ms":1.0507,"round":4,"text":"transubstantiationz","unranked_ms":1.0843}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":5.8431999999999995,"ranked50_ms":4.372,"round":4,"text":"üreticisi","unranked_ms":2.0332000000000003}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":2.2710999999999997,"ranked50_ms":2.3182,"round":4,"text":"oyuncudur atlanta","unranked_ms":2.5745}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":3.7271,"ranked50_ms":2.6112,"round":4,"text":"toplam","unranked_ms":3.7117999999999998}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":6.5499,"ranked50_ms":4.0881,"round":4,"text":"yüklük","unranked_ms":2.3259000000000003}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":9.2023,"ranked50_ms":7.026,"round":4,"text":"ayrıca","unranked_ms":3.37}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":10.5525,"ranked50_ms":4.9561,"round":4,"text":"protest","unranked_ms":4.9062}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":6.9854,"ranked50_ms":1.7912,"round":4,"text":"if","unranked_ms":2.0358}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":3.7804,"ranked50_ms":2.9411,"round":4,"text":"ölümü","unranked_ms":3.9249}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":2.8871,"ranked50_ms":3.3533,"round":4,"text":"chicago studio","unranked_ms":3.6779}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":4.019,"ranked50_ms":2.7167,"round":4,"text":"sanat","unranked_ms":4.2888}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":7.748900000000001,"ranked50_ms":5.139,"round":4,"text":"ormanların","unranked_ms":4.5134}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.1212,"ranked50_ms":0.1275,"round":4,"text":"qzxkvwnever","unranked_ms":0.3214}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":5.6897,"ranked50_ms":3.581,"round":4,"text":"çalışmalarıyla","unranked_ms":2.3501}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":1.4784,"ranked50_ms":1.5587000000000002,"round":4,"text":"İnternetten hazinem","unranked_ms":1.9444}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":5.8828,"ranked50_ms":5.5147,"round":4,"text":"ikinci","unranked_ms":2.8714999999999997}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":0.8099,"ranked50_ms":0.8675999999999999,"round":4,"text":"timmy","unranked_ms":1.5590000000000002}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":3.4086,"ranked50_ms":3.3634,"round":4,"text":"büyük","unranked_ms":2.6127}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":5.1903,"ranked50_ms":3.1963,"round":4,"text":"leyla","unranked_ms":2.6074}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.3733,"ranked50_ms":0.8199000000000001,"round":4,"text":"ve","unranked_ms":1.0076}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":7.071199999999999,"ranked50_ms":3.6511,"round":4,"text":"öldürür","unranked_ms":2.5617}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":12.599400000000001,"ranked50_ms":7.0693,"round":4,"text":"geldiği buldu","unranked_ms":5.2458}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":11.320500000000001,"ranked50_ms":9.3595,"round":4,"text":"birlikte","unranked_ms":3.689}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.8949,"ranked50_ms":0.6639,"round":4,"text":"korkaklığa","unranked_ms":1.1009}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":419.54229999999995,"ranked50_ms":415.4927,"round":4,"text":"zx","unranked_ms":111.2352}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":9.0264,"ranked50_ms":5.5617,"round":4,"text":"demokratik","unranked_ms":3.4495}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":4.1082,"ranked50_ms":3.4431000000000003,"round":4,"text":"güzeli zafer","unranked_ms":5.1447}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":9.4016,"ranked50_ms":7.2029,"round":4,"text":"millî","unranked_ms":1.7553}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":1.302,"ranked50_ms":1.6301,"round":4,"text":"külliyatı","unranked_ms":2.0703}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":4.442200000000001,"ranked50_ms":2.3651,"round":4,"text":"olduğu","unranked_ms":3.1273999999999997}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":8.6999,"ranked50_ms":5.4707,"round":4,"text":"joseph","unranked_ms":2.6294}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":3.6683000000000003,"ranked50_ms":3.7748999999999997,"round":4,"text":"kendisine çıkacağını","unranked_ms":5.3169}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":10.045399999999999,"ranked50_ms":7.835699999999999,"round":4,"text":"isimli","unranked_ms":3.5898000000000003}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":13.5286,"ranked50_ms":8.2186,"round":4,"text":"ilçesine köyleri","unranked_ms":4.8186}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":8.6679,"ranked50_ms":7.4389,"round":4,"text":"arasında","unranked_ms":4.391800000000001}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.4712,"ranked50_ms":0.49549999999999994,"round":4,"text":"furlong","unranked_ms":0.8527}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":4.1361,"ranked50_ms":1.1093,"round":4,"text":"id","unranked_ms":1.2569000000000001}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":6.6297,"ranked50_ms":4.6354999999999995,"round":4,"text":"akarsu","unranked_ms":2.3196}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":8.7488,"ranked50_ms":7.858199999999999,"round":5,"text":"ayrıca","unranked_ms":3.0843}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":11.7672,"ranked50_ms":5.0318000000000005,"round":5,"text":"protest","unranked_ms":6.8434}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":6.9639999999999995,"ranked50_ms":1.9903999999999997,"round":5,"text":"if","unranked_ms":1.4610999999999998}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":3.2954999999999997,"ranked50_ms":2.2675,"round":5,"text":"ölümü","unranked_ms":4.481}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":4.1018,"ranked50_ms":3.3659,"round":5,"text":"chicago studio","unranked_ms":4.3123}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":3.3282,"ranked50_ms":2.525,"round":5,"text":"sanat","unranked_ms":3.4059}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":7.5268,"ranked50_ms":4.361000000000001,"round":5,"text":"ormanların","unranked_ms":5.0389}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.1642,"ranked50_ms":0.1293,"round":5,"text":"qzxkvwnever","unranked_ms":0.3312}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":6.5754,"ranked50_ms":3.4289,"round":5,"text":"çalışmalarıyla","unranked_ms":3.5234}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":2.079,"ranked50_ms":1.5636,"round":5,"text":"İnternetten hazinem","unranked_ms":1.6180999999999999}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":6.1795,"ranked50_ms":5.568,"round":5,"text":"ikinci","unranked_ms":3.5260000000000002}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":0.796,"ranked50_ms":1.1457,"round":5,"text":"timmy","unranked_ms":1.5784}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":3.1444,"ranked50_ms":2.2777000000000003,"round":5,"text":"büyük","unranked_ms":2.9615}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":5.943099999999999,"ranked50_ms":4.0751,"round":5,"text":"leyla","unranked_ms":2.3619000000000003}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.6784,"ranked50_ms":0.8673,"round":5,"text":"ve","unranked_ms":1.0049}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":6.3073,"ranked50_ms":4.6661,"round":5,"text":"öldürür","unranked_ms":3.5233}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":12.3011,"ranked50_ms":7.2877,"round":5,"text":"geldiği buldu","unranked_ms":6.1156}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":10.264000000000001,"ranked50_ms":8.8761,"round":5,"text":"birlikte","unranked_ms":3.4348}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.6968,"ranked50_ms":0.726,"round":5,"text":"korkaklığa","unranked_ms":1.0588}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":413.7022,"ranked50_ms":417.9934,"round":5,"text":"zx","unranked_ms":112.8573}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":8.065299999999999,"ranked50_ms":5.6678,"round":5,"text":"demokratik","unranked_ms":3.2326}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":3.6372,"ranked50_ms":4.1412,"round":5,"text":"güzeli zafer","unranked_ms":3.9538}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":15.0913,"ranked50_ms":8.1368,"round":5,"text":"millî","unranked_ms":1.9137}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":1.7692,"ranked50_ms":1.6605,"round":5,"text":"külliyatı","unranked_ms":3.4162}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":5.2833000000000006,"ranked50_ms":2.8873,"round":5,"text":"olduğu","unranked_ms":4.2409}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":9.6395,"ranked50_ms":6.6326,"round":5,"text":"joseph","unranked_ms":3.0236}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":4.5274,"ranked50_ms":4.5267,"round":5,"text":"kendisine çıkacağını","unranked_ms":5.0334}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":11.1041,"ranked50_ms":9.6635,"round":5,"text":"isimli","unranked_ms":4.7831}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":11.2324,"ranked50_ms":9.022499999999999,"round":5,"text":"ilçesine köyleri","unranked_ms":5.8793999999999995}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":9.7477,"ranked50_ms":8.695599999999999,"round":5,"text":"arasında","unranked_ms":4.5353}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.5149,"ranked50_ms":0.5236999999999999,"round":5,"text":"furlong","unranked_ms":0.9238999999999999}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":4.2349,"ranked50_ms":1.4843,"round":5,"text":"id","unranked_ms":1.8827}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":6.856400000000001,"ranked50_ms":4.3728,"round":5,"text":"akarsu","unranked_ms":2.565}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":10.1232,"ranked50_ms":7.3729,"round":5,"text":"kısım dişli","unranked_ms":7.5277}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":11.178,"ranked50_ms":8.6289,"round":5,"text":"görenler","unranked_ms":3.0481000000000003}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":2.0481000000000003,"ranked50_ms":2.3218,"round":5,"text":"yanıklarda","unranked_ms":2.3223}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":1.6025,"ranked50_ms":1.0261,"round":5,"text":"transubstantiationz","unranked_ms":0.9827}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":7.990799999999999,"ranked50_ms":5.3145,"round":5,"text":"üreticisi","unranked_ms":2.7598000000000003}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":2.4039,"ranked50_ms":3.3070999999999997,"round":5,"text":"oyuncudur atlanta","unranked_ms":3.8701999999999996}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":5.1242,"ranked50_ms":3.0972999999999997,"round":5,"text":"toplam","unranked_ms":4.8014}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":7.9489,"ranked50_ms":4.6036,"round":5,"text":"yüklük","unranked_ms":2.6901}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":7.5179,"ranked50_ms":3.5504,"round":6,"text":"çalışmalarıyla","unranked_ms":3.5842}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":1.3739,"ranked50_ms":1.3673,"round":6,"text":"İnternetten hazinem","unranked_ms":1.8067}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":7.0469,"ranked50_ms":5.0207999999999995,"round":6,"text":"ikinci","unranked_ms":2.9889}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":1.6180999999999999,"ranked50_ms":1.3324,"round":6,"text":"timmy","unranked_ms":1.3659}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":3.4767,"ranked50_ms":3.7405,"round":6,"text":"büyük","unranked_ms":3.7251}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":5.668399999999999,"ranked50_ms":3.5266,"round":6,"text":"leyla","unranked_ms":2.3385}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.2622,"ranked50_ms":0.8534,"round":6,"text":"ve","unranked_ms":1.2435}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":7.5984,"ranked50_ms":3.8247,"round":6,"text":"öldürür","unranked_ms":2.4939}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":13.3675,"ranked50_ms":6.410299999999999,"round":6,"text":"geldiği buldu","unranked_ms":5.3031}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":10.4144,"ranked50_ms":8.412700000000001,"round":6,"text":"birlikte","unranked_ms":3.6463}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.7060000000000001,"ranked50_ms":0.6367,"round":6,"text":"korkaklığa","unranked_ms":1.1151}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":445.685,"ranked50_ms":484.1827,"round":6,"text":"zx","unranked_ms":109.4676}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":8.2612,"ranked50_ms":6.1158,"round":6,"text":"demokratik","unranked_ms":3.0737}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":3.9852000000000003,"ranked50_ms":4.0565,"round":6,"text":"güzeli zafer","unranked_ms":4.2051}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":10.305299999999999,"ranked50_ms":8.414,"round":6,"text":"millî","unranked_ms":2.1713}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":2.3218,"ranked50_ms":2.4778000000000002,"round":6,"text":"külliyatı","unranked_ms":3.4373}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":5.2801,"ranked50_ms":2.8622,"round":6,"text":"olduğu","unranked_ms":3.6909}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":13.777700000000001,"ranked50_ms":8.871,"round":6,"text":"joseph","unranked_ms":4.0987}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":5.496700000000001,"ranked50_ms":6.0624,"round":6,"text":"kendisine çıkacağını","unranked_ms":5.9633}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":12.9328,"ranked50_ms":10.2072,"round":6,"text":"isimli","unranked_ms":3.8421000000000003}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":9.4568,"ranked50_ms":9.5404,"round":6,"text":"ilçesine köyleri","unranked_ms":4.3952}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":9.2724,"ranked50_ms":7.5393,"round":6,"text":"arasında","unranked_ms":4.9201999999999995}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.4419,"ranked50_ms":0.5276000000000001,"round":6,"text":"furlong","unranked_ms":1.0498}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":4.8544,"ranked50_ms":1.0366,"round":6,"text":"id","unranked_ms":1.1187}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":8.0137,"ranked50_ms":6.2243,"round":6,"text":"akarsu","unranked_ms":3.3474}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":10.164,"ranked50_ms":7.6157,"round":6,"text":"kısım dişli","unranked_ms":7.849500000000001}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":14.0716,"ranked50_ms":11.5786,"round":6,"text":"görenler","unranked_ms":3.6601}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":1.9097000000000002,"ranked50_ms":1.9093,"round":6,"text":"yanıklarda","unranked_ms":2.6231}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":1.2383,"ranked50_ms":1.2626,"round":6,"text":"transubstantiationz","unranked_ms":1.5397}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":7.973600000000001,"ranked50_ms":5.538,"round":6,"text":"üreticisi","unranked_ms":3.238}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":3.1922,"ranked50_ms":2.8642,"round":6,"text":"oyuncudur atlanta","unranked_ms":4.0790999999999995}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":5.2112,"ranked50_ms":2.9919000000000002,"round":6,"text":"toplam","unranked_ms":3.2626999999999997}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":7.627,"ranked50_ms":4.9705,"round":6,"text":"yüklük","unranked_ms":2.5894999999999997}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":10.8795,"ranked50_ms":7.523000000000001,"round":6,"text":"ayrıca","unranked_ms":2.8259000000000003}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":12.474499999999999,"ranked50_ms":6.0348,"round":6,"text":"protest","unranked_ms":5.401000000000001}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":7.6578,"ranked50_ms":2.2249000000000003,"round":6,"text":"if","unranked_ms":2.8866}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":3.7115,"ranked50_ms":2.9474,"round":6,"text":"ölümü","unranked_ms":4.3987}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":4.5044,"ranked50_ms":4.2520999999999995,"round":6,"text":"chicago studio","unranked_ms":4.6185}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":4.0992,"ranked50_ms":3.0787,"round":6,"text":"sanat","unranked_ms":4.6857}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":9.559899999999999,"ranked50_ms":4.8807,"round":6,"text":"ormanların","unranked_ms":5.9105}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.1452,"ranked50_ms":0.1827,"round":6,"text":"qzxkvwnever","unranked_ms":0.3091}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":13.026299999999999,"ranked50_ms":8.2594,"round":7,"text":"geldiği buldu","unranked_ms":6.0655}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":11.45,"ranked50_ms":9.0076,"round":7,"text":"birlikte","unranked_ms":3.7967}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.7334,"ranked50_ms":0.9383,"round":7,"text":"korkaklığa","unranked_ms":1.1529}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":458.5469,"ranked50_ms":424.3112,"round":7,"text":"zx","unranked_ms":117.36670000000001}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":11.261000000000001,"ranked50_ms":8.1042,"round":7,"text":"demokratik","unranked_ms":4.1519}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":4.5338,"ranked50_ms":4.569,"round":7,"text":"güzeli zafer","unranked_ms":4.0117}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":10.2333,"ranked50_ms":7.643,"round":7,"text":"millî","unranked_ms":2.2956}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":1.5322,"ranked50_ms":1.4577,"round":7,"text":"külliyatı","unranked_ms":2.1544}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":5.1720999999999995,"ranked50_ms":2.8375000000000004,"round":7,"text":"olduğu","unranked_ms":3.6543}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":8.1262,"ranked50_ms":6.1270999999999995,"round":7,"text":"joseph","unranked_ms":2.7322}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":4.9857000000000005,"ranked50_ms":3.8533999999999997,"round":7,"text":"kendisine çıkacağını","unranked_ms":4.1943}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":10.2648,"ranked50_ms":8.3311,"round":7,"text":"isimli","unranked_ms":3.5848999999999998}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":9.6742,"ranked50_ms":9.0317,"round":7,"text":"ilçesine köyleri","unranked_ms":4.5634999999999994}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":7.3849,"ranked50_ms":6.2047,"round":7,"text":"arasında","unranked_ms":4.3843}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.42410000000000003,"ranked50_ms":0.6696,"round":7,"text":"furlong","unranked_ms":1.3583}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":3.7699000000000003,"ranked50_ms":1.105,"round":7,"text":"id","unranked_ms":1.0523}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":7.1906,"ranked50_ms":3.8518,"round":7,"text":"akarsu","unranked_ms":2.5569}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":9.0211,"ranked50_ms":7.4190000000000005,"round":7,"text":"kısım dişli","unranked_ms":6.0316}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":9.5438,"ranked50_ms":7.6737,"round":7,"text":"görenler","unranked_ms":2.3172}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":1.6339,"ranked50_ms":1.9196,"round":7,"text":"yanıklarda","unranked_ms":2.3143000000000002}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":0.7086,"ranked50_ms":0.7349,"round":7,"text":"transubstantiationz","unranked_ms":0.9621000000000001}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":6.874199999999999,"ranked50_ms":3.7339,"round":7,"text":"üreticisi","unranked_ms":2.1281999999999996}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":2.2555,"ranked50_ms":2.2805,"round":7,"text":"oyuncudur atlanta","unranked_ms":2.5221}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":3.6275999999999997,"ranked50_ms":2.6695,"round":7,"text":"toplam","unranked_ms":3.1969}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":6.9669,"ranked50_ms":4.1201,"round":7,"text":"yüklük","unranked_ms":2.3601}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":8.775099999999998,"ranked50_ms":6.6743999999999994,"round":7,"text":"ayrıca","unranked_ms":3.3825000000000003}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":10.601899999999999,"ranked50_ms":3.6751,"round":7,"text":"protest","unranked_ms":5.1569}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":7.7148,"ranked50_ms":2.3198,"round":7,"text":"if","unranked_ms":2.0023}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":3.2658,"ranked50_ms":2.7112,"round":7,"text":"ölümü","unranked_ms":3.8337000000000003}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":3.2196,"ranked50_ms":3.6481999999999997,"round":7,"text":"chicago studio","unranked_ms":3.8603}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":4.1866,"ranked50_ms":2.3988,"round":7,"text":"sanat","unranked_ms":3.4858}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":7.2092,"ranked50_ms":3.6974,"round":7,"text":"ormanların","unranked_ms":3.6393}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.1916,"ranked50_ms":0.3228,"round":7,"text":"qzxkvwnever","unranked_ms":0.45439999999999997}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":6.478700000000001,"ranked50_ms":3.1289,"round":7,"text":"çalışmalarıyla","unranked_ms":3.5382000000000002}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":1.201,"ranked50_ms":1.2434,"round":7,"text":"İnternetten hazinem","unranked_ms":1.7512}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":6.8566,"ranked50_ms":4.8634,"round":7,"text":"ikinci","unranked_ms":3.2271}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":0.8162,"ranked50_ms":0.9182,"round":7,"text":"timmy","unranked_ms":1.5262}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":4.2158999999999995,"ranked50_ms":2.0538000000000003,"round":7,"text":"büyük","unranked_ms":2.7069}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":5.5418,"ranked50_ms":3.2366,"round":7,"text":"leyla","unranked_ms":3.176}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.3642,"ranked50_ms":0.7033,"round":7,"text":"ve","unranked_ms":0.7996}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":6.162100000000001,"ranked50_ms":3.2258999999999998,"round":7,"text":"öldürür","unranked_ms":2.4067}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":3.4787,"ranked50_ms":2.9028,"round":8,"text":"olduğu","unranked_ms":2.9240999999999997}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":9.0458,"ranked50_ms":5.4581,"round":8,"text":"joseph","unranked_ms":2.4375}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":4.6119,"ranked50_ms":4.1438,"round":8,"text":"kendisine çıkacağını","unranked_ms":4.1381}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":10.2506,"ranked50_ms":7.6596,"round":8,"text":"isimli","unranked_ms":3.1689000000000003}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":9.6113,"ranked50_ms":7.9927,"round":8,"text":"ilçesine köyleri","unranked_ms":4.4132}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":7.697,"ranked50_ms":6.1285,"round":8,"text":"arasında","unranked_ms":3.7163999999999997}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.5767,"ranked50_ms":0.5445,"round":8,"text":"furlong","unranked_ms":0.8057}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":3.8773,"ranked50_ms":0.9757,"round":8,"text":"id","unranked_ms":1.1683}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":6.4744,"ranked50_ms":4.251399999999999,"round":8,"text":"akarsu","unranked_ms":2.341}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":10.9411,"ranked50_ms":5.8455,"round":8,"text":"kısım dişli","unranked_ms":6.8053}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":12.2565,"ranked50_ms":9.9146,"round":8,"text":"görenler","unranked_ms":3.271}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":1.4039,"ranked50_ms":1.4346999999999999,"round":8,"text":"yanıklarda","unranked_ms":2.1849}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":0.6633,"ranked50_ms":0.7068000000000001,"round":8,"text":"transubstantiationz","unranked_ms":0.8706999999999999}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":6.6261,"ranked50_ms":3.7622,"round":8,"text":"üreticisi","unranked_ms":1.8288}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":1.9732999999999998,"ranked50_ms":2.1516,"round":8,"text":"oyuncudur atlanta","unranked_ms":2.6421}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":3.2748999999999997,"ranked50_ms":2.5899,"round":8,"text":"toplam","unranked_ms":3.7011000000000003}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":8.847900000000001,"ranked50_ms":4.7792,"round":8,"text":"yüklük","unranked_ms":2.6268}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":8.424900000000001,"ranked50_ms":7.6308,"round":8,"text":"ayrıca","unranked_ms":3.5499}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":10.2648,"ranked50_ms":4.292599999999999,"round":8,"text":"protest","unranked_ms":5.6082}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":6.828,"ranked50_ms":2.6504,"round":8,"text":"if","unranked_ms":2.3579999999999997}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":3.3965,"ranked50_ms":2.6052,"round":8,"text":"ölümü","unranked_ms":4.0599}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":2.9833,"ranked50_ms":2.8642,"round":8,"text":"chicago studio","unranked_ms":3.4868}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":3.8089,"ranked50_ms":2.4854,"round":8,"text":"sanat","unranked_ms":3.6487}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":7.5721,"ranked50_ms":3.7859,"round":8,"text":"ormanların","unranked_ms":3.6963999999999997}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.15100000000000002,"ranked50_ms":0.1285,"round":8,"text":"qzxkvwnever","unranked_ms":0.3518}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":7.1189,"ranked50_ms":3.2456,"round":8,"text":"çalışmalarıyla","unranked_ms":2.4821}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":1.2750000000000001,"ranked50_ms":1.3293000000000001,"round":8,"text":"İnternetten hazinem","unranked_ms":1.6415}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":6.7964,"ranked50_ms":4.3748,"round":8,"text":"ikinci","unranked_ms":2.8907}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":1.0126,"ranked50_ms":0.891,"round":8,"text":"timmy","unranked_ms":1.3069}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":3.7257000000000002,"ranked50_ms":2.0571,"round":8,"text":"büyük","unranked_ms":3.0519000000000003}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":5.0026,"ranked50_ms":2.9642,"round":8,"text":"leyla","unranked_ms":2.7293}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.8768000000000002,"ranked50_ms":0.7351000000000001,"round":8,"text":"ve","unranked_ms":0.9245}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":5.8462000000000005,"ranked50_ms":3.4471,"round":8,"text":"öldürür","unranked_ms":2.3004000000000002}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":11.9084,"ranked50_ms":6.0344,"round":8,"text":"geldiği buldu","unranked_ms":6.0813999999999995}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":9.874300000000002,"ranked50_ms":8.9804,"round":8,"text":"birlikte","unranked_ms":3.1185}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.7197,"ranked50_ms":0.6122000000000001,"round":8,"text":"korkaklığa","unranked_ms":0.8695}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":469.7057,"ranked50_ms":420.0174,"round":8,"text":"zx","unranked_ms":111.52120000000001}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":9.4383,"ranked50_ms":7.067699999999999,"round":8,"text":"demokratik","unranked_ms":3.7497}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":5.1062,"ranked50_ms":4.0333,"round":8,"text":"güzeli zafer","unranked_ms":5.2278}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":10.686,"ranked50_ms":8.335199999999999,"round":8,"text":"millî","unranked_ms":2.322}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":1.7186000000000001,"ranked50_ms":1.7531,"round":8,"text":"külliyatı","unranked_ms":2.1249}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":7.8748,"ranked50_ms":5.3296,"round":9,"text":"akarsu","unranked_ms":2.6201000000000003}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":11.9026,"ranked50_ms":6.7616000000000005,"round":9,"text":"kısım dişli","unranked_ms":7.7128}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":9.8808,"ranked50_ms":10.6944,"round":9,"text":"görenler","unranked_ms":3.0317}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":1.7635,"ranked50_ms":2.6556,"round":9,"text":"yanıklarda","unranked_ms":2.6086}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":0.7383,"ranked50_ms":0.7749,"round":9,"text":"transubstantiationz","unranked_ms":1.016}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":7.8526,"ranked50_ms":4.2679,"round":9,"text":"üreticisi","unranked_ms":2.488}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":2.973,"ranked50_ms":2.9762999999999997,"round":9,"text":"oyuncudur atlanta","unranked_ms":3.1864}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":4.5044,"ranked50_ms":3.0,"round":9,"text":"toplam","unranked_ms":4.8078}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":7.1526000000000005,"ranked50_ms":5.2657,"round":9,"text":"yüklük","unranked_ms":3.0468}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":8.887,"ranked50_ms":8.6491,"round":9,"text":"ayrıca","unranked_ms":3.4964000000000004}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":14.2393,"ranked50_ms":5.3808,"round":9,"text":"protest","unranked_ms":6.4989}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":9.4603,"ranked50_ms":2.5592,"round":9,"text":"if","unranked_ms":2.1343}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":5.6903,"ranked50_ms":2.6438,"round":9,"text":"ölümü","unranked_ms":3.9682}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":4.630999999999999,"ranked50_ms":4.143,"round":9,"text":"chicago studio","unranked_ms":4.4407}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":4.8874,"ranked50_ms":3.6441999999999997,"round":9,"text":"sanat","unranked_ms":5.9113999999999995}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":7.7127,"ranked50_ms":4.7304,"round":9,"text":"ormanların","unranked_ms":5.9399}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.1591,"ranked50_ms":0.2457,"round":9,"text":"qzxkvwnever","unranked_ms":0.5619000000000001}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":8.6298,"ranked50_ms":3.613,"round":9,"text":"çalışmalarıyla","unranked_ms":2.8946}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":2.2594999999999996,"ranked50_ms":1.8680999999999999,"round":9,"text":"İnternetten hazinem","unranked_ms":2.49}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":5.9416,"ranked50_ms":7.3247,"round":9,"text":"ikinci","unranked_ms":3.4162}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":1.0201,"ranked50_ms":1.3806999999999998,"round":9,"text":"timmy","unranked_ms":1.479}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":3.4909,"ranked50_ms":2.5909,"round":9,"text":"büyük","unranked_ms":2.7887}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":8.012599999999999,"ranked50_ms":3.4566000000000003,"round":9,"text":"leyla","unranked_ms":2.4315}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.6686,"ranked50_ms":1.0327,"round":9,"text":"ve","unranked_ms":1.1593}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":9.979999999999999,"ranked50_ms":5.6379,"round":9,"text":"öldürür","unranked_ms":3.7030000000000003}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":13.3535,"ranked50_ms":6.9299,"round":9,"text":"geldiği buldu","unranked_ms":8.995700000000001}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":9.3598,"ranked50_ms":8.789200000000001,"round":9,"text":"birlikte","unranked_ms":3.0799999999999996}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.816,"ranked50_ms":1.1123,"round":9,"text":"korkaklığa","unranked_ms":1.2828}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":451.4643,"ranked50_ms":447.65569999999997,"round":9,"text":"zx","unranked_ms":111.4114}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":7.527,"ranked50_ms":5.7227,"round":9,"text":"demokratik","unranked_ms":2.5803000000000003}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":3.3462,"ranked50_ms":4.1253,"round":9,"text":"güzeli zafer","unranked_ms":3.6879}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":9.0011,"ranked50_ms":7.950799999999999,"round":9,"text":"millî","unranked_ms":1.7837}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":1.3303,"ranked50_ms":1.3216,"round":9,"text":"külliyatı","unranked_ms":1.8845}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":3.7934,"ranked50_ms":2.3229,"round":9,"text":"olduğu","unranked_ms":3.3207000000000004}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":9.133000000000001,"ranked50_ms":5.2731,"round":9,"text":"joseph","unranked_ms":2.6744999999999997}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":4.031,"ranked50_ms":3.2597,"round":9,"text":"kendisine çıkacağını","unranked_ms":4.0470999999999995}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":9.5985,"ranked50_ms":7.814099999999999,"round":9,"text":"isimli","unranked_ms":3.2598000000000003}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":9.077200000000001,"ranked50_ms":7.995499999999999,"round":9,"text":"ilçesine köyleri","unranked_ms":4.296399999999999}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":7.1178,"ranked50_ms":6.568499999999999,"round":9,"text":"arasında","unranked_ms":3.7258}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.4375,"ranked50_ms":0.49779999999999996,"round":9,"text":"furlong","unranked_ms":0.7802}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":4.0306999999999995,"ranked50_ms":1.2461,"round":9,"text":"id","unranked_ms":1.35}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":6.8656999999999995,"ranked50_ms":3.9039,"round":10,"text":"yüklük","unranked_ms":2.4887}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":8.172699999999999,"ranked50_ms":6.5472,"round":10,"text":"ayrıca","unranked_ms":3.0305000000000004}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":10.6661,"ranked50_ms":3.5315,"round":10,"text":"protest","unranked_ms":4.8372}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":8.399500000000002,"ranked50_ms":2.4252000000000002,"round":10,"text":"if","unranked_ms":2.0438}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":5.2261,"ranked50_ms":3.5098,"round":10,"text":"ölümü","unranked_ms":4.4959}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":4.0298,"ranked50_ms":4.0545,"round":10,"text":"chicago studio","unranked_ms":4.1499}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":5.1957,"ranked50_ms":3.3559,"round":10,"text":"sanat","unranked_ms":4.1884}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":13.376100000000001,"ranked50_ms":4.7129,"round":10,"text":"ormanların","unranked_ms":5.9335}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.121,"ranked50_ms":0.1409,"round":10,"text":"qzxkvwnever","unranked_ms":0.377}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":6.7505999999999995,"ranked50_ms":3.5337,"round":10,"text":"çalışmalarıyla","unranked_ms":2.6816999999999998}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":2.1738,"ranked50_ms":2.3279,"round":10,"text":"İnternetten hazinem","unranked_ms":1.9634}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":8.5335,"ranked50_ms":6.5813,"round":10,"text":"ikinci","unranked_ms":4.3108}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":1.1891,"ranked50_ms":1.4093,"round":10,"text":"timmy","unranked_ms":2.1138}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":4.515,"ranked50_ms":2.3829,"round":10,"text":"büyük","unranked_ms":3.7659}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":6.7105999999999995,"ranked50_ms":4.4796000000000005,"round":10,"text":"leyla","unranked_ms":3.1107}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.882,"ranked50_ms":0.9478000000000001,"round":10,"text":"ve","unranked_ms":1.0897999999999999}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":5.944999999999999,"ranked50_ms":5.3919,"round":10,"text":"öldürür","unranked_ms":2.5347}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":12.2885,"ranked50_ms":6.7195,"round":10,"text":"geldiği buldu","unranked_ms":5.3567}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":10.0007,"ranked50_ms":8.0683,"round":10,"text":"birlikte","unranked_ms":3.953}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.7676000000000001,"ranked50_ms":0.8127,"round":10,"text":"korkaklığa","unranked_ms":1.0897000000000001}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":448.3425,"ranked50_ms":449.22020000000003,"round":10,"text":"zx","unranked_ms":102.8258}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":8.8352,"ranked50_ms":6.4663,"round":10,"text":"demokratik","unranked_ms":3.0704000000000002}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":4.3491,"ranked50_ms":4.3205,"round":10,"text":"güzeli zafer","unranked_ms":4.3519}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":9.5506,"ranked50_ms":10.167,"round":10,"text":"millî","unranked_ms":1.9764000000000002}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":1.7403,"ranked50_ms":2.351,"round":10,"text":"külliyatı","unranked_ms":2.7502999999999997}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":5.4367,"ranked50_ms":3.8359,"round":10,"text":"olduğu","unranked_ms":3.3302}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":9.0291,"ranked50_ms":6.247800000000001,"round":10,"text":"joseph","unranked_ms":2.7106}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":3.9024,"ranked50_ms":4.3486,"round":10,"text":"kendisine çıkacağını","unranked_ms":4.7766}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":10.444500000000001,"ranked50_ms":8.280199999999999,"round":10,"text":"isimli","unranked_ms":3.8648}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":9.7843,"ranked50_ms":8.2529,"round":10,"text":"ilçesine köyleri","unranked_ms":4.7408}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":8.3392,"ranked50_ms":6.8441,"round":10,"text":"arasında","unranked_ms":4.267499999999999}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.8704000000000001,"ranked50_ms":0.8108,"round":10,"text":"furlong","unranked_ms":0.8204}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":3.7157,"ranked50_ms":0.9948999999999999,"round":10,"text":"id","unranked_ms":1.3101}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":7.2799,"ranked50_ms":4.2099,"round":10,"text":"akarsu","unranked_ms":2.7387}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":8.8157,"ranked50_ms":7.679,"round":10,"text":"kısım dişli","unranked_ms":6.6325}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":9.6914,"ranked50_ms":7.303999999999999,"round":10,"text":"görenler","unranked_ms":2.6756}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":1.5654,"ranked50_ms":1.9696000000000002,"round":10,"text":"yanıklarda","unranked_ms":2.4013}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":0.7309,"ranked50_ms":0.8057,"round":10,"text":"transubstantiationz","unranked_ms":0.9258}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":6.6454,"ranked50_ms":4.4314,"round":10,"text":"üreticisi","unranked_ms":2.4261999999999997}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":2.7867,"ranked50_ms":2.5042,"round":10,"text":"oyuncudur atlanta","unranked_ms":2.676}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":3.423,"ranked50_ms":3.0654,"round":10,"text":"toplam","unranked_ms":4.0541}
+{"arm":"cached","block":1,"case":39,"phase":"sample","ranked200_ms":0.11739999999999999,"ranked50_ms":0.136,"round":11,"text":"qzxkvwnever","unranked_ms":0.3663}
+{"arm":"cached","block":1,"case":15,"phase":"sample","ranked200_ms":5.8988000000000005,"ranked50_ms":3.8364,"round":11,"text":"çalışmalarıyla","unranked_ms":2.4499}
+{"arm":"cached","block":1,"case":32,"phase":"sample","ranked200_ms":1.3978,"ranked50_ms":1.3058,"round":11,"text":"İnternetten hazinem","unranked_ms":1.6255}
+{"arm":"cached","block":1,"case":8,"phase":"sample","ranked200_ms":6.715299999999999,"ranked50_ms":4.462899999999999,"round":11,"text":"ikinci","unranked_ms":3.1294}
+{"arm":"cached","block":1,"case":25,"phase":"sample","ranked200_ms":0.9612,"ranked50_ms":0.833,"round":11,"text":"timmy","unranked_ms":1.3584}
+{"arm":"cached","block":1,"case":1,"phase":"sample","ranked200_ms":3.9287,"ranked50_ms":2.2312,"round":11,"text":"büyük","unranked_ms":2.7342999999999997}
+{"arm":"cached","block":1,"case":18,"phase":"sample","ranked200_ms":6.0263,"ranked50_ms":3.5872,"round":11,"text":"leyla","unranked_ms":2.7921}
+{"arm":"cached","block":1,"case":35,"phase":"sample","ranked200_ms":2.3461,"ranked50_ms":1.0003,"round":11,"text":"ve","unranked_ms":1.4949}
+{"arm":"cached","block":1,"case":11,"phase":"sample","ranked200_ms":6.449,"ranked50_ms":3.6589,"round":11,"text":"öldürür","unranked_ms":2.6871}
+{"arm":"cached","block":1,"case":28,"phase":"sample","ranked200_ms":13.2594,"ranked50_ms":7.2443,"round":11,"text":"geldiği buldu","unranked_ms":6.2252}
+{"arm":"cached","block":1,"case":4,"phase":"sample","ranked200_ms":10.2824,"ranked50_ms":8.4136,"round":11,"text":"birlikte","unranked_ms":3.3773}
+{"arm":"cached","block":1,"case":21,"phase":"sample","ranked200_ms":0.6719,"ranked50_ms":0.8210999999999999,"round":11,"text":"korkaklığa","unranked_ms":1.1898}
+{"arm":"cached","block":1,"case":38,"phase":"sample","ranked200_ms":444.4651,"ranked50_ms":408.30830000000003,"round":11,"text":"zx","unranked_ms":111.48729999999999}
+{"arm":"cached","block":1,"case":14,"phase":"sample","ranked200_ms":8.9571,"ranked50_ms":9.0566,"round":11,"text":"demokratik","unranked_ms":3.6395}
+{"arm":"cached","block":1,"case":31,"phase":"sample","ranked200_ms":4.2046,"ranked50_ms":4.242,"round":11,"text":"güzeli zafer","unranked_ms":4.8493}
+{"arm":"cached","block":1,"case":7,"phase":"sample","ranked200_ms":10.9125,"ranked50_ms":10.163,"round":11,"text":"millî","unranked_ms":2.4158999999999997}
+{"arm":"cached","block":1,"case":24,"phase":"sample","ranked200_ms":1.9578999999999998,"ranked50_ms":2.0875999999999997,"round":11,"text":"külliyatı","unranked_ms":3.0395000000000003}
+{"arm":"cached","block":1,"case":0,"phase":"sample","ranked200_ms":3.6356,"ranked50_ms":2.8295,"round":11,"text":"olduğu","unranked_ms":4.387300000000001}
+{"arm":"cached","block":1,"case":17,"phase":"sample","ranked200_ms":8.764100000000001,"ranked50_ms":6.714,"round":11,"text":"joseph","unranked_ms":4.1705}
+{"arm":"cached","block":1,"case":34,"phase":"sample","ranked200_ms":4.6963,"ranked50_ms":4.1606000000000005,"round":11,"text":"kendisine çıkacağını","unranked_ms":5.0687}
+{"arm":"cached","block":1,"case":10,"phase":"sample","ranked200_ms":10.7975,"ranked50_ms":8.0946,"round":11,"text":"isimli","unranked_ms":4.1268}
+{"arm":"cached","block":1,"case":27,"phase":"sample","ranked200_ms":9.6804,"ranked50_ms":8.3231,"round":11,"text":"ilçesine köyleri","unranked_ms":4.5752}
+{"arm":"cached","block":1,"case":3,"phase":"sample","ranked200_ms":7.2868,"ranked50_ms":7.095,"round":11,"text":"arasında","unranked_ms":4.5119}
+{"arm":"cached","block":1,"case":20,"phase":"sample","ranked200_ms":0.6313,"ranked50_ms":0.5387000000000001,"round":11,"text":"furlong","unranked_ms":0.834}
+{"arm":"cached","block":1,"case":37,"phase":"sample","ranked200_ms":3.5747999999999998,"ranked50_ms":1.1633,"round":11,"text":"id","unranked_ms":1.7895999999999999}
+{"arm":"cached","block":1,"case":13,"phase":"sample","ranked200_ms":6.8942,"ranked50_ms":4.5303,"round":11,"text":"akarsu","unranked_ms":2.7274000000000003}
+{"arm":"cached","block":1,"case":30,"phase":"sample","ranked200_ms":9.5741,"ranked50_ms":7.6132,"round":11,"text":"kısım dişli","unranked_ms":7.0793}
+{"arm":"cached","block":1,"case":6,"phase":"sample","ranked200_ms":8.8585,"ranked50_ms":7.849399999999999,"round":11,"text":"görenler","unranked_ms":2.3671}
+{"arm":"cached","block":1,"case":23,"phase":"sample","ranked200_ms":1.5768,"ranked50_ms":1.5658,"round":11,"text":"yanıklarda","unranked_ms":2.1819}
+{"arm":"cached","block":1,"case":40,"phase":"sample","ranked200_ms":0.7313000000000001,"ranked50_ms":1.1677,"round":11,"text":"transubstantiationz","unranked_ms":1.2260000000000002}
+{"arm":"cached","block":1,"case":16,"phase":"sample","ranked200_ms":6.4098999999999995,"ranked50_ms":3.5287,"round":11,"text":"üreticisi","unranked_ms":2.0646}
+{"arm":"cached","block":1,"case":33,"phase":"sample","ranked200_ms":2.1072,"ranked50_ms":2.2487000000000004,"round":11,"text":"oyuncudur atlanta","unranked_ms":2.5555}
+{"arm":"cached","block":1,"case":9,"phase":"sample","ranked200_ms":3.6761,"ranked50_ms":2.4372000000000003,"round":11,"text":"toplam","unranked_ms":2.9838}
+{"arm":"cached","block":1,"case":26,"phase":"sample","ranked200_ms":6.6328000000000005,"ranked50_ms":4.071400000000001,"round":11,"text":"yüklük","unranked_ms":2.4547000000000003}
+{"arm":"cached","block":1,"case":2,"phase":"sample","ranked200_ms":8.5549,"ranked50_ms":6.5681,"round":11,"text":"ayrıca","unranked_ms":3.0861}
+{"arm":"cached","block":1,"case":19,"phase":"sample","ranked200_ms":10.096499999999999,"ranked50_ms":3.8581000000000003,"round":11,"text":"protest","unranked_ms":5.0642}
+{"arm":"cached","block":1,"case":36,"phase":"sample","ranked200_ms":6.7696,"ranked50_ms":2.1253,"round":11,"text":"if","unranked_ms":1.6602}
+{"arm":"cached","block":1,"case":12,"phase":"sample","ranked200_ms":3.4244000000000003,"ranked50_ms":2.1614,"round":11,"text":"ölümü","unranked_ms":3.9712}
+{"arm":"cached","block":1,"case":29,"phase":"sample","ranked200_ms":3.2378,"ranked50_ms":3.6056999999999997,"round":11,"text":"chicago studio","unranked_ms":4.1986}
+{"arm":"cached","block":1,"case":5,"phase":"sample","ranked200_ms":3.9534000000000002,"ranked50_ms":2.3835,"round":11,"text":"sanat","unranked_ms":3.4764}
+{"arm":"cached","block":1,"case":22,"phase":"sample","ranked200_ms":7.4364,"ranked50_ms":4.2248,"round":11,"text":"ormanların","unranked_ms":4.6379}
+{"arm":"cached","block":1,"os_lifetime_peak_private_commit_bytes":19759104,"phase":"done","private_bytes":14761984}
+{"arm":"cached","block":2,"documents":50000,"first_digest":1931984722,"first_ranked_query_ms":33.144800000000004,"open_ms":223.1212,"order_index_bytes":713144,"phase":"open","private_bytes_after_first":6430720,"word_index_bytes":98922534}
+{"arm":"cached","block":2,"digests":[[1135106351,1931984722,102470019],[1692721009,1616778078,1634056561],[557314970,674452763,807830488],[1451084417,2950168667,2480110946],[1723389874,1364686909,2864299743],[2600273015,2711187716,434968113],[4101176663,764549849,3845787926],[3654698114,2149584638,3775358447],[1754339237,1470662133,1850410426],[1824429861,3599545273,3917591972],[3573829165,1641576651,83532305],[1673455530,1810103363,960039491],[3217737460,1137517554,2968085446],[2712916891,427359227,1854908053],[1096210692,643547281,1271700985],[1519941535,227020501,470646790],[1405909900,2126805393,2767256303],[3476505664,794015488,1122770147],[30313626,1034431950,792532310],[361062771,2954650583,1870164379],[3321587841,4096076672,4096076672],[3912283725,1434264911,1434264911],[2703184778,1100716929,1931667481],[1813186118,1636299983,1636299983],[3207914133,1282539185,1282539185],[1334096250,2006665885,2006665885],[4099919580,3954002648,1059243215],[169327646,64865088,1732261970],[1543287142,1645815856,570926906],[897477376,3073051360,3073051360],[998616125,2632747953,1132496474],[524506609,2595100951,2595100951],[2716014328,2716014328,2716014328],[2408481125,3160318334,3160318334],[2198703150,2288472083,2288472083],[3920334147,307154618,3034020013],[3194223169,2826208974,4254082304],[2784606876,2805323989,540311469],[4207604952,1182453253,1182453253],[2128223193,2128223193,2128223193],[2128223193,2128223193,2128223193]],"phase":"digests"}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":426.63050000000004,"ranked50_ms":498.7056,"round":0,"text":"zx","unranked_ms":110.2034}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":8.6135,"ranked50_ms":5.7552,"round":0,"text":"demokratik","unranked_ms":2.8224}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":3.9068,"ranked50_ms":4.415,"round":0,"text":"güzeli zafer","unranked_ms":4.021}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":9.617199999999999,"ranked50_ms":8.2644,"round":0,"text":"millî","unranked_ms":1.8145}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":1.4048,"ranked50_ms":1.5621999999999998,"round":0,"text":"külliyatı","unranked_ms":1.9507}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":3.3439,"ranked50_ms":2.3081,"round":0,"text":"olduğu","unranked_ms":4.2586}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":7.7718,"ranked50_ms":5.644,"round":0,"text":"joseph","unranked_ms":2.5745999999999998}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":4.0336,"ranked50_ms":4.0173,"round":0,"text":"kendisine çıkacağını","unranked_ms":4.1381}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":10.6738,"ranked50_ms":7.466600000000001,"round":0,"text":"isimli","unranked_ms":3.3800000000000003}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":8.9971,"ranked50_ms":8.0411,"round":0,"text":"ilçesine köyleri","unranked_ms":4.594}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":6.9917,"ranked50_ms":6.1161,"round":0,"text":"arasında","unranked_ms":4.018}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":0.6246999999999999,"ranked50_ms":0.8859,"round":0,"text":"furlong","unranked_ms":1.4086999999999998}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":3.6338999999999997,"ranked50_ms":1.0604,"round":0,"text":"id","unranked_ms":1.2611}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":6.8128,"ranked50_ms":4.0261000000000005,"round":0,"text":"akarsu","unranked_ms":2.6704}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":8.4126,"ranked50_ms":6.5571,"round":0,"text":"kısım dişli","unranked_ms":5.912599999999999}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":8.574,"ranked50_ms":7.5867,"round":0,"text":"görenler","unranked_ms":2.3238}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":1.596,"ranked50_ms":1.9317,"round":0,"text":"yanıklarda","unranked_ms":1.9271}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":0.8997999999999999,"ranked50_ms":0.8702,"round":0,"text":"transubstantiationz","unranked_ms":0.9479}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":5.6025,"ranked50_ms":3.7594,"round":0,"text":"üreticisi","unranked_ms":2.0882}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":2.1005,"ranked50_ms":2.1359999999999997,"round":0,"text":"oyuncudur atlanta","unranked_ms":3.3018}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":4.6988,"ranked50_ms":2.5281000000000002,"round":0,"text":"toplam","unranked_ms":3.5431999999999997}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":5.8525,"ranked50_ms":3.6125,"round":0,"text":"yüklük","unranked_ms":2.543}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":7.438000000000001,"ranked50_ms":6.4734,"round":0,"text":"ayrıca","unranked_ms":3.3629}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":10.7227,"ranked50_ms":4.14,"round":0,"text":"protest","unranked_ms":5.3449}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":7.283600000000001,"ranked50_ms":2.3031,"round":0,"text":"if","unranked_ms":1.6791}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":4.13,"ranked50_ms":2.6446,"round":0,"text":"ölümü","unranked_ms":4.1459}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":3.0309999999999997,"ranked50_ms":3.5662,"round":0,"text":"chicago studio","unranked_ms":3.8186999999999998}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":3.6165,"ranked50_ms":2.4973,"round":0,"text":"sanat","unranked_ms":3.5192}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":6.8041,"ranked50_ms":4.0929,"round":0,"text":"ormanların","unranked_ms":5.2482}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.1262,"ranked50_ms":0.1341,"round":0,"text":"qzxkvwnever","unranked_ms":0.2964}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":6.468,"ranked50_ms":3.4689,"round":0,"text":"çalışmalarıyla","unranked_ms":3.712}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":1.9234,"ranked50_ms":1.8341,"round":0,"text":"İnternetten hazinem","unranked_ms":1.8159}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":5.7114,"ranked50_ms":5.0584999999999996,"round":0,"text":"ikinci","unranked_ms":3.2662}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":0.8317,"ranked50_ms":1.132,"round":0,"text":"timmy","unranked_ms":1.8858}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":4.1719,"ranked50_ms":2.0807,"round":0,"text":"büyük","unranked_ms":2.5971}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":5.6701,"ranked50_ms":3.8918999999999997,"round":0,"text":"leyla","unranked_ms":2.3203}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":2.1189,"ranked50_ms":0.7672,"round":0,"text":"ve","unranked_ms":0.7921}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":6.779,"ranked50_ms":4.547,"round":0,"text":"öldürür","unranked_ms":2.3349}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":12.6011,"ranked50_ms":9.6005,"round":0,"text":"geldiği buldu","unranked_ms":5.752400000000001}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":10.3741,"ranked50_ms":9.3156,"round":0,"text":"birlikte","unranked_ms":3.3428}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":0.6442,"ranked50_ms":0.6382,"round":0,"text":"korkaklığa","unranked_ms":1.029}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":9.7699,"ranked50_ms":7.1852,"round":1,"text":"isimli","unranked_ms":3.9892}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":9.900300000000001,"ranked50_ms":7.2161,"round":1,"text":"ilçesine köyleri","unranked_ms":4.5398000000000005}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":8.0547,"ranked50_ms":6.662000000000001,"round":1,"text":"arasında","unranked_ms":3.8838000000000004}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":0.39990000000000003,"ranked50_ms":0.41800000000000004,"round":1,"text":"furlong","unranked_ms":0.8019999999999999}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":4.0706,"ranked50_ms":1.0230000000000001,"round":1,"text":"id","unranked_ms":1.1345}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":6.2805,"ranked50_ms":3.7147,"round":1,"text":"akarsu","unranked_ms":2.6664000000000003}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":9.104299999999999,"ranked50_ms":6.7855,"round":1,"text":"kısım dişli","unranked_ms":6.5453}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":8.8752,"ranked50_ms":7.1174,"round":1,"text":"görenler","unranked_ms":2.4315}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":1.554,"ranked50_ms":1.5285,"round":1,"text":"yanıklarda","unranked_ms":1.7071}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":0.9991,"ranked50_ms":0.7271,"round":1,"text":"transubstantiationz","unranked_ms":1.1215000000000002}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":6.3524,"ranked50_ms":4.0098,"round":1,"text":"üreticisi","unranked_ms":2.2278}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":2.3804,"ranked50_ms":2.8948,"round":1,"text":"oyuncudur atlanta","unranked_ms":2.9583}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":4.3197,"ranked50_ms":3.0939,"round":1,"text":"toplam","unranked_ms":4.2714}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":6.1199,"ranked50_ms":4.0286,"round":1,"text":"yüklük","unranked_ms":2.7430000000000003}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":8.5535,"ranked50_ms":7.1166,"round":1,"text":"ayrıca","unranked_ms":3.7535}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":11.1149,"ranked50_ms":4.1407,"round":1,"text":"protest","unranked_ms":6.445}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":6.5499,"ranked50_ms":1.8892,"round":1,"text":"if","unranked_ms":1.6684}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":4.4443,"ranked50_ms":2.4137,"round":1,"text":"ölümü","unranked_ms":3.7352000000000003}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":4.1457999999999995,"ranked50_ms":4.0576,"round":1,"text":"chicago studio","unranked_ms":3.8285}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":3.7542,"ranked50_ms":2.742,"round":1,"text":"sanat","unranked_ms":3.9617000000000004}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":8.1485,"ranked50_ms":4.6996,"round":1,"text":"ormanların","unranked_ms":4.1587000000000005}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.1317,"ranked50_ms":0.1671,"round":1,"text":"qzxkvwnever","unranked_ms":0.3271}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":7.703200000000001,"ranked50_ms":3.4116,"round":1,"text":"çalışmalarıyla","unranked_ms":3.4835000000000003}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":1.3529,"ranked50_ms":1.5597,"round":1,"text":"İnternetten hazinem","unranked_ms":1.6567}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":6.6813,"ranked50_ms":4.858099999999999,"round":1,"text":"ikinci","unranked_ms":3.1386000000000003}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":0.8595,"ranked50_ms":0.9969,"round":1,"text":"timmy","unranked_ms":1.5805}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":4.4661,"ranked50_ms":2.1614999999999998,"round":1,"text":"büyük","unranked_ms":3.0658}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":5.9939,"ranked50_ms":3.1395,"round":1,"text":"leyla","unranked_ms":2.2809000000000004}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":3.0742,"ranked50_ms":1.0254,"round":1,"text":"ve","unranked_ms":0.9597}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":6.7650999999999994,"ranked50_ms":3.7106,"round":1,"text":"öldürür","unranked_ms":2.2601999999999998}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":12.356499999999999,"ranked50_ms":6.7919,"round":1,"text":"geldiği buldu","unranked_ms":5.6778}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":9.735199999999999,"ranked50_ms":8.8225,"round":1,"text":"birlikte","unranked_ms":3.1756}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":0.7801,"ranked50_ms":1.0541,"round":1,"text":"korkaklığa","unranked_ms":1.1052}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":441.4432,"ranked50_ms":420.2196,"round":1,"text":"zx","unranked_ms":111.38919999999999}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":9.069600000000001,"ranked50_ms":6.2332,"round":1,"text":"demokratik","unranked_ms":3.3482999999999996}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":4.6116,"ranked50_ms":4.6054,"round":1,"text":"güzeli zafer","unranked_ms":5.4746999999999995}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":11.3358,"ranked50_ms":9.0954,"round":1,"text":"millî","unranked_ms":3.2462}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":1.4411999999999998,"ranked50_ms":1.7042,"round":1,"text":"külliyatı","unranked_ms":2.6024}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":3.4351,"ranked50_ms":2.5734999999999997,"round":1,"text":"olduğu","unranked_ms":2.9857}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":7.9364,"ranked50_ms":5.673,"round":1,"text":"joseph","unranked_ms":3.2046}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":3.7902,"ranked50_ms":3.863,"round":1,"text":"kendisine çıkacağını","unranked_ms":4.662}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":2.3701,"ranked50_ms":1.6677,"round":2,"text":"yanıklarda","unranked_ms":1.885}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":0.9552999999999999,"ranked50_ms":1.1044,"round":2,"text":"transubstantiationz","unranked_ms":1.3154}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":6.9636000000000005,"ranked50_ms":4.079400000000001,"round":2,"text":"üreticisi","unranked_ms":2.766}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":2.5783,"ranked50_ms":2.106,"round":2,"text":"oyuncudur atlanta","unranked_ms":2.7837}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":4.9524,"ranked50_ms":4.1031,"round":2,"text":"toplam","unranked_ms":4.9784}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":8.2842,"ranked50_ms":5.251600000000001,"round":2,"text":"yüklük","unranked_ms":3.0434}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":9.488399999999999,"ranked50_ms":8.831800000000001,"round":2,"text":"ayrıca","unranked_ms":3.6272}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":11.7309,"ranked50_ms":4.3043,"round":2,"text":"protest","unranked_ms":6.0568}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":7.1512,"ranked50_ms":1.9157,"round":2,"text":"if","unranked_ms":1.7882}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":4.2071000000000005,"ranked50_ms":2.8617,"round":2,"text":"ölümü","unranked_ms":5.3885}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":3.4034,"ranked50_ms":4.4457,"round":2,"text":"chicago studio","unranked_ms":3.7864}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":4.5168,"ranked50_ms":2.7948999999999997,"round":2,"text":"sanat","unranked_ms":3.8249999999999997}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":8.085,"ranked50_ms":4.688999999999999,"round":2,"text":"ormanların","unranked_ms":3.8609}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.2109,"ranked50_ms":0.2403,"round":2,"text":"qzxkvwnever","unranked_ms":1.3915}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":7.0787,"ranked50_ms":3.5046,"round":2,"text":"çalışmalarıyla","unranked_ms":3.3685}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":1.2677999999999998,"ranked50_ms":1.5105,"round":2,"text":"İnternetten hazinem","unranked_ms":1.9487}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":6.8978,"ranked50_ms":5.5645,"round":2,"text":"ikinci","unranked_ms":3.1606}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":1.0695999999999999,"ranked50_ms":0.7896,"round":2,"text":"timmy","unranked_ms":1.8882}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":4.7244,"ranked50_ms":2.7039999999999997,"round":2,"text":"büyük","unranked_ms":3.0364}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":6.0889999999999995,"ranked50_ms":3.5100000000000002,"round":2,"text":"leyla","unranked_ms":2.5424}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":2.3108999999999997,"ranked50_ms":0.8822,"round":2,"text":"ve","unranked_ms":1.0363}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":7.900799999999999,"ranked50_ms":3.8562000000000003,"round":2,"text":"öldürür","unranked_ms":2.8716000000000004}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":13.293299999999999,"ranked50_ms":7.210699999999999,"round":2,"text":"geldiği buldu","unranked_ms":5.5819}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":10.5048,"ranked50_ms":8.719899999999999,"round":2,"text":"birlikte","unranked_ms":3.9682}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":0.6821,"ranked50_ms":0.6451,"round":2,"text":"korkaklığa","unranked_ms":1.0782999999999998}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":492.75079999999997,"ranked50_ms":487.7976,"round":2,"text":"zx","unranked_ms":110.2309}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":7.7479000000000005,"ranked50_ms":5.0392,"round":2,"text":"demokratik","unranked_ms":3.3901}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":3.5161,"ranked50_ms":3.8922000000000003,"round":2,"text":"güzeli zafer","unranked_ms":4.3429}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":10.046,"ranked50_ms":9.0112,"round":2,"text":"millî","unranked_ms":2.2564}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":2.263,"ranked50_ms":1.9383,"round":2,"text":"külliyatı","unranked_ms":3.3609999999999998}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":5.8332999999999995,"ranked50_ms":3.4332,"round":2,"text":"olduğu","unranked_ms":4.2566}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":10.515500000000001,"ranked50_ms":5.8598,"round":2,"text":"joseph","unranked_ms":2.9892}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":4.8792,"ranked50_ms":5.1655,"round":2,"text":"kendisine çıkacağını","unranked_ms":5.8383}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":11.844999999999999,"ranked50_ms":11.26,"round":2,"text":"isimli","unranked_ms":4.612}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":9.018699999999999,"ranked50_ms":9.034600000000001,"round":2,"text":"ilçesine köyleri","unranked_ms":4.345}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":9.0686,"ranked50_ms":7.8412,"round":2,"text":"arasında","unranked_ms":4.3418}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":1.0125,"ranked50_ms":0.8432,"round":2,"text":"furlong","unranked_ms":0.8155}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":4.0408,"ranked50_ms":1.7243,"round":2,"text":"id","unranked_ms":1.5493}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":8.5684,"ranked50_ms":5.8621,"round":2,"text":"akarsu","unranked_ms":3.3871}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":11.5,"ranked50_ms":7.042,"round":2,"text":"kısım dişli","unranked_ms":7.5678}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":11.5877,"ranked50_ms":8.386700000000001,"round":2,"text":"görenler","unranked_ms":2.7363}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":8.322899999999999,"ranked50_ms":3.0396,"round":3,"text":"if","unranked_ms":2.3948}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":5.9118,"ranked50_ms":3.843,"round":3,"text":"ölümü","unranked_ms":5.6352}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":4.1994,"ranked50_ms":5.6109,"round":3,"text":"chicago studio","unranked_ms":6.6474}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":4.4559999999999995,"ranked50_ms":3.8891,"round":3,"text":"sanat","unranked_ms":5.672899999999999}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":8.7844,"ranked50_ms":3.9148000000000005,"round":3,"text":"ormanların","unranked_ms":3.9838}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.14479999999999998,"ranked50_ms":0.1293,"round":3,"text":"qzxkvwnever","unranked_ms":0.5061}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":11.7543,"ranked50_ms":4.9134,"round":3,"text":"çalışmalarıyla","unranked_ms":3.7599}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":2.7721,"ranked50_ms":3.3051999999999997,"round":3,"text":"İnternetten hazinem","unranked_ms":2.182}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":8.5632,"ranked50_ms":5.7922,"round":3,"text":"ikinci","unranked_ms":3.7944}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":1.5785,"ranked50_ms":1.2967,"round":3,"text":"timmy","unranked_ms":1.8892}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":4.4441999999999995,"ranked50_ms":3.6831,"round":3,"text":"büyük","unranked_ms":3.5214}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":7.2985999999999995,"ranked50_ms":4.4121999999999995,"round":3,"text":"leyla","unranked_ms":3.6569}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":2.699,"ranked50_ms":1.0126,"round":3,"text":"ve","unranked_ms":1.2275}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":8.7089,"ranked50_ms":5.0099,"round":3,"text":"öldürür","unranked_ms":3.4520000000000004}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":13.3656,"ranked50_ms":7.0531,"round":3,"text":"geldiği buldu","unranked_ms":6.5404}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":12.312,"ranked50_ms":10.399000000000001,"round":3,"text":"birlikte","unranked_ms":3.6431}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":1.0135,"ranked50_ms":1.0408,"round":3,"text":"korkaklığa","unranked_ms":1.4633999999999998}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":434.2351,"ranked50_ms":455.3945,"round":3,"text":"zx","unranked_ms":133.3902}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":8.6199,"ranked50_ms":6.5343,"round":3,"text":"demokratik","unranked_ms":2.8343000000000003}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":3.7161,"ranked50_ms":3.5947999999999998,"round":3,"text":"güzeli zafer","unranked_ms":4.4832}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":13.3731,"ranked50_ms":9.963700000000001,"round":3,"text":"millî","unranked_ms":1.9829999999999999}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":2.3108,"ranked50_ms":2.4102,"round":3,"text":"külliyatı","unranked_ms":3.2379000000000002}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":4.3429,"ranked50_ms":3.2438,"round":3,"text":"olduğu","unranked_ms":4.1184}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":10.921999999999999,"ranked50_ms":5.432,"round":3,"text":"joseph","unranked_ms":2.6905}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":4.4754,"ranked50_ms":4.345199999999999,"round":3,"text":"kendisine çıkacağını","unranked_ms":4.7306}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":9.883,"ranked50_ms":8.377600000000001,"round":3,"text":"isimli","unranked_ms":3.6860999999999997}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":10.5159,"ranked50_ms":7.561100000000001,"round":3,"text":"ilçesine köyleri","unranked_ms":4.7631000000000006}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":9.5704,"ranked50_ms":6.3634,"round":3,"text":"arasında","unranked_ms":3.4650000000000003}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":0.4596,"ranked50_ms":0.5057,"round":3,"text":"furlong","unranked_ms":1.0597}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":3.8032,"ranked50_ms":1.0507,"round":3,"text":"id","unranked_ms":1.0536}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":6.402200000000001,"ranked50_ms":4.2567,"round":3,"text":"akarsu","unranked_ms":2.8543000000000003}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":9.1935,"ranked50_ms":6.7719,"round":3,"text":"kısım dişli","unranked_ms":7.701099999999999}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":9.885100000000001,"ranked50_ms":7.6609,"round":3,"text":"görenler","unranked_ms":2.3636}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":1.5253,"ranked50_ms":1.8073,"round":3,"text":"yanıklarda","unranked_ms":1.8899}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":0.858,"ranked50_ms":0.8892,"round":3,"text":"transubstantiationz","unranked_ms":0.9223}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":6.3382000000000005,"ranked50_ms":4.0318000000000005,"round":3,"text":"üreticisi","unranked_ms":2.2797}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":2.9362,"ranked50_ms":3.7923,"round":3,"text":"oyuncudur atlanta","unranked_ms":2.928}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":4.5802000000000005,"ranked50_ms":3.6725,"round":3,"text":"toplam","unranked_ms":4.4539}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":6.6113,"ranked50_ms":4.0367,"round":3,"text":"yüklük","unranked_ms":2.6258000000000004}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":8.220500000000001,"ranked50_ms":6.6239,"round":3,"text":"ayrıca","unranked_ms":3.4137}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":10.926,"ranked50_ms":3.8408,"round":3,"text":"protest","unranked_ms":5.5915}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":7.9174,"ranked50_ms":6.3328999999999995,"round":4,"text":"ikinci","unranked_ms":3.5646}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":0.9179999999999999,"ranked50_ms":0.9316,"round":4,"text":"timmy","unranked_ms":1.4957}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":4.809500000000001,"ranked50_ms":2.267,"round":4,"text":"büyük","unranked_ms":2.6725999999999996}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":5.1089,"ranked50_ms":3.0172,"round":4,"text":"leyla","unranked_ms":2.2499}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":2.2304,"ranked50_ms":0.9661,"round":4,"text":"ve","unranked_ms":0.8092}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":5.9292,"ranked50_ms":3.5273000000000003,"round":4,"text":"öldürür","unranked_ms":2.411}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":13.2316,"ranked50_ms":6.5051,"round":4,"text":"geldiği buldu","unranked_ms":5.6811}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":11.9626,"ranked50_ms":9.633,"round":4,"text":"birlikte","unranked_ms":3.826}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":0.7808,"ranked50_ms":0.9133,"round":4,"text":"korkaklığa","unranked_ms":1.5681}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":447.83669999999995,"ranked50_ms":432.3213,"round":4,"text":"zx","unranked_ms":116.273}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":7.9793,"ranked50_ms":5.8601,"round":4,"text":"demokratik","unranked_ms":2.8208}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":3.7793,"ranked50_ms":3.2642,"round":4,"text":"güzeli zafer","unranked_ms":3.8777}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":10.1136,"ranked50_ms":8.9038,"round":4,"text":"millî","unranked_ms":1.8996}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":1.3860999999999999,"ranked50_ms":1.5534,"round":4,"text":"külliyatı","unranked_ms":2.0251}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":3.5219,"ranked50_ms":2.2742,"round":4,"text":"olduğu","unranked_ms":3.3009}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":7.8186,"ranked50_ms":5.5114,"round":4,"text":"joseph","unranked_ms":3.1670000000000003}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":3.5789,"ranked50_ms":3.6566,"round":4,"text":"kendisine çıkacağını","unranked_ms":4.7177}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":11.078,"ranked50_ms":8.933,"round":4,"text":"isimli","unranked_ms":3.1461}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":10.2757,"ranked50_ms":7.6863,"round":4,"text":"ilçesine köyleri","unranked_ms":4.7745}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":8.9709,"ranked50_ms":8.0605,"round":4,"text":"arasında","unranked_ms":3.9436999999999998}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":0.778,"ranked50_ms":0.5271,"round":4,"text":"furlong","unranked_ms":0.9526}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":5.0698,"ranked50_ms":1.5665,"round":4,"text":"id","unranked_ms":1.642}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":9.9673,"ranked50_ms":6.7608,"round":4,"text":"akarsu","unranked_ms":3.8061000000000003}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":14.3881,"ranked50_ms":9.5555,"round":4,"text":"kısım dişli","unranked_ms":9.101899999999999}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":12.8743,"ranked50_ms":9.638,"round":4,"text":"görenler","unranked_ms":6.3599}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":3.0547999999999997,"ranked50_ms":2.9994,"round":4,"text":"yanıklarda","unranked_ms":2.6075}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":1.036,"ranked50_ms":1.4012,"round":4,"text":"transubstantiationz","unranked_ms":1.4424}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":8.1667,"ranked50_ms":6.3425,"round":4,"text":"üreticisi","unranked_ms":3.1825}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":2.7359,"ranked50_ms":2.5807,"round":4,"text":"oyuncudur atlanta","unranked_ms":3.3504}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":5.194599999999999,"ranked50_ms":3.2302,"round":4,"text":"toplam","unranked_ms":4.3411}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":8.173100000000002,"ranked50_ms":4.7909,"round":4,"text":"yüklük","unranked_ms":2.8506}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":12.122900000000001,"ranked50_ms":8.9103,"round":4,"text":"ayrıca","unranked_ms":3.9509999999999996}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":14.2361,"ranked50_ms":4.6219,"round":4,"text":"protest","unranked_ms":5.8458}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":9.6153,"ranked50_ms":3.2612,"round":4,"text":"if","unranked_ms":3.0761}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":5.248,"ranked50_ms":3.7731000000000003,"round":4,"text":"ölümü","unranked_ms":5.6606}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":3.8853,"ranked50_ms":3.4175999999999997,"round":4,"text":"chicago studio","unranked_ms":4.745100000000001}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":4.5588,"ranked50_ms":2.4691,"round":4,"text":"sanat","unranked_ms":3.7739000000000003}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":8.62,"ranked50_ms":5.608499999999999,"round":4,"text":"ormanların","unranked_ms":5.3084}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.19560000000000002,"ranked50_ms":0.19560000000000002,"round":4,"text":"qzxkvwnever","unranked_ms":0.4084}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":8.1996,"ranked50_ms":4.1976,"round":4,"text":"çalışmalarıyla","unranked_ms":2.9257}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":2.0094000000000003,"ranked50_ms":2.0406999999999997,"round":4,"text":"İnternetten hazinem","unranked_ms":2.4415999999999998}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":1.1769,"ranked50_ms":1.3848,"round":5,"text":"korkaklığa","unranked_ms":1.1953}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":432.33840000000004,"ranked50_ms":445.5718,"round":5,"text":"zx","unranked_ms":117.62209999999999}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":7.957000000000001,"ranked50_ms":6.5122,"round":5,"text":"demokratik","unranked_ms":3.7413}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":3.6578,"ranked50_ms":4.7758,"round":5,"text":"güzeli zafer","unranked_ms":4.3736}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":10.0211,"ranked50_ms":8.6837,"round":5,"text":"millî","unranked_ms":1.9205999999999999}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":1.5938,"ranked50_ms":1.7548,"round":5,"text":"külliyatı","unranked_ms":2.0850999999999997}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":3.4595,"ranked50_ms":2.5886,"round":5,"text":"olduğu","unranked_ms":3.0504}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":7.6406,"ranked50_ms":5.6560999999999995,"round":5,"text":"joseph","unranked_ms":3.5417}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":3.3976,"ranked50_ms":3.428,"round":5,"text":"kendisine çıkacağını","unranked_ms":4.9495}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":10.6673,"ranked50_ms":7.9576,"round":5,"text":"isimli","unranked_ms":2.8279}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":9.626900000000001,"ranked50_ms":7.2966999999999995,"round":5,"text":"ilçesine köyleri","unranked_ms":4.512300000000001}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":7.4673,"ranked50_ms":5.9617,"round":5,"text":"arasında","unranked_ms":3.4575}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":0.3959,"ranked50_ms":0.4129,"round":5,"text":"furlong","unranked_ms":1.0185000000000002}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":3.5687,"ranked50_ms":0.9894000000000001,"round":5,"text":"id","unranked_ms":1.1720000000000002}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":6.575,"ranked50_ms":4.4434000000000005,"round":5,"text":"akarsu","unranked_ms":3.1296000000000004}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":9.6897,"ranked50_ms":5.7353,"round":5,"text":"kısım dişli","unranked_ms":6.9325}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":8.7928,"ranked50_ms":6.9665,"round":5,"text":"görenler","unranked_ms":2.3517}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":1.7286000000000001,"ranked50_ms":1.5196999999999998,"round":5,"text":"yanıklarda","unranked_ms":1.9247999999999998}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":0.6983999999999999,"ranked50_ms":0.6956,"round":5,"text":"transubstantiationz","unranked_ms":0.9836999999999999}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":5.8189,"ranked50_ms":4.243399999999999,"round":5,"text":"üreticisi","unranked_ms":2.1829}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":2.1816999999999998,"ranked50_ms":2.0566999999999998,"round":5,"text":"oyuncudur atlanta","unranked_ms":3.5088}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":4.1277,"ranked50_ms":2.8982,"round":5,"text":"toplam","unranked_ms":4.097700000000001}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":7.3946000000000005,"ranked50_ms":4.6486,"round":5,"text":"yüklük","unranked_ms":2.7426}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":8.782699999999998,"ranked50_ms":7.126,"round":5,"text":"ayrıca","unranked_ms":2.764}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":11.6807,"ranked50_ms":4.8614,"round":5,"text":"protest","unranked_ms":6.519900000000001}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":6.5552,"ranked50_ms":2.0042,"round":5,"text":"if","unranked_ms":1.8534000000000002}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":3.0444999999999998,"ranked50_ms":2.3472,"round":5,"text":"ölümü","unranked_ms":4.2744}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":2.8929,"ranked50_ms":2.9023999999999996,"round":5,"text":"chicago studio","unranked_ms":3.3996999999999997}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":3.7462,"ranked50_ms":2.7564,"round":5,"text":"sanat","unranked_ms":4.2940000000000005}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":7.2633,"ranked50_ms":4.270300000000001,"round":5,"text":"ormanların","unranked_ms":3.8579}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.1149,"ranked50_ms":0.1207,"round":5,"text":"qzxkvwnever","unranked_ms":0.2873}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":5.6117,"ranked50_ms":3.4436,"round":5,"text":"çalışmalarıyla","unranked_ms":2.0315}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":1.2525,"ranked50_ms":1.5339,"round":5,"text":"İnternetten hazinem","unranked_ms":2.7144}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":10.9429,"ranked50_ms":5.2519,"round":5,"text":"ikinci","unranked_ms":3.1725999999999996}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":0.7614,"ranked50_ms":1.2195,"round":5,"text":"timmy","unranked_ms":1.8219}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":3.4859,"ranked50_ms":2.0822000000000003,"round":5,"text":"büyük","unranked_ms":2.7208}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":5.583399999999999,"ranked50_ms":3.4539000000000004,"round":5,"text":"leyla","unranked_ms":2.4114}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":2.1467,"ranked50_ms":0.7091000000000001,"round":5,"text":"ve","unranked_ms":0.8183}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":6.8252,"ranked50_ms":3.7667,"round":5,"text":"öldürür","unranked_ms":2.3375000000000004}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":12.1937,"ranked50_ms":6.7196,"round":5,"text":"geldiği buldu","unranked_ms":5.1512}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":9.9349,"ranked50_ms":8.0424,"round":5,"text":"birlikte","unranked_ms":4.0645999999999995}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":3.5953999999999997,"ranked50_ms":3.3621,"round":6,"text":"kendisine çıkacağını","unranked_ms":3.9053999999999998}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":9.7554,"ranked50_ms":7.8101,"round":6,"text":"isimli","unranked_ms":3.6795}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":9.245099999999999,"ranked50_ms":7.4242,"round":6,"text":"ilçesine köyleri","unranked_ms":3.9842999999999997}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":7.7952,"ranked50_ms":6.5183,"round":6,"text":"arasında","unranked_ms":3.6243999999999996}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":0.435,"ranked50_ms":0.5015,"round":6,"text":"furlong","unranked_ms":0.7624}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":4.6096,"ranked50_ms":1.2132,"round":6,"text":"id","unranked_ms":1.0767}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":7.0155,"ranked50_ms":3.707,"round":6,"text":"akarsu","unranked_ms":2.457}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":9.0386,"ranked50_ms":6.8045,"round":6,"text":"kısım dişli","unranked_ms":6.8427}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":8.959,"ranked50_ms":7.872000000000001,"round":6,"text":"görenler","unranked_ms":2.2791}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":1.9941999999999998,"ranked50_ms":1.8059,"round":6,"text":"yanıklarda","unranked_ms":2.0212}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":0.839,"ranked50_ms":0.7105,"round":6,"text":"transubstantiationz","unranked_ms":1.054}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":8.9427,"ranked50_ms":3.7607999999999997,"round":6,"text":"üreticisi","unranked_ms":2.5071999999999997}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":2.2255000000000003,"ranked50_ms":2.2319,"round":6,"text":"oyuncudur atlanta","unranked_ms":2.5354}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":4.5054,"ranked50_ms":2.3181,"round":6,"text":"toplam","unranked_ms":3.6182}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":8.0159,"ranked50_ms":3.8017,"round":6,"text":"yüklük","unranked_ms":2.3148999999999997}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":9.8415,"ranked50_ms":7.2556,"round":6,"text":"ayrıca","unranked_ms":3.2926}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":11.7026,"ranked50_ms":4.7494,"round":6,"text":"protest","unranked_ms":6.614}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":7.1995000000000005,"ranked50_ms":2.1435,"round":6,"text":"if","unranked_ms":1.7962}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":3.7301,"ranked50_ms":2.347,"round":6,"text":"ölümü","unranked_ms":4.138}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":2.8414,"ranked50_ms":3.2192000000000003,"round":6,"text":"chicago studio","unranked_ms":3.769}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":3.5342,"ranked50_ms":3.0801000000000003,"round":6,"text":"sanat","unranked_ms":3.4162}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":7.2139,"ranked50_ms":4.869199999999999,"round":6,"text":"ormanların","unranked_ms":3.7117}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.11649999999999999,"ranked50_ms":0.12789999999999999,"round":6,"text":"qzxkvwnever","unranked_ms":0.306}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":7.3152,"ranked50_ms":3.2721,"round":6,"text":"çalışmalarıyla","unranked_ms":2.524}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":1.2184,"ranked50_ms":1.2834,"round":6,"text":"İnternetten hazinem","unranked_ms":1.6142}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":6.0723,"ranked50_ms":4.7739,"round":6,"text":"ikinci","unranked_ms":2.9846}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":0.9611,"ranked50_ms":0.8271,"round":6,"text":"timmy","unranked_ms":1.3112}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":3.9316000000000004,"ranked50_ms":1.9062000000000001,"round":6,"text":"büyük","unranked_ms":2.7239999999999998}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":5.3134999999999994,"ranked50_ms":3.1481,"round":6,"text":"leyla","unranked_ms":2.4392}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":2.3767,"ranked50_ms":0.7156,"round":6,"text":"ve","unranked_ms":0.8087}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":6.4052,"ranked50_ms":3.4437,"round":6,"text":"öldürür","unranked_ms":2.3691}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":12.7148,"ranked50_ms":6.116199999999999,"round":6,"text":"geldiği buldu","unranked_ms":5.8466000000000005}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":10.7373,"ranked50_ms":9.3464,"round":6,"text":"birlikte","unranked_ms":3.3009}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":1.0231000000000001,"ranked50_ms":0.7376,"round":6,"text":"korkaklığa","unranked_ms":1.3817}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":400.5557,"ranked50_ms":410.2807,"round":6,"text":"zx","unranked_ms":114.5795}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":7.2897,"ranked50_ms":5.5562,"round":6,"text":"demokratik","unranked_ms":2.7169}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":3.8414,"ranked50_ms":3.3747,"round":6,"text":"güzeli zafer","unranked_ms":3.414}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":8.794,"ranked50_ms":7.2442,"round":6,"text":"millî","unranked_ms":1.8216}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":1.1964000000000001,"ranked50_ms":1.3110000000000002,"round":6,"text":"külliyatı","unranked_ms":1.9597}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":3.9581,"ranked50_ms":2.6345,"round":6,"text":"olduğu","unranked_ms":3.6334}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":7.993399999999999,"ranked50_ms":5.4074,"round":6,"text":"joseph","unranked_ms":3.4967}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":9.4255,"ranked50_ms":7.287100000000001,"round":7,"text":"görenler","unranked_ms":2.868}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":1.4099,"ranked50_ms":1.674,"round":7,"text":"yanıklarda","unranked_ms":1.7586}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":0.6614,"ranked50_ms":0.7564,"round":7,"text":"transubstantiationz","unranked_ms":0.8526}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":5.7589,"ranked50_ms":4.1259,"round":7,"text":"üreticisi","unranked_ms":1.97}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":2.4053,"ranked50_ms":1.9158,"round":7,"text":"oyuncudur atlanta","unranked_ms":2.7262}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":3.9443000000000006,"ranked50_ms":2.5736,"round":7,"text":"toplam","unranked_ms":4.6942}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":10.750900000000001,"ranked50_ms":4.7457,"round":7,"text":"yüklük","unranked_ms":2.2328}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":7.4205,"ranked50_ms":7.1106,"round":7,"text":"ayrıca","unranked_ms":3.5195}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":10.6912,"ranked50_ms":3.6431,"round":7,"text":"protest","unranked_ms":5.5298}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":7.478000000000001,"ranked50_ms":2.1156,"round":7,"text":"if","unranked_ms":1.9498}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":3.9807999999999995,"ranked50_ms":2.6729000000000003,"round":7,"text":"ölümü","unranked_ms":4.0306999999999995}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":3.3917,"ranked50_ms":2.8613000000000004,"round":7,"text":"chicago studio","unranked_ms":3.6311}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":3.7089,"ranked50_ms":2.3238999999999996,"round":7,"text":"sanat","unranked_ms":3.3282}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":7.0967,"ranked50_ms":4.5213,"round":7,"text":"ormanların","unranked_ms":3.7043000000000004}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.1818,"ranked50_ms":0.1849,"round":7,"text":"qzxkvwnever","unranked_ms":0.3717}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":5.3637,"ranked50_ms":3.3956,"round":7,"text":"çalışmalarıyla","unranked_ms":2.8478000000000003}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":1.3392,"ranked50_ms":1.3967999999999998,"round":7,"text":"İnternetten hazinem","unranked_ms":1.9200000000000002}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":5.9699,"ranked50_ms":5.1367,"round":7,"text":"ikinci","unranked_ms":3.4045}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":0.7833,"ranked50_ms":0.8205,"round":7,"text":"timmy","unranked_ms":1.3538999999999999}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":3.8327,"ranked50_ms":2.1369000000000002,"round":7,"text":"büyük","unranked_ms":3.5583}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":6.0421,"ranked50_ms":2.8549,"round":7,"text":"leyla","unranked_ms":2.2165000000000004}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":1.9672,"ranked50_ms":0.9118,"round":7,"text":"ve","unranked_ms":0.8631}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":7.1391,"ranked50_ms":4.0183,"round":7,"text":"öldürür","unranked_ms":2.5493}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":12.4885,"ranked50_ms":7.1596,"round":7,"text":"geldiği buldu","unranked_ms":4.9156}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":10.2325,"ranked50_ms":8.732099999999999,"round":7,"text":"birlikte","unranked_ms":3.7599}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":0.7583,"ranked50_ms":0.7176,"round":7,"text":"korkaklığa","unranked_ms":1.0859}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":399.7654,"ranked50_ms":406.4785,"round":7,"text":"zx","unranked_ms":112.90469999999999}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":7.6159,"ranked50_ms":5.6277,"round":7,"text":"demokratik","unranked_ms":2.5046999999999997}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":3.7326,"ranked50_ms":3.987,"round":7,"text":"güzeli zafer","unranked_ms":3.7963}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":9.515600000000001,"ranked50_ms":7.4233,"round":7,"text":"millî","unranked_ms":1.7593999999999999}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":1.4038,"ranked50_ms":1.3654,"round":7,"text":"külliyatı","unranked_ms":1.8148000000000002}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":4.7176,"ranked50_ms":3.4684999999999997,"round":7,"text":"olduğu","unranked_ms":3.0162}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":8.1235,"ranked50_ms":5.0597,"round":7,"text":"joseph","unranked_ms":2.5233}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":3.5707999999999998,"ranked50_ms":3.182,"round":7,"text":"kendisine çıkacağını","unranked_ms":3.8301}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":9.6253,"ranked50_ms":7.6766,"round":7,"text":"isimli","unranked_ms":3.033}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":8.7287,"ranked50_ms":8.630600000000001,"round":7,"text":"ilçesine köyleri","unranked_ms":4.3832}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":6.670599999999999,"ranked50_ms":6.6358,"round":7,"text":"arasında","unranked_ms":3.729}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":0.45080000000000003,"ranked50_ms":0.5705,"round":7,"text":"furlong","unranked_ms":0.7496999999999999}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":4.6616,"ranked50_ms":1.2142,"round":7,"text":"id","unranked_ms":1.2394999999999998}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":7.8341,"ranked50_ms":4.0798,"round":7,"text":"akarsu","unranked_ms":3.6375}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":8.3311,"ranked50_ms":6.2298,"round":7,"text":"kısım dişli","unranked_ms":5.6932}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":10.5935,"ranked50_ms":4.2546,"round":8,"text":"protest","unranked_ms":5.2113000000000005}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":6.9086,"ranked50_ms":1.9028,"round":8,"text":"if","unranked_ms":1.7542}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":3.0805,"ranked50_ms":2.0424,"round":8,"text":"ölümü","unranked_ms":4.0607999999999995}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":2.7603,"ranked50_ms":3.1805000000000003,"round":8,"text":"chicago studio","unranked_ms":4.218}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":4.4671,"ranked50_ms":2.4398000000000004,"round":8,"text":"sanat","unranked_ms":3.7672}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":7.7878,"ranked50_ms":3.8358,"round":8,"text":"ormanların","unranked_ms":4.5313}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.11620000000000001,"ranked50_ms":0.12290000000000001,"round":8,"text":"qzxkvwnever","unranked_ms":0.3151}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":4.863700000000001,"ranked50_ms":2.8433,"round":8,"text":"çalışmalarıyla","unranked_ms":2.4208}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":1.4388,"ranked50_ms":1.7053,"round":8,"text":"İnternetten hazinem","unranked_ms":2.4535}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":6.7152,"ranked50_ms":4.902100000000001,"round":8,"text":"ikinci","unranked_ms":3.4393000000000002}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":0.8711,"ranked50_ms":0.8323,"round":8,"text":"timmy","unranked_ms":1.3604}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":3.1516,"ranked50_ms":1.9930999999999999,"round":8,"text":"büyük","unranked_ms":2.6724}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":5.1204,"ranked50_ms":3.487,"round":8,"text":"leyla","unranked_ms":2.4930999999999996}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":2.0454000000000003,"ranked50_ms":0.7127,"round":8,"text":"ve","unranked_ms":0.8189}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":6.7342,"ranked50_ms":4.2293,"round":8,"text":"öldürür","unranked_ms":2.797}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":12.8421,"ranked50_ms":6.7569,"round":8,"text":"geldiği buldu","unranked_ms":5.4036}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":9.4947,"ranked50_ms":8.1759,"round":8,"text":"birlikte","unranked_ms":3.025}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":0.6335,"ranked50_ms":0.6723,"round":8,"text":"korkaklığa","unranked_ms":1.0167}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":399.9275,"ranked50_ms":401.5319,"round":8,"text":"zx","unranked_ms":111.2848}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":7.7289,"ranked50_ms":4.8523000000000005,"round":8,"text":"demokratik","unranked_ms":2.6215}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":3.7186,"ranked50_ms":3.1832000000000003,"round":8,"text":"güzeli zafer","unranked_ms":4.0272}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":9.033,"ranked50_ms":7.7482999999999995,"round":8,"text":"millî","unranked_ms":2.2169999999999996}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":1.3226,"ranked50_ms":1.4331,"round":8,"text":"külliyatı","unranked_ms":1.9804000000000002}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":3.2141,"ranked50_ms":2.1432,"round":8,"text":"olduğu","unranked_ms":2.9436}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":7.8770999999999995,"ranked50_ms":4.8642,"round":8,"text":"joseph","unranked_ms":3.9191}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":3.3079,"ranked50_ms":3.2916,"round":8,"text":"kendisine çıkacağını","unranked_ms":3.9623999999999997}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":9.0449,"ranked50_ms":7.896800000000001,"round":8,"text":"isimli","unranked_ms":2.9937}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":9.0136,"ranked50_ms":7.2419,"round":8,"text":"ilçesine köyleri","unranked_ms":4.8549999999999995}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":8.6491,"ranked50_ms":6.0086,"round":8,"text":"arasında","unranked_ms":3.7447}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":0.5654,"ranked50_ms":0.6443,"round":8,"text":"furlong","unranked_ms":1.1068}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":3.6498,"ranked50_ms":1.0296,"round":8,"text":"id","unranked_ms":1.0296999999999998}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":6.3642,"ranked50_ms":4.9955,"round":8,"text":"akarsu","unranked_ms":3.1119}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":8.924,"ranked50_ms":6.6596,"round":8,"text":"kısım dişli","unranked_ms":6.4424}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":9.7947,"ranked50_ms":7.5357,"round":8,"text":"görenler","unranked_ms":2.5271999999999997}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":1.6952,"ranked50_ms":1.5791,"round":8,"text":"yanıklarda","unranked_ms":2.0553}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":0.7041000000000001,"ranked50_ms":0.8352,"round":8,"text":"transubstantiationz","unranked_ms":1.0888}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":6.935099999999999,"ranked50_ms":4.6262,"round":8,"text":"üreticisi","unranked_ms":2.2796000000000003}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":2.6733,"ranked50_ms":3.3647,"round":8,"text":"oyuncudur atlanta","unranked_ms":3.1602}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":4.2631,"ranked50_ms":2.9997000000000003,"round":8,"text":"toplam","unranked_ms":3.8462}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":7.3276,"ranked50_ms":4.759799999999999,"round":8,"text":"yüklük","unranked_ms":3.6622}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":10.379,"ranked50_ms":7.8548,"round":8,"text":"ayrıca","unranked_ms":4.0375000000000005}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":1.6613,"ranked50_ms":2.6351999999999998,"round":9,"text":"İnternetten hazinem","unranked_ms":2.525}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":9.1214,"ranked50_ms":7.1562,"round":9,"text":"ikinci","unranked_ms":3.2739000000000003}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":1.1305,"ranked50_ms":1.5446,"round":9,"text":"timmy","unranked_ms":2.8774}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":3.4831,"ranked50_ms":2.4646999999999997,"round":9,"text":"büyük","unranked_ms":3.1957}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":8.3042,"ranked50_ms":3.5322,"round":9,"text":"leyla","unranked_ms":3.5886}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":3.5243,"ranked50_ms":0.8385,"round":9,"text":"ve","unranked_ms":1.0068}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":17.3366,"ranked50_ms":20.2972,"round":9,"text":"öldürür","unranked_ms":3.1584}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":14.476799999999999,"ranked50_ms":9.1504,"round":9,"text":"geldiği buldu","unranked_ms":10.4145}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":12.9406,"ranked50_ms":9.5855,"round":9,"text":"birlikte","unranked_ms":3.4013}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":2.3999,"ranked50_ms":1.2185,"round":9,"text":"korkaklığa","unranked_ms":1.7596999999999998}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":403.51730000000003,"ranked50_ms":406.2684,"round":9,"text":"zx","unranked_ms":125.62719999999999}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":7.6049999999999995,"ranked50_ms":5.035900000000001,"round":9,"text":"demokratik","unranked_ms":2.9379}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":3.7135,"ranked50_ms":3.6071,"round":9,"text":"güzeli zafer","unranked_ms":4.7177}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":10.6119,"ranked50_ms":10.0749,"round":9,"text":"millî","unranked_ms":2.0344}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":1.6186,"ranked50_ms":2.2173000000000003,"round":9,"text":"külliyatı","unranked_ms":3.3487999999999998}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":4.2440999999999995,"ranked50_ms":2.6874,"round":9,"text":"olduğu","unranked_ms":3.6328}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":8.6951,"ranked50_ms":5.3754,"round":9,"text":"joseph","unranked_ms":2.8159}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":3.6448,"ranked50_ms":3.4867,"round":9,"text":"kendisine çıkacağını","unranked_ms":4.337599999999999}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":10.1956,"ranked50_ms":8.4788,"round":9,"text":"isimli","unranked_ms":4.3787}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":10.675,"ranked50_ms":9.2306,"round":9,"text":"ilçesine köyleri","unranked_ms":5.759}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":10.5937,"ranked50_ms":7.8321,"round":9,"text":"arasında","unranked_ms":4.8378}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":0.5194000000000001,"ranked50_ms":0.4523,"round":9,"text":"furlong","unranked_ms":1.137}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":5.8635,"ranked50_ms":1.6869999999999998,"round":9,"text":"id","unranked_ms":1.6028}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":8.1484,"ranked50_ms":6.0432999999999995,"round":9,"text":"akarsu","unranked_ms":4.0493}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":11.1438,"ranked50_ms":9.590100000000001,"round":9,"text":"kısım dişli","unranked_ms":7.7383}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":11.412099999999999,"ranked50_ms":12.166099999999998,"round":9,"text":"görenler","unranked_ms":3.0519000000000003}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":1.3780999999999999,"ranked50_ms":1.4997,"round":9,"text":"yanıklarda","unranked_ms":1.8677}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":0.7935000000000001,"ranked50_ms":0.7929999999999999,"round":9,"text":"transubstantiationz","unranked_ms":0.9775}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":5.4281,"ranked50_ms":3.803,"round":9,"text":"üreticisi","unranked_ms":2.7588}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":2.2225,"ranked50_ms":2.6378999999999997,"round":9,"text":"oyuncudur atlanta","unranked_ms":2.5332000000000003}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":3.291,"ranked50_ms":2.2984,"round":9,"text":"toplam","unranked_ms":3.2978}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":5.8754,"ranked50_ms":4.3938,"round":9,"text":"yüklük","unranked_ms":2.2603}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":7.825800000000001,"ranked50_ms":6.9774,"round":9,"text":"ayrıca","unranked_ms":3.0546}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":10.600399999999999,"ranked50_ms":4.6045,"round":9,"text":"protest","unranked_ms":6.7226}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":7.1951,"ranked50_ms":2.2515,"round":9,"text":"if","unranked_ms":2.3838000000000004}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":3.6001000000000003,"ranked50_ms":3.2233,"round":9,"text":"ölümü","unranked_ms":3.6719999999999997}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":2.8763,"ranked50_ms":2.8789000000000002,"round":9,"text":"chicago studio","unranked_ms":3.3937}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":3.4991000000000003,"ranked50_ms":2.5355,"round":9,"text":"sanat","unranked_ms":3.8144}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":7.0529,"ranked50_ms":4.6219,"round":9,"text":"ormanların","unranked_ms":3.7304999999999997}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.15080000000000002,"ranked50_ms":0.1227,"round":9,"text":"qzxkvwnever","unranked_ms":0.2906}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":5.7097,"ranked50_ms":2.8301,"round":9,"text":"çalışmalarıyla","unranked_ms":2.3438}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":9.7848,"ranked50_ms":8.1336,"round":10,"text":"birlikte","unranked_ms":2.856}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":0.683,"ranked50_ms":0.7451,"round":10,"text":"korkaklığa","unranked_ms":1.3991}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":436.5135,"ranked50_ms":441.5456,"round":10,"text":"zx","unranked_ms":108.64020000000001}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":7.8095,"ranked50_ms":5.3519,"round":10,"text":"demokratik","unranked_ms":3.4089}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":3.8409,"ranked50_ms":3.2285999999999997,"round":10,"text":"güzeli zafer","unranked_ms":4.1286}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":8.6773,"ranked50_ms":7.5040000000000004,"round":10,"text":"millî","unranked_ms":1.8838}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":1.6485,"ranked50_ms":1.434,"round":10,"text":"külliyatı","unranked_ms":1.9763}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":3.6349,"ranked50_ms":2.612,"round":10,"text":"olduğu","unranked_ms":3.0385999999999997}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":7.697299999999999,"ranked50_ms":6.2248,"round":10,"text":"joseph","unranked_ms":2.4467}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":3.6981,"ranked50_ms":4.0448,"round":10,"text":"kendisine çıkacağını","unranked_ms":3.7903}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":9.8533,"ranked50_ms":7.3294,"round":10,"text":"isimli","unranked_ms":2.9995}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":9.292,"ranked50_ms":8.203,"round":10,"text":"ilçesine köyleri","unranked_ms":4.412400000000001}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":9.509500000000001,"ranked50_ms":6.7109,"round":10,"text":"arasında","unranked_ms":4.886299999999999}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":0.4285,"ranked50_ms":0.446,"round":10,"text":"furlong","unranked_ms":0.8613}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":3.8230999999999997,"ranked50_ms":1.1036,"round":10,"text":"id","unranked_ms":1.1553}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":7.4193,"ranked50_ms":4.741099999999999,"round":10,"text":"akarsu","unranked_ms":2.6319}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":10.3471,"ranked50_ms":6.9032,"round":10,"text":"kısım dişli","unranked_ms":7.1205}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":10.452599999999999,"ranked50_ms":7.6498,"round":10,"text":"görenler","unranked_ms":2.4335}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":1.9828,"ranked50_ms":1.9584,"round":10,"text":"yanıklarda","unranked_ms":2.0466}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":0.7454000000000001,"ranked50_ms":0.8744999999999999,"round":10,"text":"transubstantiationz","unranked_ms":0.9261}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":7.1326,"ranked50_ms":4.1777999999999995,"round":10,"text":"üreticisi","unranked_ms":3.1733}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":4.019799999999999,"ranked50_ms":3.1135,"round":10,"text":"oyuncudur atlanta","unranked_ms":3.0128}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":4.5991,"ranked50_ms":3.0682,"round":10,"text":"toplam","unranked_ms":4.8868}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":7.3328999999999995,"ranked50_ms":5.182,"round":10,"text":"yüklük","unranked_ms":2.5344}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":9.4366,"ranked50_ms":8.8463,"round":10,"text":"ayrıca","unranked_ms":5.0086}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":11.386800000000001,"ranked50_ms":4.5832,"round":10,"text":"protest","unranked_ms":5.3226}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":6.9615,"ranked50_ms":2.3952999999999998,"round":10,"text":"if","unranked_ms":2.3655}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":4.4907,"ranked50_ms":3.3571999999999997,"round":10,"text":"ölümü","unranked_ms":4.204000000000001}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":3.4892,"ranked50_ms":2.9804,"round":10,"text":"chicago studio","unranked_ms":4.166300000000001}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":3.8712999999999997,"ranked50_ms":2.6247000000000003,"round":10,"text":"sanat","unranked_ms":3.8539999999999996}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":6.626,"ranked50_ms":4.7084,"round":10,"text":"ormanların","unranked_ms":3.5894999999999997}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.1313,"ranked50_ms":0.125,"round":10,"text":"qzxkvwnever","unranked_ms":0.3077}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":6.0728,"ranked50_ms":3.8716000000000004,"round":10,"text":"çalışmalarıyla","unranked_ms":2.6421}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":1.8189,"ranked50_ms":1.3758,"round":10,"text":"İnternetten hazinem","unranked_ms":1.7113}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":5.9234,"ranked50_ms":5.203,"round":10,"text":"ikinci","unranked_ms":4.0421}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":0.8130000000000001,"ranked50_ms":0.9275000000000001,"round":10,"text":"timmy","unranked_ms":1.2805}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":3.0235000000000003,"ranked50_ms":2.2264,"round":10,"text":"büyük","unranked_ms":3.1391}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":5.9475,"ranked50_ms":3.2973,"round":10,"text":"leyla","unranked_ms":2.2971}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":2.1485,"ranked50_ms":0.7033999999999999,"round":10,"text":"ve","unranked_ms":0.8481}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":7.0437,"ranked50_ms":3.5499,"round":10,"text":"öldürür","unranked_ms":2.2403000000000004}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":12.8784,"ranked50_ms":6.7133,"round":10,"text":"geldiği buldu","unranked_ms":4.9018999999999995}
+{"arm":"cached","block":2,"case":17,"phase":"sample","ranked200_ms":8.6341,"ranked50_ms":5.8953,"round":11,"text":"joseph","unranked_ms":2.8638}
+{"arm":"cached","block":2,"case":34,"phase":"sample","ranked200_ms":3.3907999999999996,"ranked50_ms":3.4182,"round":11,"text":"kendisine çıkacağını","unranked_ms":4.466}
+{"arm":"cached","block":2,"case":10,"phase":"sample","ranked200_ms":9.313,"ranked50_ms":7.6152,"round":11,"text":"isimli","unranked_ms":2.9486}
+{"arm":"cached","block":2,"case":27,"phase":"sample","ranked200_ms":9.721499999999999,"ranked50_ms":7.9373,"round":11,"text":"ilçesine köyleri","unranked_ms":5.0311}
+{"arm":"cached","block":2,"case":3,"phase":"sample","ranked200_ms":8.0527,"ranked50_ms":6.3785,"round":11,"text":"arasında","unranked_ms":4.1379}
+{"arm":"cached","block":2,"case":20,"phase":"sample","ranked200_ms":0.4526,"ranked50_ms":0.4143,"round":11,"text":"furlong","unranked_ms":0.7837999999999999}
+{"arm":"cached","block":2,"case":37,"phase":"sample","ranked200_ms":3.6838,"ranked50_ms":0.966,"round":11,"text":"id","unranked_ms":1.285}
+{"arm":"cached","block":2,"case":13,"phase":"sample","ranked200_ms":6.1157,"ranked50_ms":4.5901,"round":11,"text":"akarsu","unranked_ms":2.5187999999999997}
+{"arm":"cached","block":2,"case":30,"phase":"sample","ranked200_ms":8.4827,"ranked50_ms":6.8884,"round":11,"text":"kısım dişli","unranked_ms":5.9449000000000005}
+{"arm":"cached","block":2,"case":6,"phase":"sample","ranked200_ms":8.9473,"ranked50_ms":6.8994,"round":11,"text":"görenler","unranked_ms":3.0719}
+{"arm":"cached","block":2,"case":23,"phase":"sample","ranked200_ms":1.5874000000000001,"ranked50_ms":1.6921,"round":11,"text":"yanıklarda","unranked_ms":1.9822}
+{"arm":"cached","block":2,"case":40,"phase":"sample","ranked200_ms":0.8383,"ranked50_ms":0.7657999999999999,"round":11,"text":"transubstantiationz","unranked_ms":0.9053000000000001}
+{"arm":"cached","block":2,"case":16,"phase":"sample","ranked200_ms":6.8838,"ranked50_ms":4.5274,"round":11,"text":"üreticisi","unranked_ms":2.0545}
+{"arm":"cached","block":2,"case":33,"phase":"sample","ranked200_ms":3.0984,"ranked50_ms":2.2201999999999997,"round":11,"text":"oyuncudur atlanta","unranked_ms":3.2913}
+{"arm":"cached","block":2,"case":9,"phase":"sample","ranked200_ms":4.0923,"ranked50_ms":2.7304,"round":11,"text":"toplam","unranked_ms":4.1992}
+{"arm":"cached","block":2,"case":26,"phase":"sample","ranked200_ms":6.6754,"ranked50_ms":4.1225000000000005,"round":11,"text":"yüklük","unranked_ms":2.4248}
+{"arm":"cached","block":2,"case":2,"phase":"sample","ranked200_ms":13.5628,"ranked50_ms":13.1292,"round":11,"text":"ayrıca","unranked_ms":3.8416}
+{"arm":"cached","block":2,"case":19,"phase":"sample","ranked200_ms":18.418899999999997,"ranked50_ms":6.5977,"round":11,"text":"protest","unranked_ms":5.9374}
+{"arm":"cached","block":2,"case":36,"phase":"sample","ranked200_ms":9.3693,"ranked50_ms":2.1091,"round":11,"text":"if","unranked_ms":2.9892}
+{"arm":"cached","block":2,"case":12,"phase":"sample","ranked200_ms":3.5694,"ranked50_ms":3.0463,"round":11,"text":"ölümü","unranked_ms":4.0447}
+{"arm":"cached","block":2,"case":29,"phase":"sample","ranked200_ms":3.1423,"ranked50_ms":3.4819999999999998,"round":11,"text":"chicago studio","unranked_ms":4.4860999999999995}
+{"arm":"cached","block":2,"case":5,"phase":"sample","ranked200_ms":5.0086,"ranked50_ms":2.6137,"round":11,"text":"sanat","unranked_ms":3.7918000000000003}
+{"arm":"cached","block":2,"case":22,"phase":"sample","ranked200_ms":8.5098,"ranked50_ms":4.547899999999999,"round":11,"text":"ormanların","unranked_ms":3.8616}
+{"arm":"cached","block":2,"case":39,"phase":"sample","ranked200_ms":0.1173,"ranked50_ms":0.1347,"round":11,"text":"qzxkvwnever","unranked_ms":0.389}
+{"arm":"cached","block":2,"case":15,"phase":"sample","ranked200_ms":7.8817,"ranked50_ms":3.2708,"round":11,"text":"çalışmalarıyla","unranked_ms":2.3709}
+{"arm":"cached","block":2,"case":32,"phase":"sample","ranked200_ms":1.4201000000000001,"ranked50_ms":1.5874000000000001,"round":11,"text":"İnternetten hazinem","unranked_ms":1.9583000000000002}
+{"arm":"cached","block":2,"case":8,"phase":"sample","ranked200_ms":6.6713,"ranked50_ms":4.9505,"round":11,"text":"ikinci","unranked_ms":2.9623000000000004}
+{"arm":"cached","block":2,"case":25,"phase":"sample","ranked200_ms":0.8983,"ranked50_ms":0.9395,"round":11,"text":"timmy","unranked_ms":1.3348}
+{"arm":"cached","block":2,"case":1,"phase":"sample","ranked200_ms":4.026,"ranked50_ms":1.9863,"round":11,"text":"büyük","unranked_ms":2.5592}
+{"arm":"cached","block":2,"case":18,"phase":"sample","ranked200_ms":5.2867,"ranked50_ms":2.8914,"round":11,"text":"leyla","unranked_ms":2.4218}
+{"arm":"cached","block":2,"case":35,"phase":"sample","ranked200_ms":2.8371999999999997,"ranked50_ms":0.8271,"round":11,"text":"ve","unranked_ms":0.87}
+{"arm":"cached","block":2,"case":11,"phase":"sample","ranked200_ms":7.0177,"ranked50_ms":3.7527,"round":11,"text":"öldürür","unranked_ms":2.4727}
+{"arm":"cached","block":2,"case":28,"phase":"sample","ranked200_ms":11.9517,"ranked50_ms":6.2982000000000005,"round":11,"text":"geldiği buldu","unranked_ms":5.920800000000001}
+{"arm":"cached","block":2,"case":4,"phase":"sample","ranked200_ms":10.501999999999999,"ranked50_ms":8.4343,"round":11,"text":"birlikte","unranked_ms":3.4638999999999998}
+{"arm":"cached","block":2,"case":21,"phase":"sample","ranked200_ms":0.7144999999999999,"ranked50_ms":0.6769000000000001,"round":11,"text":"korkaklığa","unranked_ms":1.1731999999999998}
+{"arm":"cached","block":2,"case":38,"phase":"sample","ranked200_ms":409.4368,"ranked50_ms":430.9578,"round":11,"text":"zx","unranked_ms":117.086}
+{"arm":"cached","block":2,"case":14,"phase":"sample","ranked200_ms":8.077000000000002,"ranked50_ms":5.6774,"round":11,"text":"demokratik","unranked_ms":2.6962}
+{"arm":"cached","block":2,"case":31,"phase":"sample","ranked200_ms":4.0723,"ranked50_ms":3.645,"round":11,"text":"güzeli zafer","unranked_ms":4.0806000000000004}
+{"arm":"cached","block":2,"case":7,"phase":"sample","ranked200_ms":11.7252,"ranked50_ms":7.6651,"round":11,"text":"millî","unranked_ms":1.8622}
+{"arm":"cached","block":2,"case":24,"phase":"sample","ranked200_ms":2.6085000000000003,"ranked50_ms":2.2721999999999998,"round":11,"text":"külliyatı","unranked_ms":2.8575}
+{"arm":"cached","block":2,"case":0,"phase":"sample","ranked200_ms":4.1957,"ranked50_ms":2.4821,"round":11,"text":"olduğu","unranked_ms":4.1989}
+{"arm":"cached","block":2,"os_lifetime_peak_private_commit_bytes":19243008,"phase":"done","private_bytes":16691200}
+{"arm":"base","block":3,"documents":50000,"first_digest":1931984722,"first_ranked_query_ms":371.0276,"open_ms":309.6014,"order_index_bytes":0,"phase":"open","private_bytes_after_first":7827456,"word_index_bytes":0}
+{"arm":"base","block":3,"digests":[[1135106351,1931984722,102470019],[1692721009,1616778078,1634056561],[557314970,674452763,807830488],[1451084417,2950168667,2480110946],[1723389874,1364686909,2864299743],[2600273015,2711187716,434968113],[4101176663,764549849,3845787926],[3654698114,2149584638,3775358447],[1754339237,1470662133,1850410426],[1824429861,3599545273,3917591972],[3573829165,1641576651,83532305],[1673455530,1810103363,960039491],[3217737460,1137517554,2968085446],[2712916891,427359227,1854908053],[1096210692,643547281,1271700985],[1519941535,227020501,470646790],[1405909900,2126805393,2767256303],[3476505664,794015488,1122770147],[30313626,1034431950,792532310],[361062771,2954650583,1870164379],[3321587841,4096076672,4096076672],[3912283725,1434264911,1434264911],[2703184778,1100716929,1931667481],[1813186118,1636299983,1636299983],[3207914133,1282539185,1282539185],[1334096250,2006665885,2006665885],[4099919580,3954002648,1059243215],[169327646,64865088,1732261970],[1543287142,1645815856,570926906],[897477376,3073051360,3073051360],[998616125,2632747953,1132496474],[524506609,2595100951,2595100951],[2716014328,2716014328,2716014328],[2408481125,3160318334,3160318334],[2198703150,2288472083,2288472083],[3920334147,307154618,3034020013],[3194223169,2826208974,4254082304],[2784606876,2805323989,540311469],[4207604952,1182453253,1182453253],[2128223193,2128223193,2128223193],[2128223193,2128223193,2128223193]],"phase":"digests"}
+{"arm":"base","block":3,"case":16,"phase":"sample","ranked200_ms":201.82559999999998,"ranked50_ms":196.1992,"round":0,"text":"üreticisi","unranked_ms":47.337900000000005}
+{"arm":"base","block":3,"case":33,"phase":"sample","ranked200_ms":64.1673,"ranked50_ms":65.3082,"round":0,"text":"oyuncudur atlanta","unranked_ms":49.177}
+{"arm":"base","block":3,"case":9,"phase":"sample","ranked200_ms":295.4157,"ranked50_ms":293.96410000000003,"round":0,"text":"toplam","unranked_ms":3.7951}
+{"arm":"base","block":3,"case":26,"phase":"sample","ranked200_ms":175.6455,"ranked50_ms":172.8975,"round":0,"text":"yüklük","unranked_ms":23.0242}
+{"arm":"base","block":3,"case":2,"phase":"sample","ranked200_ms":442.3518,"ranked50_ms":405.0784,"round":0,"text":"ayrıca","unranked_ms":4.3704}
+{"arm":"base","block":3,"case":19,"phase":"sample","ranked200_ms":105.9459,"ranked50_ms":101.69749999999999,"round":0,"text":"protest","unranked_ms":8.033}
+{"arm":"base","block":3,"case":36,"phase":"sample","ranked200_ms":720.8078999999999,"ranked50_ms":767.0824,"round":0,"text":"if","unranked_ms":1.9327}
+{"arm":"base","block":3,"case":12,"phase":"sample","ranked200_ms":338.0171,"ranked50_ms":338.8256,"round":0,"text":"ölümü","unranked_ms":3.9745}
+{"arm":"base","block":3,"case":29,"phase":"sample","ranked200_ms":7.014600000000001,"ranked50_ms":6.9620999999999995,"round":0,"text":"chicago studio","unranked_ms":9.229700000000001}
+{"arm":"base","block":3,"case":5,"phase":"sample","ranked200_ms":333.3258,"ranked50_ms":334.9878,"round":0,"text":"sanat","unranked_ms":4.5099}
+{"arm":"base","block":3,"case":22,"phase":"sample","ranked200_ms":336.4871,"ranked50_ms":325.4784,"round":0,"text":"ormanların","unranked_ms":105.7881}
+{"arm":"base","block":3,"case":39,"phase":"sample","ranked200_ms":0.1651,"ranked50_ms":0.1363,"round":0,"text":"qzxkvwnever","unranked_ms":1.4287}
+{"arm":"base","block":3,"case":15,"phase":"sample","ranked200_ms":289.9647,"ranked50_ms":291.4336,"round":0,"text":"çalışmalarıyla","unranked_ms":87.9947}
+{"arm":"base","block":3,"case":32,"phase":"sample","ranked200_ms":87.9732,"ranked50_ms":90.04610000000001,"round":0,"text":"İnternetten hazinem","unranked_ms":57.0036}
+{"arm":"base","block":3,"case":8,"phase":"sample","ranked200_ms":344.1331,"ranked50_ms":344.9877,"round":0,"text":"ikinci","unranked_ms":3.6210999999999998}
+{"arm":"base","block":3,"case":25,"phase":"sample","ranked200_ms":14.7967,"ranked50_ms":14.579500000000001,"round":0,"text":"timmy","unranked_ms":15.2804}
+{"arm":"base","block":3,"case":1,"phase":"sample","ranked200_ms":362.94890000000004,"ranked50_ms":365.2761,"round":0,"text":"büyük","unranked_ms":2.8903000000000003}
+{"arm":"base","block":3,"case":18,"phase":"sample","ranked200_ms":235.8576,"ranked50_ms":225.07070000000002,"round":0,"text":"leyla","unranked_ms":69.56}
+{"arm":"base","block":3,"case":35,"phase":"sample","ranked200_ms":532.5723999999999,"ranked50_ms":545.4725000000001,"round":0,"text":"ve","unranked_ms":0.8566}
+{"arm":"base","block":3,"case":11,"phase":"sample","ranked200_ms":178.3026,"ranked50_ms":179.6779,"round":0,"text":"öldürür","unranked_ms":34.0675}
+{"arm":"base","block":3,"case":28,"phase":"sample","ranked200_ms":217.7579,"ranked50_ms":209.2149,"round":0,"text":"geldiği buldu","unranked_ms":48.3034}
+{"arm":"base","block":3,"case":4,"phase":"sample","ranked200_ms":360.64829999999995,"ranked50_ms":368.91790000000003,"round":0,"text":"birlikte","unranked_ms":4.1231}
+{"arm":"base","block":3,"case":21,"phase":"sample","ranked200_ms":29.276,"ranked50_ms":29.9042,"round":0,"text":"korkaklığa","unranked_ms":34.816100000000006}
+{"arm":"base","block":3,"case":38,"phase":"sample","ranked200_ms":259.2067,"ranked50_ms":260.6581,"round":0,"text":"zx","unranked_ms":102.81099999999999}
+{"arm":"base","block":3,"case":14,"phase":"sample","ranked200_ms":65.3537,"ranked50_ms":64.2187,"round":0,"text":"demokratik","unranked_ms":6.571}
+{"arm":"base","block":3,"case":31,"phase":"sample","ranked200_ms":36.975899999999996,"ranked50_ms":33.9869,"round":0,"text":"güzeli zafer","unranked_ms":32.289}
+{"arm":"base","block":3,"case":7,"phase":"sample","ranked200_ms":113.7542,"ranked50_ms":114.86300000000001,"round":0,"text":"millî","unranked_ms":2.9442}
+{"arm":"base","block":3,"case":24,"phase":"sample","ranked200_ms":209.4123,"ranked50_ms":209.785,"round":0,"text":"külliyatı","unranked_ms":100.2795}
+{"arm":"base","block":3,"case":0,"phase":"sample","ranked200_ms":395.8647,"ranked50_ms":396.8501,"round":0,"text":"olduğu","unranked_ms":3.5511000000000004}
+{"arm":"base","block":3,"case":17,"phase":"sample","ranked200_ms":30.3747,"ranked50_ms":30.6673,"round":0,"text":"joseph","unranked_ms":3.2030000000000003}
+{"arm":"base","block":3,"case":34,"phase":"sample","ranked200_ms":195.7985,"ranked50_ms":198.2554,"round":0,"text":"kendisine çıkacağını","unranked_ms":91.23249999999999}
+{"arm":"base","block":3,"case":10,"phase":"sample","ranked200_ms":335.5353,"ranked50_ms":341.0121,"round":0,"text":"isimli","unranked_ms":7.7614}
+{"arm":"base","block":3,"case":27,"phase":"sample","ranked200_ms":89.51249999999999,"ranked50_ms":86.6403,"round":0,"text":"ilçesine köyleri","unranked_ms":7.9798}
+{"arm":"base","block":3,"case":3,"phase":"sample","ranked200_ms":527.9241,"ranked50_ms":532.5012,"round":0,"text":"arasında","unranked_ms":4.3655}
+{"arm":"base","block":3,"case":20,"phase":"sample","ranked200_ms":6.9125000000000005,"ranked50_ms":7.351,"round":0,"text":"furlong","unranked_ms":9.5297}
+{"arm":"base","block":3,"case":37,"phase":"sample","ranked200_ms":699.5881,"ranked50_ms":715.4397,"round":0,"text":"id","unranked_ms":1.4995}
+{"arm":"base","block":3,"case":13,"phase":"sample","ranked200_ms":107.52069999999999,"ranked50_ms":106.7667,"round":0,"text":"akarsu","unranked_ms":14.9409}
+{"arm":"base","block":3,"case":30,"phase":"sample","ranked200_ms":305.2406,"ranked50_ms":305.4128,"round":0,"text":"kısım dişli","unranked_ms":123.8172}
+{"arm":"base","block":3,"case":6,"phase":"sample","ranked200_ms":411.47499999999997,"ranked50_ms":430.291,"round":0,"text":"görenler","unranked_ms":9.2397}
+{"arm":"base","block":3,"case":23,"phase":"sample","ranked200_ms":301.8711,"ranked50_ms":269.3151,"round":0,"text":"yanıklarda","unranked_ms":115.9361}
+{"arm":"base","block":3,"case":40,"phase":"sample","ranked200_ms":3.4346,"ranked50_ms":3.343,"round":0,"text":"transubstantiationz","unranked_ms":6.0942}
+{"arm":"base","block":3,"case":29,"phase":"sample","ranked200_ms":9.3399,"ranked50_ms":8.5764,"round":1,"text":"chicago studio","unranked_ms":11.3217}
+{"arm":"base","block":3,"case":5,"phase":"sample","ranked200_ms":352.51890000000003,"ranked50_ms":350.5015,"round":1,"text":"sanat","unranked_ms":4.8827}
+{"arm":"base","block":3,"case":22,"phase":"sample","ranked200_ms":356.8115,"ranked50_ms":357.53069999999997,"round":1,"text":"ormanların","unranked_ms":108.4527}
+{"arm":"base","block":3,"case":39,"phase":"sample","ranked200_ms":0.1242,"ranked50_ms":0.15339999999999998,"round":1,"text":"qzxkvwnever","unranked_ms":1.7310999999999999}
+{"arm":"base","block":3,"case":15,"phase":"sample","ranked200_ms":314.2549,"ranked50_ms":308.1896,"round":1,"text":"çalışmalarıyla","unranked_ms":95.7779}
+{"arm":"base","block":3,"case":32,"phase":"sample","ranked200_ms":96.8679,"ranked50_ms":94.1126,"round":1,"text":"İnternetten hazinem","unranked_ms":68.7248}
+{"arm":"base","block":3,"case":8,"phase":"sample","ranked200_ms":375.9919,"ranked50_ms":395.7996,"round":1,"text":"ikinci","unranked_ms":4.3501}
+{"arm":"base","block":3,"case":25,"phase":"sample","ranked200_ms":15.5464,"ranked50_ms":16.285,"round":1,"text":"timmy","unranked_ms":17.818299999999997}
+{"arm":"base","block":3,"case":1,"phase":"sample","ranked200_ms":406.2766,"ranked50_ms":424.63469999999995,"round":1,"text":"büyük","unranked_ms":2.9673999999999996}
+{"arm":"base","block":3,"case":18,"phase":"sample","ranked200_ms":251.5736,"ranked50_ms":249.70239999999998,"round":1,"text":"leyla","unranked_ms":74.1538}
+{"arm":"base","block":3,"case":35,"phase":"sample","ranked200_ms":589.2163,"ranked50_ms":581.2132,"round":1,"text":"ve","unranked_ms":0.9259000000000001}
+{"arm":"base","block":3,"case":11,"phase":"sample","ranked200_ms":183.6118,"ranked50_ms":182.60750000000002,"round":1,"text":"öldürür","unranked_ms":33.887}
+{"arm":"base","block":3,"case":28,"phase":"sample","ranked200_ms":225.827,"ranked50_ms":222.52169999999998,"round":1,"text":"geldiği buldu","unranked_ms":50.8081}
+{"arm":"base","block":3,"case":4,"phase":"sample","ranked200_ms":381.8137,"ranked50_ms":382.7697,"round":1,"text":"birlikte","unranked_ms":4.1118}
+{"arm":"base","block":3,"case":21,"phase":"sample","ranked200_ms":29.9485,"ranked50_ms":29.8111,"round":1,"text":"korkaklığa","unranked_ms":34.775800000000004}
+{"arm":"base","block":3,"case":38,"phase":"sample","ranked200_ms":268.3273,"ranked50_ms":266.3147,"round":1,"text":"zx","unranked_ms":110.3382}
+{"arm":"base","block":3,"case":14,"phase":"sample","ranked200_ms":68.1484,"ranked50_ms":63.877500000000005,"round":1,"text":"demokratik","unranked_ms":7.8245}
+{"arm":"base","block":3,"case":31,"phase":"sample","ranked200_ms":34.388299999999994,"ranked50_ms":35.913199999999996,"round":1,"text":"güzeli zafer","unranked_ms":34.2021}
+{"arm":"base","block":3,"case":7,"phase":"sample","ranked200_ms":114.0037,"ranked50_ms":114.7138,"round":1,"text":"millî","unranked_ms":2.9859999999999998}
+{"arm":"base","block":3,"case":24,"phase":"sample","ranked200_ms":210.2717,"ranked50_ms":216.4707,"round":1,"text":"külliyatı","unranked_ms":97.0038}
+{"arm":"base","block":3,"case":0,"phase":"sample","ranked200_ms":406.31309999999996,"ranked50_ms":411.226,"round":1,"text":"olduğu","unranked_ms":3.9166000000000003}
+{"arm":"base","block":3,"case":17,"phase":"sample","ranked200_ms":32.323699999999995,"ranked50_ms":29.8908,"round":1,"text":"joseph","unranked_ms":3.6254}
+{"arm":"base","block":3,"case":34,"phase":"sample","ranked200_ms":228.1029,"ranked50_ms":200.1853,"round":1,"text":"kendisine çıkacağını","unranked_ms":96.643}
+{"arm":"base","block":3,"case":10,"phase":"sample","ranked200_ms":362.06759999999997,"ranked50_ms":356.9676,"round":1,"text":"isimli","unranked_ms":9.1472}
+{"arm":"base","block":3,"case":27,"phase":"sample","ranked200_ms":97.3419,"ranked50_ms":91.0766,"round":1,"text":"ilçesine köyleri","unranked_ms":8.668199999999999}
+{"arm":"base","block":3,"case":3,"phase":"sample","ranked200_ms":586.2068,"ranked50_ms":566.2591,"round":1,"text":"arasında","unranked_ms":4.7454}
+{"arm":"base","block":3,"case":20,"phase":"sample","ranked200_ms":7.1911,"ranked50_ms":8.060599999999999,"round":1,"text":"furlong","unranked_ms":11.527600000000001}
+{"arm":"base","block":3,"case":37,"phase":"sample","ranked200_ms":763.9319,"ranked50_ms":767.627,"round":1,"text":"id","unranked_ms":1.4241}
+{"arm":"base","block":3,"case":13,"phase":"sample","ranked200_ms":117.03280000000001,"ranked50_ms":115.3993,"round":1,"text":"akarsu","unranked_ms":15.94}
+{"arm":"base","block":3,"case":30,"phase":"sample","ranked200_ms":302.0286,"ranked50_ms":300.8824,"round":1,"text":"kısım dişli","unranked_ms":126.3698}
+{"arm":"base","block":3,"case":6,"phase":"sample","ranked200_ms":412.38590000000005,"ranked50_ms":430.3399,"round":1,"text":"görenler","unranked_ms":9.4412}
+{"arm":"base","block":3,"case":23,"phase":"sample","ranked200_ms":262.6103,"ranked50_ms":262.9549,"round":1,"text":"yanıklarda","unranked_ms":119.5047}
+{"arm":"base","block":3,"case":40,"phase":"sample","ranked200_ms":2.2552000000000003,"ranked50_ms":1.9664000000000001,"round":1,"text":"transubstantiationz","unranked_ms":5.1199}
+{"arm":"base","block":3,"case":16,"phase":"sample","ranked200_ms":204.9656,"ranked50_ms":203.9836,"round":1,"text":"üreticisi","unranked_ms":45.9407}
+{"arm":"base","block":3,"case":33,"phase":"sample","ranked200_ms":69.402,"ranked50_ms":66.3656,"round":1,"text":"oyuncudur atlanta","unranked_ms":48.8656}
+{"arm":"base","block":3,"case":9,"phase":"sample","ranked200_ms":304.9984,"ranked50_ms":316.4714,"round":1,"text":"toplam","unranked_ms":3.5161}
+{"arm":"base","block":3,"case":26,"phase":"sample","ranked200_ms":179.2331,"ranked50_ms":179.72140000000002,"round":1,"text":"yüklük","unranked_ms":24.9523}
+{"arm":"base","block":3,"case":2,"phase":"sample","ranked200_ms":443.8962,"ranked50_ms":460.9583,"round":1,"text":"ayrıca","unranked_ms":3.9521}
+{"arm":"base","block":3,"case":19,"phase":"sample","ranked200_ms":108.09580000000001,"ranked50_ms":106.8515,"round":1,"text":"protest","unranked_ms":7.9395999999999995}
+{"arm":"base","block":3,"case":36,"phase":"sample","ranked200_ms":764.2429,"ranked50_ms":767.2918,"round":1,"text":"if","unranked_ms":1.7699}
+{"arm":"base","block":3,"case":12,"phase":"sample","ranked200_ms":352.8619,"ranked50_ms":366.8173,"round":1,"text":"ölümü","unranked_ms":5.498399999999999}
+{"arm":"base","block":3,"case":1,"phase":"sample","ranked200_ms":404.0753,"ranked50_ms":421.1809,"round":2,"text":"büyük","unranked_ms":3.1389}
+{"arm":"base","block":3,"case":18,"phase":"sample","ranked200_ms":248.5135,"ranked50_ms":245.98680000000002,"round":2,"text":"leyla","unranked_ms":75.42790000000001}
+{"arm":"base","block":3,"case":35,"phase":"sample","ranked200_ms":605.9904,"ranked50_ms":585.1459,"round":2,"text":"ve","unranked_ms":0.9516}
+{"arm":"base","block":3,"case":11,"phase":"sample","ranked200_ms":191.0575,"ranked50_ms":190.0004,"round":2,"text":"öldürür","unranked_ms":37.7666}
+{"arm":"base","block":3,"case":28,"phase":"sample","ranked200_ms":222.4643,"ranked50_ms":219.9948,"round":2,"text":"geldiği buldu","unranked_ms":49.1177}
+{"arm":"base","block":3,"case":4,"phase":"sample","ranked200_ms":378.8062,"ranked50_ms":385.70640000000003,"round":2,"text":"birlikte","unranked_ms":5.1328}
+{"arm":"base","block":3,"case":21,"phase":"sample","ranked200_ms":29.7895,"ranked50_ms":29.8168,"round":2,"text":"korkaklığa","unranked_ms":35.9274}
+{"arm":"base","block":3,"case":38,"phase":"sample","ranked200_ms":264.4597,"ranked50_ms":263.387,"round":2,"text":"zx","unranked_ms":115.6397}
+{"arm":"base","block":3,"case":14,"phase":"sample","ranked200_ms":65.253,"ranked50_ms":64.3479,"round":2,"text":"demokratik","unranked_ms":7.335999999999999}
+{"arm":"base","block":3,"case":31,"phase":"sample","ranked200_ms":33.1751,"ranked50_ms":34.5711,"round":2,"text":"güzeli zafer","unranked_ms":33.5777}
+{"arm":"base","block":3,"case":7,"phase":"sample","ranked200_ms":119.53070000000001,"ranked50_ms":112.8741,"round":2,"text":"millî","unranked_ms":2.5612}
+{"arm":"base","block":3,"case":24,"phase":"sample","ranked200_ms":212.077,"ranked50_ms":213.23909999999998,"round":2,"text":"külliyatı","unranked_ms":98.94269999999999}
+{"arm":"base","block":3,"case":0,"phase":"sample","ranked200_ms":387.8732,"ranked50_ms":384.8883,"round":2,"text":"olduğu","unranked_ms":3.1641999999999997}
+{"arm":"base","block":3,"case":17,"phase":"sample","ranked200_ms":29.854100000000003,"ranked50_ms":28.1936,"round":2,"text":"joseph","unranked_ms":3.4855}
+{"arm":"base","block":3,"case":34,"phase":"sample","ranked200_ms":193.1515,"ranked50_ms":192.48870000000002,"round":2,"text":"kendisine çıkacağını","unranked_ms":94.6984}
+{"arm":"base","block":3,"case":10,"phase":"sample","ranked200_ms":328.7484,"ranked50_ms":327.1559,"round":2,"text":"isimli","unranked_ms":7.3091}
+{"arm":"base","block":3,"case":27,"phase":"sample","ranked200_ms":90.7408,"ranked50_ms":90.02029999999999,"round":2,"text":"ilçesine köyleri","unranked_ms":7.974}
+{"arm":"base","block":3,"case":3,"phase":"sample","ranked200_ms":553.9096,"ranked50_ms":525.8515,"round":2,"text":"arasında","unranked_ms":3.8707}
+{"arm":"base","block":3,"case":20,"phase":"sample","ranked200_ms":7.847700000000001,"ranked50_ms":7.863,"round":2,"text":"furlong","unranked_ms":11.1895}
+{"arm":"base","block":3,"case":37,"phase":"sample","ranked200_ms":787.584,"ranked50_ms":808.9676999999999,"round":2,"text":"id","unranked_ms":1.2949000000000002}
+{"arm":"base","block":3,"case":13,"phase":"sample","ranked200_ms":119.4183,"ranked50_ms":121.86370000000001,"round":2,"text":"akarsu","unranked_ms":16.3326}
+{"arm":"base","block":3,"case":30,"phase":"sample","ranked200_ms":304.2236,"ranked50_ms":311.3411,"round":2,"text":"kısım dişli","unranked_ms":128.81699999999998}
+{"arm":"base","block":3,"case":6,"phase":"sample","ranked200_ms":433.7627,"ranked50_ms":434.28090000000003,"round":2,"text":"görenler","unranked_ms":9.5978}
+{"arm":"base","block":3,"case":23,"phase":"sample","ranked200_ms":260.8354,"ranked50_ms":262.3955,"round":2,"text":"yanıklarda","unranked_ms":120.46329999999999}
+{"arm":"base","block":3,"case":40,"phase":"sample","ranked200_ms":2.1948,"ranked50_ms":2.8556,"round":2,"text":"transubstantiationz","unranked_ms":5.347700000000001}
+{"arm":"base","block":3,"case":16,"phase":"sample","ranked200_ms":204.3293,"ranked50_ms":206.5923,"round":2,"text":"üreticisi","unranked_ms":47.6203}
+{"arm":"base","block":3,"case":33,"phase":"sample","ranked200_ms":66.54899999999999,"ranked50_ms":70.5671,"round":2,"text":"oyuncudur atlanta","unranked_ms":50.6083}
+{"arm":"base","block":3,"case":9,"phase":"sample","ranked200_ms":311.2859,"ranked50_ms":320.1944,"round":2,"text":"toplam","unranked_ms":3.5606999999999998}
+{"arm":"base","block":3,"case":26,"phase":"sample","ranked200_ms":191.022,"ranked50_ms":182.5653,"round":2,"text":"yüklük","unranked_ms":25.548000000000002}
+{"arm":"base","block":3,"case":2,"phase":"sample","ranked200_ms":443.9651,"ranked50_ms":445.1212,"round":2,"text":"ayrıca","unranked_ms":3.4594}
+{"arm":"base","block":3,"case":19,"phase":"sample","ranked200_ms":107.4385,"ranked50_ms":104.82719999999999,"round":2,"text":"protest","unranked_ms":8.6583}
+{"arm":"base","block":3,"case":36,"phase":"sample","ranked200_ms":746.356,"ranked50_ms":741.0776999999999,"round":2,"text":"if","unranked_ms":2.1169000000000002}
+{"arm":"base","block":3,"case":12,"phase":"sample","ranked200_ms":371.85699999999997,"ranked50_ms":355.78700000000003,"round":2,"text":"ölümü","unranked_ms":4.3659}
+{"arm":"base","block":3,"case":29,"phase":"sample","ranked200_ms":7.674300000000001,"ranked50_ms":7.5408,"round":2,"text":"chicago studio","unranked_ms":10.3032}
+{"arm":"base","block":3,"case":5,"phase":"sample","ranked200_ms":360.9449,"ranked50_ms":373.5922,"round":2,"text":"sanat","unranked_ms":3.9072000000000005}
+{"arm":"base","block":3,"case":22,"phase":"sample","ranked200_ms":359.2724,"ranked50_ms":346.3843,"round":2,"text":"ormanların","unranked_ms":111.1578}
+{"arm":"base","block":3,"case":39,"phase":"sample","ranked200_ms":0.1155,"ranked50_ms":0.14459999999999998,"round":2,"text":"qzxkvwnever","unranked_ms":2.1526}
+{"arm":"base","block":3,"case":15,"phase":"sample","ranked200_ms":310.7154,"ranked50_ms":303.9792,"round":2,"text":"çalışmalarıyla","unranked_ms":88.83059999999999}
+{"arm":"base","block":3,"case":32,"phase":"sample","ranked200_ms":96.96090000000001,"ranked50_ms":98.48400000000001,"round":2,"text":"İnternetten hazinem","unranked_ms":66.35040000000001}
+{"arm":"base","block":3,"case":8,"phase":"sample","ranked200_ms":386.6538,"ranked50_ms":381.6482,"round":2,"text":"ikinci","unranked_ms":3.6492999999999998}
+{"arm":"base","block":3,"case":25,"phase":"sample","ranked200_ms":17.303099999999997,"ranked50_ms":17.6955,"round":2,"text":"timmy","unranked_ms":18.4109}
+{"arm":"base","block":3,"os_lifetime_peak_private_commit_bytes":23576576,"phase":"done","private_bytes":11988992}

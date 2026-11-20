@@ -1,5 +1,14 @@
 # Siftwake açık işler
 
+20 Kasım — Motor içi mtime sıralaması (opt-in, SWORD001, `search_recent`).
+C ABI realistic slotunda (11 run, 50k) sırasız, sıralı N50 ve N200 özetleri
+dört kolda aynı. Sıralı N50/N200 30 ms kapısında 40/41; `kendisine çıkacağını`
+N50 4,44 ms. İstisna 2 harfli `zx` (377,65 ms, sırasız 99,12). Sıralı N50,
+31/41 sorguda bugünkü sırasız ilk sayfadan hızlı; 1,2× üstü 6 yavaş, `zx`
+dışında en çok 8,88 ms. Anahtar değişmedi, güncelleme tek `put`. Sütun
+0,71 MB, sözlük 98,92 MB. Kısa terim, flush/merge üretimi, ABI v2, 4R ve
+soğuk cache açık. [Rapor](MTIME-ORDER-ABI-50K-20261120.md)
+
 20 Kasım — Kelime sözlüğü (opt-in, SWWRD002). 39 run'lı 50k slotta 41/41
 sonuç eşit, nadir AND ilk 50 p95 76,92 → 14,77 ms, 30 ms kapısı bu slotta
 GEÇTİ. Kesişen aday kelime eşiği ve sınır tablosuyla ilk sayfa 37/41, exact

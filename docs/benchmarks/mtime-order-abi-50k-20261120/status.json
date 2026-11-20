@@ -1,0 +1,102 @@
+{
+  "started_utc": "2026-11-20T18:52:11.7559576Z",
+  "exe_sha256": "F19FC159FCB61EB63C64A2BF4DC184F253E6A1E686943D6441A3659477446147",
+  "catalog_sha256": "1191BC106279D1C330C37BF0634EBE11369168A4CB0D3797280608098741CD96",
+  "slot": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\data\\benchmark-work\\siftwake-cabi-disk\\realistic",
+  "files_before": 40,
+  "cached_samples": 12,
+  "base_samples": 3,
+  "cache_files": [
+    {
+      "name": "run-0000000000000f4f.order.idx",
+      "bytes": 206460
+    },
+    {
+      "name": "run-0000000000000f4f.words.idx",
+      "bytes": 23471337
+    },
+    {
+      "name": "run-0000000000001007.order.idx",
+      "bytes": 232480
+    },
+    {
+      "name": "run-0000000000001007.words.idx",
+      "bytes": 29462103
+    },
+    {
+      "name": "run-0000000000001051.order.idx",
+      "bytes": 57216
+    },
+    {
+      "name": "run-0000000000001051.words.idx",
+      "bytes": 10921320
+    },
+    {
+      "name": "run-00000000000010ba.order.idx",
+      "bytes": 102596
+    },
+    {
+      "name": "run-00000000000010ba.words.idx",
+      "bytes": 14037950
+    },
+    {
+      "name": "run-00000000000010ee.order.idx",
+      "bytes": 17696
+    },
+    {
+      "name": "run-00000000000010ee.words.idx",
+      "bytes": 3877218
+    },
+    {
+      "name": "run-00000000000010f7.order.idx",
+      "bytes": 4496
+    },
+    {
+      "name": "run-00000000000010f7.words.idx",
+      "bytes": 1458664
+    },
+    {
+      "name": "run-0000000000001103.order.idx",
+      "bytes": 4496
+    },
+    {
+      "name": "run-0000000000001103.words.idx",
+      "bytes": 1478721
+    },
+    {
+      "name": "run-0000000000001105.order.idx",
+      "bytes": 696
+    },
+    {
+      "name": "run-0000000000001105.words.idx",
+      "bytes": 323726
+    },
+    {
+      "name": "run-0000000000001107.order.idx",
+      "bytes": 296
+    },
+    {
+      "name": "run-0000000000001107.words.idx",
+      "bytes": 136
+    },
+    {
+      "name": "run-0000000000001109.order.idx",
+      "bytes": 86316
+    },
+    {
+      "name": "run-0000000000001109.words.idx",
+      "bytes": 13699558
+    },
+    {
+      "name": "run-000000000000110a.order.idx",
+      "bytes": 396
+    },
+    {
+      "name": "run-000000000000110a.words.idx",
+      "bytes": 191801
+    }
+  ],
+  "files_after": 40,
+  "inventory_equal": true,
+  "finished_utc": "2026-11-20T18:57:29.1901237Z"
+}

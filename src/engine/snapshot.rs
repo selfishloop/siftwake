@@ -287,6 +287,19 @@ impl Snapshot {
     pub fn search_first_hybrid(&self, q: &Query, budget: usize) -> Result<crate::FirstPage> {
         self.view().search_first_hybrid(q, budget)
     }
+    /// Experimental: newest `fields.mtime` first, ties by key.
+    #[cfg(feature = "experimental-mtime-order")]
+    pub fn search_recent(&self, q: &Query) -> Result<crate::FirstPage> {
+        self.view().search_recent(q)
+    }
+    #[cfg(feature = "experimental-mtime-order")]
+    pub fn search_recent_cancellable(
+        &self,
+        q: &Query,
+        token: &crate::CancelToken,
+    ) -> Result<crate::FirstPage> {
+        self.view().search_recent_cancellable(q, token)
+    }
     #[cfg(feature = "bounded-engine")]
     pub fn search_first_cancellable(
         &self,

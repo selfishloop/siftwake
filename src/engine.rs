@@ -637,6 +637,8 @@ fn open_source_policy(
     let index = {
         let mut index = index;
         attach_words(dir, &source, &mut index);
+        #[cfg(feature = "experimental-mtime-order")]
+        attach_order(dir, &source, &mut index);
         index
     };
     Ok(Run {
@@ -668,6 +670,65 @@ fn attach_words(dir: &Path, source: &Source, index: &mut DiskIndex) {
     let path = source.path(dir, crate::segment::words::SUFFIX);
     if let Ok(words) = crate::segment::words::WordIndex::load(&path, word_binding(source, index)) {
         index.set_words(words);
+    }
+}
+
+/// Derived cache: a missing, stale or unreadable order leaves the run on the
+/// exhaustive ranked path and never fails the open.
+#[cfg(feature = "experimental-mtime-order")]
+fn attach_order(dir: &Path, source: &Source, index: &mut DiskIndex) {
+    if source.kind != Kind::Run {
+        return;
+    }
+    let path = source.path(dir, crate::segment::order::SUFFIX);
+    if let Ok(order) = crate::segment::order::OrderIndex::load(&path, word_binding(source, index)) {
+        index.set_order(order);
+    }
+}
+
+#[cfg(feature = "experimental-mtime-order")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OrderIndexReport {
+    pub runs: u64,
+    pub attached: u64,
+    pub ready_after_reopen: u64,
+    pub built: u64,
+    pub bytes: u64,
+}
+
+#[cfg(feature = "experimental-mtime-order")]
+impl Database {
+    /// Experimental: write missing mtime order caches for current runs. They
+    /// are used after the next open.
+    pub fn prepare_order_indexes(&mut self) -> Result<OrderIndexReport> {
+        self.healthy()?;
+        let _reader = self.maintenance_activity.read();
+        let mut report = OrderIndexReport::default();
+        for run in &self.runs {
+            if run.source.kind != Kind::Run {
+                continue;
+            }
+            report.runs += 1;
+            if run.index.order_bytes().is_some() {
+                report.attached += 1;
+                continue;
+            }
+            let path = run.source.path(&self.dir, crate::segment::order::SUFFIX);
+            let binding = word_binding(&run.source, &run.index);
+            if crate::segment::order::OrderIndex::load(&path, binding).is_ok() {
+                report.ready_after_reopen += 1;
+                continue;
+            }
+            report.bytes += run.index.build_order(&path, binding)?;
+            crate::segment::order::OrderIndex::load(&path, binding)?;
+            report.built += 1;
+            report.ready_after_reopen += 1;
+        }
+        Ok(report)
+    }
+    /// Bytes of attached mtime order caches in this handle.
+    pub fn order_index_bytes(&self) -> u64 {
+        self.runs.iter().filter_map(|r| r.index.order_bytes()).sum()
     }
 }
 

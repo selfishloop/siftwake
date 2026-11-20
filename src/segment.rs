@@ -30,6 +30,8 @@ mod short_ascii;
 pub(crate) use checked_page::CheckedPage;
 #[cfg(feature = "bounded-engine")]
 pub(crate) use covering::SourceLease;
+#[cfg(feature = "experimental-mtime-order")]
+pub(crate) mod order;
 #[cfg(feature = "bounded-engine")]
 mod posting_spool;
 #[cfg(feature = "experimental-streaming-open")]
@@ -187,6 +189,31 @@ impl DiskIndex {
         }))
     }
 }
+#[cfg(feature = "experimental-mtime-order")]
+impl DiskIndex {
+    /// Must run before the index is placed in an `Arc`. A cache that does
+    /// not list exactly this run's live slots is ignored.
+    pub(crate) fn set_order(&mut self, order: order::OrderIndex) -> bool {
+        if order.live() != self.live_records as u64 {
+            return false;
+        }
+        self.order = Some(order);
+        true
+    }
+    pub(crate) fn order_bytes(&self) -> Option<u64> {
+        self.order.as_ref().map(|o| o.bytes)
+    }
+    pub(crate) fn order_columns(&self) -> Result<Option<&order::Columns>> {
+        self.order
+            .as_ref()
+            .map(order::OrderIndex::columns)
+            .transpose()
+    }
+    pub(crate) fn build_order(&self, path: &Path, binding: words::Binding) -> Result<u64> {
+        order::build(self, path, binding)
+    }
+}
+
 #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
 pub(crate) fn term_cache_diagnostics() -> serde_json::Value {
     term_pages::isolated::diagnostics()
@@ -1206,6 +1233,8 @@ pub(crate) struct DiskIndex {
     /// sees one fixed choice for candidate generation and verification.
     #[cfg(feature = "experimental-word-dictionary")]
     words: Option<words::WordIndex>,
+    #[cfg(feature = "experimental-mtime-order")]
+    order: Option<order::OrderIndex>,
     #[cfg(feature = "bounded-engine")]
     compact_directory: bool,
     #[cfg(feature = "bounded-engine")]
@@ -1477,6 +1506,8 @@ impl DiskIndex {
             return Ok(Self {
                 #[cfg(feature = "experimental-word-dictionary")]
                 words: None,
+                #[cfg(feature = "experimental-mtime-order")]
+                order: None,
                 #[cfg(feature = "bounded-engine")]
                 compact_directory,
                 #[cfg(feature = "bounded-engine")]
@@ -1515,6 +1546,8 @@ impl DiskIndex {
             Ok(Self {
                 #[cfg(feature = "experimental-word-dictionary")]
                 words: None,
+                #[cfg(feature = "experimental-mtime-order")]
+                order: None,
                 #[cfg(feature = "bounded-engine")]
                 compact_directory,
                 #[cfg(feature = "bounded-engine")]
@@ -1622,6 +1655,8 @@ impl DiskIndex {
             Ok(Self {
                 #[cfg(feature = "experimental-word-dictionary")]
                 words: None,
+                #[cfg(feature = "experimental-mtime-order")]
+                order: None,
                 file,
                 verification,
                 binary_payload,
