@@ -1,9 +1,15 @@
 # Siftwake açık işler
 
+20 Kasım — [C ABI 50k disk ölçümünde](C-ABI-DISK-50K-20261120.md) %20 stres
+kolunda 17/30, %5 gerçekçi kolda 19/30 tur sonu ≤1,3×. 30. tur oranları
+sırasıyla 1,5139× ve 1,2473×. Son 10 turun maksimumları 1,5139× ve
+1,3690×, iki doğrusal eğim de yukarı. İki kol da 50.000 belgeyle yeniden
+açılışta anahtar ve metadata doğrulamasını tamamladı. 1,3× hesabının hangi
+uygulamasının bağlayıcı olduğuna kullanıcı karar verecek.
+
 19 Kasım — C ABI v1, kullanıcının son kararıyla düz hex16 anahtarlı ilk sayfa
 sunuyor. İstemci mtime sıralaması, varsayılan N50 ve hit layout sözleşmesi
-[ABI raporunda](C-ABI-STAGE2-20261119.md). Frunner entegrasyonu ve mevcut
-1,3× için tek ABI disk koşusu ayrı karar bekliyor.
+[ABI raporunda](C-ABI-STAGE2-20261119.md). Frunner entegrasyonu ayrı iş.
 
 19 Kasım — Sıralama yazma adımında ters-mtime + stable ID eşlemesi için
 olay görünürlüğü 24/24 ve tam reopen oracle geçti. 30. tur retained disk
