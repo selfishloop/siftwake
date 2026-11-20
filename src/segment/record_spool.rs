@@ -2,6 +2,9 @@
 use super::*;
 use std::io::{BufReader, Read};
 const LIMIT: usize = 256 * 1024;
+/// Optional extra consumer of every drained record, in directory order.
+pub(super) type RecordSink<'a> = Option<&'a mut dyn FnMut(&Record) -> Result<()>>;
+
 pub(super) struct Records {
     path: PathBuf,
     writer: Option<BufWriter<File>>,
@@ -39,21 +42,44 @@ impl Records {
         self.last = Some(record.key);
         Ok(())
     }
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn write_json(&mut self, output: &mut impl Write) -> Result<()> {
+        self.write_json_with(output, None)
+    }
+    /// Also hands every record, in directory order, to each.
+    pub fn write_json_with(
+        &mut self,
+        output: &mut impl Write,
+        mut each: RecordSink<'_>,
+    ) -> Result<()> {
         output.write_all(b"[")?;
         self.drain(|n, bytes| {
             if n != 0 {
                 output.write_all(b",")?;
             }
             output.write_all(bytes)?;
+            if let Some(each) = each.as_mut() {
+                each(&serde_json::from_slice(bytes)?)?;
+            }
             Ok(())
         })?;
         output.write_all(b"]")?;
         Ok(())
     }
     #[cfg(feature = "bounded-engine")]
-    pub fn write_binary(&mut self, output: &mut impl Write) -> Result<()> {
-        self.drain(|_, bytes| super::compact::write_record(output, &serde_json::from_slice(bytes)?))
+    pub fn write_binary_with(
+        &mut self,
+        output: &mut impl Write,
+        mut each: RecordSink<'_>,
+    ) -> Result<()> {
+        self.drain(|_, bytes| {
+            let record: Record = serde_json::from_slice(bytes)?;
+            super::compact::write_record(output, &record)?;
+            if let Some(each) = each.as_mut() {
+                each(&record)?;
+            }
+            Ok(())
+        })
     }
     fn drain(&mut self, mut accept: impl FnMut(usize, &[u8]) -> Result<()>) -> Result<()> {
         #[cfg(feature = "diagnostic-timing")]

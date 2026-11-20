@@ -143,3 +143,34 @@ Testler: varsayılan **239 / 0 / 16**, sözlük **246 / 0 / 17**, sıralama
 makinede 10 s zaman aşımıyla kaldı; tek başına üç kez ve tam paket tekrarında
 geçti. Zamanlamaya duyarlı bir test olarak izlenmeli.
 [Loglar](benchmarks/reopen-built-50k-20261121/)
+
+## Ek: MET04 sayfalarını kurucu yazıyor
+
+Kurucu, dizini yazarken akıttığı kayıtları sayfalı kayıt metadata'sına
+(`records04.idx`, MET04) da veriyor. Bağlama (indeks boyutu, footer CRC'si,
+sequence) footer yazılınca dosyaya işleniyor. İlk açılış artık MET04'ü üretmek
+için dizini ayrıca ayrıştırmıyor; yalnız tam doğrulama geçişini yapıyor.
+Herhangi bir adım başarısız olursa açılış dosyayı eskisi gibi kendisi üretir.
+Çıktı açılışın ürettiği dosyayla bayt bayt aynı (0, 1, 63, 64, 65, 2047, 2048
+ve 2049 kayıt). Yeni test, kurucudan sonraki açılışın MET04 yazmadığını ve
+dosya silinince açılışın onu yeniden ürettiğini kontrol ediyor.
+
+8 kollu ölçüm (ABBA + BAAB) gürültülü: makine koşu içinde dalgalandı. Yan yana
+farklar −1,84, −1,48, +1,72, −9,86 s.
+
+| Medyan, 4 kol | Kurucu handle'ı | + MET04 kurucuda |
+| --- | ---: | ---: |
+| Toplam ingest | 50,41 s | 48,75 s (−%3,3) |
+| Yazma | 43,24 s | 41,90 s |
+| Bakım | 7,19 s | 6,86 s |
+| Commit p95 | 854 ms | 713 ms |
+| Süreç CPU | 53,53 s | 52,54 s |
+| Tepe private commit | 17,83 MiB | 16,54 MiB |
+
+Kazanç küçük ve bu koşunun gürültüsüyle aynı büyüklükte; yön ve CPU süresi
+beklenen etkiyle uyumlu. Disk ve sorgu sonuçları aynı.
+[Sonuçlar](benchmarks/met04-builder-50k-20261121/ingest.jsonl)
+
+Testler: varsayılan **240 / 0 / 16**, sözlük **247 / 0 / 17**, sıralama
+**256 / 0 / 19**. `cargo fmt --check` ve dört profilde Clippy geçti.
+[Loglar](benchmarks/met04-builder-50k-20261121/)

@@ -271,7 +271,11 @@ impl Writer {
         self.leaves.clear();
         Ok(())
     }
-    fn finish(mut self) -> Result<()> {
+    fn finish(self) -> Result<()> {
+        self.finish_with(None)
+    }
+    /// Finish; a given binding replaces the one written by new.
+    fn finish_with(mut self, binding: Option<(u64, u32, u64)>) -> Result<()> {
         self.flush_leaf()?;
         self.flush_directory()?;
         let file = self.file.as_mut().unwrap();
@@ -283,6 +287,12 @@ impl Writer {
         )?;
         file.write_all(&bytes)?;
         let end = file.stream_position()?;
+        if let Some(binding) = binding {
+            file.seek(SeekFrom::Start(8))?;
+            file.write_all(&binding.0.to_le_bytes())?;
+            file.write_all(&binding.1.to_le_bytes())?;
+            file.write_all(&binding.2.to_le_bytes())?;
+        }
         file.seek(SeekFrom::Start(28))?;
         file.write_all(&self.count.to_le_bytes())?;
         let checksum = prefix_crc(file, end)?;
@@ -305,6 +315,12 @@ impl Writer {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Opens on this thread that had to derive MET04 pages themselves.
+    static DERIVED_WRITES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 pub(in crate::segment) fn prepare(
     path: &Path,
     file: &mut File,
@@ -324,6 +340,8 @@ pub(in crate::segment) fn prepare(
         Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
+    #[cfg(test)]
+    DERIVED_WRITES.with(|n| n.set(n.get() + 1));
     let mut writer = Writer::new(target.clone(), binding)?;
     let parsed = super::super::streaming::read_with(file, offset, len, sequence, |record| {
         writer.push(record)
@@ -332,6 +350,23 @@ pub(in crate::segment) fn prepare(
     writer.finish()?;
     // Independently re-read SEG03 and the emitted pages before using any cache.
     existing(path, file, size, footer_crc, sequence, offset, len)
+}
+
+/// MET04 pages written by the index builder from the records it already
+/// streams, so the first open validates them instead of re-deriving them.
+/// The binding is only known once the index footer exists.
+pub(in crate::segment) struct BuilderPages(Writer);
+impl BuilderPages {
+    pub(in crate::segment) fn new(index_target: &Path) -> Result<Self> {
+        Writer::new(index_target.with_extension("records04.idx"), (0, 0, 0)).map(Self)
+    }
+    pub(in crate::segment) fn push(&mut self, record: &Record) -> Result<()> {
+        self.0.push(record)
+    }
+    /// (index size, footer CRC, sequence) of the finished index.
+    pub(in crate::segment) fn finish(self, binding: (u64, u32, u64)) -> Result<()> {
+        self.0.finish_with(Some(binding))
+    }
 }
 
 /// Same complete validation, but never create/repair a sidecar in a read session.
@@ -416,6 +451,26 @@ mod tests {
         bytes[end + 24..end + 28].copy_from_slice(&total.to_le_bytes());
         let footer = crc(&bytes[end..end + 28]);
         bytes[end + 28..].copy_from_slice(&footer.to_le_bytes());
+    }
+    #[test]
+    fn builder_writes_pages_so_the_first_open_only_validates_them() {
+        for count in [0, 1, 64, 2049] {
+            let temp = Temp::new();
+            let before = DERIVED_WRITES.with(std::cell::Cell::get);
+            let index = temp.build(count);
+            assert_eq!(index.len(), count);
+            assert_eq!(
+                DERIVED_WRITES.with(std::cell::Cell::get),
+                before,
+                "count {count}"
+            );
+            // A missing sidecar is still derived by the open itself.
+            drop(index);
+            std::fs::remove_file(temp.path().with_extension("records04.idx")).unwrap();
+            let reopened = DiskIndex::open(&temp.path(), None).unwrap();
+            assert_eq!(reopened.len(), count);
+            assert_eq!(DERIVED_WRITES.with(std::cell::Cell::get), before + 1);
+        }
     }
     #[test]
     fn streamed_pages_are_byte_compatible_and_have_no_resident_record_table() {

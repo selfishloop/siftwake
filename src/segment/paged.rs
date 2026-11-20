@@ -14,6 +14,8 @@ const HEADER: u64 = 32;
 #[cfg(feature = "experimental-streaming-metadata")]
 mod streaming;
 #[cfg(feature = "experimental-streaming-metadata")]
+pub(super) use streaming::BuilderPages;
+#[cfg(feature = "experimental-streaming-metadata")]
 pub(super) use streaming::existing as prepare_existing;
 #[cfg(feature = "experimental-streaming-metadata")]
 pub(super) use streaming::prepare;

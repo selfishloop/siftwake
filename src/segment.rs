@@ -1126,6 +1126,38 @@ impl Builder {
             postings,
         };
         let mut sink = crate::bounded::Sink::new(&mut *writer, MAX_DIRECTORY as usize);
+        // MET04 pages from the same record stream; on any failure the first
+        // open derives them as before.
+        #[cfg(all(
+            feature = "experimental-streaming-metadata",
+            feature = "experimental-write-record-spool"
+        ))]
+        let mut pages = paged::BuilderPages::new(&self.target).ok();
+        #[cfg(all(
+            feature = "experimental-streaming-metadata",
+            feature = "experimental-write-record-spool"
+        ))]
+        let mut pages_failed = false;
+        #[cfg(all(
+            feature = "experimental-streaming-metadata",
+            feature = "experimental-write-record-spool"
+        ))]
+        let mut feed = |record: &Record| -> Result<()> {
+            if let Some(p) = pages.as_mut()
+                && !pages_failed
+                && p.push(record).is_err()
+            {
+                pages_failed = true;
+            }
+            Ok(())
+        };
+        #[cfg(not(all(
+            feature = "experimental-streaming-metadata",
+            feature = "experimental-write-record-spool"
+        )))]
+        let mut feed = |_: &Record| -> Result<()> { Ok(()) };
+        #[cfg(not(feature = "experimental-write-record-spool"))]
+        let _ = &mut feed;
         #[cfg(not(feature = "experimental-write-record-spool"))]
         let encoded = serde_json::to_writer(&mut sink, &directory).map_err(Error::from);
         #[cfg(feature = "experimental-write-record-spool")]
@@ -1138,12 +1170,12 @@ impl Builder {
                     self.records.count,
                     postings.count(),
                 )?;
-                self.records.write_binary(&mut sink)?;
+                self.records.write_binary_with(&mut sink, Some(&mut feed))?;
                 postings.write_binary(&mut sink)?;
                 return Ok(());
             }
             sink.write_all(b"{\"records\":")?;
-            self.records.write_json(&mut sink)?;
+            self.records.write_json_with(&mut sink, Some(&mut feed))?;
             sink.write_all(b",\"postings\":")?;
             #[cfg(not(feature = "bounded-engine"))]
             serde_json::to_writer(&mut sink, &postings)?;
@@ -1188,6 +1220,14 @@ impl Builder {
         footer.extend_from_slice(&crc(&footer).to_le_bytes());
         writer.write_all(&footer)?;
         writer.flush()?;
+        #[cfg(all(
+            feature = "experimental-streaming-metadata",
+            feature = "experimental-write-record-spool"
+        ))]
+        if let Some(p) = pages.take().filter(|_| !pages_failed) {
+            // Same binding the first open checks: size, full footer CRC, sequence.
+            let _ = p.finish((end + FOOTER_SIZE, crc(&footer), self.sequence));
+        }
         {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("builder.index_sync");
