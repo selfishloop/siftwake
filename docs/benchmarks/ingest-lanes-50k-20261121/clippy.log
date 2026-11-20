@@ -1,0 +1,12 @@
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.29s
+exit=0 
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.66s
+exit=0 --features experimental-word-dictionary
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.82s
+exit=0 --features experimental-mtime-order
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.95s
+exit=0 --features diagnostic-timing

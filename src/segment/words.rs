@@ -89,6 +89,10 @@ pub struct WordBuildStats {
     pub word_postings: u64,
     pub gram_postings: u64,
     pub bytes: u64,
+    /// Phase wall times in microseconds: payload read and decode, fold and
+    /// tokenize (with spills), token merge and records, gram merge and
+    /// directory, final assembly.
+    pub phase_us: [u64; 5],
 }
 
 fn u32_at(b: &[u8], at: usize) -> u32 {
@@ -501,7 +505,13 @@ impl WordIndex {
 /// Build from the run's own checked documents and publish atomically,
 /// with bounded memory.
 pub(crate) fn build(index: &DiskIndex, path: &Path, binding: Binding) -> Result<WordBuildStats> {
-    super::words_build::build(index, path, binding, super::words_build::SORT_BUDGET)
+    super::words_build::build(
+        index,
+        path,
+        binding,
+        super::words_build::SORT_BUDGET,
+        |_, _| {},
+    )
 }
 
 /// Reference builder that holds the whole run in memory. Tests compare the

@@ -1,11 +1,18 @@
 # Siftwake açık işler
 
+21 Kasım — Büyük akışlı commit'ler merge'i beklemiyor, yazıcı ve bakım ayrı
+yuvalarda. 50k ingest toplam 36,9–38,5 → 34,3–34,9 s, commit p95 961–978 →
+463–483 ms, tepe RAM aynı (16,4–17,1 MiB). Commit max ~1 s, seri posting
+ekleme, run yazımı ve yazım sonrası yeniden açma açık. Paralel gram çıkarma
+denendi, kazanç yok. [Rapor](INGEST-LANES-50K-20261121.md)
+
 20 Kasım — Sözlük ve mtime sütunu bakımda kendiliğinden üretiliyor (opt-in).
-50k akışlı ingest, sınırlı bellekli kurucu: commit gecikmesi aynı, bakım
-5,4 s → 21–22 s, disk 307,7 → 386,3 MB, nadir AND ilk 50 82–84 → 5,7–6,5 ms.
-Bakım dahil tepe private commit 15,7–16,1 → 17,6–18,5 MiB (bellek içi kurucu
-165–166 MiB'tı). Çıktı bayt bayt aynı. Bakım süresi ve yazma sırasında üretim
-açık. [Rapor](DERIVED-INGEST-50K-20261120.md)
+50k akışlı ingest: commit gecikmesi aynı, bakım 6,5 s → 11,0 s (sınırlı
+kurucunun ilk hali +16 s'ti; birleştirme, gram tekilleştirme, tek okuma geçişi
+ve paralel run ile +4,5 s). Tepe private commit 15,9–16,3 → 19,6–20,6 MiB,
+disk 307,7 → 386,3 MB, nadir AND ilk 50 90–92 → 6,1–7,6 ms. Çıktı bayt bayt
+aynı. Kalan bakım süresi ve yazma sırasında üretim açık.
+[Rapor](DERIVED-INGEST-50K-20261120.md)
 
 20 Kasım — Motor içi mtime sıralaması (opt-in, SWORD001, `search_recent`).
 C ABI realistic slotunda (11 run, 50k) sırasız, sıralı N50 ve N200 özetleri

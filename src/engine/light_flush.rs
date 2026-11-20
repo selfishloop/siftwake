@@ -55,6 +55,7 @@ impl Database {
         let light = self.light.clone();
         let dir = self.dir.clone();
         let handle = std::thread::spawn(move || {
+            super::enter_background_lane();
             #[cfg(test)]
             test_jobs::wait(&dir);
             let _writer = crate::access::WriterScope::enter();

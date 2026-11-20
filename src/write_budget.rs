@@ -86,7 +86,14 @@ static POOL: Pool = Pool::new(256 * 1024);
 // One admission pool for streamed input and builder/maintenance workspaces.
 // Reservations are conservative workspace allowances, never process RSS.
 #[cfg(feature = "bounded-engine")]
-static WORKING_POOL: Pool = Pool::with_baseline(16 * 1024 * 1024, 2 * 1024 * 1024);
+// 16 MiB plus 4 MiB so one maintenance builder can run beside a streamed
+// commit (14 MiB) at its reduced 4 MiB allowance.
+static WORKING_POOL: Pool = Pool::with_baseline(20 * 1024 * 1024, 2 * 1024 * 1024);
+/// A builder outside a streamed commit prefers 8 MiB and runs with 4 MiB.
+#[cfg(feature = "bounded-engine")]
+fn reserve_builder() -> Result<Lease<'static>> {
+    WORKING_POOL.reserve(8 * 1024 * 1024, 4 * 1024 * 1024)
+}
 #[cfg(feature = "bounded-engine")]
 pub(crate) fn reserve_working(bytes: usize) -> Result<Lease<'static>> {
     WORKING_POOL.reserve(bytes, bytes)
@@ -125,7 +132,7 @@ impl WorkingScope {
                 _thread_bound: std::marker::PhantomData,
             });
         }
-        let lease = reserve_working(8 * 1024 * 1024)?;
+        let lease = reserve_builder()?;
         STREAM_WORKSPACE.with(|state| state.set(true));
         Ok(Self {
             _lease: Some(lease),
@@ -149,7 +156,7 @@ pub(crate) fn builder_working() -> Result<Option<Lease<'static>>> {
     if STREAM_WORKSPACE.with(std::cell::Cell::get) {
         Ok(None)
     } else {
-        reserve_working(8 * 1024 * 1024).map(Some)
+        reserve_builder().map(Some)
     }
 }
 #[cfg(feature = "bounded-engine")]

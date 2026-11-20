@@ -8,19 +8,28 @@
 //! builder. Scratch files use the `.build-…` family strict open removes.
 use super::words::{
     BLOCK, Binding, CHUNK, FENCE_ENTRY, GRAM_ENTRY, HEADER, MAGIC, MAX_GRAM_BYTES, VERSION,
-    WordBuildStats, put_varint, token_grams,
+    WordBuildStats, put_varint,
 };
 use super::{DiskIndex, Error, Path, Result};
 use crate::format::crc;
-use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 
+/// First eight key bytes as a big-endian integer, zero padded. Consistent
+/// with byte order whenever two prefixes differ.
+fn prefix(key: &[u8]) -> u64 {
+    let mut b = [0u8; 8];
+    let n = key.len().min(8);
+    b[..n].copy_from_slice(&key[..n]);
+    u64::from_be_bytes(b)
+}
+
 /// Default bytes of pairs held before a spill, per sorter.
 pub(crate) const SORT_BUDGET: usize = 2 * 1024 * 1024;
 const READ_BUFFER: usize = 16 * 1024;
+/// Per spill reader during a merge; many readers are open at once.
+const MERGE_READ_BUFFER: usize = 4 * 1024;
 
 /// Removes every scratch file it created, also on error.
 struct Scratch {
@@ -54,7 +63,8 @@ impl Drop for Scratch {
 struct Sorter {
     budget: usize,
     arena: Vec<u8>,
-    items: Vec<(u32, u32, u32)>,
+    /// (first 8 key bytes big-endian, arena offset, length, value)
+    items: Vec<(u64, u32, u32, u32)>,
     spills: Vec<PathBuf>,
 }
 impl Sorter {
@@ -70,18 +80,23 @@ impl Sorter {
         let at = u32::try_from(self.arena.len())
             .map_err(|_| Error::Invalid("word dictionary sort buffer".into()))?;
         self.arena.extend_from_slice(key);
-        self.items.push((at, key.len() as u32, value));
-        if self.arena.len() + self.items.len() * 12 >= self.budget {
+        self.items.push((prefix(key), at, key.len() as u32, value));
+        if self.arena.len() + self.items.len() * 20 >= self.budget {
             self.spill(scratch)?;
         }
         Ok(())
     }
     fn sort(&mut self) {
         let arena = &self.arena;
+        // Equal prefixes fall back to the full bytes, so the order stays
+        // plain byte order; most comparisons end at the integer.
         self.items.sort_unstable_by(|a, b| {
-            arena[a.0 as usize..(a.0 + a.1) as usize]
-                .cmp(&arena[b.0 as usize..(b.0 + b.1) as usize])
-                .then(a.2.cmp(&b.2))
+            a.0.cmp(&b.0)
+                .then_with(|| {
+                    arena[a.1 as usize..(a.1 + a.2) as usize]
+                        .cmp(&arena[b.1 as usize..(b.1 + b.2) as usize])
+                })
+                .then(a.3.cmp(&b.3))
         });
     }
     fn spill(&mut self, scratch: &mut Scratch) -> Result<()> {
@@ -92,7 +107,7 @@ impl Sorter {
         let (path, file) = scratch.create()?;
         let mut out = BufWriter::with_capacity(READ_BUFFER, file);
         let mut bytes = Vec::with_capacity(16);
-        for &(at, len, value) in &self.items {
+        for &(_, at, len, value) in &self.items {
             bytes.clear();
             put_varint(&mut bytes, u64::from(len));
             out.write_all(&bytes)?;
@@ -110,7 +125,7 @@ impl Sorter {
         let mut sources = Vec::new();
         if self.spills.is_empty() {
             self.sort();
-            sources.push(Cursor::Memory {
+            sources.push(Source::Memory {
                 arena: std::mem::take(&mut self.arena),
                 items: std::mem::take(&mut self.items),
                 at: 0,
@@ -121,116 +136,216 @@ impl Sorter {
             self.arena = Vec::new();
             self.items = Vec::new();
             for path in &self.spills {
-                sources.push(Cursor::File(BufReader::with_capacity(
-                    READ_BUFFER,
+                sources.push(Source::File(BufReader::with_capacity(
+                    MERGE_READ_BUFFER,
                     File::open(path)?,
                 )));
             }
         }
-        let mut heap = BinaryHeap::with_capacity(sources.len());
-        for (n, s) in sources.iter_mut().enumerate() {
-            if let Some((key, value)) = s.next()? {
-                heap.push(Reverse((key, value, n)));
+        let mut cursors = Vec::with_capacity(sources.len());
+        for source in sources {
+            let mut c = Cursor {
+                source,
+                prefix: 0,
+                key: Vec::new(),
+                value: 0,
+                live: true,
+            };
+            c.advance()?;
+            if c.live {
+                cursors.push(c);
             }
         }
-        Ok(Merger {
-            sources,
-            heap,
-            previous: None,
-        })
+        let mut merger = Merger {
+            heap: (0..cursors.len()).collect(),
+            cursors,
+            current: Vec::new(),
+            previous: Vec::new(),
+            previous_value: None,
+        };
+        for at in (0..merger.heap.len() / 2).rev() {
+            merger.sift_down(at);
+        }
+        Ok(merger)
     }
 }
 
-enum Cursor {
+enum Source {
     Memory {
         arena: Vec<u8>,
-        items: Vec<(u32, u32, u32)>,
+        items: Vec<(u64, u32, u32, u32)>,
         at: usize,
     },
     File(BufReader<File>),
 }
+
+/// One sorted input; its key buffer is reused for every pair it yields.
+struct Cursor {
+    source: Source,
+    prefix: u64,
+    key: Vec<u8>,
+    value: u32,
+    live: bool,
+}
 impl Cursor {
-    fn next(&mut self) -> Result<Option<(Vec<u8>, u32)>> {
-        match self {
-            Self::Memory { arena, items, at } => {
-                let Some(&(o, l, v)) = items.get(*at) else {
-                    return Ok(None);
+    fn advance(&mut self) -> Result<()> {
+        match &mut self.source {
+            Source::Memory { arena, items, at } => {
+                let Some(&(_, o, l, v)) = items.get(*at) else {
+                    self.live = false;
+                    return Ok(());
                 };
                 *at += 1;
-                Ok(Some((arena[o as usize..(o + l) as usize].to_vec(), v)))
+                self.key.clear();
+                self.key
+                    .extend_from_slice(&arena[o as usize..(o + l) as usize]);
+                self.value = v;
             }
-            Self::File(r) => {
+            Source::File(r) => {
                 let mut len = 0u64;
+                let mut byte = [0u8; 1];
                 for shift in (0..64).step_by(7) {
-                    let mut b = [0u8; 1];
-                    if r.read(&mut b)? == 0 {
+                    if r.read(&mut byte)? == 0 {
                         if shift == 0 {
-                            return Ok(None);
+                            self.live = false;
+                            return Ok(());
                         }
                         return Err(Error::Corrupt("word dictionary spill varint".into()));
                     }
-                    len |= u64::from(b[0] & 0x7f) << shift;
-                    if b[0] & 0x80 == 0 {
+                    len |= u64::from(byte[0] & 0x7f) << shift;
+                    if byte[0] & 0x80 == 0 {
                         break;
                     }
                 }
-                let mut key = vec![0u8; len as usize];
-                r.read_exact(&mut key)?;
+                self.key.resize(len as usize, 0);
+                r.read_exact(&mut self.key)?;
                 let mut value = [0u8; 4];
                 r.read_exact(&mut value)?;
-                Ok(Some((key, u32::from_le_bytes(value))))
+                self.value = u32::from_le_bytes(value);
             }
         }
+        self.prefix = prefix(&self.key);
+        Ok(())
     }
 }
 
+/// K-way merge over cursor indices; no allocation per pair.
 struct Merger {
-    sources: Vec<Cursor>,
-    heap: BinaryHeap<Reverse<(Vec<u8>, u32, usize)>>,
-    previous: Option<(Vec<u8>, u32)>,
+    cursors: Vec<Cursor>,
+    heap: Vec<usize>,
+    current: Vec<u8>,
+    previous: Vec<u8>,
+    previous_value: Option<u32>,
 }
 impl Merger {
-    /// Next distinct pair in (key, value) order.
-    fn next(&mut self) -> Result<Option<(Vec<u8>, u32)>> {
-        while let Some(Reverse((key, value, n))) = self.heap.pop() {
-            if let Some(item) = self.sources[n].next()? {
-                self.heap.push(Reverse((item.0, item.1, n)));
+    fn less(&self, a: usize, b: usize) -> bool {
+        let (x, y) = (&self.cursors[a], &self.cursors[b]);
+        (x.prefix, x.key.as_slice(), x.value) < (y.prefix, y.key.as_slice(), y.value)
+    }
+    fn sift_down(&mut self, mut at: usize) {
+        loop {
+            let (l, r) = (2 * at + 1, 2 * at + 2);
+            let mut least = at;
+            if l < self.heap.len() && self.less(self.heap[l], self.heap[least]) {
+                least = l;
             }
-            if self
-                .previous
-                .as_ref()
-                .is_some_and(|(k, v)| *k == key && *v == value)
-            {
+            if r < self.heap.len() && self.less(self.heap[r], self.heap[least]) {
+                least = r;
+            }
+            if least == at {
+                return;
+            }
+            self.heap.swap(at, least);
+            at = least;
+        }
+    }
+    /// Next distinct pair in (key, value) order.
+    fn next(&mut self) -> Result<Option<(&[u8], u32)>> {
+        while let Some(&top) = self.heap.first() {
+            let cursor = &mut self.cursors[top];
+            self.current.clear();
+            self.current.extend_from_slice(&cursor.key);
+            let value = cursor.value;
+            cursor.advance()?;
+            if !cursor.live {
+                let last = self.heap.pop().unwrap();
+                if !self.heap.is_empty() {
+                    self.heap[0] = last;
+                }
+            }
+            self.sift_down(0);
+            if self.previous_value == Some(value) && self.previous == self.current {
                 continue;
             }
-            self.previous = Some((key.clone(), value));
-            return Ok(Some((key, value)));
+            std::mem::swap(&mut self.previous, &mut self.current);
+            self.previous_value = Some(value);
+            return Ok(Some((&self.previous, value)));
         }
         Ok(None)
     }
 }
 
-/// Groups a merged stream by key: (key, ascending values).
-fn group(
-    merger: &mut Merger,
-    pending: &mut Option<(Vec<u8>, u32)>,
-) -> Result<Option<(Vec<u8>, Vec<u32>)>> {
-    let first = match pending.take() {
-        Some(p) => p,
-        None => match merger.next()? {
-            Some(p) => p,
-            None => return Ok(None),
-        },
-    };
-    let (key, mut values) = (first.0, vec![first.1]);
-    while let Some((k, v)) = merger.next()? {
-        if k != key {
-            *pending = Some((k, v));
-            break;
+/// Groups a merged stream by key into reused buffers.
+#[derive(Default)]
+struct Groups {
+    key: Vec<u8>,
+    values: Vec<u32>,
+    pending_key: Vec<u8>,
+    pending: Option<u32>,
+}
+impl Groups {
+    fn next(&mut self, merger: &mut Merger) -> Result<bool> {
+        self.values.clear();
+        match self.pending.take() {
+            Some(v) => {
+                std::mem::swap(&mut self.key, &mut self.pending_key);
+                self.values.push(v);
+            }
+            None => match merger.next()? {
+                Some((k, v)) => {
+                    self.key.clear();
+                    self.key.extend_from_slice(k);
+                    self.values.push(v);
+                }
+                None => return Ok(false),
+            },
         }
-        values.push(v);
+        while let Some((k, v)) = merger.next()? {
+            if k != self.key.as_slice() {
+                self.pending_key.clear();
+                self.pending_key.extend_from_slice(k);
+                self.pending = Some(v);
+                break;
+            }
+            self.values.push(v);
+        }
+        Ok(true)
     }
-    Ok(Some((key, values)))
+}
+
+/// Distinct char trigram windows of a whitespace-free token, using reused
+/// buffers: window bounds, then the windows sorted and deduplicated.
+fn for_each_gram(
+    token: &str,
+    bounds: &mut Vec<usize>,
+    windows: &mut Vec<(usize, usize)>,
+    mut f: impl FnMut(&[u8]) -> Result<()>,
+) -> Result<()> {
+    bounds.clear();
+    bounds.extend(token.char_indices().map(|(i, _)| i));
+    bounds.push(token.len());
+    if bounds.len() < 4 {
+        return Ok(());
+    }
+    let bytes = token.as_bytes();
+    windows.clear();
+    windows.extend((0..bounds.len() - 3).map(|w| (bounds[w], bounds[w + 3])));
+    windows.sort_unstable_by(|a, b| bytes[a.0..a.1].cmp(&bytes[b.0..b.1]));
+    windows.dedup_by(|a, b| bytes[a.0..a.1] == bytes[b.0..b.1]);
+    for &(start, end) in windows.iter() {
+        f(&bytes[start..end])?;
+    }
+    Ok(())
 }
 
 fn put_sorted_to(out: &mut impl Write, values: &[u32], scratch: &mut Vec<u8>) -> Result<u64> {
@@ -274,11 +389,13 @@ impl Blocks {
     }
 }
 
+/// `on_document` sees every live slot once, so other caches can share the pass.
 pub(crate) fn build(
     index: &DiskIndex,
     path: &Path,
     binding: Binding,
     budget: usize,
+    mut on_document: impl FnMut(u32, &crate::StoredDocument),
 ) -> Result<WordBuildStats> {
     if binding.slots != index.len() as u64 {
         return Err(Error::Invalid("word dictionary slot binding".into()));
@@ -309,18 +426,27 @@ pub(crate) fn build(
         if index.deleted(id) {
             continue;
         }
+        let read = std::time::Instant::now();
         let stored = index.read_document(id)?;
+        stats.phase_us[0] += read.elapsed().as_micros() as u64;
+        let fold = std::time::Instant::now();
         stats.documents += 1;
         crate::index::fold_into(&stored.document.title, &mut title);
         crate::index::fold_into(&stored.document.text, &mut text);
-        let mut seen: HashSet<&str> = HashSet::new();
-        for token in title.split_whitespace().chain(text.split_whitespace()) {
-            if seen.insert(token) {
-                words.push(&mut scratch, token.as_bytes(), id)?;
-                stats.word_postings += 1;
-            }
+        on_document(id, &stored);
+        let mut tokens: Vec<&str> = title
+            .split_whitespace()
+            .chain(text.split_whitespace())
+            .collect();
+        tokens.sort_unstable();
+        tokens.dedup();
+        for token in tokens {
+            words.push(&mut scratch, token.as_bytes(), id)?;
+            stats.word_postings += 1;
         }
+        stats.phase_us[1] += fold.elapsed().as_micros() as u64;
     }
+    let phase = std::time::Instant::now();
     let mut merged = words.finish(&mut scratch)?;
 
     // 2. Token records and offsets; trigram pairs for the gram lists.
@@ -331,10 +457,12 @@ pub(crate) fn build(
     let mut grams = Sorter::new(budget);
     let mut records_len = 0u64;
     let mut buffer = Vec::new();
-    let mut pending = None;
+    let mut groups = Groups::default();
+    let (mut bounds, mut windows) = (Vec::new(), Vec::new());
     let mut token_id = 0u32;
-    while let Some((token, slots)) = group(&mut merged, &mut pending)? {
-        let text = std::str::from_utf8(&token)
+    while groups.next(&mut merged)? {
+        let (token, slots) = (&groups.key, &groups.values);
+        let text = std::str::from_utf8(token)
             .map_err(|_| Error::Corrupt("word dictionary spill UTF-8".into()))?;
         offsets.write_all(
             &u32::try_from(records_len)
@@ -344,16 +472,16 @@ pub(crate) fn build(
         buffer.clear();
         put_varint(&mut buffer, token.len() as u64);
         records.write_all(&buffer)?;
-        records.write_all(&token)?;
+        records.write_all(token)?;
         records_len += (buffer.len() + token.len()) as u64;
         buffer.clear();
         put_varint(&mut buffer, slots.len() as u64);
         records.write_all(&buffer)?;
         records_len += buffer.len() as u64;
-        records_len += put_sorted_to(&mut records, &slots, &mut buffer)?;
-        for g in token_grams(text) {
-            grams.push(&mut scratch, g.as_bytes(), token_id)?;
-        }
+        records_len += put_sorted_to(&mut records, slots, &mut buffer)?;
+        for_each_gram(text, &mut bounds, &mut windows, |g| {
+            grams.push(&mut scratch, g, token_id)
+        })?;
         token_id = token_id
             .checked_add(1)
             .ok_or_else(|| Error::Invalid("word dictionary token count".into()))?;
@@ -372,6 +500,8 @@ pub(crate) fn build(
         .into_inner()
         .map_err(|e| Error::Io(e.into_error()))?;
 
+    stats.phase_us[2] = phase.elapsed().as_micros() as u64;
+    let phase = std::time::Instant::now();
     // 3. Gram lists, directory and fences.
     let mut merged = grams.finish(&mut scratch)?;
     let (_, postings_file) = scratch.create()?;
@@ -380,17 +510,18 @@ pub(crate) fn build(
     let mut directory = BufWriter::with_capacity(READ_BUFFER, directory_file);
     let mut fences = Vec::new();
     let mut postings_len = 0u64;
-    let mut pending = None;
-    while let Some((gram, list)) = group(&mut merged, &mut pending)? {
+    let mut groups = Groups::default();
+    while groups.next(&mut merged)? {
+        let (gram, list) = (&groups.key, &groups.values);
         if gram.len() > MAX_GRAM_BYTES {
             return Err(Error::Invalid("word dictionary gram width".into()));
         }
         let start = postings_len;
-        postings_len += put_sorted_to(&mut postings, &list, &mut buffer)?;
+        postings_len += put_sorted_to(&mut postings, list, &mut buffer)?;
         stats.gram_postings += list.len() as u64;
         let mut entry = [0u8; GRAM_ENTRY as usize];
         entry[0] = gram.len() as u8;
-        entry[1..1 + gram.len()].copy_from_slice(&gram);
+        entry[1..1 + gram.len()].copy_from_slice(gram);
         entry[16..24].copy_from_slice(&start.to_le_bytes());
         entry[24..28].copy_from_slice(
             &u32::try_from(postings_len - start)
@@ -419,6 +550,8 @@ pub(crate) fn build(
     let off_gram_directory = off_gram_postings + postings_len;
     let data_end = off_gram_directory + stats.grams * GRAM_ENTRY + fences.len() as u64;
 
+    stats.phase_us[3] = phase.elapsed().as_micros() as u64;
+    let phase = std::time::Instant::now();
     // 4. One output: placeholder header, sections, table, then the header.
     let result = (|| -> Result<u64> {
         let file = OpenOptions::new()
@@ -484,6 +617,7 @@ pub(crate) fn build(
         Ok(data_end + table.len() as u64)
     })();
     drop(scratch);
+    stats.phase_us[4] = phase.elapsed().as_micros() as u64;
     match result {
         Ok(bytes) => {
             stats.bytes = bytes;

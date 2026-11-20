@@ -82,6 +82,7 @@ impl Database {
             .then(|| Arc::new(maintenance::Control::new(self.maintenance_activity.clone())));
         let worker_cancel = cancel.clone();
         let handle = std::thread::spawn(move || {
+            super::enter_background_lane();
             #[cfg(test)]
             test_jobs::wait(&dir);
             rewrite(&dir, id, &inputs, plan, responsive, worker_cancel)

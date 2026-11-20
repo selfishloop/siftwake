@@ -1,0 +1,21 @@
+{
+  "label": "baseline",
+  "exe_sha256": "724F0C5E9451019609256163B4D913554860E2F0926810026CB24CF508D06E7F",
+  "inventory_equal": true,
+  "files": 124,
+  "utc": "2026-11-20T20:04:08.7618979Z"
+}
+{
+  "label": "optimized",
+  "exe_sha256": "45FED6F53EB2018975B84E29EF827919CA88919A9A851BFFC0FE20C8E8A7A6CF",
+  "inventory_equal": true,
+  "files": 124,
+  "utc": "2026-11-20T20:24:54.3902023Z"
+}
+{
+  "label": "prefix",
+  "exe_sha256": "22B1EE0D382B1E1A4AF5B71BE7C4FF3978F72833C9624E82820C23048B1DBD56",
+  "inventory_equal": true,
+  "files": 124,
+  "utc": "2026-11-20T20:27:50.7750078Z"
+}

@@ -90,6 +90,7 @@ impl Database {
         let handle = std::thread::Builder::new()
             .name("fdb-revision".into())
             .spawn(move || {
+                super::enter_background_lane();
                 let _scope = maintenance::Scope::enter(Some(worker_control.clone()));
                 #[cfg(test)]
                 test_jobs::wait_revision(&dir);

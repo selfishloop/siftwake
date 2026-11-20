@@ -15,11 +15,15 @@ pub(super) struct Job {
 
 #[derive(Default)]
 pub(super) struct State {
-    pub(super) job: Option<Job>,
+    /// Running workers, oldest first.
+    pub(super) jobs: Vec<Job>,
     /// Runs whose caches could not be prepared; not retried in this handle.
     pub(super) skipped: std::collections::BTreeSet<u64>,
     pub(super) disabled: bool,
 }
+
+/// Upper bound for parallel builds in maintain_idle.
+const DRAIN_WORKERS: usize = 4;
 
 fn missing(run: &Run) -> bool {
     if run.source.kind != Kind::Run || run.deferred.is_some() {
@@ -32,20 +36,43 @@ fn missing(run: &Run) -> bool {
     run.index.word_bytes().is_none()
 }
 
-fn build(dir: PathBuf, source: Source, index: Arc<DiskIndex>) -> Result<Run> {
+fn build(dir: PathBuf, source: Source, index: Arc<DiskIndex>, budget: usize) -> Result<Run> {
     let binding = word_binding(&source, &index);
     let words = source.path(&dir, crate::segment::words::SUFFIX);
-    if index.word_bytes().is_none()
-        && crate::segment::words::WordIndex::load(&words, binding).is_err()
-    {
-        index.build_words(&words, binding)?;
-    }
+    let need_words = index.word_bytes().is_none()
+        && crate::segment::words::WordIndex::load(&words, binding).is_err();
     #[cfg(feature = "experimental-mtime-order")]
-    {
-        let order = source.path(&dir, crate::segment::order::SUFFIX);
-        if index.order_bytes().is_none()
-            && crate::segment::order::OrderIndex::load(&order, binding).is_err()
-        {
+    let order = source.path(&dir, crate::segment::order::SUFFIX);
+    #[cfg(feature = "experimental-mtime-order")]
+    let need_order = index.order_bytes().is_none()
+        && crate::segment::order::OrderIndex::load(&order, binding).is_err();
+    #[cfg(not(feature = "experimental-mtime-order"))]
+    let need_order = false;
+    if need_words {
+        // One read of every document feeds both caches.
+        #[cfg_attr(not(feature = "experimental-mtime-order"), allow(unused_mut))]
+        let mut mtime = vec![i64::MIN; if need_order { index.len() } else { 0 }];
+        let mut live = Vec::new();
+        crate::segment::words_build::build(&index, &words, binding, budget, |id, stored| {
+            if need_order {
+                #[cfg(feature = "experimental-mtime-order")]
+                {
+                    mtime[id as usize] =
+                        crate::segment::order::document_mtime(&stored.document.fields);
+                }
+                live.push(id);
+            }
+            let _ = stored;
+        })?;
+        #[cfg(feature = "experimental-mtime-order")]
+        if need_order {
+            crate::segment::order::write(&order, binding, mtime, live)?;
+        }
+        #[cfg(not(feature = "experimental-mtime-order"))]
+        let _ = (mtime, live);
+    } else {
+        #[cfg(feature = "experimental-mtime-order")]
+        if need_order {
             index.build_order(&order, binding)?;
         }
     }
@@ -67,43 +94,57 @@ impl Database {
         self.derived.disabled = !enabled;
     }
 
-    pub(super) fn start_derived(&mut self) -> Result<bool> {
-        if self.derived.disabled || self.derived.job.is_some() {
-            return Ok(false);
+    /// Start workers for runs without caches, up to limit at once. The sort
+    /// budget is shared, so parallel builds keep the same memory ceiling.
+    pub(super) fn start_derived_limit(&mut self, limit: usize) -> Result<bool> {
+        let mut started = false;
+        while !self.derived.disabled && self.derived.jobs.len() < limit {
+            let Some(run) = self.runs.iter().find(|r| {
+                missing(r)
+                    && !self.derived.skipped.contains(&r.source.id)
+                    && !self.derived.jobs.iter().any(|j| j.source == r.source)
+            }) else {
+                break;
+            };
+            let (dir, source, index) = (self.dir.clone(), run.source.clone(), run.index.clone());
+            let job_source = source.clone();
+            let budget = (crate::segment::words_build::SORT_BUDGET / limit).max(64 * 1024);
+            let handle = std::thread::Builder::new()
+                .name("siftwake-derived".into())
+                .spawn(move || build(dir, source, index, budget))?;
+            self.derived.jobs.push(Job {
+                source: job_source,
+                handle,
+            });
+            started = true;
         }
-        let Some(run) = self
-            .runs
-            .iter()
-            .find(|r| missing(r) && !self.derived.skipped.contains(&r.source.id))
-        else {
-            return Ok(false);
-        };
-        let (dir, source, index) = (self.dir.clone(), run.source.clone(), run.index.clone());
-        let job_source = source.clone();
-        let handle = std::thread::Builder::new()
-            .name("siftwake-derived".into())
-            .spawn(move || build(dir, source, index))?;
-        self.derived.job = Some(Job {
-            source: job_source,
-            handle,
-        });
-        Ok(true)
+        Ok(started)
     }
 
-    /// Install a finished result. `wait` joins an unfinished worker.
+    /// Background maintenance: one worker, so commits keep their CPU.
+    pub(super) fn start_derived(&mut self) -> Result<bool> {
+        self.start_derived_limit(1)
+    }
+
+    /// Install finished results. With wait, join the oldest unfinished worker.
     pub(super) fn collect_derived(&mut self, wait: bool) -> Result<bool> {
-        if !wait
-            && !self
+        let at = if wait {
+            if self.derived.jobs.is_empty() {
+                return Ok(false);
+            }
+            0
+        } else {
+            match self
                 .derived
-                .job
-                .as_ref()
-                .is_some_and(|j| j.handle.is_finished())
-        {
-            return Ok(false);
-        }
-        let Some(job) = self.derived.job.take() else {
-            return Ok(false);
+                .jobs
+                .iter()
+                .position(|j| j.handle.is_finished())
+            {
+                Some(at) => at,
+                None => return Ok(false),
+            }
         };
+        let job = self.derived.jobs.remove(at);
         let result = job
             .handle
             .join()
@@ -126,18 +167,20 @@ impl Database {
         Ok(true)
     }
 
-    /// Prepare every missing cache synchronously.
+    /// Prepare every missing cache synchronously, several runs in parallel.
     pub(super) fn drain_derived(&mut self) -> Result<()> {
+        let workers = std::thread::available_parallelism()
+            .map_or(1, |n| (n.get() / 2).clamp(1, DRAIN_WORKERS));
         loop {
-            self.collect_derived(true)?;
-            if !self.start_derived()? {
+            self.start_derived_limit(workers)?;
+            if !self.collect_derived(true)? {
                 return Ok(());
             }
         }
     }
 
     pub(super) fn finish_derived_on_close(&mut self) {
-        if let Some(job) = self.derived.job.take() {
+        for job in self.derived.jobs.drain(..) {
             let _ = job.handle.join();
         }
     }
@@ -193,12 +236,12 @@ mod tests {
         db.flush().unwrap();
         db.set_derived_indexes(true);
         assert!(db.start_derived().unwrap());
-        let source = db.derived.job.as_ref().unwrap().source.clone();
+        let source = db.derived.jobs[0].source.clone();
         db.compact().unwrap();
         db.wait_for_compaction().unwrap();
         assert!(!db.runs.iter().any(|r| r.source == source));
         assert!(db.collect_derived(true).unwrap());
-        assert!(db.derived.job.is_none());
+        assert!(db.derived.jobs.is_empty());
         assert_eq!(ids(&db, "kendisine"), vec!["b", "c", "a"]);
         db.maintain_idle().unwrap();
         assert!(db.word_index_bytes() > 0);
@@ -364,9 +407,14 @@ mod bounded_builder_tests {
             let expected = std::fs::read(&reference).unwrap();
             for budget in [64, 4096, crate::segment::words_build::SORT_BUDGET] {
                 let target = dir.join(format!("bounded-{budget}.words.idx"));
-                let stats =
-                    crate::segment::words_build::build(&run.index, &target, binding, budget)
-                        .unwrap();
+                let stats = crate::segment::words_build::build(
+                    &run.index,
+                    &target,
+                    binding,
+                    budget,
+                    |_, _| {},
+                )
+                .unwrap();
                 assert_eq!(std::fs::read(&target).unwrap(), expected, "budget {budget}");
                 assert_eq!(stats.bytes, expected.len() as u64);
                 std::fs::remove_file(&target).unwrap();

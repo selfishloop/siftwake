@@ -276,7 +276,11 @@ impl Database {
                     (key, guard)
                 }
             };
-            let old = self.version(key)?;
+            let old = {
+                #[cfg(feature = "diagnostic-timing")]
+                let _span = crate::timing::span("stream.guard_version");
+                self.version(key)?
+            };
             if !match guard {
                 Guard::Any => true,
                 Guard::Missing => old.is_none(),
@@ -415,7 +419,7 @@ impl Database {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("stream.fallback_worker_drain");
             self.preempt_revision_work()?;
-            self.wait_for_merge()?;
+            self.drain_for_large_commit()?;
         }
         {
             let _phase = super::profile::phase(
@@ -437,7 +441,7 @@ impl Database {
             );
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("stream.fallback_post_flush_drain");
-            self.wait_for_merge()?;
+            self.drain_for_large_commit()?;
         }
         let intake = crate::write_budget::WorkingScope::streamed()?;
         // Large/fallback transactions still reuse the staged inverted index.
@@ -455,12 +459,26 @@ impl Database {
         // Existing normal commits may have populated a delta. Publish that delta
         // first; the validated streamed transaction still has the next sequence.
         self.flush()?;
-        self.wait_for_merge()?;
+        self.drain_for_large_commit()?;
         let result = (|| {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("stream.fallback_transaction_publish");
-            stage.append(&mut self.log)?;
+            {
+                let _phase = super::profile::phase(
+                    self.write_profile.is_some(),
+                    "stream.wal_append",
+                    self.sequence,
+                    self.active.id,
+                );
+                stage.append(&mut self.log)?;
+            }
             let id = self.allocate()?;
+            let run_phase = super::profile::phase(
+                self.write_profile.is_some(),
+                "stream.run_write",
+                self.sequence,
+                self.active.id,
+            );
             let run = write_run_prepared(&self.dir, id, sequence, stage.changes()?, |source| {
                 let records = stage
                     .rows
@@ -471,6 +489,7 @@ impl Database {
                 reused_builder(&self.dir, source)?.finish_delta(&stage.index, &records)?;
                 Ok(())
             })?;
+            drop(run_phase);
             let id = self.allocate()?;
             let (log, active) = manifest::new_active(&self.dir, id, sequence)?;
             let mut runs = self.descriptors();

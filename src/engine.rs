@@ -206,16 +206,36 @@ enum JobOutput {
 }
 
 #[cfg(feature = "experimental-write-maintenance-slots")]
+thread_local! {
+    /// Set on maintenance worker threads (merge, revision, WAL prefix flush).
+    static BACKGROUND_LANE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// Mark this worker thread as background maintenance. The writer thread and
+/// background workers each own one source-writer slot and one builder slot,
+/// so a commit never queues behind a merge for either.
+pub(super) fn enter_background_lane() {
+    BACKGROUND_LANE.with(|lane| lane.set(true));
+}
+fn lane() -> usize {
+    usize::from(BACKGROUND_LANE.with(std::cell::Cell::get))
+}
+
+/// Runs at which a large streamed commit waits for the running merge.
+#[cfg(feature = "bounded-engine")]
+const PENDING_RUN_LIMIT: usize = 12;
+
 fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
     #[cfg(feature = "diagnostic-timing")]
     let _wait = crate::timing::span("maintenance.source_workspace_wait");
-    // One source-frame staging workspace across foreground and merge workers.
-    static WORKSPACE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // One source-frame staging workspace per lane (writer, maintenance).
+    static WORKSPACES: [std::sync::Mutex<()>; 2] =
+        [std::sync::Mutex::new(()), std::sync::Mutex::new(())];
+    let workspace = &WORKSPACES[lane()];
     #[cfg(test)]
     if std::env::var_os("FDB_LOCK_TRACE").is_some() {
         eprintln!("source-workspace request {:?}", std::thread::current().id());
     }
-    let guard = WORKSPACE
+    let guard = workspace
         .lock()
         .map_err(|_| Error::Invalid("maintenance workspace poisoned".into()))?;
     #[cfg(test)]
@@ -232,8 +252,10 @@ fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
 fn builder_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
     #[cfg(feature = "diagnostic-timing")]
     let _wait = crate::timing::span("maintenance.builder_workspace_wait");
-    static WORKSPACE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    WORKSPACE
+    // One builder per lane (writer, maintenance).
+    static WORKSPACES: [std::sync::Mutex<()>; 2] =
+        [std::sync::Mutex::new(()), std::sync::Mutex::new(())];
+    WORKSPACES[lane()]
         .lock()
         .map_err(|_| Error::Invalid("builder workspace poisoned".into()))
 }
@@ -781,6 +803,9 @@ impl Database {
             b.word_postings += stats.word_postings;
             b.gram_postings += stats.gram_postings;
             b.bytes += stats.bytes;
+            for (total, part) in b.phase_us.iter_mut().zip(stats.phase_us) {
+                *total += part;
+            }
         }
         Ok(report)
     }
@@ -1147,7 +1172,7 @@ fn write_run_ready(
     #[cfg(feature = "experimental-write-maintenance-slots")]
     drop(_workspace);
     // The large source Batch/encode buffers have been dropped before waiting.
-    // A single source writer and a single builder may overlap, never two of either.
+    // Per lane, one source writer and one builder may overlap, never two of either.
     #[cfg(feature = "bounded-engine")]
     let _builder_working = crate::write_budget::WorkingScope::builder()?;
     #[cfg(feature = "experimental-write-maintenance-slots")]
@@ -2867,6 +2892,7 @@ impl Database {
         let dir = self.dir.clone();
         let id = self.allocate()?;
         let handle = std::thread::spawn(move || {
+            enter_background_lane();
             #[cfg(test)]
             test_jobs::wait(&dir);
             let _writer = crate::access::WriterScope::enter();
@@ -3059,6 +3085,23 @@ impl Database {
     pub fn wait_for_compaction(&mut self) -> Result<bool> {
         let merged = self.wait_for_merge()?;
         Ok(self.finish_background_revision(true)? || merged)
+    }
+    /// Before a large streamed commit writes its run: drain the WAL prefix
+    /// worker (ordering), install a finished merge, and wait for a running
+    /// merge only when runs have piled up. Otherwise the merge keeps running
+    /// beside this commit; the single source-writer and single-builder slots
+    /// still serialize the heavy phases, and the shared working pool bounds
+    /// the overlap.
+    #[cfg(feature = "bounded-engine")]
+    pub(super) fn drain_for_large_commit(&mut self) -> Result<()> {
+        self.healthy()?;
+        self.light_flush_ready(true)?;
+        if self.runs.len() >= PENDING_RUN_LIMIT {
+            self.wait_for_merge()?;
+        } else {
+            self.poll_normal_compaction()?;
+        }
+        Ok(())
     }
     fn wait_for_merge(&mut self) -> Result<bool> {
         self.healthy()?;

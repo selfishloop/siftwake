@@ -5,7 +5,63 @@ tarafından yeni run'lar için kendiliğinden üretiliyor. Varsayılan derleme,
 kaynak `.fdb`, `.idx` ve manifest değişmedi. Önceki adımlar:
 [sözlük](WORD-DICTIONARY-50K-20261120.md) · [sıralama](MTIME-ORDER-ABI-50K-20261120.md).
 
-## Güncel durum — sınırlı bellekli kurucu
+## Güncel durum — bakım süresi kısaltıldı
+
+Sabit `fdb` slotunda (39 run, 80.514 belge sürümü) aşama profili alındı.
+Sözlük kurulumunun 26,84 s'sinin yalnız 0,53 s'si belge okumaydı. Kalan süre
+kelime ve gram çiftlerinin sıralanıp birleştirilmesindeydi: 13,10 s kelime
+birleştirme, 5,60 s gram birleştirme, 6,21 s katlama ve parça dosyası. Yapılanlar:
+
+- **Bellek ayırmasız birleştirme.** Her parça okuyucusu tek bir anahtar
+  tamponunu yeniden kullanır, heap indislerle çalışır, gruplar yeniden
+  kullanılan tamponlara dolar.
+- **Kelime içinde gram tekilleştirme.** Gram pencereleri ayırma yapmadan
+  üretilir ve kelime içinde sıralanıp tekilleştirilir. Tekrarlı uzun bir kelime
+  artık binlerce aynı çift üretmiyor; 64 B bütçeli testte 100 s'den 0,5 s'ye indi.
+- **Kelime içi tekilleştirme** HashSet yerine yeniden sıralanan dizi ile.
+- **Tamsayı ön ek.** Sıralama ve birleştirme önce anahtarın ilk 8 baytını
+  karşılaştırır; eşitse tam baytlara düşer. Ölçülebilir kazanç görülmedi,
+  sıra aynı kaldığı için tutuldu.
+- **Tek okuma geçişi.** mtime sütunu sözlükle aynı belge okumasından üretilir.
+- **Paralel run.** `maintain_idle` eksik run'ları en çok 4 işçiyle (çekirdek
+  sayısının yarısı) paralel kurar. Sıralama bütçesi işçilere bölünür.
+  Arka plan `poll_maintenance` commit CPU'sunu korumak için tek işçide kalır.
+- **Küçük birleştirme okuyucuları.** Birleştirmede açık olan her parça
+  okuyucusu 4 KiB tampon kullanır. 16 KiB ile paralel tepe 27,7–28,0 MiB'tı.
+
+Profil: aynı slotta sözlük kurulumu 26,84 → 20,88 s (tek işçi, makine yükü
+koşular arasında değişti). Sözlük dosyaları her koşuda bayt bayt aynı.
+[Profil](benchmarks/derived-profile-20261120/) · [Profil aracı](benchmarks/derived-profile-20261120/profile-bench.rs)
+
+Aynı 50k ingest ve ABBA düzeni:
+
+| Ölçüm | Varsayılan | Sözlük + sütun |
+| --- | ---: | ---: |
+| Yazma, 100 commit | 41,92 / 39,39 s | 41,36 / 39,82 s |
+| Commit p95 | 1.065–1.123 ms | 1.121–1.175 ms |
+| Bakım (`maintain_idle`) | 6,46 / 6,56 s | **11,05 / 10,97 s** |
+| Toplam | 48,37 / 45,95 s | 52,41 / 50,79 s |
+| Süreç CPU | 48,00 / 46,02 s | 60,63 / 59,47 s |
+| **Tepe private commit, bakım dahil** | 15,93 / 16,31 MiB | **19,59 / 20,59 MiB** |
+| Disk | 307,74 MB | 386,30 MB |
+| `kendisine çıkacağını` ilk 50 | 90,1 / 92,2 ms | 6,1 / 7,6 ms |
+
+- **Bakımın ek süresi +16 s'den +4,5 s'ye indi.** Toplam ingest varsayılanın
+  %5–9 üstünde. CPU zamanı paralellik nedeniyle +12–13 s.
+- **Tepe RAM** varsayılanın 3,7–4,3 MiB üstünde. Sıralı sınırlı kurucuda
+  fark 2 MiB civarındaydı; paralellik bunun bedeli.
+- Bu koşuda makine öncekilerden yavaştı (varsayılan bakım 5,4 yerine 6,5 s);
+  karşılaştırma aynı koşudaki varsayılan kola göredir.
+
+[Ham sonuçlar](benchmarks/derived-ingest-fast2-50k-20261120/ingest.jsonl) ·
+[16 KiB tamponlu paralel koşu](benchmarks/derived-ingest-fast-50k-20261120/ingest.jsonl) ·
+[Test ve Clippy logları](benchmarks/derived-ingest-fast2-50k-20261120/)
+
+Doğrulama: bayt eşitliği testi üç bütçede geçti. Test paketleri varsayılan
+**239 / 0 / 16**, sözlük **246 / 0 / 17**, sıralama **255 / 0 / 19**
+(geçti / kaldı / ignored). `cargo fmt --check` ve üç profilde Clippy geçti.
+
+## Önceki durum — sınırlı bellekli kurucu
 
 Sözlük artık sabit bütçeli dış sıralama ile kuruluyor: (kelime, slot)
 çiftleri 2 MiB'lık tamponda toplanır, sıralanıp parça dosyalarına dökülür ve
@@ -125,8 +181,8 @@ Her kol boş geçici klasöre yazdı, klasör koldan sonra silindi.
 
 ## Sonraki adım
 
-- **Bakım süresi.** Sözlük kurulumu bakımda 16 s sürüyor. Bütçe artışı, kelime
-  başına ayırmaların azaltılması veya merge çıktısında kurulum (run başına tekrar
-  yok) ölçülmeli.
+- **Bakım süresi, kalan +4,5 s.** Parça dosyası G/Ç'si (39 run'da ~640 MB yazılıp
+  okunuyor) en büyük kalem. Sıralı anahtarlarda ön ek sıkıştırması ve sözlüğü
+  merge çıktısıyla birlikte kurmak (aynı belgeler zaten okunuyor) sıradaki adaylar.
 - **Yazma sırasında üretim.** `poll_maintenance` ile yazma sürerken üretildiğinde
   commit gecikmesi ayrıca ölçülmeli.

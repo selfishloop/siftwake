@@ -144,6 +144,20 @@ pub(crate) fn build(index: &DiskIndex, path: &Path, binding: Binding) -> Result<
         mtime[id as usize] = document_mtime(&stored.document.fields);
         live.push(id);
     }
+    write(path, binding, mtime, live)
+}
+
+/// Publish an order cache from a per-slot mtime column and the live slots in
+/// slot order, collected by a pass that already reads each document.
+pub(crate) fn write(
+    path: &Path,
+    binding: Binding,
+    mtime: Vec<i64>,
+    mut live: Vec<u32>,
+) -> Result<u64> {
+    if binding.slots != mtime.len() as u64 {
+        return Err(Error::Invalid("order cache slot binding".into()));
+    }
     live.sort_by(|&a, &b| mtime[b as usize].cmp(&mtime[a as usize]).then(a.cmp(&b)));
     let mut data = Vec::with_capacity(mtime.len() * 8 + live.len() * 4);
     for m in &mtime {
