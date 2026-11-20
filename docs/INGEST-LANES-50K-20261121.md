@@ -106,3 +106,40 @@ ve dört profilde (varsayılan, sözlük, sıralama, `diagnostic-timing`) Clippy
 - Ingest sırasında run sayısı 12'ye kadar çıkabilir; ingest sırasındaki sorgu
   süresine etkisi ölçülmedi.
 - RAM değerleri harness sürecinin Windows private commit sayacıdır.
+
+## Ek: yeni yazılan run'ı ikinci kez açmamak
+
+Kurucu, yazdığı indeksi zaten diskten açıp doğruluyordu (MET04 üretimi ve
+doğrulaması dahil). Ardından run baştan bir kez daha açılıyordu. Artık flush,
+akışlı commit, merge, WAL ön ek ve revizyon yazımları kurucunun açtığı handle'ı
+kullanıyor. Kaynak doğrulaması değişmedi: CRC, replay veya native kontrol,
+kimlik ve bağlama. Ek olarak indeks başlığının bu kaynağa bağlı olduğu kontrol
+ediliyor. Kalan iş: MET04'ü kurucunun yazarken üretmesi (bir ayrıştırma daha).
+
+Ölçüm 8 kol: ABBA + BAAB, kol başına aynı temiz ingest. Makine en temiz
+koşudan yavaştı (aynı şerit ikilisi önceki temiz koşuda 34 s, burada 48–50,5 s);
+karşılaştırma aynı koşudaki kollar arasındadır. Dört yan yana çiftin dördünde
+yeni ikili önde: −3,82, −1,21, −3,71, −3,51 s.
+
+| Medyan, 4 kol | Şeritler | + kurucu handle'ı |
+| --- | ---: | ---: |
+| Toplam ingest | 50,04 s | **46,68 s** (−%6,7) |
+| Yazma | 42,85 s | **39,23 s** (−%8,4) |
+| Bakım | 7,00 s | 7,49 s |
+| Commit p95 | 724 ms | **675 ms** |
+| Commit max | 1.578–1.645 ms | 1.379–1.491 ms |
+| Süreç CPU | 54,32 s | 51,96 s |
+| Tepe private commit | 17,56 MiB | 16,86 MiB |
+| Disk, sorgu sonuçları | 307,74 MB | aynı |
+
+Önceki iki koşu makine çok yüklüyken alındı ve ayrı dosyalarda saklandı.
+[Sonuçlar](benchmarks/reopen-built-50k-20261121/ingest.jsonl) ·
+[Yüklü koşu 1](benchmarks/reopen-built-50k-20261121/ingest-loaded-machine.jsonl) ·
+[Yüklü koşu 2](benchmarks/reopen-built-50k-20261121/ingest-loaded-machine-2.jsonl)
+
+Testler: varsayılan **239 / 0 / 16**, sözlük **246 / 0 / 17**, sıralama
+**255 / 0 / 19**. Sıralama paketinin ilk koşusunda
+`local_worker_pause_does_not_block_another_database_streamed_builder` yüklü
+makinede 10 s zaman aşımıyla kaldı; tek başına üç kez ve tam paket tekrarında
+geçti. Zamanlamaya duyarlı bir test olarak izlenmeli.
+[Loglar](benchmarks/reopen-built-50k-20261121/)

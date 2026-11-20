@@ -1264,6 +1264,17 @@ pub(crate) struct DiskIndex {
     live_records: usize,
 }
 
+/// Source binding (checkpoint end, checkpoint CRC) recorded in an index header.
+pub(crate) fn index_binding(path: &Path) -> Result<(u64, u32)> {
+    let file = File::open(path)?;
+    let mut header = [0u8; HEADER_SIZE as usize];
+    read_at(&file, 0, &mut header)?;
+    Ok((
+        u64::from_le_bytes(header[16..24].try_into().unwrap()),
+        u32::from_le_bytes(header[24..28].try_into().unwrap()),
+    ))
+}
+
 // Positional I/O leaves the shared file cursor untouched and avoids unsafe mmap.
 pub(crate) fn read_at(file: &File, mut offset: u64, mut buffer: &mut [u8]) -> Result<()> {
     #[cfg(feature = "diagnostic-timing")]

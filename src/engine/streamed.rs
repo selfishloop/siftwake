@@ -479,15 +479,14 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            let run = write_run_prepared(&self.dir, id, sequence, stage.changes()?, |source| {
+            let run = write_run_built(&self.dir, id, sequence, stage.changes()?, |source| {
                 let records = stage
                     .rows
                     .keys()
                     .enumerate()
                     .map(|(id, key)| (key.clone(), id as u32))
                     .collect();
-                reused_builder(&self.dir, source)?.finish_delta(&stage.index, &records)?;
-                Ok(())
+                reused_builder(&self.dir, source)?.finish_delta(&stage.index, &records)
             })?;
             drop(run_phase);
             let id = self.allocate()?;

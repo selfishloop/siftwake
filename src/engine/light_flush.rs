@@ -81,14 +81,13 @@ impl Database {
                     index.add_builder(&stored)?;
                 }
             }
-            write_run_prepared(&dir, output, sequence, changes(), |source| {
+            write_run_built(&dir, output, sequence, changes(), |source| {
                 let records = shadow
                     .iter()
                     .enumerate()
                     .map(|(slot, key)| (own_delta_key(key), slot as u32))
                     .collect();
-                reused_builder(&dir, source)?.finish_delta(&index, &records)?;
-                Ok(())
+                reused_builder(&dir, source)?.finish_delta(&index, &records)
             })
         });
         self.light_flush = Some(Pending {

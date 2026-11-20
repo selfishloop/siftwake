@@ -4,7 +4,9 @@
 yuvalarda. 50k ingest toplam 36,9–38,5 → 34,3–34,9 s, commit p95 961–978 →
 463–483 ms, tepe RAM aynı (16,4–17,1 MiB). Commit max ~1 s, seri posting
 ekleme, run yazımı ve yazım sonrası yeniden açma açık. Paralel gram çıkarma
-denendi, kazanç yok. [Rapor](INGEST-LANES-50K-20261121.md)
+denendi, kazanç yok. Yeni yazılan run'ın indeksi artık ikinci kez açılmıyor:
+8 kollu ölçümde toplam ingest medyanı −%6,7, yazma −%8,4, p95 724 → 675 ms,
+RAM aynı. MET04'ün kurucuda üretilmesi açık. [Rapor](INGEST-LANES-50K-20261121.md)
 
 20 Kasım — Sözlük ve mtime sütunu bakımda kendiliğinden üretiliyor (opt-in).
 50k akışlı ingest: commit gecikmesi aynı, bakım 6,5 s → 11,0 s (sınırlı

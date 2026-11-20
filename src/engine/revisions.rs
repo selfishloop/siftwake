@@ -397,9 +397,8 @@ pub(super) fn rewrite(
                 })
                 .map(JobOutput::Replace);
             }
-            write_run_prepared(dir, id, input.source.sequence, changes, |source| {
-                reused_builder(dir, source)?.finish_reused(&[(&input.index, &maps)])?;
-                Ok(())
+            write_run_built(dir, id, input.source.sequence, changes, |source| {
+                reused_builder(dir, source)?.finish_reused(&[(&input.index, &maps)])
             })
             .map(JobOutput::Replace)
         }

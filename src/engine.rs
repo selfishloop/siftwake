@@ -463,9 +463,24 @@ fn open_source(dir: &Path, source: Source, legacy_unknown: bool) -> Result<Run> 
 }
 fn open_source_policy(
     dir: &Path,
+    source: Source,
+    legacy_unknown: bool,
+    repair: bool,
+) -> Result<Run> {
+    open_source_with(dir, source, legacy_unknown, repair, None)
+}
+/// Open a run whose index this thread has just built. The builder already
+/// re-read and validated the index from disk; the source is verified exactly
+/// as on a normal open (CRC, replay or native check, identity, bind).
+fn open_source_built(dir: &Path, source: Source, index: DiskIndex) -> Result<Run> {
+    open_source_with(dir, source, true, true, Some(index))
+}
+fn open_source_with(
+    dir: &Path,
     mut source: Source,
     legacy_unknown: bool,
     repair: bool,
+    prebuilt: Option<DiskIndex>,
 ) -> Result<Run> {
     #[cfg(feature = "diagnostic-timing")]
     let _open = crate::timing::maintenance::span("index_rewrite_open");
@@ -514,7 +529,13 @@ fn open_source_policy(
         };
     source.checksum = checksum;
     let target = source.path(dir, "idx");
-    let opened_index = {
+    let opened_index = if let Some(index) = prebuilt {
+        // The handle the builder opened; its header must bind this source.
+        if crate::segment::index_binding(&target)? != (source.end, checksum) {
+            return Err(Error::Corrupt("segment/checkpoint binding mismatch".into()));
+        }
+        Ok(index)
+    } else {
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("open.index");
         #[cfg(feature = "bounded-engine")]
@@ -1079,6 +1100,24 @@ fn reused_builder(dir: &Path, source: &Source) -> Result<Builder> {
     Ok(builder)
 }
 
+/// Like write_run_prepared, for a prepare step that builds the run's index:
+/// the built handle is used instead of opening the index a second time.
+fn write_run_built(
+    dir: &Path,
+    id: u64,
+    sequence: u64,
+    changes: impl Iterator<Item = Result<Change>>,
+    prepare: impl FnOnce(&Source) -> Result<DiskIndex>,
+) -> Result<Run> {
+    write_run_ready(dir, id, sequence, changes, |source| {
+        let index = prepare(source)?;
+        open_source_built(dir, source.clone(), index).map(Some)
+    })
+}
+#[cfg_attr(
+    all(not(test), feature = "experimental-merge-postings"),
+    allow(dead_code)
+)]
 fn write_run_prepared(
     dir: &Path,
     id: u64,
@@ -2726,7 +2765,7 @@ impl Database {
         let run = {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("flush.source_index_prepare");
-            write_run_prepared(&self.dir, id, self.sequence, changes, |source| {
+            write_run_built(&self.dir, id, self.sequence, changes, |source| {
                 let records = self
                     .shadow
                     .iter()
@@ -2741,8 +2780,7 @@ impl Database {
                 let index = light_index.as_ref().unwrap_or(&self.index);
                 #[cfg(not(feature = "bounded-engine"))]
                 let index = &self.index;
-                reused_builder(&self.dir, source)?.finish_delta(index, &records)?;
-                Ok(())
+                reused_builder(&self.dir, source)?.finish_delta(index, &records)
             })?
         };
         #[cfg(feature = "diagnostic-timing")]
@@ -2960,15 +2998,14 @@ impl Database {
                 }
                 #[cfg(feature = "experimental-merge-postings")]
                 {
-                    write_run_prepared(&dir, id, sequence, changes, |source| {
+                    write_run_built(&dir, id, sequence, changes, |source| {
                         let builder = reused_builder(&dir, source)?;
                         let paired: Vec<_> = inputs
                             .iter()
                             .zip(&maps)
                             .map(|(run, map)| (run.index.as_ref(), map.as_slice()))
                             .collect();
-                        builder.finish_reused(&paired)?;
-                        Ok(())
+                        builder.finish_reused(&paired)
                     })
                 }
             };
