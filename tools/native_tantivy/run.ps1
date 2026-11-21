@@ -2,6 +2,8 @@ param(
     [Parameter(Mandatory)] [string] $Binary,
     # Log folder under docs/benchmarks; the default is the 16 Nov run.
     [string] $ReportName = 'tantivy-comparison-50k-20261116',
+    # Tantivy seed attempts per block (16 Nov: one retry).
+    [int] $SeedAttempts = 2,
     [switch] $DiagnosePartialTantivy,
     [switch] $ResumeAfterDiagnostic,
     [switch] $ResumeAfterVisibilityError,
@@ -223,14 +225,20 @@ for ($block = $startBlock; $block -lt 2; $block++) {
     foreach ($arm in $order) {
         [void][IO.Directory]::CreateDirectory($slots[$arm])
         $owned[$arm] = $slots[$arm]
-        try { Run-Step $arm seed $block }
-        catch {
-            if ($arm -ne 'tantivy' -or $_.Exception.Message -notmatch 'Access is denied|index writer was killed') { throw }
-            Move-Item -LiteralPath (Join-Path $report "$block-$arm-seed.stderr") -Destination (Join-Path $report "$block-$arm-seed-initial-failure.stderr")
-            Clear-OwnedSlot $arm
-            [void][IO.Directory]::CreateDirectory($slots[$arm])
-            $owned[$arm] = $slots[$arm]
-            Run-Step $arm seed $block
+        # Tantivy seeds stop on Windows OS 5 (access denied) on new segment
+        # files; each failed attempt is kept and the seed restarts clean.
+        $attempt = 0
+        while ($true) {
+            try { Run-Step $arm seed $block; break }
+            catch {
+                if ($arm -ne 'tantivy' -or $_.Exception.Message -notmatch 'Access is denied|index writer was killed' -or
+                    $attempt -ge $SeedAttempts - 1) { throw }
+                Move-Item -LiteralPath (Join-Path $report "$block-$arm-seed.stderr") -Destination (Join-Path $report "$block-$arm-seed-failure-$attempt.stderr")
+                Clear-OwnedSlot $arm
+                [void][IO.Directory]::CreateDirectory($slots[$arm])
+                $owned[$arm] = $slots[$arm]
+                $attempt++
+            }
         }
         Measure-Ready $arm $block
         if ($arm -eq 'fdb' -or $block -eq 0) { Clear-OwnedSlot $arm }

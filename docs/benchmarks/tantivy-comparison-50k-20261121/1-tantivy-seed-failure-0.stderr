@@ -1,0 +1,1 @@
+Error: "Tantivy add at key 30560: An error occurred in a thread: 'An index writer was killed.. A worker thread encountered an error (io::Error most likely) or panicked.'; worker Some(OpenWriteError(IoError { io_error: Os { code: 5, kind: PermissionDenied, message: \"Access is denied.\" }, filepath: \"b873a8da34204a3b93be39858da0d456.fieldnorm\" }))"

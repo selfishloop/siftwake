@@ -1,5 +1,26 @@
 # Siftwake açık işler
 
+21 Kasım — Tantivy kıyası, yeni varsayılan profil (SEG06 + sözlük + sıralama +
+mühürlü açılış):
+
+| Ölçüm | FDB | Tantivy |
+| --- | ---: | ---: |
+| Sorgu p95, FDB'nin hızlı olduğu vaka | ilk sayfa 40/41, exact 41/41 | — |
+| 82 sorguluk tur | 1,35 s | 16,8 s |
+| Ingest tepe private commit | 18,5–19,5 MiB | ~38 MiB |
+| Ingest + bakım | 20,3–20,5 s | 14,3–15,0 s |
+| Disk | 300,85 MB | 137,8 MB |
+| Açılış | 24 ms | 3,8 ms |
+
+Açık işler:
+- disk (sözlük ~71 MB ekliyor, kaynak sıkıştırmasız);
+- bakım + sözlük kurulum süresi;
+- açılış;
+- kısa terimler (`ve`/`if`/`id` exact, `zx`);
+- Tantivy'nin Windows OS 5 hatası (10 seed'in 2'si tamamlandı).
+
+[Rapor](TANTIVY-COMPARISON-50K-20261121.md)
+
 21 Kasım — Kapandı:
 - `seals_of_merged_runs_are_reclaimed` testi kararlı;
 - `--no-default-features` derleniyor ve Clippy'de temiz;

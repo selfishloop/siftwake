@@ -1,0 +1,21 @@
+{
+  "utc_start": "2026-11-21T18:32:42.0960991+00:00",
+  "utc_deadline": "2026-11-21T19:07:42.0960991+00:00",
+  "source_sha256": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+  "catalog_sha256": "1191BC106279D1C330C37BF0634EBE11369168A4CB0D3797280608098741CD96",
+  "binary_sha256": "28A1B876B1C7E6B8434BF57980932B7BFDB47B56EA2724124596DDDEEB423273",
+  "engine_head": "2df025e155c062d74bc76e0eeba30aa8d0c34d98",
+  "logical_processors": 16,
+  "order": [
+    "fdb",
+    "tantivy",
+    "tantivy",
+    "fdb"
+  ],
+  "slots": {
+    "tantivy": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\data\\benchmark-work\\tantivy",
+    "fdb": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\data\\benchmark-work\\fdb\\tantivy-comparison"
+  },
+  "query_samples_per_case_per_arm_per_block": 12,
+  "open_samples_per_arm_per_block": 6
+}
