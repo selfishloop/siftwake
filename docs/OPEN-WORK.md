@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+21 Kasım — Merge posting okuma penceresi (giriş başına 64 KiB). 50k 8 kol:
+toplam ingest 21,6 → 16,9 s, bakım 7,3 → 3,6 s, commit max 632 → 277 ms,
+p95 178 → 151 ms, RAM aynı, çıktı bayt bayt aynı. Ingest sırasında sorgu,
+türetilmiş önbellekli ingest, churn, 4R ve soğuk cache açık.
+[Rapor](MERGE-WINDOW-50K-20261121.md)
+
 21 Kasım — Kurucu gramları paketli u64 anahtarla. 50k 8 kol: toplam 32,4 →
 28,8 s, CPU 44,2 → 36,5 s, p50 242 → 179 ms, RAM aynı. Commit max
 399 → 923 ms (merge beklemesi; sınır 24 çözmedi). Merge iş hacmi, bakım

@@ -45,14 +45,24 @@ impl DiskIndex {
     }
 }
 
+/// Read window of one merge input. Postings of an input are stored in term
+/// order, so one window serves many consecutive small postings.
+const MERGE_WINDOW: usize = 64 * 1024;
+/// Window of the reference (non-reuse) cursor, created per term.
+#[cfg(any(test, not(feature = "bounded-engine")))]
+const REFERENCE_WINDOW: usize = 8192;
+
 struct Cursor<'a> {
     index: &'a DiskIndex,
     map: &'a [u32],
     posting: Posting,
     consumed: u32,
-    buffer: [u8; 8192],
-    available: usize,
-    position: usize,
+    /// Bytes of the immutable index file at `window_start..`; kept across
+    /// terms and refilled only when the next id lies outside it.
+    window: Vec<u8>,
+    window_start: u64,
+    window_len: usize,
+    file_len: u64,
     previous: Option<u32>,
     mapped_previous: Option<u32>,
 }
@@ -60,31 +70,26 @@ impl Cursor<'_> {
     fn reset(&mut self, posting: Posting) {
         self.posting = posting;
         self.consumed = 0;
-        self.available = 0;
-        self.position = 0;
         self.previous = None;
         self.mapped_previous = None;
-        // Old bytes are inaccessible until next() refills the current posting.
     }
     fn next(&mut self) -> Result<Option<u32>> {
         while self.consumed < self.posting.count {
-            if self.position == self.available {
+            let at = self.posting.offset + self.consumed as u64 * 4;
+            if at < self.window_start || at + 4 > self.window_start + self.window_len as u64 {
                 crate::engine::maintenance::check()?;
-                self.available =
-                    ((self.posting.count - self.consumed) as usize * 4).min(self.buffer.len());
-                read_at(
-                    &self.index.file,
-                    self.posting.offset + self.consumed as u64 * 4,
-                    &mut self.buffer[..self.available],
-                )?;
-                self.position = 0;
+                let end = at
+                    .checked_add(4)
+                    .filter(|end| *end <= self.file_len)
+                    .ok_or_else(|| Error::Corrupt("reuse posting out of file".into()))?;
+                let _ = end;
+                let len = (self.file_len - at).min(self.window.len() as u64) as usize;
+                read_at(&self.index.file, at, &mut self.window[..len])?;
+                self.window_start = at;
+                self.window_len = len;
             }
-            let id = u32::from_le_bytes(
-                self.buffer[self.position..self.position + 4]
-                    .try_into()
-                    .unwrap(),
-            );
-            self.position += 4;
+            let position = (at - self.window_start) as usize;
+            let id = u32::from_le_bytes(self.window[position..position + 4].try_into().unwrap());
             self.consumed += 1;
             if self.previous.is_some_and(|old| old >= id) {
                 return Err(Error::Corrupt("unordered reuse posting".into()));
@@ -144,14 +149,19 @@ fn merge_workspace<const REUSE: bool>(
         .map(|(index, _)| index.term_cursor())
         .collect();
     let mut terms = BinaryHeap::new();
-    let make_cursor = |n: usize, posting| Cursor {
+    let lengths = inputs
+        .iter()
+        .map(|(index, _)| Ok(index.file.metadata()?.len()))
+        .collect::<Result<Vec<u64>>>()?;
+    let make_cursor = |n: usize, posting, window: usize| Cursor {
         index: inputs[n].0,
         map: inputs[n].1,
         posting,
         consumed: 0,
-        buffer: [0; 8192],
-        available: 0,
-        position: 0,
+        window: vec![0; window],
+        window_start: 0,
+        window_len: 0,
+        file_len: lengths[n],
         previous: None,
         mapped_previous: None,
     };
@@ -166,6 +176,7 @@ fn merge_workspace<const REUSE: bool>(
                         offset: 0,
                         count: 0,
                     },
+                    MERGE_WINDOW,
                 )
             })
             .collect()
@@ -204,7 +215,13 @@ fn merge_workspace<const REUSE: bool>(
                 cursors[*n].reset(*posting);
             }
         } else {
-            cursors = same.iter().map(|(n, p)| make_cursor(*n, *p)).collect();
+            #[cfg(any(test, not(feature = "bounded-engine")))]
+            {
+                cursors = same
+                    .iter()
+                    .map(|(n, p)| make_cursor(*n, *p, REFERENCE_WINDOW))
+                    .collect();
+            }
         }
         #[cfg(feature = "diagnostic-timing")]
         {
@@ -315,9 +332,10 @@ mod tests {
                 count: 2052,
             },
             consumed: 0,
-            buffer: [0; 8192],
-            available: 0,
-            position: 0,
+            window: vec![0; MERGE_WINDOW],
+            window_start: 0,
+            window_len: 0,
+            file_len: std::fs::metadata(&path).unwrap().len(),
             previous: None,
             mapped_previous: None,
         };
