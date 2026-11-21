@@ -1,5 +1,7 @@
 param(
     [Parameter(Mandatory)] [string] $Binary,
+    # Log folder under docs/benchmarks; the default is the 16 Nov run.
+    [string] $ReportName = 'tantivy-comparison-50k-20261116',
     [switch] $DiagnosePartialTantivy,
     [switch] $ResumeAfterDiagnostic,
     [switch] $ResumeAfterVisibilityError,
@@ -15,7 +17,7 @@ $slots = @{
     fdb = Join-Path $activeFdb 'tantivy-comparison'
     tantivy = Join-Path $work 'tantivy'
 }
-$report = Join-Path $root 'docs/benchmarks/tantivy-comparison-50k-20261116'
+$report = Join-Path $root "docs/benchmarks/$ReportName"
 $initial = [DateTimeOffset]::UtcNow
 $deadline = $initial.AddMinutes(35)
 $owned = @{}

@@ -148,6 +148,7 @@ fn seed(arm: Arm, path: &Path) -> Result<()> {
     let mut commits = Vec::new();
     let cpu = cpu_ms().unwrap();
     let start = Instant::now();
+    let mut derived_ms = 0.0;
     let (write_ms, segments) = match arm {
         Arm::Fdb => {
             let mut db = Database::open(path)?;
@@ -169,6 +170,12 @@ fn seed(arm: Arm, path: &Path) -> Result<()> {
             let write_ms = ms(start);
             let stats = db.maintain_idle()?;
             assert_eq!(stats.documents, N);
+            // The default profile builds the word dictionary and mtime order
+            // in the background after maintain_idle; maintenance ends when
+            // they are on disk.
+            let derived = Instant::now();
+            db.wait_for_derived_indexes()?;
+            derived_ms = ms(derived);
             (write_ms, stats.segments)
         }
         Arm::Tantivy => {
@@ -198,7 +205,7 @@ fn seed(arm: Arm, path: &Path) -> Result<()> {
     };
     emit(
         json!({"mode":"seed","arm":arm.name(),"documents":N,"segments":segments,
-        "write_ms":write_ms,"total_ms":ms(start),"cpu_ms":cpu_ms().unwrap()-cpu,
+        "write_ms":write_ms,"derived_ms":derived_ms,"total_ms":ms(start),"cpu_ms":cpu_ms().unwrap()-cpu,
         "commits_ms":commits,"bytes":size(path)?,"memory":memory()}),
     );
     Ok(())
