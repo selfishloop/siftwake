@@ -81,6 +81,7 @@ impl Database {
                     index.add_builder(&stored)?;
                 }
             }
+            index.seal_builder();
             write_run_built(&dir, output, sequence, changes(), |source| {
                 let records = shadow
                     .iter()

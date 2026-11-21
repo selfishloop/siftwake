@@ -248,6 +248,8 @@ pub(crate) fn grams(text: &str) -> BTreeSet<String> {
 }
 
 #[cfg(feature = "bounded-engine")]
+mod builder_grams;
+#[cfg(feature = "bounded-engine")]
 mod gram_insert;
 #[cfg(feature = "bounded-engine")]
 mod packed_grams;
@@ -403,6 +405,9 @@ pub(crate) struct Index {
     body_cache: BodyCache,
     #[cfg(feature = "bounded-engine")]
     builder_gram_bytes: usize,
+    /// Builder-only grams per scope until `seal_builder`.
+    #[cfg(feature = "bounded-engine")]
+    pending_grams: BTreeMap<String, builder_grams::Pending>,
 }
 
 fn change<K: Ord>(map: &mut BTreeMap<K, Posting>, index_key: K, key: &PostingKey, add: bool) {
@@ -440,6 +445,25 @@ impl Index {
             body_cache: BodyCache::default(),
             #[cfg(feature = "bounded-engine")]
             builder_gram_bytes: self.builder_gram_bytes,
+            #[cfg(feature = "bounded-engine")]
+            pending_grams: {
+                debug_assert!(self.pending_grams.is_empty(), "unsealed builder index");
+                BTreeMap::new()
+            },
+        }
+    }
+    /// Move builder grams into the ordered dictionary. Call once after the
+    /// last `add_builder` and before the index is read.
+    #[cfg(feature = "bounded-engine")]
+    pub(crate) fn seal_builder(&mut self) {
+        let scopes: Vec<String> = self.pending_grams.keys().cloned().collect();
+        for scope in scopes {
+            if self.grams.get(&scope).is_some_and(|g| !g.is_empty()) {
+                let pending = self.pending_grams.remove(&scope).unwrap();
+                pending.seal_into(self.grams.get_mut(&scope).unwrap());
+            } else {
+                self.pending_grams.get_mut(&scope).unwrap().seal();
+            }
         }
     }
     // Export the already-built delta dictionary without scanning document text.
@@ -449,6 +473,10 @@ impl Index {
         mut emit: impl FnMut(crate::segment::Term, &Posting) -> crate::Result<()>,
     ) -> crate::Result<()> {
         use crate::segment::Term;
+        #[cfg(feature = "bounded-engine")]
+        if self.pending_grams.values().any(|p| !p.sealed()) {
+            return Err(crate::Error::Invalid("unsealed builder index".into()));
+        }
         for (scope, posting) in &self.scopes {
             emit(Term::Scope(scope.clone()), posting)?;
         }
@@ -474,6 +502,25 @@ impl Index {
                 )?;
             }
         }
+        #[cfg(feature = "bounded-engine")]
+        {
+            // Sealed builder scopes never also hold ordered grams.
+            let scopes: BTreeSet<&String> =
+                self.grams.keys().chain(self.pending_grams.keys()).collect();
+            for scope in scopes {
+                if let Some(grams) = self.grams.get(scope) {
+                    for (gram, posting) in grams {
+                        emit(Term::Gram(scope.clone(), gram.clone()), posting)?;
+                    }
+                }
+                if let Some(pending) = self.pending_grams.get(scope) {
+                    for (gram, posting) in pending.sorted() {
+                        emit(Term::Gram(scope.clone(), gram.clone()), posting)?;
+                    }
+                }
+            }
+        }
+        #[cfg(not(feature = "bounded-engine"))]
         for (scope, grams) in &self.grams {
             for (gram, posting) in grams {
                 emit(Term::Gram(scope.clone(), gram.clone()), posting)?;
@@ -659,10 +706,29 @@ impl Index {
         #[cfg(feature = "diagnostic-timing")]
         let _postings = crate::timing::span("index.insert_grams_and_text");
         #[cfg(feature = "bounded-engine")]
-        if !retain_text && !self.grams.contains_key(&key.scope) {
+        if !retain_text
+            && !self.grams.contains_key(&key.scope)
+            && !self.pending_grams.contains_key(&key.scope)
+        {
             self.builder_gram_bytes += 96 + key.scope.len();
         }
-        let scope_grams = if add {
+        #[cfg(feature = "bounded-engine")]
+        let builder = add && !retain_text;
+        #[cfg(feature = "bounded-engine")]
+        if builder {
+            let pending = match self.pending_grams.get_mut(&key.scope) {
+                Some(pending) => pending,
+                None => self.pending_grams.entry(key.scope.clone()).or_default(),
+            };
+            for gram in title_grams.union(&body.grams) {
+                pending.add(gram, posting_key, &mut self.builder_gram_bytes);
+            }
+        }
+        #[cfg(not(feature = "bounded-engine"))]
+        let builder = false;
+        let scope_grams = if builder {
+            None
+        } else if add {
             Some(self.grams.entry(key.scope.clone()).or_default())
         } else {
             self.grams.get_mut(&key.scope)

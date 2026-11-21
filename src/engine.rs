@@ -225,7 +225,7 @@ pub(crate) fn in_background_lane() -> bool {
 
 /// Runs at which a large streamed commit waits for the running merge.
 #[cfg(feature = "bounded-engine")]
-const PENDING_RUN_LIMIT: usize = 16;
+const PENDING_RUN_LIMIT: usize = 20;
 
 fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
     #[cfg(feature = "diagnostic-timing")]
@@ -2854,6 +2854,7 @@ impl Database {
                     index.add_builder(&stored)?;
                 }
             }
+            index.seal_builder();
             Some(index)
         };
         let id = self.allocate()?;

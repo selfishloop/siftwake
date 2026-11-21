@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+21 Kasım — Kurucu gramları hash'li parçalarda, run sınırı 20. 50k 8 kol:
+toplam ingest 34,4 → 31,6 s, CPU 48,4 → 43,2 s, commit p95 312 → 267 ms,
+max 604 → 375 ms, RAM aynı. Bakım +1,4 s. Ingest sırasında 20 run'da sorgu
+süresi, gram çıkarma (4,6 s) ve bakım açık.
+[Rapor](POSTING-INSERT-50K-20261121.md)
+
 21 Kasım — Commit max. Arka plan kurucusu 4 MiB ayırıyor, run sınırı 16.
 50k 8 kol: commit max 1.414 → 501 ms, p95 635 → 338 ms, toplam ingest
 43,2 → 36,2 s (4/4 çift), RAM aynı. Bakım +1,0 s, CPU +2,3 s. Ingest

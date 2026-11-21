@@ -470,6 +470,7 @@ impl Database {
             }
             stage.index = index;
         }
+        stage.index.seal_builder();
         // Intake is complete; only key/location and index-only metadata remain.
         // The same working scope includes the following source/builder phase.
         // Existing normal commits may have populated a delta. Publish that delta

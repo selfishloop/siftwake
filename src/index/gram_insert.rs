@@ -3,7 +3,7 @@ use super::{BTreeMap, BTreeSet, Posting};
 const BATCH: usize = 64;
 const VISITS_PER_GRAM: usize = 8;
 
-fn insert(posting: &mut Posting, id: u32, retain_text: bool, bytes: &mut usize) {
+pub(super) fn insert(posting: &mut Posting, id: u32, retain_text: bool, bytes: &mut usize) {
     let before = posting.heap_bytes();
     posting.insert(id);
     if !retain_text {
