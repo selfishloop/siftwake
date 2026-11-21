@@ -48,7 +48,7 @@ fn owned_delta_snapshots_are_atomic_and_stay_at_their_commit_boundary() {
     assert_eq!(old.search(&q("old")).unwrap().total, 80);
     assert_eq!(new.search(&q("new")).unwrap().sequence, new.sequence());
 }
-#[cfg(feature = "experimental-paged-metadata")]
+#[cfg(feature = "paged-metadata")]
 #[test]
 fn lazy_sparse_mask_after_budget_miss_does_not_claim_wal_shadow_coverage() {
     let t = Temp::new();
@@ -287,7 +287,7 @@ fn paused_stream_never_publishes_half_of_a_group() {
     assert_eq!(current.sequence(), seq);
     assert_eq!(current.search(&q("new")).unwrap().total, 80);
 }
-#[cfg(feature = "experimental-write-maintenance-slots")]
+#[cfg(feature = "write-maintenance-slots")]
 #[test]
 fn writer_cancels_rewrite_while_snapshot_keeps_old_source_pinned() {
     let t = Temp::new();

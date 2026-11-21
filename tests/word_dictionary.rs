@@ -1,6 +1,6 @@
 //! Experimental word dictionary: same results as the trigram path and a
 //! brute-force model, and a damaged or stale cache never changes results.
-#![cfg(feature = "experimental-word-dictionary")]
+#![cfg(feature = "word-dictionary")]
 use siftwake::{Database, Document, Error, Guard, Key, Mutation, Query};
 use std::collections::BTreeMap;
 use std::fs;

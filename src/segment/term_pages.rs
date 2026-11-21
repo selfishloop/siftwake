@@ -492,7 +492,7 @@ impl Cursor<'_> {
 
 /// Parts a seal stores and restores; the checksum is the one computed by the
 /// verified open that wrote the seal.
-#[cfg(feature = "experimental-sealed-open")]
+#[cfg(feature = "sealed-open")]
 impl Fence {
     pub(super) fn seal_parts(&self) -> (&Term, &Term, u64, usize, usize, u32, u32) {
         (
@@ -527,7 +527,7 @@ impl Fence {
         }
     }
 }
-#[cfg(feature = "experimental-sealed-open")]
+#[cfg(feature = "sealed-open")]
 impl Bloom {
     pub(super) fn words(&self) -> &[u64] {
         &self.words
@@ -536,7 +536,7 @@ impl Bloom {
         Self { words }
     }
 }
-#[cfg(feature = "experimental-sealed-open")]
+#[cfg(feature = "sealed-open")]
 impl Pages {
     pub(super) fn seal_parts(&self) -> (&[Fence], &[(String, String)], &Bloom) {
         (&self.fences, &self.collections, &self.bloom)

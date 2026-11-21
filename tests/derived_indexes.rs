@@ -1,6 +1,6 @@
 //! Experimental background derived caches: maintenance prepares word and
 //! mtime caches for new runs without a reopen, and results never change.
-#![cfg(feature = "experimental-mtime-order")]
+#![cfg(feature = "mtime-order")]
 use serde_json::json;
 use siftwake::{Database, Document, Guard, Key, Mutation, Query};
 use std::collections::BTreeMap;

@@ -88,7 +88,7 @@ fn queries(db: &Database, docs: &[StoredDocument], state: &str) -> input::Result
         samples.sort_by(f64::total_cmp);
         println!(
             "{}",
-            json!({"phase":"query","state":state,"text":text,"total":expected.len(),"p50_ms":samples[5],"p95_ms":samples[9],"samples_ms":samples,"full_page_oracle":true,"cache":"one untimed query per text; no OS eviction","delta_bitmaps":cfg!(feature="experimental-delta-bitmaps")})
+            json!({"phase":"query","state":state,"text":text,"total":expected.len(),"p50_ms":samples[5],"p95_ms":samples[9],"samples_ms":samples,"full_page_oracle":true,"cache":"one untimed query per text; no OS eviction","delta_bitmaps":cfg!(feature="delta-bitmaps")})
         );
     }
     Ok(())

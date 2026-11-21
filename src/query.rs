@@ -73,15 +73,15 @@ impl Database {
         let keys: Vec<Arc<Key>> = candidates
             .iter()
             .filter(|key| {
-                #[cfg(feature = "experimental-delta-bitmaps")]
+                #[cfg(feature = "delta-bitmaps")]
                 let id = key;
-                #[cfg(not(feature = "experimental-delta-bitmaps"))]
+                #[cfg(not(feature = "delta-bitmaps"))]
                 let id = *key;
                 postings[1..].iter().all(|p| p.contains(id))
                     && terms.iter().all(|term| self.index.text_contains(id, term))
             })
             .map(|id| {
-                #[cfg(feature = "experimental-delta-bitmaps")]
+                #[cfg(feature = "delta-bitmaps")]
                 let id = &id;
                 self.index.posting_key(id)
             })
@@ -92,14 +92,14 @@ impl Database {
             keys.extend(self.light_matches(query)?);
             keys
         };
-        #[cfg(feature = "experimental-compact-delta-postings")]
+        #[cfg(feature = "compact-delta-postings")]
         {
             // Slot reuse and arbitrary ingest order cannot define public key order.
             let mut keys = keys;
             keys.sort_unstable();
             Ok(keys)
         }
-        #[cfg(not(feature = "experimental-compact-delta-postings"))]
+        #[cfg(not(feature = "compact-delta-postings"))]
         {
             Ok(keys)
         }

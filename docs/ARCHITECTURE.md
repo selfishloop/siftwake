@@ -555,13 +555,21 @@ byte-eşit, eski/yeni okuyucu ve10k oracle geçti. Yazma+bakım2 çiftte+%1,34,
 open serileri tutarsız; genel performans/RAM kapısı kapanmaz.
 [Davranış, güvenlik ve ölçüm](RECLAIM-10K-20261017.md).
 
-2026-11-21 kullanıcı onayıyla SEG06 (`experimental-compressed-postings`)
-varsayılan native Run yazıcısıdır. Posting'ler 128 id'lik delta+varint
+2026-11-21 kullanıcı kararıyla sözlük (`word-dictionary`, SWWRD002) ve
+sıralama (`mtime-order`, SWORD001) da varsayılandır. İkisi türetilmiş
+önbellektir: `maintain_idle` sonrası arka planda kurulur, kaynaktan yeniden
+kurulabilir. Aynı gün varsayılan profildeki bütün özelliklerin `experimental-`
+öneki kaldırıldı (`sealed-open`, `compressed-postings`, `streaming-open`,
+`write-pipeline` vb.). Eski adlar takma ad olarak Cargo.toml'da duruyor.
+Varsayılan dışı denemeler `experimental-` adını korur.
+
+2026-11-21 kullanıcı onayıyla SEG06 (`compressed-postings`, eski adı
+`experimental-compressed-postings`) varsayılan native Run yazıcısıdır. Posting'ler 128 id'lik delta+varint
 blokları ve uzun listelerde blok tablosuyla yazılır (`FDBSEG06`/`FDBEND06`,
 dizin girdisinde bayt uzunluğu; mühür SWSEAL sürüm 2). SEG05 ve SEG04 run'lar
 olduğu gibi okunur ve merge ile SEG06'ya geçer; zorunlu dönüştürme yok.
 Bayraksız derleme (`--no-default-features --features
-bounded-engine,experimental-sealed-open`) SEG06 önbelleğini kaynaktan SEG05
+bounded-engine,sealed-open`) SEG06 önbelleğini kaynaktan SEG05
 olarak yeniden kurar; `.fdb`/`.ready` biçimleri değişmedi.
 [Testler, sürüm ve geri dönüş](COMPRESSED-POSTINGS-TESTS-20261121.md).
 

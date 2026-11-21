@@ -17,7 +17,7 @@ pub(super) fn layout(magic: &[u8]) -> Option<bool> {
     if magic == MAGIC {
         return Some(false);
     }
-    #[cfg(feature = "experimental-compressed-postings")]
+    #[cfg(feature = "compressed-postings")]
     if magic == PACKED_MAGIC {
         return Some(true);
     }

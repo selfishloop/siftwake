@@ -1,7 +1,7 @@
 //! Experimental ranked first page: `mtime DESC, key ASC` equals a brute-force
 //! model with and without caches, and a damaged or stale cache never returns
 //! a wrong order.
-#![cfg(feature = "experimental-mtime-order")]
+#![cfg(feature = "mtime-order")]
 use serde_json::json;
 use siftwake::{Database, Document, Error, Guard, Key, MatchTotal, Mutation, Query};
 use std::collections::BTreeMap;

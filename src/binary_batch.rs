@@ -26,7 +26,7 @@ pub(crate) fn encoded_len(batch: &Batch) -> Result<usize> {
     })
 }
 
-#[cfg(feature = "experimental-write-buffer-budget")]
+#[cfg(feature = "write-buffer-budget")]
 pub(crate) fn entry(change: &Change) -> Result<Vec<u8>> {
     let mut bytes = Vec::with_capacity(entry_len(change)?);
     write_entry(&mut bytes, change)?;

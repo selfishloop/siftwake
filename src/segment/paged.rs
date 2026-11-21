@@ -11,13 +11,13 @@ const LEAF: usize = 64;
 const FANOUT: usize = 32;
 const BUDGET: usize = 256 * 1024;
 const HEADER: u64 = 32;
-#[cfg(feature = "experimental-streaming-metadata")]
+#[cfg(feature = "streaming-metadata")]
 mod streaming;
-#[cfg(feature = "experimental-streaming-metadata")]
+#[cfg(feature = "streaming-metadata")]
 pub(super) use streaming::BuilderPages;
-#[cfg(feature = "experimental-streaming-metadata")]
+#[cfg(feature = "streaming-metadata")]
 pub(super) use streaming::existing as prepare_existing;
-#[cfg(feature = "experimental-streaming-metadata")]
+#[cfg(feature = "streaming-metadata")]
 pub(super) use streaming::prepare;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -845,17 +845,14 @@ fn decode_leaf(bytes: &[u8], local: usize) -> Result<Record> {
     Ok(record)
 }
 
-#[cfg(feature = "experimental-sealed-open")]
+#[cfg(feature = "sealed-open")]
 impl PagedRecords {
     /// Deleted-slot bitmap and last key, as a verified open rebuilt them.
     pub(super) fn seal_parts(&self) -> (&[u64], Option<&Key>) {
         (&self.deleted, self.last.as_ref())
     }
 }
-#[cfg(all(
-    feature = "experimental-sealed-open",
-    feature = "experimental-streaming-metadata"
-))]
+#[cfg(all(feature = "sealed-open", feature = "streaming-metadata"))]
 pub(super) use streaming::open_sealed;
 
 #[cfg(test)]
@@ -898,13 +895,13 @@ mod tests {
                     .unwrap();
             }
             let index = builder.finish().unwrap();
-            #[cfg(feature = "experimental-streaming-metadata")]
+            #[cfg(feature = "streaming-metadata")]
             {
                 // Legacy codec tests require an independent resident reference.
                 drop(index);
                 DiskIndex::open_with_mode(&self.0.join("test.idx"), None, false).unwrap()
             }
-            #[cfg(not(feature = "experimental-streaming-metadata"))]
+            #[cfg(not(feature = "streaming-metadata"))]
             {
                 index
             }

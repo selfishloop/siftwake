@@ -12,7 +12,7 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 /// Header and footer magic of a default native index: SEG06 with packed
 /// postings when that experimental feature is compiled in, else SEG05.
 #[allow(dead_code)]
-const NATIVE: (&[u8; 8], &[u8; 8]) = if cfg!(feature = "experimental-compressed-postings") {
+const NATIVE: (&[u8; 8], &[u8; 8]) = if cfg!(feature = "compressed-postings") {
     (b"FDBSEG06", b"FDBEND06")
 } else {
     (b"FDBSEG05", b"FDBEND05")

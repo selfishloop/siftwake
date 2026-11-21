@@ -1,11 +1,11 @@
 //! Alternate hydration paths on one open DB, excluding JSON/stdio timing.
-#[cfg(not(feature = "experimental-direct-slot"))]
+#[cfg(not(feature = "direct-slot"))]
 fn main() {
     eprintln!("build with --features experimental-direct-slot");
     std::process::exit(1);
 }
 
-#[cfg(feature = "experimental-direct-slot")]
+#[cfg(feature = "direct-slot")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use serde_json::json;
     use siftwake::{Database, Query, Range};
@@ -15,7 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("compare_slot_hydration <healthy-db>")?;
     let db = Database::open(path)?;
     let grouped = std::env::args().any(|arg| arg == "--grouped");
-    if grouped && !cfg!(feature = "experimental-grouped-read") {
+    if grouped && !cfg!(feature = "grouped-read") {
         return Err("--grouped requires experimental-grouped-read".into());
     }
     let modes = if grouped { 3 } else { 2 };
@@ -55,7 +55,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let expected = serde_json::to_value(db.search(q)?)?;
             assert_eq!(serde_json::to_value(db.search_direct_slots(q)?)?, expected);
-            #[cfg(feature = "experimental-grouped-read")]
+            #[cfg(feature = "grouped-read")]
             if grouped {
                 assert_eq!(serde_json::to_value(db.search_grouped_slots(q)?)?, expected);
             }
@@ -84,7 +84,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let page = match mode {
                         0 => db.search(q)?,
                         1 => db.search_direct_slots(q)?,
-                        #[cfg(feature = "experimental-grouped-read")]
+                        #[cfg(feature = "grouped-read")]
                         2 => db.search_grouped_slots(q)?,
                         _ => return Err("invalid measurement mode".into()),
                     };

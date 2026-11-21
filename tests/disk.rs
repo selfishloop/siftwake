@@ -297,12 +297,12 @@ fn runtime_document_corruption_is_reported_before_returning_payload() {
         db.search(&Query::new("shared")),
         Err(Error::Corrupt(_))
     ));
-    #[cfg(feature = "experimental-direct-slot")]
+    #[cfg(feature = "direct-slot")]
     assert!(matches!(
         db.search_direct_slots(&Query::new("shared")),
         Err(Error::Corrupt(_))
     ));
-    #[cfg(feature = "experimental-grouped-read")]
+    #[cfg(feature = "grouped-read")]
     assert!(matches!(
         db.search_grouped_slots(&Query::new("shared")),
         Err(Error::Corrupt(_))

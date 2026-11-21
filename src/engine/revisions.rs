@@ -284,7 +284,7 @@ pub(super) fn rewrite(
         }
         #[cfg(feature = "diagnostic-timing")]
         drop(verify);
-        #[cfg(feature = "experimental-merge-postings")]
+        #[cfg(feature = "merge-postings")]
         for run in inputs {
             run.index.verify_reuse()?;
         }
@@ -293,7 +293,7 @@ pub(super) fn rewrite(
             return Ok(JobOutput::Retire);
         }
         let keep = |slot: usize| keep_mask[slot];
-        #[cfg(feature = "experimental-merge-postings")]
+        #[cfg(feature = "merge-postings")]
         let maps = {
             #[cfg(feature = "diagnostic-timing")]
             let _maps = crate::timing::maintenance::span("id_map_build");
@@ -322,9 +322,9 @@ pub(super) fn rewrite(
                         key: input.index.key(slot)?,
                     }
                 } else {
-                    #[cfg(feature = "experimental-direct-slot")]
+                    #[cfg(feature = "direct-slot")]
                     let stored = input.index.read_selected_document(slot)?;
-                    #[cfg(not(feature = "experimental-direct-slot"))]
+                    #[cfg(not(feature = "direct-slot"))]
                     let stored = input
                         .index
                         .get(&input.index.key(slot)?)?
@@ -350,7 +350,7 @@ pub(super) fn rewrite(
                 }
                 Ok(change)
             });
-        #[cfg(feature = "experimental-merge-postings")]
+        #[cfg(feature = "merge-postings")]
         {
             #[cfg(feature = "bounded-engine")]
             if responsive {
@@ -402,7 +402,7 @@ pub(super) fn rewrite(
             })
             .map(JobOutput::Replace)
         }
-        #[cfg(not(feature = "experimental-merge-postings"))]
+        #[cfg(not(feature = "merge-postings"))]
         {
             write_run(dir, id, input.source.sequence, changes).map(JobOutput::Replace)
         }

@@ -230,7 +230,7 @@ mod tests {
         assert_eq!(db.stats().unwrap().documents, 80);
         assert_eq!(db.stats().unwrap().resident_text_bytes, 0);
     }
-    #[cfg(feature = "experimental-write-maintenance-slots")]
+    #[cfg(feature = "write-maintenance-slots")]
     #[test]
     fn small_commit_does_not_drain_blocked_normal_worker() {
         let t = Temp::new();

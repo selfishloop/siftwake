@@ -28,13 +28,13 @@ pub(super) struct Pages {
     pages: Vec<Page>,
     slots: BTreeMap<(u64, u32), usize>,
     hints: BTreeMap<u64, Hint>,
-    #[cfg(feature = "experimental-compressed-postings")]
+    #[cfg(feature = "compressed-postings")]
     packed: Blocks,
 }
 
 /// SEG06 counterpart of the pages: block tables and decoded 128-id blocks,
 /// least recently used out, within the same byte allowance.
-#[cfg(feature = "experimental-compressed-postings")]
+#[cfg(feature = "compressed-postings")]
 #[derive(Default)]
 struct Blocks {
     limit: usize,
@@ -45,11 +45,11 @@ struct Blocks {
     blocks: BTreeMap<(u64, u32), (Vec<u32>, u64)>,
 }
 /// Id count, (first id, byte offset) per block, last use.
-#[cfg(feature = "experimental-compressed-postings")]
+#[cfg(feature = "compressed-postings")]
 type CachedTable = (u32, Vec<(u32, u32)>, u64);
-#[cfg(feature = "experimental-compressed-postings")]
+#[cfg(feature = "compressed-postings")]
 const ENTRY_COST: usize = 96;
-#[cfg(feature = "experimental-compressed-postings")]
+#[cfg(feature = "compressed-postings")]
 impl Blocks {
     fn evict(&mut self) {
         while self.bytes > self.limit {
@@ -89,7 +89,7 @@ impl Pages {
             pages: Vec::new(),
             slots: BTreeMap::new(),
             hints: BTreeMap::new(),
-            #[cfg(feature = "experimental-compressed-postings")]
+            #[cfg(feature = "compressed-postings")]
             packed: Blocks::default(),
         }
     }
@@ -111,7 +111,7 @@ impl Pages {
             pages: Vec::new(),
             slots: BTreeMap::new(),
             hints: BTreeMap::new(),
-            #[cfg(feature = "experimental-compressed-postings")]
+            #[cfg(feature = "compressed-postings")]
             packed: Blocks {
                 limit: capacity * COST,
                 ..Blocks::default()
@@ -119,7 +119,7 @@ impl Pages {
         }
     }
     /// Membership in a SEG06 posting through the cached table and block.
-    #[cfg(feature = "experimental-compressed-postings")]
+    #[cfg(feature = "compressed-postings")]
     fn packed_contains(&mut self, index: &DiskIndex, p: Posting, id: u32) -> Result<bool> {
         use super::packed_postings::{block_for, read_block, read_table};
         let limit = u32::try_from(index.len()).unwrap_or(u32::MAX);
@@ -172,7 +172,7 @@ impl Pages {
             return index.group_contains(group, id);
         }
         // Pages hold raw u32 ids; packed postings cache tables and blocks.
-        #[cfg(feature = "experimental-compressed-postings")]
+        #[cfg(feature = "compressed-postings")]
         if index.packed {
             for &p in group {
                 if p.count as usize == index.live_records || self.packed_contains(index, p, id)? {

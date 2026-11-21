@@ -142,7 +142,7 @@ fn main() -> input::Result<()> {
         db.wait_for_compaction()?;
     }
     let maintenance_ms = start.elapsed().as_secs_f64() * 1000.;
-    #[cfg(feature = "experimental-write-buffer-budget")]
+    #[cfg(feature = "write-buffer-budget")]
     println!(
         "{}",
         json!({"phase":"controlled_buffer_budget","write":siftwake::write_budget::snapshot(),"not_total_process_memory":true})

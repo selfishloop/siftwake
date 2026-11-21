@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(feature = "experimental-merge-postings")]
+#[cfg(feature = "merge-postings")]
 #[test]
 fn merge_reuse_rejects_runtime_source_or_index_corruption_before_publication() {
     for extension in ["fdb", "idx"] {
@@ -54,7 +54,7 @@ fn merge_reuse_rejects_runtime_source_or_index_corruption_before_publication() {
     }
 }
 
-#[cfg(feature = "experimental-streaming-open")]
+#[cfg(feature = "streaming-open")]
 #[test]
 fn streaming_open_preserves_large_exact_fields_on_rebuild_and_reopen() {
     let temp = Temp::new();
@@ -84,7 +84,7 @@ fn streaming_open_preserves_large_exact_fields_on_rebuild_and_reopen() {
     }
 }
 
-#[cfg(feature = "experimental-paged-metadata")]
+#[cfg(feature = "paged-metadata")]
 #[test]
 fn paged_metadata_deep_offsets_interleaved_runs_and_delta_match_model() {
     let temp = Temp::new();
@@ -261,12 +261,12 @@ fn bounded_first_page_merges_numeric_unions_and_newer_visibility_in_key_order() 
             q.offset = offset;
             let page = db.search(&q).unwrap();
             assert_eq!(page.total, wanted.len());
-            #[cfg(feature = "experimental-grouped-read")]
+            #[cfg(feature = "grouped-read")]
             assert_eq!(
                 serde_json::to_value(db.search_grouped_slots(&q).unwrap()).unwrap(),
                 serde_json::to_value(&page).unwrap()
             );
-            #[cfg(feature = "experimental-direct-slot")]
+            #[cfg(feature = "direct-slot")]
             assert_eq!(
                 serde_json::to_value(db.search_direct_slots(&q).unwrap()).unwrap(),
                 serde_json::to_value(&page).unwrap()
@@ -439,12 +439,12 @@ fn bounded_prefix_boundary_and_offset_overflow_preserve_exact_pages() {
         q.offset = offset;
         let page = db.search(&q).unwrap();
         assert_eq!(page.total, 5005);
-        #[cfg(feature = "experimental-grouped-read")]
+        #[cfg(feature = "grouped-read")]
         assert_eq!(
             serde_json::to_value(db.search_grouped_slots(&q).unwrap()).unwrap(),
             serde_json::to_value(&page).unwrap()
         );
-        #[cfg(feature = "experimental-direct-slot")]
+        #[cfg(feature = "direct-slot")]
         assert_eq!(
             serde_json::to_value(db.search_direct_slots(&q).unwrap()).unwrap(),
             serde_json::to_value(&page).unwrap()
@@ -462,7 +462,7 @@ fn bounded_prefix_boundary_and_offset_overflow_preserve_exact_pages() {
     }
 }
 
-#[cfg(feature = "experimental-grouped-read")]
+#[cfg(feature = "grouped-read")]
 #[test]
 fn grouped_hydration_preserves_large_pages_delta_versions_and_oversized_documents() {
     let temp = Temp::new();

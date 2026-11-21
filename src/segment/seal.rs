@@ -304,9 +304,9 @@ impl DiskIndex {
         let universal =
             covering::Universal::from_seal(sealed.body.universal, sealed.body.universal_bytes);
         Ok(Self {
-            #[cfg(feature = "experimental-word-dictionary")]
+            #[cfg(feature = "word-dictionary")]
             words: None,
-            #[cfg(feature = "experimental-mtime-order")]
+            #[cfg(feature = "mtime-order")]
             order: None,
             compact_directory,
             packed,

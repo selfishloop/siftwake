@@ -5,7 +5,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::time::Instant;
-#[cfg(feature = "experimental-paged-metadata")]
+#[cfg(feature = "paged-metadata")]
 thread_local! {static REFERENCE_MASKS:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
 
 #[derive(Clone)]
@@ -288,11 +288,11 @@ impl Snapshot {
         self.view().search_first_hybrid(q, budget)
     }
     /// Experimental: newest `fields.mtime` first, ties by key.
-    #[cfg(feature = "experimental-mtime-order")]
+    #[cfg(feature = "mtime-order")]
     pub fn search_recent(&self, q: &Query) -> Result<crate::FirstPage> {
         self.view().search_recent(q)
     }
-    #[cfg(feature = "experimental-mtime-order")]
+    #[cfg(feature = "mtime-order")]
     pub fn search_recent_cancellable(
         &self,
         q: &Query,
@@ -378,7 +378,7 @@ impl Snapshot {
 impl Database {
     /// Volatile, calling-thread-only benchmark control. No persisted setting;
     /// ordinary callers keep replacement-mask reuse enabled.
-    #[cfg(feature = "experimental-paged-metadata")]
+    #[cfg(feature = "paged-metadata")]
     #[doc(hidden)]
     pub fn snapshot_mask_reference_for_diagnostics(enabled: bool) -> impl Drop {
         struct Restore(bool, std::marker::PhantomData<std::rc::Rc<()>>);
@@ -392,7 +392,7 @@ impl Database {
             std::marker::PhantomData,
         )
     }
-    #[cfg(feature = "experimental-paged-metadata")]
+    #[cfg(feature = "paged-metadata")]
     fn hide_snapshot_shadow<'a>(
         &self,
         masks: &mut [Vec<u64>],
@@ -413,7 +413,7 @@ impl Database {
             .as_ref()
             .map(|c| SnapshotReader { context: c.clone() }.publication_stats())
     }
-    #[cfg(feature = "experimental-paged-metadata")]
+    #[cfg(feature = "paged-metadata")]
     fn snapshot_masks(&self) -> Result<Vec<Vec<u64>>> {
         // Unchanged immutable prefixes keep their resolved visibility. Only
         // appended runs can hide more keys; active-WAL shadowing is separate.
@@ -523,7 +523,7 @@ impl Database {
     /// Reuse unchanged sides of one contiguous, union-preserving replacement.
     /// Keys (including tombstones) and output order are checked, never inferred
     /// from a record count. Rewrites that discard keys use the full reference.
-    #[cfg(feature = "experimental-paged-metadata")]
+    #[cfg(feature = "paged-metadata")]
     fn replaced_snapshot_masks(&self, previous: &Database) -> Result<Option<Vec<Vec<u64>>>> {
         if REFERENCE_MASKS.with(std::cell::Cell::get) {
             return Ok(None);
@@ -607,7 +607,7 @@ impl Database {
         }
         Ok(Some(masks))
     }
-    #[cfg(feature = "experimental-paged-metadata")]
+    #[cfg(feature = "paged-metadata")]
     fn full_snapshot_masks(&self) -> Result<Vec<Vec<u64>>> {
         let mut cursors: Vec<_> = std::iter::repeat_with(crate::segment::KeyCursor::default)
             .take(self.runs.len())
@@ -693,7 +693,7 @@ impl Database {
         self.healthy()?;
         self.ensure_sources()?;
         let phase = Instant::now();
-        #[cfg(feature = "experimental-paged-metadata")]
+        #[cfg(feature = "paged-metadata")]
         let mask_cache = {
             let masks = self.snapshot_masks()?;
             let mut cache = MaskCache::default();
@@ -792,7 +792,7 @@ impl Database {
             poisoned: false,
             #[cfg(feature = "experimental-wal-sync-control")]
             sync_wal: true,
-            #[cfg(feature = "experimental-paged-metadata")]
+            #[cfg(feature = "paged-metadata")]
             mask_cache: Mutex::new(mask_cache),
             snapshot_context: None,
             #[cfg(feature = "bounded-engine")]
@@ -803,7 +803,7 @@ impl Database {
             light_flush: None,
             #[cfg(feature = "bounded-engine")]
             write_profile: None,
-            #[cfg(feature = "experimental-word-dictionary")]
+            #[cfg(feature = "word-dictionary")]
             derived: super::derived::State {
                 disabled: true,
                 ..Default::default()
@@ -917,7 +917,7 @@ impl Database {
     }
 }
 
-#[cfg(all(test, feature = "experimental-paged-metadata"))]
+#[cfg(all(test, feature = "paged-metadata"))]
 mod mask_tests;
 #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
 mod probe;

@@ -8,10 +8,10 @@ use crate::{
 };
 mod background_revision;
 mod content_support;
-#[cfg(feature = "experimental-word-dictionary")]
+#[cfg(feature = "word-dictionary")]
 mod derived;
 pub(crate) mod maintenance;
-#[cfg(feature = "experimental-paged-metadata")]
+#[cfg(feature = "paged-metadata")]
 mod open_masks;
 mod revisions;
 pub use content_support::{ContentStats, MaintenanceStep};
@@ -41,7 +41,7 @@ pub use opening::{OpeningDatabase, OpeningFailure};
 mod streamed;
 use std::cmp::Reverse;
 #[cfg(any(
-    feature = "experimental-grouped-read",
+    feature = "grouped-read",
     not(all(
         feature = "experimental-shared-documents",
         not(feature = "experimental-wal-delta")
@@ -252,7 +252,7 @@ fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
     Ok(guard)
 }
 
-#[cfg(feature = "experimental-write-maintenance-slots")]
+#[cfg(feature = "write-maintenance-slots")]
 fn builder_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
     #[cfg(feature = "diagnostic-timing")]
     let _wait = crate::timing::span("maintenance.builder_workspace_wait");
@@ -264,7 +264,7 @@ fn builder_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
         .map_err(|_| Error::Invalid("builder workspace poisoned".into()))
 }
 
-#[cfg(feature = "experimental-write-merge-policy")]
+#[cfg(feature = "write-merge-policy")]
 fn select_merge(sources: &[Source], automatic: bool) -> Option<(usize, usize)> {
     let mut best: Option<(usize, usize, usize)> = None;
     for start in 0..sources.len().saturating_sub(1) {
@@ -294,7 +294,7 @@ fn select_merge(sources: &[Source], automatic: bool) -> Option<(usize, usize)> {
     best.map(|(start, end, _)| (start, end))
 }
 
-#[cfg(all(test, feature = "experimental-write-merge-policy"))]
+#[cfg(all(test, feature = "write-merge-policy"))]
 mod merge_selection_tests {
     use super::*;
     fn sources(sizes: &[usize]) -> Vec<Source> {
@@ -332,7 +332,7 @@ mod merge_selection_tests {
     }
 }
 
-#[cfg(feature = "experimental-paged-metadata")]
+#[cfg(feature = "paged-metadata")]
 #[derive(Default, Clone)]
 #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 struct MaskCache {
@@ -340,14 +340,14 @@ struct MaskCache {
     bytes: usize,
     shadow_included: bool,
 }
-#[cfg(feature = "experimental-paged-metadata")]
+#[cfg(feature = "paged-metadata")]
 #[derive(Clone)]
 #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 enum HiddenMask {
     Sparse(Box<[u32]>),
     Dense(Box<[u64]>),
 }
-#[cfg(feature = "experimental-paged-metadata")]
+#[cfg(feature = "paged-metadata")]
 impl MaskCache {
     fn includes_shadow(&self, source: u64) -> bool {
         self.shadow_included
@@ -447,7 +447,7 @@ pub struct Database {
     poisoned: bool,
     #[cfg(feature = "experimental-wal-sync-control")]
     sync_wal: bool,
-    #[cfg(feature = "experimental-paged-metadata")]
+    #[cfg(feature = "paged-metadata")]
     mask_cache: std::sync::Mutex<MaskCache>,
     snapshot_context: Option<Arc<snapshot::Context>>,
     #[cfg(feature = "bounded-engine")]
@@ -458,7 +458,7 @@ pub struct Database {
     light_flush: Option<light_flush::Pending>,
     #[cfg(feature = "bounded-engine")]
     write_profile: Option<profile::CaptureHandle>,
-    #[cfg(feature = "experimental-word-dictionary")]
+    #[cfg(feature = "word-dictionary")]
     derived: derived::State,
 }
 
@@ -482,7 +482,7 @@ fn open_source_built(dir: &Path, source: Source, index: DiskIndex) -> Result<Run
 
 /// Sealed open of one run; anything unexpected takes the strict open, whose
 /// verified result is then sealed for the next sealed open.
-#[cfg(feature = "experimental-sealed-open")]
+#[cfg(feature = "sealed-open")]
 fn open_source_sealed(dir: &Path, source: Source) -> Result<Run> {
     use crate::segment::seal;
     #[cfg(feature = "diagnostic-timing")]
@@ -507,7 +507,7 @@ fn open_source_sealed(dir: &Path, source: Source) -> Result<Run> {
     Ok(run)
 }
 
-#[cfg(feature = "experimental-sealed-open")]
+#[cfg(feature = "sealed-open")]
 fn sealed_run(dir: &Path, source: &Source, seal_path: &Path) -> Result<Option<Run>> {
     if !seal_path.exists() {
         return Ok(None);
@@ -530,9 +530,9 @@ fn sealed_run(dir: &Path, source: &Source, seal_path: &Path) -> Result<Option<Ru
         return Err(Error::Corrupt("manifest/index identity mismatch".into()));
     }
     index.bind_text_source(source.path(dir, "fdb"), file)?;
-    #[cfg(feature = "experimental-word-dictionary")]
+    #[cfg(feature = "word-dictionary")]
     attach_words(dir, source, &mut index);
-    #[cfg(feature = "experimental-mtime-order")]
+    #[cfg(feature = "mtime-order")]
     attach_order(dir, source, &mut index);
     #[cfg(test)]
     sealed_tests::SEALED_RUNS.with(|n| n.set(n.get() + 1));
@@ -561,7 +561,7 @@ fn open_source_with(
     if source.kind == Kind::Run && file.metadata()?.len() != source.end {
         return Err(Error::Corrupt("immutable source length mismatch".into()));
     }
-    #[cfg(feature = "experimental-streaming-open")]
+    #[cfg(feature = "streaming-open")]
     let checked_sequence = if source.kind == Kind::Run && !legacy_unknown {
         let mut magic = [0; 8];
         crate::segment::read_at(&file, 0, &mut magic)?;
@@ -578,24 +578,23 @@ fn open_source_with(
     } else {
         None
     };
-    #[cfg(feature = "experimental-streaming-open")]
+    #[cfg(feature = "streaming-open")]
     let already_checked = checked_sequence.is_some();
-    #[cfg(not(feature = "experimental-streaming-open"))]
+    #[cfg(not(feature = "streaming-open"))]
     let already_checked = false;
-    let checksum =
-        if !already_checked && (legacy_unknown || cfg!(feature = "experimental-streaming-open")) {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("open.source_crc");
-            #[cfg(feature = "diagnostic-timing")]
-            let _stage = crate::timing::maintenance::span("source_crc_verify");
-            let checksum = format::prefix_crc(&mut file, source.end)?;
-            if !legacy_unknown && checksum != source.checksum {
-                return Err(Error::Corrupt("source checkpoint checksum mismatch".into()));
-            }
-            checksum
-        } else {
-            source.checksum
-        };
+    let checksum = if !already_checked && (legacy_unknown || cfg!(feature = "streaming-open")) {
+        #[cfg(feature = "diagnostic-timing")]
+        let _span = crate::timing::span("open.source_crc");
+        #[cfg(feature = "diagnostic-timing")]
+        let _stage = crate::timing::maintenance::span("source_crc_verify");
+        let checksum = format::prefix_crc(&mut file, source.end)?;
+        if !legacy_unknown && checksum != source.checksum {
+            return Err(Error::Corrupt("source checkpoint checksum mismatch".into()));
+        }
+        checksum
+    } else {
+        source.checksum
+    };
     source.checksum = checksum;
     let target = source.path(dir, "idx");
     let opened_index = if let Some(index) = prebuilt {
@@ -639,14 +638,11 @@ fn open_source_with(
     } else {
         None
     };
-    #[cfg(all(
-        feature = "experimental-streaming-open",
-        not(feature = "bounded-engine")
-    ))]
+    #[cfg(all(feature = "streaming-open", not(feature = "bounded-engine")))]
     let rebuilt_sequence = None;
     #[cfg(feature = "diagnostic-timing")]
     let replay_start = crate::timing::span("open.source_replay");
-    #[cfg(not(feature = "experimental-streaming-open"))]
+    #[cfg(not(feature = "streaming-open"))]
     let sequence = format::replay_prefix_checked(&mut file, source.end, checksum, |seq, batch| {
         if !batch.checkpoint {
             return Err(Error::Corrupt(
@@ -683,7 +679,7 @@ fn open_source_with(
         }
         Ok(())
     })?;
-    #[cfg(feature = "experimental-streaming-open")]
+    #[cfg(feature = "streaming-open")]
     let sequence = if let Some(sequence) = checked_sequence
         .filter(|_| index.is_some())
         .or(rebuilt_sequence)
@@ -735,7 +731,7 @@ fn open_source_with(
     if !legacy_unknown && (index.len() != source.keys || sequence != source.sequence) {
         return Err(Error::Corrupt("manifest/source identity mismatch".into()));
     }
-    #[cfg(feature = "experimental-paged-metadata")]
+    #[cfg(feature = "paged-metadata")]
     let index = {
         let mut index = index;
         index.enable_paging(&target)?;
@@ -749,11 +745,11 @@ fn open_source_with(
         index.bind_text_source(source.path(dir, "fdb"), file)?;
         index
     };
-    #[cfg(feature = "experimental-word-dictionary")]
+    #[cfg(feature = "word-dictionary")]
     let index = {
         let mut index = index;
         attach_words(dir, &source, &mut index);
-        #[cfg(feature = "experimental-mtime-order")]
+        #[cfg(feature = "mtime-order")]
         attach_order(dir, &source, &mut index);
         index
     };
@@ -765,7 +761,7 @@ fn open_source_with(
     })
 }
 
-#[cfg(feature = "experimental-word-dictionary")]
+#[cfg(feature = "word-dictionary")]
 fn word_binding(source: &Source, index: &DiskIndex) -> crate::segment::words::Binding {
     crate::segment::words::Binding {
         run: source.id,
@@ -778,7 +774,7 @@ fn word_binding(source: &Source, index: &DiskIndex) -> crate::segment::words::Bi
 
 /// Derived cache: a missing, stale or unreadable dictionary leaves the run
 /// on the trigram path and never fails the open.
-#[cfg(feature = "experimental-word-dictionary")]
+#[cfg(feature = "word-dictionary")]
 fn attach_words(dir: &Path, source: &Source, index: &mut DiskIndex) {
     if source.kind != Kind::Run {
         return;
@@ -791,7 +787,7 @@ fn attach_words(dir: &Path, source: &Source, index: &mut DiskIndex) {
 
 /// Derived cache: a missing, stale or unreadable order leaves the run on the
 /// exhaustive ranked path and never fails the open.
-#[cfg(feature = "experimental-mtime-order")]
+#[cfg(feature = "mtime-order")]
 fn attach_order(dir: &Path, source: &Source, index: &mut DiskIndex) {
     if source.kind != Kind::Run {
         return;
@@ -802,7 +798,7 @@ fn attach_order(dir: &Path, source: &Source, index: &mut DiskIndex) {
     }
 }
 
-#[cfg(feature = "experimental-mtime-order")]
+#[cfg(feature = "mtime-order")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OrderIndexReport {
     pub runs: u64,
@@ -812,7 +808,7 @@ pub struct OrderIndexReport {
     pub bytes: u64,
 }
 
-#[cfg(feature = "experimental-mtime-order")]
+#[cfg(feature = "mtime-order")]
 impl Database {
     /// Experimental: write missing mtime order caches for current runs. They
     /// are used after the next open.
@@ -848,7 +844,7 @@ impl Database {
     }
 }
 
-#[cfg(feature = "experimental-word-dictionary")]
+#[cfg(feature = "word-dictionary")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WordIndexReport {
     /// Immutable runs in the current view.
@@ -860,7 +856,7 @@ pub struct WordIndexReport {
     pub built: crate::segment::WordBuildStats,
 }
 
-#[cfg(feature = "experimental-word-dictionary")]
+#[cfg(feature = "word-dictionary")]
 impl Database {
     /// Experimental: write missing word dictionaries for current runs. They
     /// are used after the next open; this handle keeps its trigram choice.
@@ -905,7 +901,7 @@ impl Database {
     }
 }
 
-#[cfg(all(test, not(feature = "experimental-streaming-open")))]
+#[cfg(all(test, not(feature = "streaming-open")))]
 mod deferred_validation_tests {
     use super::*;
 
@@ -996,7 +992,7 @@ fn verify_deferred_source(dir: &Path, source: &Source) -> Result<()> {
         return Err(Error::Corrupt("immutable source length mismatch".into()));
     }
     let mut count = 0usize;
-    #[cfg(feature = "experimental-streaming-open")]
+    #[cfg(feature = "streaming-open")]
     let mut check_change = |seq: u64, change: Change| -> Result<()> {
         #[cfg(feature = "diagnostic-timing")]
         let _validate = crate::timing::span("source.validate_document");
@@ -1016,7 +1012,7 @@ fn verify_deferred_source(dir: &Path, source: &Source) -> Result<()> {
         }
         Ok(())
     };
-    #[cfg(not(feature = "experimental-streaming-open"))]
+    #[cfg(not(feature = "streaming-open"))]
     let sequence =
         format::validate_native_prefix(&mut file, source.end, source.checksum, |seq, bytes| {
             #[cfg(feature = "diagnostic-timing")]
@@ -1041,7 +1037,7 @@ fn verify_deferred_source(dir: &Path, source: &Source) -> Result<()> {
             }
             Ok(())
         })?;
-    #[cfg(feature = "experimental-streaming-open")]
+    #[cfg(feature = "streaming-open")]
     let sequence = {
         if format::prefix_crc(&mut file, source.end)? != source.checksum {
             return Err(Error::Corrupt("source checkpoint checksum mismatch".into()));
@@ -1105,7 +1101,7 @@ fn open_source_deferred(dir: &Path, source: Source) -> Result<Run> {
     })
 }
 
-#[cfg(not(feature = "experimental-merge-postings"))]
+#[cfg(not(feature = "merge-postings"))]
 fn write_run(
     dir: &Path,
     id: u64,
@@ -1117,7 +1113,7 @@ fn write_run(
     write_run_prepared(dir, id, sequence, changes, |_| Ok(()))
 }
 
-#[cfg(feature = "experimental-merge-postings")]
+#[cfg(feature = "merge-postings")]
 fn reused_builder(dir: &Path, source: &Source) -> Result<Builder> {
     let mut file = File::open(source.path(dir, "fdb"))?;
     #[cfg(feature = "bounded-engine")]
@@ -1135,10 +1131,7 @@ fn reused_builder(dir: &Path, source: &Source) -> Result<Builder> {
         source.end,
         source.checksum,
     )?;
-    #[cfg(all(
-        feature = "experimental-streaming-open",
-        not(feature = "bounded-engine")
-    ))]
+    #[cfg(all(feature = "streaming-open", not(feature = "bounded-engine")))]
     let found = format::replay_prefix_changes(&mut file, source.end, |seq, change| {
         if seq != source.sequence {
             return Err(Error::Corrupt("reused source sequence".into()));
@@ -1150,7 +1143,7 @@ fn reused_builder(dir: &Path, source: &Source) -> Result<Builder> {
         }
         Ok(())
     })?;
-    #[cfg(not(feature = "experimental-streaming-open"))]
+    #[cfg(not(feature = "streaming-open"))]
     let found = format::replay_prefix(&mut file, source.end, |seq, batch| {
         if seq != source.sequence || !batch.checkpoint {
             return Err(Error::Corrupt("reused source sequence/checkpoint".into()));
@@ -1183,10 +1176,7 @@ fn write_run_built(
         open_source_built(dir, source.clone(), index).map(Some)
     })
 }
-#[cfg_attr(
-    all(not(test), feature = "experimental-merge-postings"),
-    allow(dead_code)
-)]
+#[cfg_attr(all(not(test), feature = "merge-postings"), allow(dead_code))]
 fn write_run_prepared(
     dir: &Path,
     id: u64,
@@ -1209,7 +1199,7 @@ fn write_run_ready(
 ) -> Result<Run> {
     #[cfg(feature = "diagnostic-timing")]
     let _run_stage = crate::timing::maintenance::span("index_rewrite_open");
-    #[cfg(feature = "experimental-write-maintenance-slots")]
+    #[cfg(feature = "write-maintenance-slots")]
     let _workspace = maintenance_workspace()?;
     #[cfg(feature = "diagnostic-timing")]
     let _run = crate::timing::span("run.write_source_rebuild");
@@ -1231,9 +1221,9 @@ fn write_run_ready(
     let copy = crate::timing::maintenance::span("source_copy_encode");
     #[cfg(feature = "diagnostic-memory")]
     let _origin = crate::memory::Scope::new(4);
-    #[cfg(feature = "experimental-write-buffer-budget")]
+    #[cfg(feature = "write-buffer-budget")]
     format::append_checkpoint_changes(&mut file, sequence, changes)?;
-    #[cfg(not(feature = "experimental-write-buffer-budget"))]
+    #[cfg(not(feature = "write-buffer-budget"))]
     {
         let mut batch = vec![];
         let mut size = 0;
@@ -1277,13 +1267,13 @@ fn write_run_ready(
     // Finish the writer lifetime before binding the immutable source fingerprint.
     #[cfg(feature = "bounded-engine")]
     drop(file);
-    #[cfg(feature = "experimental-write-maintenance-slots")]
+    #[cfg(feature = "write-maintenance-slots")]
     drop(_workspace);
     // The large source Batch/encode buffers have been dropped before waiting.
     // Per lane, one source writer and one builder may overlap, never two of either.
     #[cfg(feature = "bounded-engine")]
     let _builder_working = crate::write_budget::WorkingScope::builder()?;
-    #[cfg(feature = "experimental-write-maintenance-slots")]
+    #[cfg(feature = "write-maintenance-slots")]
     let _builder_workspace = builder_workspace()?;
     // Authoritative source is complete before its derived index is constructed.
     if let Some(run) = prepare(&source)? {
@@ -1398,7 +1388,7 @@ impl Database {
             options,
             false,
             false,
-            cfg!(feature = "experimental-sealed-open"),
+            cfg!(feature = "sealed-open"),
             1,
             None,
         )
@@ -1422,7 +1412,7 @@ impl Database {
     /// so damage in an unread area is reported by the read that reaches it.
     /// A missing, stale or damaged seal falls back to the strict open, which
     /// then writes a fresh seal. Old generations are not reclaimed by this open.
-    #[cfg(feature = "experimental-sealed-open")]
+    #[cfg(feature = "sealed-open")]
     pub fn open_sealed(dir: impl AsRef<Path>) -> Result<Self> {
         Self::open_policy(dir, Options::default(), false, false, true, 1, None)
     }
@@ -1517,7 +1507,7 @@ impl Database {
                         }
                         Ok(run)
                     } else {
-                        #[cfg(feature = "experimental-sealed-open")]
+                        #[cfg(feature = "sealed-open")]
                         if sealed {
                             return open_source_sealed(&dir, s);
                         }
@@ -1682,13 +1672,13 @@ impl Database {
             Ok(())
         })?;
         let mut count = docs.len();
-        #[cfg(feature = "experimental-paged-metadata")]
+        #[cfg(feature = "paged-metadata")]
         let (mask_cache, run_documents) = open_masks::build(&runs, &shadow)?;
-        #[cfg(feature = "experimental-paged-metadata")]
+        #[cfg(feature = "paged-metadata")]
         {
             count += run_documents;
         }
-        #[cfg(not(feature = "experimental-paged-metadata"))]
+        #[cfg(not(feature = "paged-metadata"))]
         for item in MergeKeys::new(&runs)? {
             let (n, id) = item?;
             if !runs[n].index.deleted(id)
@@ -1763,7 +1753,7 @@ impl Database {
             poisoned: false,
             #[cfg(feature = "experimental-wal-sync-control")]
             sync_wal: true,
-            #[cfg(feature = "experimental-paged-metadata")]
+            #[cfg(feature = "paged-metadata")]
             mask_cache: std::sync::Mutex::new(mask_cache),
             snapshot_context: None,
             #[cfg(feature = "bounded-engine")]
@@ -1774,7 +1764,7 @@ impl Database {
             light_flush: None,
             #[cfg(feature = "bounded-engine")]
             write_profile: None,
-            #[cfg(feature = "experimental-word-dictionary")]
+            #[cfg(feature = "word-dictionary")]
             derived: derived::State::default(),
         };
         if !deferred {
@@ -1876,7 +1866,7 @@ impl Database {
         self.healthy()?;
         for run in &self.runs {
             let verified = open_source(&self.dir, run.source.clone(), false)?;
-            #[cfg(feature = "experimental-sealed-open")]
+            #[cfg(feature = "sealed-open")]
             if seal && verified.source.kind == Kind::Run {
                 let path = verified
                     .source
@@ -1891,7 +1881,7 @@ impl Database {
                     let _ = verified.index.write_seal(&path);
                 }
             }
-            #[cfg(not(feature = "experimental-sealed-open"))]
+            #[cfg(not(feature = "sealed-open"))]
             let _ = (seal, verified);
             if let Some(state) = &run.deferred {
                 *state
@@ -2020,7 +2010,7 @@ impl Database {
     }
     pub fn commit(&mut self, mutations: Vec<Mutation>) -> Result<u64> {
         let _writer = crate::access::WriterScope::enter();
-        #[cfg(feature = "experimental-word-dictionary")]
+        #[cfg(feature = "word-dictionary")]
         self.collect_finished_derived()?;
         #[cfg(feature = "bounded-engine")]
         let _profile = profile::Scope::enter(&self.write_profile, self.sequence);
@@ -2211,7 +2201,7 @@ impl Database {
         }
         #[cfg(feature = "diagnostic-timing")]
         drop(accounting);
-        #[cfg(feature = "experimental-compact-delta-postings")]
+        #[cfg(feature = "compact-delta-postings")]
         self.index.check_capacity(batch.changes.len())?;
         #[cfg(feature = "experimental-wal-delta")]
         {
@@ -2355,11 +2345,11 @@ impl Database {
         self.query_visibility_pruning = enabled;
     }
     pub fn search(&self, query: &Query) -> Result<SearchPage> {
-        #[cfg(feature = "experimental-paged-metadata")]
+        #[cfg(feature = "paged-metadata")]
         {
             self.search_grouped_slots(query)
         }
-        #[cfg(not(feature = "experimental-paged-metadata"))]
+        #[cfg(not(feature = "paged-metadata"))]
         {
             self.search_impl(query, 0)
         }
@@ -2407,13 +2397,13 @@ impl Database {
     }
 
     /// Opt-in run/slot hydration with identical query semantics.
-    #[cfg(feature = "experimental-direct-slot")]
+    #[cfg(feature = "direct-slot")]
     pub fn search_direct_slots(&self, query: &Query) -> Result<SearchPage> {
         self.search_impl(query, 1)
     }
 
     /// Opt-in bounded, grouped payload reads from visible run/slot selections.
-    #[cfg(feature = "experimental-grouped-read")]
+    #[cfg(feature = "grouped-read")]
     pub fn search_grouped_slots(&self, query: &Query) -> Result<SearchPage> {
         // Keep the measured deep-offset regression out of the grouped path.
         // Ranked cursors will replace the full-ID fallback in a later stage.
@@ -2510,7 +2500,7 @@ impl Database {
             #[cfg(feature = "diagnostic-timing")]
             let visibility = crate::timing::span("query.visibility_mask");
             let mut mask = vec![0u64; run.index.len().div_ceil(64)];
-            #[cfg(feature = "experimental-paged-metadata")]
+            #[cfg(feature = "paged-metadata")]
             let (cached, shadow_included) = {
                 let cache = self
                     .mask_cache
@@ -2521,15 +2511,15 @@ impl Database {
                     cache.includes_shadow(run.source.id),
                 )
             };
-            #[cfg(not(feature = "experimental-paged-metadata"))]
+            #[cfg(not(feature = "paged-metadata"))]
             let cached = false;
-            #[cfg(not(feature = "experimental-paged-metadata"))]
+            #[cfg(not(feature = "paged-metadata"))]
             let shadow_included = false;
             if !cached {
                 for later in &self.runs[n + 1..] {
                     run.index.hide_keys(&later.index, &mut mask)?;
                 }
-                #[cfg(feature = "experimental-paged-metadata")]
+                #[cfg(feature = "paged-metadata")]
                 self.mask_cache
                     .lock()
                     .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))?
@@ -2587,9 +2577,9 @@ impl Database {
             heap.push(Reverse((key.as_ref().clone(), self.runs.len(), 0)));
         }
         let mut hits = vec![];
-        #[cfg(feature = "experimental-grouped-read")]
+        #[cfg(feature = "grouped-read")]
         let mut selected = Vec::new();
-        let grouped = cfg!(feature = "experimental-grouped-read") && _hydration == 2;
+        let grouped = cfg!(feature = "grouped-read") && _hydration == 2;
         #[cfg(feature = "bounded-engine")]
         let mut reused = if CAPTURE {
             // The exact total is already known. Keep the page buffer bounded
@@ -2601,7 +2591,7 @@ impl Database {
         let mut page_size = 0;
         let mut position = 0;
         while let Some(Reverse((key, n, slot))) = heap.pop() {
-            #[cfg(feature = "experimental-paged-metadata")]
+            #[cfg(feature = "paged-metadata")]
             if position < query.offset {
                 // Lists are already sorted and visibility-resolved. Skip the
                 // range preceding the next competing run in logarithmic reads.
@@ -2642,7 +2632,7 @@ impl Database {
             }
 
             if position >= query.offset {
-                #[cfg(feature = "experimental-grouped-read")]
+                #[cfg(feature = "grouped-read")]
                 if grouped {
                     #[cfg(feature = "bounded-engine")]
                     let retained = if reuse_checked && n < self.runs.len() {
@@ -2669,7 +2659,7 @@ impl Database {
                         self.get(&key)?
                             .ok_or_else(|| Error::Corrupt("missing search hit".into()))
                     };
-                    #[cfg(feature = "experimental-direct-slot")]
+                    #[cfg(feature = "direct-slot")]
                     let hit = if _hydration == 1 {
                         if n == self.runs.len() {
                             self.get(&key)?
@@ -2680,7 +2670,7 @@ impl Database {
                     } else {
                         by_key()?
                     };
-                    #[cfg(not(feature = "experimental-direct-slot"))]
+                    #[cfg(not(feature = "direct-slot"))]
                     let hit = by_key()?;
                     hits.push(hit);
                 }
@@ -2707,7 +2697,7 @@ impl Database {
         // by delta hits). Release them before allocating fallback documents.
         #[cfg(feature = "bounded-engine")]
         drop(checked_page);
-        #[cfg(feature = "experimental-grouped-read")]
+        #[cfg(feature = "grouped-read")]
         if grouped {
             let mut by_run: BTreeMap<usize, Vec<(u32, usize)>> = BTreeMap::new();
             #[cfg(feature = "bounded-engine")]
@@ -2891,9 +2881,9 @@ impl Database {
                 },
             })
         });
-        #[cfg(not(feature = "experimental-merge-postings"))]
+        #[cfg(not(feature = "merge-postings"))]
         let run = write_run(&self.dir, id, self.sequence, changes)?;
-        #[cfg(feature = "experimental-merge-postings")]
+        #[cfg(feature = "merge-postings")]
         let run = {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("flush.source_index_prepare");
@@ -2934,7 +2924,7 @@ impl Database {
         self.runs.push(run);
         #[cfg(feature = "diagnostic-timing")]
         drop(publication);
-        #[cfg(feature = "experimental-paged-metadata")]
+        #[cfg(feature = "paged-metadata")]
         {
             *self
                 .mask_cache
@@ -3007,9 +2997,9 @@ impl Database {
         self.start_revision_reclamation()
     }
     fn normal_compaction_range(&self, _automatic: bool) -> Option<(usize, usize)> {
-        #[cfg(feature = "experimental-write-merge-policy")]
+        #[cfg(feature = "write-merge-policy")]
         let selected = select_merge(&self.descriptors(), _automatic);
-        #[cfg(not(feature = "experimental-write-merge-policy"))]
+        #[cfg(not(feature = "write-merge-policy"))]
         let selected = {
             let mut selected = None;
             for start in 0..self.runs.len().saturating_sub(1) {
@@ -3071,7 +3061,7 @@ impl Database {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("merge.worker");
             let sequence = inputs.last().unwrap().source.sequence;
-            #[cfg(feature = "experimental-merge-postings")]
+            #[cfg(feature = "merge-postings")]
             let maps = {
                 #[cfg(feature = "diagnostic-timing")]
                 let verify = crate::timing::span("merge.verify_sources_indexes");
@@ -3114,9 +3104,9 @@ impl Database {
                         key: index.key(slot)?,
                     })
                 } else {
-                    #[cfg(feature = "experimental-write-merge-slot")]
+                    #[cfg(feature = "write-merge-slot")]
                     let stored = index.read_selected_document(slot)?;
-                    #[cfg(not(feature = "experimental-write-merge-slot"))]
+                    #[cfg(not(feature = "write-merge-slot"))]
                     let stored = index
                         .get(&index.key(slot)?)?
                         .ok_or_else(|| Error::Corrupt("missing merge payload".into()))?;
@@ -3124,11 +3114,11 @@ impl Database {
                 }
             });
             let result = {
-                #[cfg(not(feature = "experimental-merge-postings"))]
+                #[cfg(not(feature = "merge-postings"))]
                 {
                     write_run(&dir, id, sequence, changes)
                 }
-                #[cfg(feature = "experimental-merge-postings")]
+                #[cfg(feature = "merge-postings")]
                 {
                     write_run_built(&dir, id, sequence, changes, |source| {
                         let builder = reused_builder(&dir, source)?;
@@ -3225,7 +3215,7 @@ impl Database {
         for old in self.runs.splice(start..start + inputs.len(), replacement) {
             self.retired.push((old.source, Arc::downgrade(&old.index)));
         }
-        #[cfg(feature = "experimental-paged-metadata")]
+        #[cfg(feature = "paged-metadata")]
         {
             *self
                 .mask_cache
@@ -3292,7 +3282,7 @@ impl Database {
         if self.light_flush_ready(false)? {
             return Ok(true);
         }
-        #[cfg(feature = "experimental-word-dictionary")]
+        #[cfg(feature = "word-dictionary")]
         if self.collect_derived(false)? {
             return Ok(true);
         }
@@ -3313,7 +3303,7 @@ impl Database {
             return Ok(true);
         }
         // Lowest priority: never delays flush, merge or revision work.
-        #[cfg(feature = "experimental-word-dictionary")]
+        #[cfg(feature = "word-dictionary")]
         if self.start_derived()? {
             return Ok(true);
         }
@@ -3330,7 +3320,7 @@ impl Database {
         while self.start_compaction()? {
             self.wait_for_compaction()?;
         }
-        #[cfg(feature = "experimental-word-dictionary")]
+        #[cfg(feature = "word-dictionary")]
         self.collect_finished_derived()?;
         // Advance above abandoned unpublished IDs before collecting their files.
         // This preserves allocator high-water safety without a new disk counter.
@@ -3355,7 +3345,7 @@ impl Database {
         // Derived caches are built after this call returns; the runs are
         // sealed by now, so their reopen is cheap. Results install on later
         // commits or polls, or wait with wait_for_derived_indexes.
-        #[cfg(feature = "experimental-word-dictionary")]
+        #[cfg(feature = "word-dictionary")]
         self.start_derived_background()?;
         self.stats()
     }
@@ -3421,7 +3411,7 @@ impl Drop for Database {
         if let Some(job) = self.job.take() {
             let _ = job.handle.join();
         }
-        #[cfg(feature = "experimental-word-dictionary")]
+        #[cfg(feature = "word-dictionary")]
         self.finish_derived_on_close();
         self.background_revision.finish_on_close();
     }
@@ -3433,5 +3423,5 @@ mod reclaim_tests;
 #[cfg(all(test, feature = "bounded-engine"))]
 mod strict_open_tests;
 
-#[cfg(all(test, feature = "experimental-sealed-open"))]
+#[cfg(all(test, feature = "sealed-open"))]
 mod sealed_tests;

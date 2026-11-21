@@ -773,11 +773,11 @@ impl Database {
 }
 
 /// One ranked candidate: `mtime DESC, key ASC`, then source and slot.
-#[cfg(feature = "experimental-mtime-order")]
+#[cfg(feature = "mtime-order")]
 type Ranked = (std::cmp::Reverse<i64>, Key, usize, u32);
 
 /// Per-source stream of verified hits in rank order.
-#[cfg(feature = "experimental-mtime-order")]
+#[cfg(feature = "mtime-order")]
 enum RankStream<'a> {
     /// Every verified hit of the source, already sorted.
     Sorted(std::vec::IntoIter<Ranked>),
@@ -785,7 +785,7 @@ enum RankStream<'a> {
     Walk(Box<Walker<'a>>),
 }
 
-#[cfg(feature = "experimental-mtime-order")]
+#[cfg(feature = "mtime-order")]
 struct Walker<'a> {
     source: usize,
     order: &'a [u32],
@@ -795,7 +795,7 @@ struct Walker<'a> {
     verifier: Verifier<'a>,
 }
 
-#[cfg(feature = "experimental-mtime-order")]
+#[cfg(feature = "mtime-order")]
 impl RankStream<'_> {
     fn next(&mut self, token: Option<&CancelToken>) -> Result<Option<Ranked>> {
         match self {
@@ -831,7 +831,7 @@ impl RankStream<'_> {
     }
 }
 
-#[cfg(feature = "experimental-mtime-order")]
+#[cfg(feature = "mtime-order")]
 impl Database {
     /// Experimental ranked first page: newest `fields.mtime` first, ties by
     /// key, offset 0 and limit 1..200. Same matching and visibility as

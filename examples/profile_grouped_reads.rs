@@ -1,18 +1,18 @@
 //! Requested Rust allocation diagnostics; timings with this allocator are invalid.
-#[cfg(feature = "experimental-grouped-read")]
+#[cfg(feature = "grouped-read")]
 #[path = "../tools/bench_support/allocation.rs"]
 mod allocation;
-#[cfg(feature = "experimental-grouped-read")]
+#[cfg(feature = "grouped-read")]
 #[global_allocator]
 static ALLOCATOR: allocation::Tracking = allocation::Tracking;
 
-#[cfg(not(feature = "experimental-grouped-read"))]
+#[cfg(not(feature = "grouped-read"))]
 fn main() {
     eprintln!("build with --features experimental-grouped-read");
     std::process::exit(1);
 }
 
-#[cfg(feature = "experimental-grouped-read")]
+#[cfg(feature = "grouped-read")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use serde_json::json;
     use siftwake::{Database, Query, Range};

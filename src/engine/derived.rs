@@ -29,7 +29,7 @@ fn missing(run: &Run) -> bool {
     if run.source.kind != Kind::Run || run.deferred.is_some() {
         return false;
     }
-    #[cfg(feature = "experimental-mtime-order")]
+    #[cfg(feature = "mtime-order")]
     if run.index.order_bytes().is_none() {
         return true;
     }
@@ -41,23 +41,23 @@ fn build(dir: PathBuf, source: Source, index: Arc<DiskIndex>, budget: usize) -> 
     let words = source.path(&dir, crate::segment::words::SUFFIX);
     let need_words = index.word_bytes().is_none()
         && crate::segment::words::WordIndex::load(&words, binding).is_err();
-    #[cfg(feature = "experimental-mtime-order")]
+    #[cfg(feature = "mtime-order")]
     let order = source.path(&dir, crate::segment::order::SUFFIX);
-    #[cfg(feature = "experimental-mtime-order")]
+    #[cfg(feature = "mtime-order")]
     let need_order = index.order_bytes().is_none()
         && crate::segment::order::OrderIndex::load(&order, binding).is_err();
-    #[cfg(not(feature = "experimental-mtime-order"))]
+    #[cfg(not(feature = "mtime-order"))]
     let need_order = false;
     #[cfg(feature = "diagnostic-timing")]
     let build_span = crate::timing::span("derived.build_caches");
     if need_words {
         // One read of every document feeds both caches.
-        #[cfg_attr(not(feature = "experimental-mtime-order"), allow(unused_mut))]
+        #[cfg_attr(not(feature = "mtime-order"), allow(unused_mut))]
         let mut mtime = vec![i64::MIN; if need_order { index.len() } else { 0 }];
         let mut live = Vec::new();
         crate::segment::words_build::build(&index, &words, binding, budget, |id, stored| {
             if need_order {
-                #[cfg(feature = "experimental-mtime-order")]
+                #[cfg(feature = "mtime-order")]
                 {
                     mtime[id as usize] =
                         crate::segment::order::document_mtime(&stored.document.fields);
@@ -66,14 +66,14 @@ fn build(dir: PathBuf, source: Source, index: Arc<DiskIndex>, budget: usize) -> 
             }
             let _ = stored;
         })?;
-        #[cfg(feature = "experimental-mtime-order")]
+        #[cfg(feature = "mtime-order")]
         if need_order {
             crate::segment::order::write(&order, binding, mtime, live)?;
         }
-        #[cfg(not(feature = "experimental-mtime-order"))]
+        #[cfg(not(feature = "mtime-order"))]
         let _ = (mtime, live);
     } else {
-        #[cfg(feature = "experimental-mtime-order")]
+        #[cfg(feature = "mtime-order")]
         if need_order {
             index.build_order(&order, binding)?;
         }
@@ -91,11 +91,11 @@ fn build(dir: PathBuf, source: Source, index: Arc<DiskIndex>, budget: usize) -> 
     // a seal (maintain_idle writes them first) this skips the strict pass.
     #[cfg(feature = "diagnostic-timing")]
     let _reopen = crate::timing::span("derived.reopen");
-    #[cfg(feature = "experimental-sealed-open")]
+    #[cfg(feature = "sealed-open")]
     {
         open_source_sealed(&dir, source)
     }
-    #[cfg(not(feature = "experimental-sealed-open"))]
+    #[cfg(not(feature = "sealed-open"))]
     open_source_policy(&dir, source, false, false)
 }
 
@@ -220,7 +220,7 @@ impl Database {
     }
 }
 
-#[cfg(all(test, feature = "experimental-mtime-order"))]
+#[cfg(all(test, feature = "mtime-order"))]
 mod tests {
     use crate::{Database, Document, Guard, Key, Mutation, Query};
     use std::collections::BTreeMap;

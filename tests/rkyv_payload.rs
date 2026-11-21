@@ -212,7 +212,7 @@ fn binary_roundtrip_borrowed_views_and_malformed_offsets() {
     assert!(binary::encode(&empty).is_err());
 }
 
-#[cfg(not(feature = "experimental-paged-metadata"))]
+#[cfg(not(feature = "paged-metadata"))]
 fn overlay_database(root: &std::path::Path) -> Vec<StoredDocument> {
     let docs: Vec<_> = (0..4)
         .map(|id| {
@@ -237,7 +237,7 @@ fn overlay_database(root: &std::path::Path) -> Vec<StoredDocument> {
     docs
 }
 
-#[cfg(not(feature = "experimental-paged-metadata"))]
+#[cfg(not(feature = "paged-metadata"))]
 #[test]
 fn real_engine_overlay_pages_filters_and_mismatched_cache_fail_closed() {
     for codec in [Codec::Json, Codec::Binary] {
@@ -308,7 +308,7 @@ fn real_engine_overlay_pages_filters_and_mismatched_cache_fail_closed() {
     }
 }
 
-#[cfg(not(feature = "experimental-paged-metadata"))]
+#[cfg(not(feature = "paged-metadata"))]
 #[test]
 #[ignore = "child helper invoked by overlay_engine_process_kill"]
 fn overlay_engine_child() {
@@ -327,7 +327,7 @@ fn overlay_engine_child() {
     }
 }
 
-#[cfg(not(feature = "experimental-paged-metadata"))]
+#[cfg(not(feature = "paged-metadata"))]
 #[test]
 fn overlay_engine_process_kill() {
     use std::{

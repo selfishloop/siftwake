@@ -121,7 +121,7 @@ impl Spills {
         packed: bool,
         mut emit: impl FnMut(Term, u64, u32, u32) -> Result<()>,
     ) -> Result<()> {
-        #[cfg(not(feature = "experimental-compressed-postings"))]
+        #[cfg(not(feature = "compressed-postings"))]
         if packed {
             return Err(Error::Invalid("packed postings are not compiled in".into()));
         }
@@ -149,7 +149,7 @@ impl Spills {
             let start = *offset;
             let mut count = 0u32;
             let mut previous = None;
-            #[cfg(feature = "experimental-compressed-postings")]
+            #[cfg(feature = "compressed-postings")]
             let mut encoder = crate::segment::packed_postings::Encoder::default();
             for n in same {
                 let reader = &mut readers[n];
@@ -157,7 +157,7 @@ impl Spills {
                     .checked_add(reader.remaining)
                     .ok_or_else(|| Error::Invalid("posting count overflow".into()))?;
                 copy_ids(reader, &mut previous, |bytes| {
-                    #[cfg(feature = "experimental-compressed-postings")]
+                    #[cfg(feature = "compressed-postings")]
                     if packed {
                         for id in bytes.as_chunks::<4>().0 {
                             encoder.push(u32::from_le_bytes(*id), writer)?;
@@ -172,7 +172,7 @@ impl Spills {
                     heap.push(Reverse((next, n)));
                 }
             }
-            #[cfg(feature = "experimental-compressed-postings")]
+            #[cfg(feature = "compressed-postings")]
             if packed {
                 let (written, len) = encoder.finish(writer)?;
                 if written != count {

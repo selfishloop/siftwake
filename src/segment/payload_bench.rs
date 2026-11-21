@@ -14,7 +14,7 @@ impl DiskIndex {
                 "benchmark overlay already attached or unsupported codec".into(),
             ));
         }
-        #[cfg(feature = "experimental-paged-metadata")]
+        #[cfg(feature = "paged-metadata")]
         if self.paged.is_some() {
             return Err(Error::Invalid(
                 "payload benchmark requires unpacked metadata".into(),

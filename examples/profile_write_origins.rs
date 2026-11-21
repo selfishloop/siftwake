@@ -44,7 +44,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "{}",
         json!({"phase":"finished","origin_names":siftwake::memory::NAMES,"requested_live":live,"requested_peak":peak,"total_live":total,"total_peak":total_peak,"not_rss":true,"not_normal_timing":true})
     );
-    #[cfg(feature = "experimental-write-buffer-budget")]
+    #[cfg(feature = "write-buffer-budget")]
     println!(
         "{}",
         json!({"phase":"write_buffer_budget","reservation":siftwake::write_budget::snapshot(),"not_total_heap_or_rss":true})

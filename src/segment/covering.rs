@@ -214,7 +214,7 @@ impl Universal {
     }
 }
 
-#[cfg(feature = "experimental-sealed-open")]
+#[cfg(feature = "sealed-open")]
 impl Universal {
     pub(super) fn seal_parts(&self) -> (Vec<(String, String)>, usize) {
         (
@@ -235,7 +235,7 @@ impl Universal {
         }
     }
 }
-#[cfg(feature = "experimental-sealed-open")]
+#[cfg(feature = "sealed-open")]
 impl Covering {
     pub(super) fn universal(&self) -> &Universal {
         &self.universal

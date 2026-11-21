@@ -21,48 +21,73 @@ simdutf8 = "=0.1.5"
 rkyv = { version = "=0.8.18", optional = true }
 
 [features]
-default = ["bounded-engine", "experimental-sealed-open", "experimental-compressed-postings"]
+default = ["bounded-engine", "sealed-open", "compressed-postings", "mtime-order"]
 # The measured bounded ingest, paged dictionary and checked search profile.
-bounded-engine = ["experimental-write-buffer-budget", "experimental-write-maintenance-slots", "experimental-streaming-metadata", "experimental-merge-postings", "experimental-delta-bitmaps"]
-experimental-rkyv-payload = ["dep:rkyv"]
+bounded-engine = ["write-buffer-budget", "write-maintenance-slots", "streaming-metadata", "merge-postings", "delta-bitmaps"]
+
+# Default components (renamed from `experimental-*` on 21 Nov; the old names
+# below stay as aliases for existing scripts and archived commands).
 # Independent component switch; included by the bounded-engine default profile.
-experimental-direct-slot = []
-# Grouped page hydration and query-local contiguous payload reads; included by default.
-experimental-grouped-read = ["experimental-direct-slot"]
-experimental-paged-metadata = ["experimental-grouped-read"]
-experimental-streaming-open = ["experimental-paged-metadata"]
+direct-slot = []
+# Grouped page hydration and query-local contiguous payload reads.
+grouped-read = ["direct-slot"]
+paged-metadata = ["grouped-read"]
+streaming-open = ["paged-metadata"]
+streaming-metadata = ["streaming-open"]
+# Independent flush/merge posting reuse.
+merge-postings = []
+compact-delta-postings = []
+delta-bitmaps = ["compact-delta-postings"]
+write-buffer-budget = ["write-pipeline"]
+# Components can be toggled independently for leave-one-out measurement.
+write-merge-policy = ["streaming-open"]
+write-record-spool = ["streaming-open"]
+write-maintenance-slots = ["streaming-open"]
+write-merge-slot = ["streaming-open"]
+write-pipeline = ["write-merge-policy", "write-record-spool", "write-merge-slot"]
+# Reopen verified runs from a per-run seal; blocks are checked on read.
+sealed-open = ["bounded-engine"]
+# SEG06 packed postings (delta varint, 128-id blocks). New runs write SEG06;
+# SEG05/SEG04 runs stay readable and merge into SEG06. A build without it
+# rebuilds SEG06 caches from source as SEG05.
+compressed-postings = ["bounded-engine"]
+# Derived per-run word dictionary (SWWRD002); candidate path. Built in the
+# background after maintain_idle; derived caches, rebuilt from source.
+word-dictionary = ["bounded-engine"]
+# Derived per-run mtime order (SWORD001) and ranked first pages.
+mtime-order = ["word-dictionary"]
+
+# Opt-in experiments, not in the default profile.
+experimental-rkyv-payload = ["dep:rkyv"]
 experimental-wal-delta = ["serde_json/raw_value"]
 experimental-shared-documents = []
-# Opt-in derived per-run word dictionary (SWWRD001); candidate path only.
-experimental-word-dictionary = ["bounded-engine"]
-# Opt-in derived per-run mtime order (SWORD001) and ranked first pages.
-experimental-mtime-order = ["experimental-word-dictionary"]
-# SEG06 packed postings (delta varint, 128-id blocks); default since 21 Nov.
-# New runs write SEG06; SEG05/SEG04 runs stay readable and merge into SEG06.
-# A build without it rebuilds SEG06 caches from source as SEG05:
-#   --no-default-features --features bounded-engine,experimental-sealed-open
-experimental-compressed-postings = ["bounded-engine"]
-# Default: reopen verified runs from a per-run seal; blocks are checked on read.
-experimental-sealed-open = ["bounded-engine"]
-# Compatibility alias for existing callers and archived benchmark commands.
-experimental-builder-budget = ["bounded-engine"]
+experimental-shared-delta-text = []
 # Opt-in benchmark/API control; enabled builds still default to synced commits.
 experimental-wal-sync-control = []
-# Independent flush/merge posting reuse; other write/open experiments are explicit.
-experimental-merge-postings = []
-experimental-streaming-metadata = ["experimental-streaming-open"]
 diagnostic-timing = []
 diagnostic-memory = []
-experimental-shared-delta-text = []
-experimental-compact-delta-postings = []
-experimental-delta-bitmaps = ["experimental-compact-delta-postings"]
-experimental-write-buffer-budget = ["experimental-write-pipeline"]
-# Components can be toggled independently for leave-one-out measurement.
-experimental-write-merge-policy = ["experimental-streaming-open"]
-experimental-write-record-spool = ["experimental-streaming-open"]
-experimental-write-maintenance-slots = ["experimental-streaming-open"]
-experimental-write-merge-slot = ["experimental-streaming-open"]
-experimental-write-pipeline = ["experimental-write-merge-policy", "experimental-write-record-spool", "experimental-write-merge-slot"]
+
+# Aliases: former names of default components.
+experimental-direct-slot = ["direct-slot"]
+experimental-grouped-read = ["grouped-read"]
+experimental-paged-metadata = ["paged-metadata"]
+experimental-streaming-open = ["streaming-open"]
+experimental-streaming-metadata = ["streaming-metadata"]
+experimental-merge-postings = ["merge-postings"]
+experimental-compact-delta-postings = ["compact-delta-postings"]
+experimental-delta-bitmaps = ["delta-bitmaps"]
+experimental-write-buffer-budget = ["write-buffer-budget"]
+experimental-write-merge-policy = ["write-merge-policy"]
+experimental-write-record-spool = ["write-record-spool"]
+experimental-write-maintenance-slots = ["write-maintenance-slots"]
+experimental-write-merge-slot = ["write-merge-slot"]
+experimental-write-pipeline = ["write-pipeline"]
+experimental-sealed-open = ["sealed-open"]
+experimental-compressed-postings = ["compressed-postings"]
+experimental-word-dictionary = ["word-dictionary"]
+experimental-mtime-order = ["mtime-order"]
+# Older alias for existing callers and archived benchmark commands.
+experimental-builder-budget = ["bounded-engine"]
 
 # Measurement programs that call bounded-only APIs (streamed WAL layer,
 # hybrid first pages, cancellation); skipped by `--no-default-features`.

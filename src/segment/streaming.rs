@@ -86,7 +86,7 @@ pub(super) fn pack(r: &Record, parsed: &mut Parsed) -> Result<()> {
     });
     Ok(())
 }
-#[cfg(feature = "experimental-streaming-metadata")]
+#[cfg(feature = "streaming-metadata")]
 pub(super) fn read_with(
     file: &mut File,
     offset: u64,

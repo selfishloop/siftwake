@@ -21,7 +21,7 @@ pub use cancel::CancelToken;
 mod engine;
 mod format;
 mod index;
-#[cfg(feature = "experimental-streaming-open")]
+#[cfg(feature = "streaming-open")]
 mod json_stream;
 mod manifest;
 #[cfg(feature = "diagnostic-memory")]
@@ -49,11 +49,11 @@ mod spill;
 pub mod timing;
 #[cfg(any(feature = "experimental-wal-delta", feature = "bounded-engine"))]
 mod wal_delta;
-#[cfg(feature = "experimental-write-buffer-budget")]
+#[cfg(feature = "write-buffer-budget")]
 pub mod write_budget;
-#[cfg(feature = "experimental-mtime-order")]
+#[cfg(feature = "mtime-order")]
 pub use engine::OrderIndexReport;
-#[cfg(feature = "experimental-word-dictionary")]
+#[cfg(feature = "word-dictionary")]
 pub use engine::WordIndexReport;
 #[cfg(feature = "bounded-engine")]
 pub use engine::{ChunkedCommit, ChunkedCommitError};
@@ -66,7 +66,7 @@ pub use engine::{OpeningDatabase, OpeningFailure};
 #[cfg(feature = "bounded-engine")]
 pub use engine::{WriteFrame, WritePhase, WriteTrace};
 pub use model::*;
-#[cfg(feature = "experimental-word-dictionary")]
+#[cfg(feature = "word-dictionary")]
 pub use segment::WordBuildStats;
 pub type Result<T> = std::result::Result<T, Error>;
 /// Version of the linked storage and search engine.
@@ -167,13 +167,13 @@ pub struct IndexMemoryLayout {
     pub record_vector_capacity_bytes: usize,
     pub id_pool_capacity_bytes: usize,
     pub group_string_capacity_bytes: usize,
-    #[cfg(feature = "experimental-paged-metadata")]
+    #[cfg(feature = "paged-metadata")]
     pub paged_root_capacity_bytes: usize,
-    #[cfg(feature = "experimental-paged-metadata")]
+    #[cfg(feature = "paged-metadata")]
     pub paged_deletion_capacity_bytes: usize,
     pub terms: usize,
     pub term_string_capacity_bytes: usize,
-    #[cfg(feature = "experimental-streaming-open")]
+    #[cfg(feature = "streaming-open")]
     pub term_page_root_capacity_bytes: usize,
 }
 
