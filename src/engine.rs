@@ -217,12 +217,15 @@ pub(super) fn enter_background_lane() {
     BACKGROUND_LANE.with(|lane| lane.set(true));
 }
 fn lane() -> usize {
-    usize::from(BACKGROUND_LANE.with(std::cell::Cell::get))
+    usize::from(in_background_lane())
+}
+pub(crate) fn in_background_lane() -> bool {
+    BACKGROUND_LANE.with(std::cell::Cell::get)
 }
 
 /// Runs at which a large streamed commit waits for the running merge.
 #[cfg(feature = "bounded-engine")]
-const PENDING_RUN_LIMIT: usize = 12;
+const PENDING_RUN_LIMIT: usize = 16;
 
 fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
     #[cfg(feature = "diagnostic-timing")]

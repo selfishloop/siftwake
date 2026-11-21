@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+21 Kasım — Commit max. Arka plan kurucusu 4 MiB ayırıyor, run sınırı 16.
+50k 8 kol: commit max 1.414 → 501 ms, p95 635 → 338 ms, toplam ingest
+43,2 → 36,2 s (4/4 çift), RAM aynı. Bakım +1,0 s, CPU +2,3 s. Ingest
+sırasında 16 run'da sorgu süresi ve paylaşılan bütçe havuzlu iki test
+izolasyonu açık. [Rapor](COMMIT-MAX-50K-20261121.md)
+
 21 Kasım — Mühürlü açılış varsayılan (`Database::open`, SWSEAL01); tam
 doğrulama `Database::open_strict` / CLI `--strict`. Varsayılan açılış eski
 nesilleri geri kazanmıyor.

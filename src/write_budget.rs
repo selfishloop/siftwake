@@ -89,10 +89,17 @@ static POOL: Pool = Pool::new(256 * 1024);
 // 16 MiB plus 4 MiB so one maintenance builder can run beside a streamed
 // commit (14 MiB) at its reduced 4 MiB allowance.
 static WORKING_POOL: Pool = Pool::with_baseline(20 * 1024 * 1024, 2 * 1024 * 1024);
-/// A builder outside a streamed commit prefers 8 MiB and runs with 4 MiB.
+/// A foreground builder outside a streamed commit prefers 8 MiB and runs
+/// with 4 MiB. A background (merge/revision/prefix) builder takes only 4 MiB,
+/// so a streamed commit arriving later never waits for it to finish.
 #[cfg(feature = "bounded-engine")]
 fn reserve_builder() -> Result<Lease<'static>> {
-    WORKING_POOL.reserve(8 * 1024 * 1024, 4 * 1024 * 1024)
+    let preferred = if crate::engine::in_background_lane() {
+        4 * 1024 * 1024
+    } else {
+        8 * 1024 * 1024
+    };
+    WORKING_POOL.reserve(preferred, 4 * 1024 * 1024)
 }
 #[cfg(feature = "bounded-engine")]
 pub(crate) fn reserve_working(bytes: usize) -> Result<Lease<'static>> {

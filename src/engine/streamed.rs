@@ -310,9 +310,17 @@ impl Database {
         }
         stage.finish(sequence)?;
         drop(stage_profile);
-        self.finish_background_revision(false)?;
-        if self.runs.len() > 1 {
-            self.schedule_background_revision()?;
+        {
+            let _phase = super::profile::phase(
+                self.write_profile.is_some(),
+                "stream.revision_schedule",
+                self.sequence,
+                self.active.id,
+            );
+            self.finish_background_revision(false)?;
+            if self.runs.len() > 1 {
+                self.schedule_background_revision()?;
+            }
         }
         if self.streamed_wal_layer
             && stage.rows.len() <= 128
@@ -443,7 +451,15 @@ impl Database {
             let _span = crate::timing::span("stream.fallback_post_flush_drain");
             self.drain_for_large_commit()?;
         }
-        let intake = crate::write_budget::WorkingScope::streamed()?;
+        let intake = {
+            let _phase = super::profile::phase(
+                self.write_profile.is_some(),
+                "stream.intake_reserve",
+                self.sequence,
+                self.active.id,
+            );
+            crate::write_budget::WorkingScope::streamed()?
+        };
         // Large/fallback transactions still reuse the staged inverted index.
         if stage.rows.len() <= if stage.build_filters { 128 } else { 32 } {
             let mut index = std::mem::take(&mut stage.index);
@@ -458,8 +474,16 @@ impl Database {
         // The same working scope includes the following source/builder phase.
         // Existing normal commits may have populated a delta. Publish that delta
         // first; the validated streamed transaction still has the next sequence.
-        self.flush()?;
-        self.drain_for_large_commit()?;
+        {
+            let _phase = super::profile::phase(
+                self.write_profile.is_some(),
+                "stream.pre_publish_flush",
+                self.sequence,
+                self.active.id,
+            );
+            self.flush()?;
+            self.drain_for_large_commit()?;
+        }
         let result = (|| {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("stream.fallback_transaction_publish");
@@ -490,7 +514,14 @@ impl Database {
             })?;
             drop(run_phase);
             let id = self.allocate()?;
+            let new_active = super::profile::phase(
+                self.write_profile.is_some(),
+                "stream.new_active",
+                self.sequence,
+                self.active.id,
+            );
             let (log, active) = manifest::new_active(&self.dir, id, sequence)?;
+            drop(new_active);
             let mut runs = self.descriptors();
             runs.push(run.source.clone());
             self.publish(
@@ -522,10 +553,30 @@ impl Database {
         drop(stage);
         drop(intake);
         if result.is_ok() {
-            self.refresh_snapshots()?;
+            {
+                let _phase = super::profile::phase(
+                    self.write_profile.is_some(),
+                    "stream.publish_snapshot",
+                    self.sequence,
+                    self.active.id,
+                );
+                self.refresh_snapshots()?;
+            }
+            let _phase = super::profile::phase(
+                self.write_profile.is_some(),
+                "stream.reclaim",
+                self.sequence,
+                self.active.id,
+            );
             self.try_reclaim();
         }
         if result.is_ok() && self.runs.len() >= 4 {
+            let _phase = super::profile::phase(
+                self.write_profile.is_some(),
+                "stream.compaction_start",
+                self.sequence,
+                self.active.id,
+            );
             self.start_compaction_mode(true)?;
         }
         result
