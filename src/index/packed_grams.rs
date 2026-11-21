@@ -14,6 +14,13 @@ fn bucket(key: u64) -> usize {
 
 #[inline(never)]
 pub(super) fn extract(text: &str) -> BTreeSet<String> {
+    strings(keys(text).into_iter())
+}
+
+/// Sorted, distinct packed gram keys of `text`. Numeric key order is the
+/// UTF-8 string order of the grams.
+#[inline(never)]
+pub(super) fn keys(text: &str) -> Vec<u64> {
     // Three 21-bit scalars fit in 63 bits, so MAX cannot be a real key.
     // Store the full witness: collisions only cost a tree lookup, never a gram.
     let mut recent = [u64::MAX; CACHE_LEN];
@@ -67,7 +74,7 @@ pub(super) fn extract(text: &str) -> BTreeSet<String> {
         {
             work.distinct = pending.len() as u64;
         }
-        return strings(pending.into_iter());
+        return pending;
     }
     #[cfg(feature = "diagnostic-timing")]
     {
@@ -78,19 +85,33 @@ pub(super) fn extract(text: &str) -> BTreeSet<String> {
     {
         work.distinct = unique.len() as u64;
     }
-    strings(unique.into_iter())
+    unique.into_iter().collect()
+}
+
+fn scalars(key: u64) -> impl Iterator<Item = char> {
+    [42, 21, 0]
+        .into_iter()
+        .map(move |shift| char::from_u32(((key >> shift) & SCALAR) as u32).unwrap())
+}
+
+pub(super) fn string(key: u64) -> String {
+    scalars(key).collect()
+}
+
+pub(super) fn utf8_len(key: u64) -> usize {
+    scalars(key).map(char::len_utf8).sum()
+}
+
+/// Packed key of a three-scalar gram.
+#[cfg(test)]
+pub(super) fn key(gram: &str) -> u64 {
+    gram.chars().fold(0, |key, c| (key << 21) | u64::from(c))
 }
 
 fn strings(keys: impl Iterator<Item = u64>) -> BTreeSet<String> {
     // Numeric order is scalar-tuple order. String iteration/serialization order
-    // is unchanged; no packed key or cache is written to disk or kept in Index.
-    keys.map(|key| {
-        [42, 21, 0]
-            .into_iter()
-            .map(|shift| char::from_u32(((key >> shift) & SCALAR) as u32).unwrap())
-            .collect()
-    })
-    .collect()
+    // is unchanged; no packed key or cache is written to disk.
+    keys.map(string).collect()
 }
 
 #[cfg(test)]

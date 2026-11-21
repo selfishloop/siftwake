@@ -327,25 +327,58 @@ fn fold_for_intake(text: &str) -> String {
     output
 }
 
+fn fold_body(text: &str) -> String {
+    #[cfg(feature = "diagnostic-timing")]
+    let _span = crate::timing::span("body.fold");
+    #[cfg(all(feature = "bounded-engine", test))]
+    {
+        intake_fold_tests::normalize(text)
+    }
+    #[cfg(all(feature = "bounded-engine", not(test)))]
+    {
+        fold_for_intake(text)
+    }
+    #[cfg(not(feature = "bounded-engine"))]
+    fold(text)
+}
+
+/// Builder path: sorted distinct packed keys of the folded title and body,
+/// the same gram set as `grams(title) ∪ BodyCache::get(body).grams`.
+#[cfg(feature = "bounded-engine")]
+fn builder_keys(title: &str, text: &str) -> Vec<u64> {
+    let body = fold_body(text);
+    #[cfg(feature = "diagnostic-timing")]
+    let _span = crate::timing::span("body.grams");
+    let body = packed_grams::keys(&body);
+    let title = packed_grams::keys(title);
+    if title.is_empty() {
+        return body;
+    }
+    let mut keys = Vec::with_capacity(body.len() + title.len());
+    let (mut a, mut b) = (body.into_iter().peekable(), title.into_iter().peekable());
+    loop {
+        let next = match (a.peek(), b.peek()) {
+            (Some(x), Some(y)) if x < y => a.next(),
+            (Some(x), Some(y)) if x > y => b.next(),
+            (Some(_), Some(_)) => {
+                b.next();
+                a.next()
+            }
+            (Some(_), None) => a.next(),
+            (None, Some(_)) => b.next(),
+            (None, None) => break,
+        };
+        keys.extend(next);
+    }
+    keys
+}
+
 impl BodyCache {
     pub fn get(&mut self, text: &str) -> Cow<'_, BodyTerms> {
         if self.entries.contains_key(text) {
             return Cow::Borrowed(self.entries.get(text).unwrap());
         }
-        let folded = {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("body.fold");
-            #[cfg(all(feature = "bounded-engine", test))]
-            {
-                intake_fold_tests::normalize(text)
-            }
-            #[cfg(all(feature = "bounded-engine", not(test)))]
-            {
-                fold_for_intake(text)
-            }
-            #[cfg(not(feature = "bounded-engine"))]
-            fold(text)
-        };
+        let folded = fold_body(text);
         #[cfg(feature = "experimental-shared-delta-text")]
         let folded: FoldedBody = folded.into();
         let body_grams = {
@@ -515,7 +548,7 @@ impl Index {
                 }
                 if let Some(pending) = self.pending_grams.get(scope) {
                     for (gram, posting) in pending.sorted() {
-                        emit(Term::Gram(scope.clone(), gram.clone()), posting)?;
+                        emit(Term::Gram(scope.clone(), gram), posting)?;
                     }
                 }
             }
@@ -701,8 +734,24 @@ impl Index {
             change(&mut self.links, target.clone(), &posting_key, add);
         }
         let title = fold(&doc.title);
-        let title_grams = grams(&title);
-        let body = self.body_cache.get(&doc.text);
+        #[cfg(feature = "bounded-engine")]
+        let builder = add && !retain_text;
+        #[cfg(not(feature = "bounded-engine"))]
+        let builder = false;
+        // The builder path needs neither gram strings nor the folded text.
+        #[cfg(feature = "bounded-engine")]
+        let packed = builder.then(|| builder_keys(&title, &doc.text));
+        let (title_grams, body) = if builder {
+            (
+                BTreeSet::new(),
+                Cow::Owned(BodyTerms {
+                    folded: FoldedBody::default(),
+                    grams: BTreeSet::new(),
+                }),
+            )
+        } else {
+            (grams(&title), self.body_cache.get(&doc.text))
+        };
         #[cfg(feature = "diagnostic-timing")]
         let _postings = crate::timing::span("index.insert_grams_and_text");
         #[cfg(feature = "bounded-engine")]
@@ -713,19 +762,17 @@ impl Index {
             self.builder_gram_bytes += 96 + key.scope.len();
         }
         #[cfg(feature = "bounded-engine")]
-        let builder = add && !retain_text;
-        #[cfg(feature = "bounded-engine")]
-        if builder {
+        if let Some(packed) = packed {
+            #[cfg(feature = "diagnostic-timing")]
+            let _span = crate::timing::span("index.gram_posting_loop");
             let pending = match self.pending_grams.get_mut(&key.scope) {
                 Some(pending) => pending,
                 None => self.pending_grams.entry(key.scope.clone()).or_default(),
             };
-            for gram in title_grams.union(&body.grams) {
-                pending.add(gram, posting_key, &mut self.builder_gram_bytes);
+            for key in packed {
+                pending.add(key, posting_key, &mut self.builder_gram_bytes);
             }
         }
-        #[cfg(not(feature = "bounded-engine"))]
-        let builder = false;
         let scope_grams = if builder {
             None
         } else if add {
@@ -1177,6 +1224,8 @@ mod compact_tests {
     }
 }
 
+#[cfg(all(test, feature = "bounded-engine"))]
+mod builder_equivalence_tests;
 #[cfg(test)]
 #[path = "index/intake_fold_tests.rs"]
 mod intake_fold_tests;

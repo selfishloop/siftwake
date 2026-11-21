@@ -1,5 +1,10 @@
 # Siftwake açık işler
 
+21 Kasım — Kurucu gramları paketli u64 anahtarla. 50k 8 kol: toplam 32,4 →
+28,8 s, CPU 44,2 → 36,5 s, p50 242 → 179 ms, RAM aynı. Commit max
+399 → 923 ms (merge beklemesi; sınır 24 çözmedi). Merge iş hacmi, bakım
+9,3 s ve ingest sırasında sorgu açık. [Rapor](PACKED-GRAM-KEYS-50K-20261121.md)
+
 21 Kasım — Kurucu gramları hash'li parçalarda, run sınırı 20. 50k 8 kol:
 toplam ingest 34,4 → 31,6 s, CPU 48,4 → 43,2 s, commit p95 312 → 267 ms,
 max 604 → 375 ms, RAM aynı. Bakım +1,4 s. Ingest sırasında 20 run'da sorgu
