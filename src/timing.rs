@@ -78,6 +78,17 @@ pub fn take() -> BTreeMap<&'static str, Counter> {
     std::mem::take(&mut *counters().lock().expect("timing mutex poisoned"))
 }
 
+/// Add one call with an elapsed time measured elsewhere.
+pub(crate) fn add_us(name: &'static str, us: u64) {
+    if disabled() {
+        return;
+    }
+    let mut values = counters().lock().expect("timing mutex poisoned");
+    let value = values.entry(name).or_default();
+    value.calls = value.calls.saturating_add(1);
+    value.elapsed_ns = value.elapsed_ns.saturating_add(us.saturating_mul(1000));
+}
+
 pub(crate) fn count(name: &'static str, calls: usize) {
     if disabled() {
         return;

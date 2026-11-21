@@ -186,6 +186,7 @@ fn maintenance_attaches_caches_to_new_runs_without_reopen() {
         }
     }
     db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
     assert!(db.word_index_bytes() > 0 && db.order_index_bytes() > 0);
     let words = fs::read_dir(&t.0)
         .unwrap()

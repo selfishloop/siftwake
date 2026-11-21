@@ -225,6 +225,8 @@ impl Database {
         let _total = crate::timing::span("stream.commit_total");
         self.healthy()?;
         self.ensure_sources()?;
+        #[cfg(feature = "experimental-word-dictionary")]
+        self.collect_finished_derived()?;
         {
             let _phase = super::profile::phase(
                 self.write_profile.is_some(),

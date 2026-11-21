@@ -48,6 +48,8 @@ fn build(dir: PathBuf, source: Source, index: Arc<DiskIndex>, budget: usize) -> 
         && crate::segment::order::OrderIndex::load(&order, binding).is_err();
     #[cfg(not(feature = "experimental-mtime-order"))]
     let need_order = false;
+    #[cfg(feature = "diagnostic-timing")]
+    let build_span = crate::timing::span("derived.build_caches");
     if need_words {
         // One read of every document feeds both caches.
         #[cfg_attr(not(feature = "experimental-mtime-order"), allow(unused_mut))]
@@ -83,7 +85,17 @@ fn build(dir: PathBuf, source: Source, index: Arc<DiskIndex>, budget: usize) -> 
             std::thread::park();
         }
     }
-    // Same checked open as a reopen; caches attach before the index is shared.
+    #[cfg(feature = "diagnostic-timing")]
+    drop(build_span);
+    // Same open as a reopen; caches attach before the index is shared. With
+    // a seal (maintain_idle writes them first) this skips the strict pass.
+    #[cfg(feature = "diagnostic-timing")]
+    let _reopen = crate::timing::span("derived.reopen");
+    #[cfg(feature = "experimental-sealed-open")]
+    {
+        open_source_sealed(&dir, source)
+    }
+    #[cfg(not(feature = "experimental-sealed-open"))]
     open_source_policy(&dir, source, false, false)
 }
 
@@ -167,10 +179,32 @@ impl Database {
         Ok(true)
     }
 
+    /// Experimental: wait until every live run has its derived caches,
+    /// building missing ones in parallel. `maintain_idle` only starts them.
+    pub fn wait_for_derived_indexes(&mut self) -> Result<()> {
+        self.healthy()?;
+        self.drain_derived()
+    }
+
+    fn drain_workers() -> usize {
+        std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, DRAIN_WORKERS))
+    }
+
+    /// Start missing caches on several workers and return; results install
+    /// on later commits, polls or `wait_for_derived_indexes`.
+    pub(super) fn start_derived_background(&mut self) -> Result<bool> {
+        self.start_derived_limit(Self::drain_workers())
+    }
+
+    /// Install every finished result without waiting.
+    pub(super) fn collect_finished_derived(&mut self) -> Result<()> {
+        while self.collect_derived(false)? {}
+        Ok(())
+    }
+
     /// Prepare every missing cache synchronously, several runs in parallel.
     pub(super) fn drain_derived(&mut self) -> Result<()> {
-        let workers = std::thread::available_parallelism()
-            .map_or(1, |n| (n.get() / 2).clamp(1, DRAIN_WORKERS));
+        let workers = Self::drain_workers();
         loop {
             self.start_derived_limit(workers)?;
             if !self.collect_derived(true)? {
@@ -244,6 +278,7 @@ mod tests {
         assert!(db.derived.jobs.is_empty());
         assert_eq!(ids(&db, "kendisine"), vec!["b", "c", "a"]);
         db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
         assert!(db.word_index_bytes() > 0);
         assert_eq!(ids(&db, "kendisine"), vec!["b", "c", "a"]);
         drop(db);
@@ -256,6 +291,7 @@ mod tests {
         let path = std::env::var_os("FDB_TEST_DERIVED_ROOT").unwrap();
         let mut db = Database::open(path).unwrap();
         db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
         unreachable!("the parent kills this process before installation");
     }
 

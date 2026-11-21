@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+21 Kasım — Sözlük/sıralama `maintain_idle` döndükten sonra arka planda,
+mühürlü yeniden açılışla. 50k 8 kol: `maintain_idle` 10,9 → 5,0 s; kapanış
+0 → 4,8 s; bekleme ölçümünde bakım + sözlük 10,6 → 10,5 s, CPU ve tepe
+bellek aynı (~20 MiB). Merge'de sözlük birleştirme ve gruplu sıralayıcı
+denendi, geri alındı. Arka plan sırasındaki arama süresi ölçülmedi. [Rapor](DERIVED-BACKGROUND-50K-20261121.md)
+
 21 Kasım — Sözlük + sıralama açıkken 50k ingest (8 kol, aynı commit).
 Yazma ve commit gecikmesi aynı; bakım 4,9 → 10,5 s, CPU +14,4 s, RAM
 +1,9 MiB, disk +78,6 MB. Nadir AND 106 → 7,9 ms. Sözlük kurulumu artık en

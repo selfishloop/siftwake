@@ -2019,6 +2019,8 @@ impl Database {
     }
     pub fn commit(&mut self, mutations: Vec<Mutation>) -> Result<u64> {
         let _writer = crate::access::WriterScope::enter();
+        #[cfg(feature = "experimental-word-dictionary")]
+        self.collect_finished_derived()?;
         #[cfg(feature = "bounded-engine")]
         let _profile = profile::Scope::enter(&self.write_profile, self.sequence);
         #[cfg(feature = "bounded-engine")]
@@ -3318,6 +3320,8 @@ impl Database {
     }
     /// One synchronous idle notification drains flush/merge/revision jobs and
     /// retries orphan collection. Use poll_maintenance for a live write loop.
+    /// Experimental derived caches (word dictionary, mtime order) are only
+    /// started here; see `wait_for_derived_indexes`.
     /// Readers retain their snapshots; a long-lived pin can retain disk space.
     pub fn maintain_idle(&mut self) -> Result<Stats> {
         self.flush()?;
@@ -3326,7 +3330,7 @@ impl Database {
             self.wait_for_compaction()?;
         }
         #[cfg(feature = "experimental-word-dictionary")]
-        self.drain_derived()?;
+        self.collect_finished_derived()?;
         // Advance above abandoned unpublished IDs before collecting their files.
         // This preserves allocator high-water safety without a new disk counter.
         let id = self.allocate()?;
@@ -3340,9 +3344,18 @@ impl Database {
         )?;
         self.refresh_snapshots()?;
         // The strict per-run check also seals runs that have no seal yet.
-        self.check_integrity_sealing(true)?;
+        {
+            #[cfg(feature = "diagnostic-timing")]
+            let _span = crate::timing::span("maintain.check_integrity");
+            self.check_integrity_sealing(true)?;
+        }
         crate::reclaim::collect_open_temporaries(&self.dir)?;
         self.collect_obsolete()?;
+        // Derived caches are built after this call returns; the runs are
+        // sealed by now, so their reopen is cheap. Results install on later
+        // commits or polls, or wait with wait_for_derived_indexes.
+        #[cfg(feature = "experimental-word-dictionary")]
+        self.start_derived_background()?;
         self.stats()
     }
     /// Diagnostic owner identities only; no cache mutation or payload access.
