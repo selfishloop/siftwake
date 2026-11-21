@@ -18,6 +18,10 @@ pub(crate) struct Spills {
     #[cfg(feature = "bounded-engine")]
     all_paths: Vec<PathBuf>,
     lengths: BTreeMap<PathBuf, u64>,
+    /// Handles of written spill files, read back through the same handle.
+    /// Reopening a file just written and closed can stall: on Windows a
+    /// rebuild of a 200-document index spent ~130 ms of ~150 ms in that open.
+    files: BTreeMap<PathBuf, File>,
     estimated: usize,
     budget: usize,
 }
@@ -30,6 +34,7 @@ impl Spills {
             #[cfg(feature = "bounded-engine")]
             all_paths: vec![],
             lengths: BTreeMap::new(),
+            files: BTreeMap::new(),
             estimated: 0,
             budget,
         }
@@ -58,6 +63,7 @@ impl Spills {
         let path = self.stem.with_file_name(name);
         let mut f = BufWriter::new(
             OpenOptions::new()
+                .read(true)
                 .write(true)
                 .create_new(true)
                 .open(&path)?,
@@ -86,10 +92,10 @@ impl Spills {
             }
         }
         f.flush()?;
-        self.lengths.insert(
-            self.paths.last().unwrap().clone(),
-            f.get_ref().metadata()?.len(),
-        );
+        let file = f.into_inner().map_err(|e| Error::Io(e.into_error()))?;
+        let path = self.paths.last().unwrap().clone();
+        self.lengths.insert(path.clone(), file.metadata()?.len());
+        self.files.insert(path, file);
         self.estimated = 0;
         Ok(())
     }
@@ -122,8 +128,8 @@ impl Spills {
         self.flush()?;
         #[cfg(feature = "bounded-engine")]
         bounded::collapse(self)?;
-        let mut readers: Vec<_> = self
-            .paths
+        let paths = self.paths.clone();
+        let mut readers: Vec<_> = paths
             .iter()
             .map(|p| self.cursor(p))
             .collect::<Result<_>>()?;
@@ -180,12 +186,20 @@ impl Spills {
         }
         Ok(())
     }
-    fn cursor(&self, path: &PathBuf) -> Result<Cursor> {
+    /// Each spill is read once; its written handle is reused when present.
+    fn cursor(&mut self, path: &PathBuf) -> Result<Cursor> {
         let expected = *self
             .lengths
             .get(path)
             .ok_or_else(|| Error::Corrupt("unregistered spill length".into()))?;
-        Cursor::new(File::open(path)?, expected)
+        let file = match self.files.remove(path) {
+            Some(mut file) => {
+                file.seek(std::io::SeekFrom::Start(0))?;
+                file
+            }
+            None => File::open(path)?,
+        };
+        Cursor::new(file, expected)
     }
 }
 
@@ -224,6 +238,8 @@ fn copy_ids(
 }
 impl Drop for Spills {
     fn drop(&mut self) {
+        // Close kept handles first so the files can be removed.
+        self.files.clear();
         #[cfg(feature = "bounded-engine")]
         let paths = &self.all_paths;
         #[cfg(not(feature = "bounded-engine"))]

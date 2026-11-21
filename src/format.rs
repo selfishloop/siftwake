@@ -224,7 +224,12 @@ pub(crate) fn append_with_sync(file: &mut File, bytes: &[u8], sync: bool) -> Res
     Ok(())
 }
 
-#[cfg(any(test, feature = "experimental-wal-delta"))]
+// Used by the WAL delta writer, and by `wal_delta`'s own tests, whose module
+// exists only with one of these features.
+#[cfg(any(
+    feature = "experimental-wal-delta",
+    all(test, feature = "bounded-engine")
+))]
 pub(crate) fn encode_located(
     sequence: u64,
     batch: &Batch,

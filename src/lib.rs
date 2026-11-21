@@ -5,6 +5,8 @@
 //! owned `Database::commit` API retains its existing limits and delta behavior;
 //! caller-owned batches and query results are not a total process memory cap.
 //! `--no-default-features` retains the reference implementation for comparison.
+// The reference profile compiles shared helpers that only bounded paths call.
+#![cfg_attr(not(feature = "bounded-engine"), allow(dead_code))]
 mod access;
 pub mod adapters;
 pub use access::ReadWait as SnapshotReadWait;

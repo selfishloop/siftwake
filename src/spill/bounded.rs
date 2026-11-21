@@ -11,13 +11,15 @@ pub(super) fn collapse(spills: &mut Spills) -> Result<()> {
             name.push(format!(".spill-stage-{}", spills.all_paths.len()));
             let path = spills.stem.with_file_name(name);
             let file = OpenOptions::new()
+                .read(true)
                 .write(true)
                 .create_new(true)
                 .open(&path)?;
             // Register only files we created, before any fallible serialization.
             spills.all_paths.push(path.clone());
-            let length = write_group(spills, group, file)?;
+            let (length, file) = write_group(spills, group, file)?;
             spills.lengths.insert(path.clone(), length);
+            spills.files.insert(path.clone(), file);
             outputs.push(path);
         }
         spills.paths = outputs;
@@ -25,7 +27,7 @@ pub(super) fn collapse(spills: &mut Spills) -> Result<()> {
     Ok(())
 }
 
-fn write_group(spills: &Spills, paths: &[PathBuf], file: File) -> Result<u64> {
+fn write_group(spills: &mut Spills, paths: &[PathBuf], file: File) -> Result<(u64, File)> {
     let mut writer = BufWriter::new(file);
     let mut readers: Vec<_> = paths
         .iter()
@@ -82,5 +84,6 @@ fn write_group(spills: &Spills, paths: &[PathBuf], file: File) -> Result<u64> {
         writer.seek(SeekFrom::Start(offset))?;
     }
     writer.flush()?;
-    Ok(offset)
+    let file = writer.into_inner().map_err(|e| Error::Io(e.into_error()))?;
+    Ok((offset, file))
 }

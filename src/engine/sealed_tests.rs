@@ -447,9 +447,17 @@ fn seals_of_merged_runs_are_reclaimed() {
     let before = files(&dir, ".seal.idx");
     assert!(before.len() >= 2);
     {
-        // maintain_idle merges every eligible group and reports reclaim
-        // errors, unlike the best-effort cleanup after a publication.
+        // Whether background merges ran during `build` decides what is left:
+        // often one merged run plus the one-key delete run, which the size
+        // rule (at most 4x apart) never merges. Rewriting the model as one
+        // more run of the merged run's size gives an eligible group either
+        // way; the texts are unchanged. maintain_idle merges it and reports
+        // reclaim errors, unlike the best-effort cleanup after a publication.
         let mut db = Database::open_strict(&dir).unwrap();
+        db.commit(model.iter().map(|(id, text)| put(id, text)).collect())
+            .unwrap();
+        db.flush().unwrap();
+        db.wait_for_compaction().unwrap();
         db.maintain_idle().unwrap();
     }
     drop(Database::open_strict(&dir).unwrap());

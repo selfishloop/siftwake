@@ -64,6 +64,24 @@ experimental-write-maintenance-slots = ["experimental-streaming-open"]
 experimental-write-merge-slot = ["experimental-streaming-open"]
 experimental-write-pipeline = ["experimental-write-merge-policy", "experimental-write-record-spool", "experimental-write-merge-slot"]
 
+# Measurement programs that call bounded-only APIs (streamed WAL layer,
+# hybrid first pages, cancellation); skipped by `--no-default-features`.
+[[example]]
+name = "measure_churn"
+required-features = ["bounded-engine"]
+
+[[example]]
+name = "measure_cold_case"
+required-features = ["bounded-engine"]
+
+[[example]]
+name = "measure_key_pool"
+required-features = ["bounded-engine"]
+
+[[example]]
+name = "repair_block3a"
+required-features = ["bounded-engine"]
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

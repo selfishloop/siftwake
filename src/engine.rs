@@ -205,7 +205,8 @@ enum JobOutput {
     Cancelled,
 }
 
-#[cfg(feature = "experimental-write-maintenance-slots")]
+// Not feature-gated: maintenance workers mark themselves in every build; the
+// lane only selects a slot where maintenance slots exist.
 thread_local! {
     /// Set on maintenance worker threads (merge, revision, WAL prefix flush).
     static BACKGROUND_LANE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };

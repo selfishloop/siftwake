@@ -1,5 +1,13 @@
 # Siftwake açık işler
 
+21 Kasım — Kapandı:
+- `seals_of_merged_runs_are_reclaimed` testi kararlı;
+- `--no-default-features` derleniyor ve Clippy'de temiz;
+- küçük indeksi kaynaktan yeniden kurmak 155 → 15 ms (yeniden açılan spill
+  dosyası bekletiyordu).
+
+Dört profilde paket temiz. [Not](TEST-BUILD-REBUILD-FIXES-20261121.md)
+
 21 Kasım — SEG06 varsayılan (kullanıcı onayı). 8 kol, bayraksız SEG05'e
 karşı: disk −%26 (indeks −%59), yazma/CPU/commit p95/RAM aynı, toplam ingest
 +%1,4 (tek yavaş koldan). 41 sorgu p95 ilk sayfa +%1,2, exact +%1,5, eşik
