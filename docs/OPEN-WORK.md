@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+21 Kasım — Sözlük + sıralama açıkken 50k ingest (8 kol, aynı commit).
+Yazma ve commit gecikmesi aynı; bakım 4,9 → 10,5 s, CPU +14,4 s, RAM
++1,9 MiB, disk +78,6 MB. Nadir AND 106 → 7,9 ms. Sözlük kurulumu artık en
+büyük ingest maliyeti; sözlük diski ve varsayılan kararı açık.
+[Rapor](DERIVED-INGEST-50K-20261121.md)
+
 21 Kasım — `maintain_idle` canlı run'ları kendi strict doğrulamasından sonra
 mühürlüyor. 50k 8 kol: ingest sonrası ilk açılış 346 → 9,2 ms, bakım aynı
 (3,58 → 3,56 s), disk +0,6 MB, ilk sayfa +0,9 ms. `poll_maintenance` ile
