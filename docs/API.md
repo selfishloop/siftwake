@@ -4,6 +4,21 @@ The Cargo package and crate are `siftwake`. Examples use the local dependency
 from [Getting started](GETTING-STARTED.md). Public types are exported from
 [lib.rs](../src/lib.rs).
 
+## Opening
+
+| Call | Checks at open | Checks on read |
+| --- | --- | --- |
+| `Database::open(dir)` | source length and manifest identity, index header/footer, seal | index blocks, term pages, document checksum and identity |
+| `Database::open_strict(dir)` | full source CRC/native check, full index CRC, directory and record metadata | document checksum and identity |
+
+`open` uses a per-run seal written by an earlier verified open. A missing,
+stale or damaged seal makes that run open strictly and writes a new seal.
+With `open`, damage in an area that is never read is not reported, and a
+damaged source is reported by the read that reaches it. `open` does not
+reclaim old generations; the next publication or `open_strict` does.
+Use `open_strict` when the whole database must be verified before use.
+The CLI takes `--strict` before the request argument.
+
 ## Documents and keys
 
 A `Document` contains `key`, `title`, extracted UTF-8 `text`, JSON `fields`

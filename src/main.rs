@@ -33,12 +33,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let dir = args
         .next()
-        .ok_or("usage: siftwake <database-directory> [request.json | --stdio]")?;
-    let mode = args.next().unwrap_or_else(|| "--stdio".into());
+        .ok_or("usage: siftwake <database-directory> [--strict] [request.json | --stdio]")?;
+    let mut mode = args.next().unwrap_or_else(|| "--stdio".into());
+    // --strict verifies every source and index completely before serving.
+    let strict = mode == "--strict";
+    if strict {
+        mode = args.next().unwrap_or_else(|| "--stdio".into());
+    }
     if args.next().is_some() {
         return Err("too many arguments".into());
     }
-    let mut db = Database::open(dir)?;
+    let mut db = if strict {
+        Database::open_strict(dir)?
+    } else {
+        Database::open(dir)?
+    };
     if mode != "--stdio" {
         let request = serde_json::from_reader(std::fs::File::open(mode)?)?;
         println!(

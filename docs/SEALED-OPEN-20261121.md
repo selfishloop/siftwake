@@ -1,4 +1,31 @@
-# Mühürlü açılış (deneysel) — 50k
+# Mühürlü açılış — 50k
+
+**Güncelleme, aynı gün — kullanıcı kararı:** mühürlü açılış varsayılan oldu.
+`Database::open` ve `open_with_options` mühürlü açılıyor. Strict açılış
+`Database::open_strict` / `open_strict_with_options` ve CLI `--strict` ile
+duruyor. `experimental-sealed-open` varsayılan özelliklere eklendi.
+`--no-default-features --features bounded-engine` derlemesinde `open` strict
+kalır. Varsayılan açılış, kaynağı tam doğrulamadığı için eski nesilleri
+geri kazanmaz. Bunu sonraki yayın veya strict açılış yapar.
+
+Varsayılana geçerken güncellenen testler:
+
+- Strict sözleşmesini test eden yerler `open_strict` kullanıyor: strict açılış
+  testleri, bozuk kaynakla reclaim yasağı, reclaim yeniden deneme, kaynaktan
+  indeks onarımı.
+- Yeni test: mühürler varken bozuk kaynakla varsayılan açılış hiçbir dosya
+  silmiyor.
+- Test yardımcıları `.seal.idx`'i kaynak indeks sanmıyor.
+
+Paketler, geçti / kaldı / ignored:
+
+- varsayılan (mühürlü): **246 / 0 / 17**
+- sıralama: **261 / 1 / 20**. Kalan tek test zamanlamaya duyarlı
+  `local_worker_pause_…`; tek başına 3/3 geçti.
+- strict-only (`--no-default-features --features bounded-engine`):
+  **240 / 0 / 16**
+
+Clippy beş profilde temiz. C ABI derleniyor.
 
 21 Kasım. Yeni opt-in özellik `experimental-sealed-open`, yeni API
 `Database::open_sealed`. Varsayılan `Database::open` (strict) değişmedi.

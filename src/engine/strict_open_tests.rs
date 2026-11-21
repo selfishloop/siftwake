@@ -59,7 +59,7 @@ fn parallel_strict_open_repairs_only_derived_cache_and_preserves_run_order() {
     assert_ne!(fs::read(&corrupt).unwrap(), bad_index);
     drop(runs);
 
-    let db = Database::open(&temp.0).unwrap();
+    let db = Database::open_strict(&temp.0).unwrap();
     assert_eq!(db.stats().unwrap().documents, 1);
     assert_eq!(db.get(&doc("shared-key").key).unwrap().unwrap().version, 3);
     drop(db);
@@ -85,7 +85,10 @@ fn parallel_strict_open_repairs_only_derived_cache_and_preserves_run_order() {
         Err(Error::Corrupt(_))
     ));
     assert_eq!(fs::read(&corrupt).unwrap(), index_before);
-    assert!(matches!(Database::open(&temp.0), Err(Error::Corrupt(_))));
+    assert!(matches!(
+        Database::open_strict(&temp.0),
+        Err(Error::Corrupt(_))
+    ));
 }
 
 #[test]
@@ -104,7 +107,7 @@ fn strict_open_uses_serial_path_when_no_worker_is_available() {
     let result = std::thread::scope(|scope| {
         let (tx, rx) = std::sync::mpsc::channel();
         scope.spawn(move || {
-            tx.send(Database::open(dir).and_then(|db| db.stats()))
+            tx.send(Database::open_strict(dir).and_then(|db| db.stats()))
                 .unwrap();
         });
         let result = rx.recv_timeout(std::time::Duration::from_secs(15));

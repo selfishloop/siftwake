@@ -48,7 +48,11 @@ fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         .unwrap()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_file() && p.file_name().unwrap() != "LOCK")
+        // Derived seal/check caches written by the default open are not sources.
+        .filter(|p| {
+            let name = p.file_name().unwrap().to_string_lossy();
+            p.is_file() && name != "LOCK" && !name.ends_with(".seal.idx") && !name.ends_with(".vfy")
+        })
         .map(|p| {
             let bytes = fs::read(&p).unwrap();
             (p, bytes)
@@ -238,7 +242,9 @@ fn interruption_after_each_unlink_is_safe_and_retryable() {
             )
             .is_err()
         );
-        db = Database::open(&t.0).unwrap();
+        // The strict open retries reclaim; the default sealed open leaves it
+        // to the next publication.
+        db = Database::open_strict(&t.0).unwrap();
         assert_eq!(db.get(&doc("a").key).unwrap().unwrap().document, doc("a"));
         db.check_integrity().unwrap();
         drop(db);
@@ -266,10 +272,22 @@ fn corrupt_latest_marker_or_source_prevents_any_reclamation() {
         }] {
             fs::write(&path, broken).unwrap();
             let before = snapshot(&t.0);
-            assert!(Database::open(&t.0).is_err());
+            assert!(Database::open_strict(&t.0).is_err());
             assert_eq!(snapshot(&t.0), before);
         }
-        fs::write(path, good).unwrap();
+        fs::write(&path, &good).unwrap();
+        // With seals present the default open may not see a changed source
+        // byte, but it must not reclaim anything either.
+        if !marker && cfg!(feature = "experimental-sealed-open") {
+            drop(Database::open(&t.0).unwrap());
+            let mut b = good.clone();
+            b[20] ^= 1;
+            fs::write(&path, b).unwrap();
+            let before = snapshot(&t.0);
+            let _ = Database::open(&t.0);
+            assert_eq!(snapshot(&t.0), before);
+            fs::write(&path, &good).unwrap();
+        }
     }
 }
 
@@ -353,7 +371,7 @@ fn kill_during_marker_and_data_phases_keeps_current_sources_byte_equal() {
         child.wait().unwrap();
         assert!(reached, "{stage}");
         fs::remove_file(marker).unwrap();
-        let db = Database::open(&t.0).unwrap();
+        let db = Database::open_strict(&t.0).unwrap();
         db.check_integrity().unwrap();
         assert_eq!(db.stats().unwrap().documents, 2);
         drop(db);

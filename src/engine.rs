@@ -1366,8 +1366,21 @@ impl Database {
         })?;
         index.attach_payload_benchmark(path.as_ref(), codec)
     }
+    /// Default open. With the default `experimental-sealed-open` feature,
+    /// runs open from their seals: source length and manifest identity are
+    /// checked at open, index blocks, term pages and documents when they are
+    /// read, and old generations are left to the next publication. Use
+    /// [`Database::open_strict`] to verify everything at open.
     pub fn open(dir: impl AsRef<Path>) -> Result<Self> {
         Self::open_with_options(dir, Options::default())
+    }
+    /// Strict open: full source CRC/native check, full index CRC, directory
+    /// and MET04 comparison for every run before the handle is returned.
+    pub fn open_strict(dir: impl AsRef<Path>) -> Result<Self> {
+        Self::open_strict_with_options(dir, Options::default())
+    }
+    pub fn open_strict_with_options(dir: impl AsRef<Path>, options: Options) -> Result<Self> {
+        Self::open_mode(dir, options, false, false)
     }
     /// Opt-in segment-level deferred source validation. Indexes and active WAL
     /// are checked at open; immutable sources are checked before their first use.
@@ -1376,7 +1389,15 @@ impl Database {
         Self::open_mode(dir, Options::default(), true, false)
     }
     pub fn open_with_options(dir: impl AsRef<Path>, options: Options) -> Result<Self> {
-        Self::open_mode(dir, options, false, false)
+        Self::open_policy(
+            dir,
+            options,
+            false,
+            false,
+            cfg!(feature = "experimental-sealed-open"),
+            1,
+            None,
+        )
     }
     /// Opt-in checked source-record reads. Search, negative lookups and writes
     /// retain complete source verification. Missing/stale address caches fall back.
@@ -1760,6 +1781,8 @@ impl Database {
         if db.needs_flush() {
             db.flush()?;
         }
+        // A sealed open has not verified every source, so it removes no old
+        // generation; the next publication or a strict open reclaims them.
         if !deferred && !sealed {
             db.try_reclaim();
         }

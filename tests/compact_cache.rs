@@ -267,7 +267,7 @@ fn intact_seg05_cannot_hide_corrupt_authoritative_source() {
     let mut bytes = std::fs::read(&path).unwrap();
     bytes[55] ^= 1;
     std::fs::write(&path, bytes).unwrap();
-    assert!(Database::open(&t.0).is_err());
+    assert!(Database::open_strict(&t.0).is_err());
 }
 
 #[test]

@@ -53,7 +53,11 @@ eşikleri ve sorgu semantiği aynı. [Ölçüm ve kapsam](INTAKE-FOLD-RECOVERY-1
 
 ## Açılış ve arama
 
-`Database::open` tam kaynak doğrulamasını korur. Sayfalı metadata/terim
+21 Kasım'dan beri `Database::open` mühürlü açılıştır: kaynak uzunluğu ve
+manifest kimliği açılışta, indeks blokları, terim sayfaları ve belgeler
+okundukça doğrulanır. Tam kaynak ve indeks doğrulaması açılışta isteniyorsa
+`Database::open_strict` (CLI: `--strict`) kullanılır.
+[Mühürlü açılış](SEALED-OPEN-20261121.md) Sayfalı metadata/terim
 sözlüğü, sınırlı read cache'leri, doğrulanmış gram kanıtları ve uygun
 sayfalarda grouped hydration varsayılan birleşimin parçalarıdır.
 `Database::search` önceki text/AND/Unicode/filter/version/pagination

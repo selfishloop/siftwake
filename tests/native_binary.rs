@@ -380,7 +380,7 @@ fn deferred_index_rejects_an_unopened_payload_block_before_returning_document() 
     );
     drop(db);
     // A strict reader can rebuild this disposable bad index from the valid source.
-    let db = Database::open(&temp.0).unwrap();
+    let db = Database::open_strict(&temp.0).unwrap();
     assert_eq!(db.get(&expected.key).unwrap().unwrap().document, expected);
     assert_eq!(fs::read(&source).unwrap(), source_bytes);
 }

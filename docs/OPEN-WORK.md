@@ -1,6 +1,8 @@
 # Siftwake açık işler
 
-21 Kasım — Mühürlü açılış (opt-in, `Database::open_sealed`, SWSEAL01).
+21 Kasım — Mühürlü açılış varsayılan (`Database::open`, SWSEAL01); tam
+doğrulama `Database::open_strict` / CLI `--strict`. Varsayılan açılış eski
+nesilleri geri kazanmıyor.
 Sıcak açılış + ilk sayfa: 3 run 192,3 → 43,3 ms, 39 run 450,7 → 189,5 ms,
 sonuçlar aynı. İlk sayfa 1–5 ms yavaş. Bloklar okundukça doğrulanıyor;
 bozuk kaynak açılışta değil okumada `Corrupt` veriyor. İlk mühürlü açılış

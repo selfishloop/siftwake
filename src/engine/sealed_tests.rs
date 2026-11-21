@@ -75,7 +75,7 @@ fn snapshot(db: &Database, model: &Model) -> Vec<Vec<String>> {
 
 /// Three runs with overwrites and deletes across runs.
 fn build(dir: &Path) -> Model {
-    let mut db = Database::open(dir).unwrap();
+    let mut db = Database::open_strict(dir).unwrap();
     let mut model = Model::new();
     for round in 0..3u64 {
         let mut batch = Vec::new();
@@ -133,7 +133,7 @@ fn flip(path: &Path, at: u64) {
 fn sealed_open_returns_strict_results_and_reuses_seals() {
     let dir = temp("equal");
     let model = build(&dir);
-    let strict = snapshot(&Database::open(&dir).unwrap(), &model);
+    let strict = snapshot(&Database::open_strict(&dir).unwrap(), &model);
     assert!(
         files(&dir, ".seal.idx").is_empty(),
         "strict open writes no seal"
@@ -153,7 +153,7 @@ fn sealed_open_returns_strict_results_and_reuses_seals() {
         db.commit(vec![put("new", "orman ışık")]).unwrap();
         db.flush().unwrap();
     }
-    let strict = snapshot(&Database::open(&dir).unwrap(), &model);
+    let strict = snapshot(&Database::open_strict(&dir).unwrap(), &model);
     sealed_runs();
     let sealed = snapshot(&Database::open_sealed(&dir).unwrap(), &model);
     assert_eq!(sealed, strict);
@@ -166,7 +166,7 @@ fn source_damage_is_found_by_the_read_not_by_the_sealed_open() {
     let dir = temp("source");
     let mut model = build(&dir);
     {
-        let mut db = Database::open(&dir).unwrap();
+        let mut db = Database::open_strict(&dir).unwrap();
         db.commit(vec![put("target", "benzersizkelimeqx zafer")])
             .unwrap();
         db.flush().unwrap();
@@ -174,7 +174,7 @@ fn source_damage_is_found_by_the_read_not_by_the_sealed_open() {
         db.wait_for_compaction().unwrap();
     }
     // Strict open reclaims the merged inputs.
-    drop(Database::open(&dir).unwrap());
+    drop(Database::open_strict(&dir).unwrap());
     model.insert("target".into(), "benzersizkelimeqx zafer".into());
     drop(Database::open_sealed(&dir).unwrap());
     assert!(!files(&dir, ".seal.idx").is_empty());
@@ -211,7 +211,10 @@ fn source_damage_is_found_by_the_read_not_by_the_sealed_open() {
         }
     }
     drop(db);
-    assert!(matches!(Database::open(&dir), Err(Error::Corrupt(_))));
+    assert!(matches!(
+        Database::open_strict(&dir),
+        Err(Error::Corrupt(_))
+    ));
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -221,7 +224,7 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
     let mut model = Model::new();
     {
         // An index of several 256 KiB check blocks.
-        let mut db = Database::open(&dir).unwrap();
+        let mut db = Database::open_strict(&dir).unwrap();
         let mut state = 0x9e37_79b9_7f4a_7c15u64;
         let mut batch = Vec::new();
         for n in 0..3000 {
@@ -281,7 +284,7 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
     assert!(corrupt > 0, "a query reached the damaged block");
     drop(db);
     // Strict open rebuilds the derived index; the stale seal is replaced.
-    let strict = Database::open(&dir).unwrap();
+    let strict = Database::open_strict(&dir).unwrap();
     for (id, text) in model.iter().step_by(97) {
         let word = text.split(' ').next().unwrap();
         assert!(ids(&strict, word).unwrap().contains(id));
@@ -303,7 +306,7 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
 fn damaged_stale_or_unknown_seals_fall_back_to_strict_open() {
     let dir = temp("fallback");
     let model = build(&dir);
-    let strict = snapshot(&Database::open(&dir).unwrap(), &model);
+    let strict = snapshot(&Database::open_strict(&dir).unwrap(), &model);
     drop(Database::open_sealed(&dir).unwrap());
     let seals = files(&dir, ".seal.idx");
     assert!(seals.len() >= 2);
@@ -424,7 +427,7 @@ fn process_kill_during_seal_write_leaves_no_seal_and_a_collected_temporary() {
         files(&dir, ".seal.idx").is_empty(),
         "no seal before the rename"
     );
-    let strict = snapshot(&Database::open(&dir).unwrap(), &model);
+    let strict = snapshot(&Database::open_strict(&dir).unwrap(), &model);
     assert_eq!(temporaries(), 0, "strict open collects the temporary");
     drop(Database::open_sealed(&dir).unwrap());
     sealed_runs();
@@ -444,11 +447,11 @@ fn seals_of_merged_runs_are_reclaimed() {
     let before = files(&dir, ".seal.idx");
     assert!(before.len() >= 2);
     {
-        let mut db = Database::open(&dir).unwrap();
+        let mut db = Database::open_strict(&dir).unwrap();
         db.compact().unwrap();
         db.wait_for_compaction().unwrap();
     }
-    drop(Database::open(&dir).unwrap());
+    drop(Database::open_strict(&dir).unwrap());
     assert!(
         before.iter().any(|p| !p.exists()),
         "merged inputs' seals go"

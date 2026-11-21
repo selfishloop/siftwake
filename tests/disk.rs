@@ -28,6 +28,11 @@ impl Temp {
                         .unwrap()
                         .to_string_lossy()
                         .ends_with(".records04.idx")
+                    && !p
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .ends_with(".seal.idx")
             })
             .max()
             .unwrap()
@@ -281,7 +286,8 @@ fn runtime_document_corruption_is_reported_before_returning_payload() {
     let mut bytes = fs::read(&target).unwrap();
     bytes[30] ^= 1;
     fs::write(&target, bytes).unwrap();
-    assert!(matches!(db.get(&doc("a", "").key), Err(Error::Corrupt(_))));
+    let got = db.get(&doc("a", "").key);
+    assert!(matches!(got, Err(Error::Corrupt(_))), "{got:?}");
     let mut text_query = Query::new("shared");
     text_query.text = "hello".into();
     assert!(matches!(db.search(&text_query), Err(Error::Corrupt(_))));
