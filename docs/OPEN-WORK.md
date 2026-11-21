@@ -1,5 +1,13 @@
 # Siftwake açık işler
 
+21 Kasım — SEG06 kodlayıcı blok başına tek yazım: 8 kol, eski/yeni SEG06.
+İndeks baytları aynı; ingest −%2,6, CPU −%3,2 (SEG05'e kalan +%10 CPU farkının
+~dörtte biri geri geldi), OS tepe RAM aynı. Açık: SEG05 ile aynı koşuda kalan
+fark, karışık sürüm testleri, varsayılan kararı. Ayrıca
+`seals_of_merged_runs_are_reclaimed` testi varsayılan profilde de aralıklı
+kalıyor (ilk koşu geçiyor, sonrakiler kalıyor; `maintain_idle` grup
+bulmuyor) — incelenmeli. [Rapor](COMPRESSED-POSTINGS-BLOCKWRITE-50K-20261121.md)
+
 21 Kasım — SEG06 8 kol + 41 sorgu: disk 308,3 → 229,5 MB (indeks −%59),
 sorgu p95 toplamı ilk sayfa +%0,8, exact +%3, 1,2× üstü yavaş vaka 0,
 sonuçlar aynı. Ingest +%6 (CPU +%10, p50 +22 ms), RAM +0,3 MiB. Kodlayıcıda

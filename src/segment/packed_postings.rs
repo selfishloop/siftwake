@@ -27,14 +27,6 @@ fn corrupt(what: &str) -> Error {
     Error::Corrupt(format!("packed posting {what}"))
 }
 
-fn put_varint(out: &mut Vec<u8>, mut value: u32) {
-    while value >= 0x80 {
-        out.push((value as u8) | 0x80);
-        value >>= 7;
-    }
-    out.push(value as u8);
-}
-
 /// Varint at `*at`; at most five bytes, value must fit in u32.
 pub(crate) fn varint(bytes: &[u8], at: &mut usize) -> Result<u32> {
     if let Some(&b) = bytes.get(*at)
@@ -55,49 +47,94 @@ pub(crate) fn varint(bytes: &[u8], at: &mut usize) -> Result<u32> {
     Err(corrupt("varint length"))
 }
 
-/// Streaming writer of one posting. Keeps only the block table.
-#[derive(Default)]
+/// Largest encoded block: `BLOCK` varints of at most five bytes.
+const BLOCK_BYTES: usize = BLOCK * 5;
+
+/// Streaming writer of one posting. Buffers one block on the stack and
+/// writes it with a single call; keeps the table of later blocks only, so a
+/// short list never allocates.
 pub(crate) struct Encoder {
     count: u32,
-    last: Option<u32>,
+    last: u32,
+    first: u32,
+    /// Bytes of finished blocks already handed to the writer.
     written: u64,
+    /// Entries of blocks after the first (the first is always `(first, 0)`).
     table: Vec<u8>,
-    scratch: Vec<u8>,
+    block: [u8; BLOCK_BYTES],
+    used: usize,
+}
+
+impl Default for Encoder {
+    fn default() -> Self {
+        Self {
+            count: 0,
+            last: 0,
+            first: 0,
+            written: 0,
+            table: Vec::new(),
+            block: [0; BLOCK_BYTES],
+            used: 0,
+        }
+    }
 }
 
 impl Encoder {
+    #[inline]
+    fn put(&mut self, mut value: u32) {
+        while value >= 0x80 {
+            self.block[self.used] = (value as u8) | 0x80;
+            self.used += 1;
+            value >>= 7;
+        }
+        self.block[self.used] = value as u8;
+        self.used += 1;
+    }
+    fn flush(&mut self, out: &mut impl std::io::Write) -> Result<()> {
+        out.write_all(&self.block[..self.used])?;
+        self.written += self.used as u64;
+        self.used = 0;
+        Ok(())
+    }
     pub(crate) fn push(&mut self, id: u32, out: &mut impl std::io::Write) -> Result<()> {
-        if self.last.is_some_and(|last| last >= id) {
+        if self.count > 0 && self.last >= id {
             return Err(Error::Invalid("packed posting needs increasing ids".into()));
         }
-        self.scratch.clear();
         if (self.count as usize).is_multiple_of(BLOCK) {
-            let offset = u32::try_from(self.written)
-                .map_err(|_| Error::Invalid("packed posting too large".into()))?;
-            self.table.extend_from_slice(&id.to_le_bytes());
-            self.table.extend_from_slice(&offset.to_le_bytes());
-            put_varint(&mut self.scratch, id);
+            if self.count == 0 {
+                self.first = id;
+            } else {
+                self.flush(out)?;
+                let offset = u32::try_from(self.written)
+                    .map_err(|_| Error::Invalid("packed posting too large".into()))?;
+                self.table.extend_from_slice(&id.to_le_bytes());
+                self.table.extend_from_slice(&offset.to_le_bytes());
+            }
+            self.put(id);
         } else {
-            put_varint(&mut self.scratch, id - self.last.unwrap());
+            self.put(id - self.last);
         }
-        out.write_all(&self.scratch)?;
-        self.written += self.scratch.len() as u64;
         self.count = self
             .count
             .checked_add(1)
             .ok_or_else(|| Error::Invalid("packed posting count".into()))?;
-        self.last = Some(id);
+        self.last = id;
         Ok(())
     }
-    /// Write the table (long lists only); returns (count, encoded bytes).
-    pub(crate) fn finish(self, out: &mut impl std::io::Write) -> Result<(u32, u32)> {
+    /// Write the last block and the table (long lists only); returns
+    /// (count, encoded bytes).
+    pub(crate) fn finish(mut self, out: &mut impl std::io::Write) -> Result<(u32, u32)> {
         if self.count == 0 {
             return Ok((0, 0));
         }
+        self.flush(out)?;
         let mut len = self.written;
         if self.count as usize > BLOCK {
+            let mut head = [0u8; ENTRY];
+            head[..4].copy_from_slice(&self.first.to_le_bytes());
+            out.write_all(&head)?;
             out.write_all(&self.table)?;
-            len += self.table.len() as u64;
+            len += (ENTRY + self.table.len()) as u64;
         }
         let len =
             u32::try_from(len).map_err(|_| Error::Invalid("packed posting too large".into()))?;
@@ -719,6 +756,48 @@ mod tests {
                 .decode(&mut out)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn block_buffered_encoder_matches_a_per_id_reference() {
+        fn put_varint(out: &mut Vec<u8>, mut value: u32) {
+            while value >= 0x80 {
+                out.push((value as u8) | 0x80);
+                value >>= 7;
+            }
+            out.push(value as u8);
+        }
+        // Reference: the layout written id by id, as the module doc says.
+        fn reference(ids: &[u32]) -> Vec<u8> {
+            let mut out = Vec::new();
+            let mut table = Vec::new();
+            for (n, &id) in ids.iter().enumerate() {
+                if n % BLOCK == 0 {
+                    table.extend_from_slice(&id.to_le_bytes());
+                    table.extend_from_slice(&(out.len() as u32).to_le_bytes());
+                    put_varint(&mut out, id);
+                } else {
+                    put_varint(&mut out, id - ids[n - 1]);
+                }
+            }
+            if ids.len() > BLOCK {
+                out.extend_from_slice(&table);
+            }
+            out
+        }
+        for count in [1usize, 2, 127, 128, 129, 255, 256, 257, 1_000, 5_000] {
+            for step in [1u32, 200, 70_000, 600_000] {
+                let ids: Vec<u32> = (0..count as u32).map(|n| 3 + n * step).collect();
+                let mut bytes = Vec::new();
+                encode(&ids, &mut bytes).unwrap();
+                assert_eq!(bytes, reference(&ids), "count {count} step {step}");
+            }
+        }
+        // Ids spread over the whole u32 range (four-byte gaps, five-byte heads).
+        let ids: Vec<u32> = (0..129u32).map(|n| n * (u32::MAX / 200)).collect();
+        let mut bytes = Vec::new();
+        encode(&ids, &mut bytes).unwrap();
+        assert_eq!(bytes, reference(&ids));
     }
 
     #[test]
