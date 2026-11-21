@@ -283,10 +283,7 @@ mod tests {
             ],
             postings: vec![(
                 Term::Gram("s".into(), "the".into()),
-                Posting {
-                    offset: HEADER_SIZE + 5,
-                    count: 1,
-                },
+                Posting::raw(HEADER_SIZE + 5, 1),
             )],
         };
         let bytes = serde_json::to_vec(&directory).unwrap();
@@ -321,10 +318,7 @@ mod tests {
             records: vec![record],
             postings: vec![(
                 Term::Scope("şirket".into()),
-                Posting {
-                    offset: HEADER_SIZE + 5,
-                    count: 1,
-                },
+                Posting::raw(HEADER_SIZE + 5, 1),
             )],
         };
         let bytes = serde_json::to_vec(&directory).unwrap();
@@ -402,13 +396,7 @@ mod tests {
                 version: 1,
                 deleted: false,
             }],
-            postings: vec![(
-                term.clone(),
-                Posting {
-                    offset: HEADER_SIZE + 5,
-                    count: 1,
-                },
-            )],
+            postings: vec![(term.clone(), Posting::raw(HEADER_SIZE + 5, 1))],
         };
         let bytes = serde_json::to_vec(&directory).unwrap();
         let parsed = parse(

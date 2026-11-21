@@ -234,10 +234,7 @@ impl Pages {
 mod tests {
     use super::*;
     fn fixture() -> (Posting, Vec<u8>) {
-        let p = Posting {
-            offset: 64,
-            count: 10_000,
-        };
+        let p = Posting::raw(64, 10_000);
         let mut bytes = vec![0; 64];
         for id in 0..p.count {
             bytes.extend_from_slice(&(id * 3).to_le_bytes());

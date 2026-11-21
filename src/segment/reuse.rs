@@ -169,16 +169,7 @@ fn merge_workspace<const REUSE: bool>(
     // streams, maps and validation rules stay identical across terms.
     let mut cursors: Vec<_> = if REUSE {
         (0..inputs.len())
-            .map(|n| {
-                make_cursor(
-                    n,
-                    Posting {
-                        offset: 0,
-                        count: 0,
-                    },
-                    MERGE_WINDOW,
-                )
-            })
+            .map(|n| make_cursor(n, Posting::raw(0, 0), MERGE_WINDOW))
             .collect()
     } else {
         Vec::new()
@@ -190,25 +181,13 @@ fn merge_workspace<const REUSE: bool>(
     }
     while let Some(Reverse((term, n, start, count))) = terms.pop() {
         crate::engine::maintenance::check()?;
-        let mut same = vec![(
-            n,
-            Posting {
-                offset: start,
-                count,
-            },
-        )];
+        let mut same = vec![(n, Posting::raw(start, count))];
         while terms
             .peek()
             .is_some_and(|Reverse((next, _, _, _))| *next == term)
         {
             let Reverse((_, n, start, count)) = terms.pop().unwrap();
-            same.push((
-                n,
-                Posting {
-                    offset: start,
-                    count,
-                },
-            ));
+            same.push((n, Posting::raw(start, count)));
         }
         if REUSE {
             for (n, posting) in &same {
@@ -257,13 +236,7 @@ fn merge_workspace<const REUSE: bool>(
                 output_entries += count as usize;
                 output_terms += 1;
             }
-            emit(
-                term.clone(),
-                Posting {
-                    offset: start,
-                    count,
-                },
-            )?;
+            emit(term.clone(), Posting::raw(start, count))?;
         }
         for (n, _) in same {
             if let Some((next, posting)) = iterators[n].next()? {
@@ -327,10 +300,7 @@ mod tests {
         let mut cursor = Cursor {
             index: &index,
             map: &map,
-            posting: Posting {
-                offset: start,
-                count: 2052,
-            },
+            posting: Posting::raw(start, 2052),
             consumed: 0,
             window: vec![0; MERGE_WINDOW],
             window_start: 0,
@@ -341,16 +311,10 @@ mod tests {
         };
         assert_eq!(cursor.next().unwrap(), Some(10));
         // A smaller posting follows an unfinished 8192-byte window.
-        cursor.reset(Posting {
-            offset: small,
-            count: 2,
-        });
+        cursor.reset(Posting::raw(small, 2));
         assert_eq!(cursor.next().unwrap(), Some(17));
         assert_eq!(cursor.next().unwrap(), None);
-        cursor.reset(Posting {
-            offset: small,
-            count: 0,
-        });
+        cursor.reset(Posting::raw(small, 0));
         assert_eq!(cursor.next().unwrap(), None);
         // Input order, destination order, map bounds and truncated reads still fail.
         for (offset, count) in [
@@ -359,7 +323,7 @@ mod tests {
             (small + 24, 1),
             (small + 24, 2),
         ] {
-            cursor.reset(Posting { offset, count });
+            cursor.reset(Posting::raw(offset, count));
             let result = (|| -> Result<()> {
                 while cursor.next()?.is_some() {}
                 Ok(())
@@ -367,10 +331,7 @@ mod tests {
             assert!(result.is_err(), "offset {offset}, count {count}");
         }
         // A reset after each error clears both previous-ID checks.
-        cursor.reset(Posting {
-            offset: start,
-            count: 3,
-        });
+        cursor.reset(Posting::raw(start, 3));
         assert_eq!(
             (
                 cursor.next().unwrap(),
@@ -383,10 +344,7 @@ mod tests {
         // Refill past the 2048-ID boundary, with a fresh monotone mapping.
         let identity: Vec<_> = (0..2052).collect();
         cursor.map = &identity;
-        cursor.reset(Posting {
-            offset: start,
-            count: 2052,
-        });
+        cursor.reset(Posting::raw(start, 2052));
         for id in 0..2052 {
             assert_eq!(cursor.next().unwrap(), Some(id));
         }

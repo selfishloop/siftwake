@@ -110,10 +110,7 @@ mod tests {
                     "field".into(),
                     "quote\"back\\🦀".into(),
                 ),
-                Posting {
-                    offset: 28,
-                    count: 1,
-                },
+                Posting::raw(28, 1),
             )
         };
         let mut spool = Postings::new(&stem).unwrap();

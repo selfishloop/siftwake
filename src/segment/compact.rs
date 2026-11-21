@@ -222,13 +222,7 @@ impl<R: Read> Input<R> {
             5 => Term::Link(self.key()?),
             _ => return Err(bad()),
         };
-        Ok((
-            term,
-            Posting {
-                offset: self.u64()?,
-                count: self.u32()?,
-            },
-        ))
+        Ok((term, Posting::raw(self.u64()?, self.u32()?)))
     }
 }
 pub(super) fn flags(file: &File, offset: u64) -> Result<bool> {
@@ -707,10 +701,7 @@ mod tests {
             Term::Gram("s".into(), "🦀ab".into()),
             Term::Link(Key::new("s", "c", "x")),
         ];
-        let p = Posting {
-            offset: 123,
-            count: 456,
-        };
+        let p = Posting::raw(123, 456);
         let mut bytes = Vec::new();
         for term in &values {
             write_posting(&mut bytes, term, p).unwrap();

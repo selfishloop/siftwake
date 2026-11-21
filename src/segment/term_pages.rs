@@ -588,14 +588,8 @@ mod tests {
     fn hot_descriptors_are_bounded_and_bound_to_each_index_owner() {
         let mut cache = Cache::default();
         let term = Term::Gram("şirket".into(), "東京🦀".into());
-        let a = Posting {
-            offset: 4,
-            count: 2,
-        };
-        let b = Posting {
-            offset: 8,
-            count: 1,
-        };
+        let a = Posting::raw(4, 2);
+        let b = Posting::raw(8, 1);
         cache.remember(1, &term, Some(a));
         cache.remember(2, &term, Some(b));
         assert_eq!(cache.lookup(1, &term), Some(Some(a)));
@@ -636,10 +630,7 @@ mod tests {
                         "quote\"back\\".into(),
                         format!("🦀{i:08}"),
                     ),
-                    Posting {
-                        offset: i * 4,
-                        count: 1,
-                    },
+                    Posting::raw(i * 4, 1),
                 )
             })
             .collect();

@@ -755,10 +755,43 @@ struct Record {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "RawPosting", into = "RawPosting")]
 struct Posting {
     offset: u64,
     count: u32,
+    /// Encoded bytes at `offset`. Serialized forms (SEG04 JSON directory,
+    /// seal v1) carry only offset and count and describe raw u32 lists.
+    len: u32,
+}
+/// The persisted JSON form of a raw posting; unchanged since SEG04.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawPosting {
+    offset: u64,
+    count: u32,
+}
+impl From<RawPosting> for Posting {
+    fn from(p: RawPosting) -> Self {
+        Self::raw(p.offset, p.count)
+    }
+}
+impl From<Posting> for RawPosting {
+    fn from(p: Posting) -> Self {
+        Self {
+            offset: p.offset,
+            count: p.count,
+        }
+    }
+}
+impl Posting {
+    /// A raw SEG04/SEG05 list of `count` little-endian u32 ids.
+    const fn raw(offset: u64, count: u32) -> Self {
+        Self {
+            offset,
+            count,
+            len: count.wrapping_mul(4),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1012,21 +1045,14 @@ impl Builder {
             .postings
             .merge(writer, &mut self.offset)?
             .into_iter()
-            .map(|(term, offset, count)| (term, Posting { offset, count }))
+            .map(|(term, offset, count)| (term, Posting::raw(offset, count)))
             .collect();
         #[cfg(feature = "bounded-engine")]
         let postings = {
             let mut postings = posting_output(&self.temporary)?;
             self.postings
                 .merge_with(writer, &mut self.offset, |t, start, count| {
-                    push_posting(
-                        &mut postings,
-                        t,
-                        Posting {
-                            offset: start,
-                            count,
-                        },
-                    )
+                    push_posting(&mut postings, t, Posting::raw(start, count))
                 })?;
             postings
         };
@@ -1103,14 +1129,7 @@ impl Builder {
                 self.offset += length as u64;
             }
             previous = Some(term.clone());
-            push_posting(
-                &mut postings,
-                term,
-                Posting {
-                    offset: start,
-                    count,
-                },
-            )?;
+            push_posting(&mut postings, term, Posting::raw(start, count))?;
             Ok(())
         })?;
         self.finish_directory(postings)
