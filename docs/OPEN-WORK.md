@@ -1,5 +1,19 @@
 # Siftwake açık işler
 
+21 Kasım — SEG06 varsayılan (kullanıcı onayı). 8 kol, bayraksız SEG05'e
+karşı: disk −%26 (indeks −%59), yazma/CPU/commit p95/RAM aynı, toplam ingest
++%1,4 (tek yavaş koldan). 41 sorgu p95 ilk sayfa +%1,2, exact +%1,5, eşik
+aşan vaka 0, sonuçlar aynı. Nadir AND ve bazı exact vakaları +%5–9 (uzun
+liste çözme). Açık:
+- exact okuma bedeli;
+- `--no-default-features` derlemesi önceden de bozuk (`BACKGROUND_LANE`,
+  `wal_delta`);
+- `seals_of_merged_runs_are_reclaimed` aralıklı kalıyor;
+- küçük indeksi yeniden kurmak ~150 ms;
+- geri dönüş eski bir yayımlanmış sürümle denenmedi.
+
+[Rapor](COMPRESSED-POSTINGS-DEFAULT-50K-20261121.md)
+
 21 Kasım — SEG06 testleri: karışık sürüm (SEG05 run'ları + SEG06 run'ları,
 compact ve `maintain_idle` merge, sonuç SEG06), kesilmiş/bit'i değişmiş SEG06
 önbelleği (strict yeniden kuruyor, mühürlü açılış doğru sonuç veya `Corrupt`),

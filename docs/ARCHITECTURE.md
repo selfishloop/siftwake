@@ -555,7 +555,18 @@ byte-eşit, eski/yeni okuyucu ve10k oracle geçti. Yazma+bakım2 çiftte+%1,34,
 open serileri tutarsız; genel performans/RAM kapısı kapanmaz.
 [Davranış, güvenlik ve ölçüm](RECLAIM-10K-20261017.md).
 
-2026-10-17 kullanıcı onayıyla SEG05 flag1 varsayılan native Run yazıcısıdır.
+2026-11-21 kullanıcı onayıyla SEG06 (`experimental-compressed-postings`)
+varsayılan native Run yazıcısıdır. Posting'ler 128 id'lik delta+varint
+blokları ve uzun listelerde blok tablosuyla yazılır (`FDBSEG06`/`FDBEND06`,
+dizin girdisinde bayt uzunluğu; mühür SWSEAL sürüm 2). SEG05 ve SEG04 run'lar
+olduğu gibi okunur ve merge ile SEG06'ya geçer; zorunlu dönüştürme yok.
+Bayraksız derleme (`--no-default-features --features
+bounded-engine,experimental-sealed-open`) SEG06 önbelleğini kaynaktan SEG05
+olarak yeniden kurar; `.fdb`/`.ready` biçimleri değişmedi.
+[Testler, sürüm ve geri dönüş](COMPRESSED-POSTINGS-TESTS-20261121.md).
+
+2026-10-17 kullanıcı onayıyla SEG05 flag1 varsayılan native Run yazıcısıdır
+(2026-11-21'den beri bayraksız derlemede).
 Flush/delta posting reuse, merge ve eksik/bozuk cache yeniden indekslemesi,
 doğrulanmış FDBLOG04 entry adreslerini doğrudan dictionary'ye taşır. Önce
 kopyalı SEG04 üretip dönüştürmez. Reuse sırasında tam belge nesnesi kurulmaz;

@@ -21,7 +21,7 @@ simdutf8 = "=0.1.5"
 rkyv = { version = "=0.8.18", optional = true }
 
 [features]
-default = ["bounded-engine", "experimental-sealed-open"]
+default = ["bounded-engine", "experimental-sealed-open", "experimental-compressed-postings"]
 # The measured bounded ingest, paged dictionary and checked search profile.
 bounded-engine = ["experimental-write-buffer-budget", "experimental-write-maintenance-slots", "experimental-streaming-metadata", "experimental-merge-postings", "experimental-delta-bitmaps"]
 experimental-rkyv-payload = ["dep:rkyv"]
@@ -37,9 +37,12 @@ experimental-shared-documents = []
 experimental-word-dictionary = ["bounded-engine"]
 # Opt-in derived per-run mtime order (SWORD001) and ranked first pages.
 experimental-mtime-order = ["experimental-word-dictionary"]
-# Opt-in: reopen verified runs from a per-run seal; blocks are checked on read.
-# Opt-in SEG06 posting encoding (delta varint, 128-id blocks); stage 1: codec only.
+# SEG06 packed postings (delta varint, 128-id blocks); default since 21 Nov.
+# New runs write SEG06; SEG05/SEG04 runs stay readable and merge into SEG06.
+# A build without it rebuilds SEG06 caches from source as SEG05:
+#   --no-default-features --features bounded-engine,experimental-sealed-open
 experimental-compressed-postings = ["bounded-engine"]
+# Default: reopen verified runs from a per-run seal; blocks are checked on read.
 experimental-sealed-open = ["bounded-engine"]
 # Compatibility alias for existing callers and archived benchmark commands.
 experimental-builder-budget = ["bounded-engine"]
