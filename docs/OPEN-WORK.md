@@ -1,5 +1,12 @@
 # Siftwake açık işler
 
+21 Kasım — SEG05 ve blok yazımlı SEG06, aynı commit, 8 kol 50k ingest: SEG06
+toplam −%1,8, CPU −%2,3, commit p95 ve OS tepe RAM aynı, disk −%26. İlk
+ölçümdeki +%6 ingest bedeli bu koşuda yok (makine o koşuda yavaştı; ayrılmadı).
+Nadir AND +%4,7. Varsayılan için açık: karışık sürüm ingest/merge, SEG06
+kesme/bozulma/süreç sonlandırma testleri, sürüm ve geri dönüş planı onayı.
+[Rapor](COMPRESSED-POSTINGS-SEG05-VS-BLOCKWRITE-50K-20261121.md)
+
 21 Kasım — SEG06 kodlayıcı blok başına tek yazım: 8 kol, eski/yeni SEG06.
 İndeks baytları aynı; ingest −%2,6, CPU −%3,2 (SEG05'e kalan +%10 CPU farkının
 ~dörtte biri geri geldi), OS tepe RAM aynı. Açık: SEG05 ile aynı koşuda kalan
