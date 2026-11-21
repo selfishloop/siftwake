@@ -19,7 +19,7 @@ impl DiskIndex {
         };
         #[cfg(feature = "bounded-engine")]
         let expected_footer = if self.compact_directory {
-            compact::FOOTER
+            compact::footer(self.packed)
         } else {
             expected_footer
         };
@@ -65,6 +65,13 @@ struct Cursor<'a> {
     file_len: u64,
     previous: Option<u32>,
     mapped_previous: Option<u32>,
+    /// SEG06 input: next encoded byte and the end of the block data.
+    #[cfg(feature = "experimental-compressed-postings")]
+    packed: bool,
+    #[cfg(feature = "experimental-compressed-postings")]
+    byte: u64,
+    #[cfg(feature = "experimental-compressed-postings")]
+    data_end: u64,
 }
 impl Cursor<'_> {
     fn reset(&mut self, posting: Posting) {
@@ -72,9 +79,76 @@ impl Cursor<'_> {
         self.consumed = 0;
         self.previous = None;
         self.mapped_previous = None;
+        #[cfg(feature = "experimental-compressed-postings")]
+        if self.packed {
+            self.byte = posting.offset;
+            self.data_end = (posting.offset + u64::from(posting.len))
+                .saturating_sub(packed_postings::table_len(posting.count) as u64);
+        }
+    }
+    /// Next id of a SEG06 posting, decoded from the window. Block starts
+    /// carry an absolute id, other ids a positive gap.
+    #[cfg(feature = "experimental-compressed-postings")]
+    fn next_packed(&mut self) -> Result<u32> {
+        let want = (self.data_end - self.byte.min(self.data_end)).min(5);
+        if want == 0 {
+            return Err(Error::Corrupt("reuse packed posting length".into()));
+        }
+        if self.byte < self.window_start
+            || self.byte + want > self.window_start + self.window_len as u64
+        {
+            crate::engine::maintenance::check()?;
+            if self.data_end > self.file_len {
+                return Err(Error::Corrupt("reuse posting out of file".into()));
+            }
+            let len = (self.file_len - self.byte).min(self.window.len() as u64) as usize;
+            read_at(&self.index.file, self.byte, &mut self.window[..len])?;
+            self.window_start = self.byte;
+            self.window_len = len;
+        }
+        let start = (self.byte - self.window_start) as usize;
+        let end =
+            start + (self.data_end - self.byte).min((self.window_len - start) as u64) as usize;
+        let mut at = 0;
+        let value = packed_postings::varint(&self.window[start..end], &mut at)?;
+        self.byte += at as u64;
+        let id = if (self.consumed as usize).is_multiple_of(packed_postings::BLOCK) {
+            value
+        } else {
+            self.previous
+                .zip(Some(value))
+                .filter(|(_, gap)| *gap > 0)
+                .and_then(|(p, gap)| p.checked_add(gap))
+                .ok_or_else(|| Error::Corrupt("reuse packed posting gap".into()))?
+        };
+        if self.consumed + 1 == self.posting.count && self.byte != self.data_end {
+            return Err(Error::Corrupt("reuse packed posting length".into()));
+        }
+        Ok(id)
     }
     fn next(&mut self) -> Result<Option<u32>> {
         while self.consumed < self.posting.count {
+            #[cfg(feature = "experimental-compressed-postings")]
+            if self.packed {
+                let id = self.next_packed()?;
+                self.consumed += 1;
+                if self.previous.is_some_and(|old| old >= id) {
+                    return Err(Error::Corrupt("unordered reuse posting".into()));
+                }
+                self.previous = Some(id);
+                let mapped = *self
+                    .map
+                    .get(id as usize)
+                    .ok_or_else(|| Error::Corrupt("reuse posting out of bounds".into()))?;
+                if mapped == u32::MAX {
+                    continue;
+                }
+                if self.mapped_previous.is_some_and(|old| old >= mapped) {
+                    return Err(Error::Corrupt("unordered reuse mapping".into()));
+                }
+                self.mapped_previous = Some(mapped);
+                return Ok(Some(mapped));
+            }
             let at = self.posting.offset + self.consumed as u64 * 4;
             if at < self.window_start || at + 4 > self.window_start + self.window_len as u64 {
                 crate::engine::maintenance::check()?;
@@ -119,27 +193,35 @@ pub(super) fn merge(
     offset: &mut u64,
 ) -> Result<Vec<(Term, Posting)>> {
     let mut result = Vec::new();
-    merge_with(inputs, writer, offset, |t, p| {
+    merge_with(inputs, writer, offset, false, |t, p| {
         result.push((t, p));
         Ok(())
     })?;
     Ok(result)
 }
+/// Merge input postings (raw or packed) into `writer`; `packed` selects
+/// the output encoding.
 pub(super) fn merge_with(
     inputs: &[(&DiskIndex, &[u32])],
     writer: &mut impl Write,
     offset: &mut u64,
+    packed: bool,
     emit: impl FnMut(Term, Posting) -> Result<()>,
 ) -> Result<()> {
-    merge_workspace::<true>(inputs, writer, offset, emit)
+    merge_workspace::<true>(inputs, writer, offset, packed, emit)
 }
 
 fn merge_workspace<const REUSE: bool>(
     inputs: &[(&DiskIndex, &[u32])],
     writer: &mut impl Write,
     offset: &mut u64,
+    packed: bool,
     mut emit: impl FnMut(Term, Posting) -> Result<()>,
 ) -> Result<()> {
+    #[cfg(not(feature = "experimental-compressed-postings"))]
+    if packed {
+        return Err(Error::Invalid("packed postings are not compiled in".into()));
+    }
     #[cfg(feature = "diagnostic-timing")]
     let _merge = crate::timing::span("merge.posting_streams");
     #[cfg(feature = "diagnostic-timing")]
@@ -164,6 +246,12 @@ fn merge_workspace<const REUSE: bool>(
         file_len: lengths[n],
         previous: None,
         mapped_previous: None,
+        #[cfg(feature = "experimental-compressed-postings")]
+        packed: inputs[n].0.packed,
+        #[cfg(feature = "experimental-compressed-postings")]
+        byte: 0,
+        #[cfg(feature = "experimental-compressed-postings")]
+        data_end: 0,
     };
     // One bounded buffer per input stream for this merge only. The selected
     // streams, maps and validation rules stay identical across terms.
@@ -176,18 +264,38 @@ fn merge_workspace<const REUSE: bool>(
     };
     for (n, iterator) in iterators.iter_mut().enumerate() {
         if let Some((term, posting)) = iterator.next()? {
-            terms.push(Reverse((term, n, posting.offset, posting.count)));
+            terms.push(Reverse((
+                term,
+                n,
+                posting.offset,
+                posting.count,
+                posting.len,
+            )));
         }
     }
-    while let Some(Reverse((term, n, start, count))) = terms.pop() {
+    while let Some(Reverse((term, n, start, count, len))) = terms.pop() {
         crate::engine::maintenance::check()?;
-        let mut same = vec![(n, Posting::raw(start, count))];
+        let mut same = vec![(
+            n,
+            Posting {
+                offset: start,
+                count,
+                len,
+            },
+        )];
         while terms
             .peek()
-            .is_some_and(|Reverse((next, _, _, _))| *next == term)
+            .is_some_and(|Reverse((next, _, _, _, _))| *next == term)
         {
-            let Reverse((_, n, start, count)) = terms.pop().unwrap();
-            same.push((n, Posting::raw(start, count)));
+            let Reverse((_, n, start, count, len)) = terms.pop().unwrap();
+            same.push((
+                n,
+                Posting {
+                    offset: start,
+                    count,
+                    len,
+                },
+            ));
         }
         if REUSE {
             for (n, posting) in &same {
@@ -216,12 +324,24 @@ fn merge_workspace<const REUSE: bool>(
         let start = *offset;
         let mut count = 0u32;
         let mut previous = None;
+        #[cfg(feature = "experimental-compressed-postings")]
+        let mut encoder = packed_postings::Encoder::default();
         while let Some(Reverse((id, n))) = ids.pop() {
             if previous == Some(id) {
                 return Err(Error::Corrupt("duplicate reuse destination".into()));
             }
-            writer.write_all(&id.to_le_bytes())?;
-            *offset += 4;
+            #[cfg(feature = "experimental-compressed-postings")]
+            if packed {
+                encoder.push(id, writer)?;
+            } else {
+                writer.write_all(&id.to_le_bytes())?;
+                *offset += 4;
+            }
+            #[cfg(not(feature = "experimental-compressed-postings"))]
+            {
+                writer.write_all(&id.to_le_bytes())?;
+                *offset += 4;
+            }
             count = count
                 .checked_add(1)
                 .ok_or_else(|| Error::Invalid("reuse posting count overflow".into()))?;
@@ -230,17 +350,34 @@ fn merge_workspace<const REUSE: bool>(
                 ids.push(Reverse((next, n)));
             }
         }
+        #[cfg_attr(not(feature = "experimental-compressed-postings"), allow(unused_mut))]
+        let mut posting = Posting::raw(start, count);
+        #[cfg(feature = "experimental-compressed-postings")]
+        if packed {
+            let (written, len) = encoder.finish(writer)?;
+            if written != count {
+                return Err(Error::Corrupt("reuse packed posting count".into()));
+            }
+            *offset += u64::from(len);
+            posting.len = len;
+        }
         if count != 0 {
             #[cfg(feature = "diagnostic-timing")]
             {
                 output_entries += count as usize;
                 output_terms += 1;
             }
-            emit(term.clone(), Posting::raw(start, count))?;
+            emit(term.clone(), posting)?;
         }
         for (n, _) in same {
             if let Some((next, posting)) = iterators[n].next()? {
-                terms.push(Reverse((next, n, posting.offset, posting.count)));
+                terms.push(Reverse((
+                    next,
+                    n,
+                    posting.offset,
+                    posting.count,
+                    posting.len,
+                )));
             }
         }
         if !REUSE {
@@ -267,7 +404,7 @@ mod tests {
     ) -> Result<(Vec<u8>, DirectoryEntries)> {
         let mut bytes = Vec::new();
         let mut directory = Vec::new();
-        merge_workspace::<REUSE>(inputs, &mut bytes, &mut 0, |t, p| {
+        merge_workspace::<REUSE>(inputs, &mut bytes, &mut 0, false, |t, p| {
             directory.push((t, p));
             Ok(())
         })?;
@@ -308,6 +445,12 @@ mod tests {
             file_len: std::fs::metadata(&path).unwrap().len(),
             previous: None,
             mapped_previous: None,
+            #[cfg(feature = "experimental-compressed-postings")]
+            packed: false,
+            #[cfg(feature = "experimental-compressed-postings")]
+            byte: 0,
+            #[cfg(feature = "experimental-compressed-postings")]
+            data_end: 0,
         };
         assert_eq!(cursor.next().unwrap(), Some(10));
         // A smaller posting follows an unfinished 8192-byte window.
@@ -505,7 +648,7 @@ mod tests {
             let mut offset = 0;
             let mut directory = Vec::new();
             let start = Instant::now();
-            merge_workspace::<REUSE>(inputs, &mut sink, &mut offset, |t, p| {
+            merge_workspace::<REUSE>(inputs, &mut sink, &mut offset, false, |t, p| {
                 directory.push((t, p));
                 Ok(())
             })

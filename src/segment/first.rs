@@ -4,34 +4,11 @@ use crate::SearchExecution;
 use std::cmp::Reverse;
 
 struct Seed {
-    posting: Posting,
-    slot: u32,
-    previous: Option<u32>,
-    bytes: Vec<u8>,
-    at: usize,
+    ids: PostingIds,
 }
 impl Seed {
     fn next(&mut self, index: &DiskIndex) -> Result<Option<u32>> {
-        if self.at == self.bytes.len() {
-            if self.slot == self.posting.count {
-                return Ok(None);
-            }
-            let n = (self.posting.count - self.slot).min(1024) as usize;
-            self.bytes.resize(n * 4, 0);
-            index.read_at(
-                self.posting.offset + u64::from(self.slot) * 4,
-                &mut self.bytes,
-            )?;
-            self.slot += n as u32;
-            self.at = 0;
-        }
-        let id = u32::from_le_bytes(self.bytes[self.at..self.at + 4].try_into().unwrap());
-        self.at += 4;
-        if id as usize >= index.len() || self.previous.is_some_and(|old| old >= id) {
-            return Err(Error::Corrupt("invalid sorted first-page posting".into()));
-        }
-        self.previous = Some(id);
-        Ok(Some(id))
+        self.ids.next(index)
     }
 }
 pub(crate) struct Candidates<'a> {
@@ -201,11 +178,7 @@ impl<'a> Candidates<'a> {
         let mut heap = BinaryHeap::new();
         for p in smallest {
             let mut seed = Seed {
-                posting: p,
-                slot: 0,
-                previous: None,
-                bytes: Vec::new(),
-                at: 0,
+                ids: index.posting_stream(p)?,
             };
             if let Some(id) = seed.next(index)? {
                 heap.push(Reverse((id, seeds.len())));

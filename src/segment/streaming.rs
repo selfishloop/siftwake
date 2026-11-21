@@ -14,7 +14,7 @@ use crate::json_stream::Input;
 fn is_compact(file: &File) -> Result<bool> {
     let mut magic = [0; 8];
     read_at(file, 0, &mut magic)?;
-    Ok(&magic == super::compact::MAGIC)
+    Ok(super::compact::layout(&magic).is_some())
 }
 
 pub(super) struct Parsed {

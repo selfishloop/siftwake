@@ -6,6 +6,31 @@ use std::io::{BufReader, Read};
 
 pub(super) const MAGIC: &[u8; 8] = b"FDBSEG05";
 pub(super) const FOOTER: &[u8; 8] = b"FDBEND05";
+/// SEG06: the SEG05 layout with packed postings (`packed_postings`); each
+/// directory posting entry also stores its encoded byte length.
+pub(super) const PACKED_MAGIC: &[u8; 8] = b"FDBSEG06";
+pub(super) const PACKED_FOOTER: &[u8; 8] = b"FDBEND06";
+
+/// `Some(packed)` for a SEG05 or SEG06 header magic. SEG06 is recognised
+/// only by builds with the experimental compressed postings.
+pub(super) fn layout(magic: &[u8]) -> Option<bool> {
+    if magic == MAGIC {
+        return Some(false);
+    }
+    #[cfg(feature = "experimental-compressed-postings")]
+    if magic == PACKED_MAGIC {
+        return Some(true);
+    }
+    None
+}
+pub(super) fn footer(packed: bool) -> &'static [u8; 8] {
+    if packed { PACKED_FOOTER } else { FOOTER }
+}
+fn file_packed(file: &File) -> Result<bool> {
+    let mut magic = [0; 8];
+    read_at(file, 0, &mut magic)?;
+    layout(&magic).ok_or_else(bad)
+}
 const DIRECTORY: &[u8; 8] = b"FDBDIC01";
 
 fn bad() -> Error {
@@ -46,7 +71,12 @@ pub(super) fn write_record(output: &mut impl Write, r: &Record) -> Result<()> {
     output.write_all(&[u8::from(r.deleted)])?;
     Ok(())
 }
-pub(super) fn write_posting(output: &mut impl Write, term: &Term, p: Posting) -> Result<()> {
+pub(super) fn write_posting(
+    output: &mut impl Write,
+    term: &Term,
+    p: Posting,
+    packed: bool,
+) -> Result<()> {
     let (tag, parts): (u8, Vec<&str>) = match term {
         Term::Scope(s) => (0, vec![s]),
         Term::Collection(s, c) => (1, vec![s, c]),
@@ -64,6 +94,9 @@ pub(super) fn write_posting(output: &mut impl Write, term: &Term, p: Posting) ->
     }
     output.write_all(&p.offset.to_le_bytes())?;
     output.write_all(&p.count.to_le_bytes())?;
+    if packed {
+        output.write_all(&p.len.to_le_bytes())?;
+    }
     Ok(())
 }
 
@@ -202,7 +235,7 @@ impl<R: Read> Input<R> {
             deleted,
         })
     }
-    fn posting(&mut self) -> Result<(Term, Posting)> {
+    fn posting(&mut self, packed: bool) -> Result<(Term, Posting)> {
         let term = match self.byte()? {
             0 => Term::Scope(self.string(1024)?),
             1 => Term::Collection(self.string(1024)?, self.string(1024)?),
@@ -222,7 +255,11 @@ impl<R: Read> Input<R> {
             5 => Term::Link(self.key()?),
             _ => return Err(bad()),
         };
-        Ok((term, Posting::raw(self.u64()?, self.u32()?)))
+        let mut posting = Posting::raw(self.u64()?, self.u32()?);
+        if packed {
+            posting.len = self.u32()?;
+        }
+        Ok((term, posting))
     }
 }
 pub(super) fn flags(file: &File, offset: u64) -> Result<bool> {
@@ -243,6 +280,7 @@ pub(super) fn read(
     #[cfg(feature = "diagnostic-timing")]
     let _span = crate::timing::span("open.index_binary_directory_parse");
     let refs = flags(file, offset)?;
+    let packed = file_packed(file)?;
     let mut header = [0; HEADER_SIZE as usize];
     read_at(file, 0, &mut header)?;
     let source_end = u64::from_le_bytes(header[16..24].try_into().unwrap());
@@ -305,15 +343,17 @@ pub(super) fn read(
     let mut previous = None;
     for _ in 0..terms {
         let start = input.position;
-        let (term, p) = input.posting()?;
+        let (term, p) = input.posting(packed)?;
         if p.count == 0
             || p.count as usize > count
             || p.offset != cursor
             || previous.as_ref().is_some_and(|t| t >= &term)
+            || (!packed && u64::from(p.len) != u64::from(p.count) * 4)
+            || p.len == 0
         {
             return Err(bad());
         }
-        cursor = cursor.checked_add(p.count as u64 * 4).ok_or_else(bad)?;
+        cursor = cursor.checked_add(u64::from(p.len)).ok_or_else(bad)?;
         if cursor > offset {
             return Err(bad());
         }
@@ -339,7 +379,11 @@ pub(super) fn read(
     parsed.ids.shrink_to_fit();
     Ok(parsed)
 }
-pub(super) fn decode_page(bytes: &[u8], count: usize) -> Result<Vec<(Term, Posting)>> {
+pub(super) fn decode_page(
+    bytes: &[u8],
+    count: usize,
+    packed: bool,
+) -> Result<Vec<(Term, Posting)>> {
     let mut input = Input {
         reader: bytes,
         position: 0,
@@ -347,7 +391,7 @@ pub(super) fn decode_page(bytes: &[u8], count: usize) -> Result<Vec<(Term, Posti
     };
     let mut result = Vec::with_capacity(count);
     for _ in 0..count {
-        result.push(input.posting()?);
+        result.push(input.posting(packed)?);
     }
     if input.position != input.end {
         return Err(bad());
@@ -379,6 +423,12 @@ impl DiskIndex {
         if !self.binary_payload {
             return Err(Error::Invalid("SEG05 requires native payloads".into()));
         }
+        // Repacked layouts are SEG05/JSON: packed postings are written raw.
+        let packed = {
+            let mut magic = [0; 8];
+            read_at(&self.file, 0, &mut magic)?;
+            self::layout(&magic) == Some(true)
+        };
         let records = u32::try_from(self.len())
             .map_err(|_| Error::Invalid("SEG05 record capacity".into()))?;
         self.verify_repack_source(path)?;
@@ -420,12 +470,22 @@ impl DiskIndex {
             let mut count = 0u32;
             let mut old_start = None;
             let mut old_end = 0;
+            let mut ids = Vec::new();
             while let Some((_, p)) = terms.next()? {
                 old_start.get_or_insert(p.offset);
-                old_end = p.offset + p.count as u64 * 4;
+                old_end = p.offset + u64::from(p.len);
                 count = count.checked_add(1).ok_or_else(bad)?;
+                if packed {
+                    self.posting_ids(p, &mut ids)?;
+                    for id in &ids {
+                        writer.write_all(&id.to_le_bytes())?;
+                    }
+                    offset += u64::from(p.count) * 4;
+                }
             }
-            if let Some(start) = old_start {
+            if let Some(start) = old_start
+                && !packed
+            {
                 copy(&self.file, &mut writer, start, old_end)?;
                 offset += old_end - start;
             }
@@ -500,15 +560,25 @@ impl DiskIndex {
             }
             let mut terms = self.term_cursor();
             let mut n = 0;
-            while let Some((term, mut p)) = terms.next()? {
-                p.offset = postings_start + p.offset - old_start.ok_or_else(bad)?;
+            let mut raw_offset = postings_start;
+            while let Some((term, p)) = terms.next()? {
+                let p = if packed {
+                    let raw = Posting::raw(raw_offset, p.count);
+                    raw_offset += u64::from(p.count) * 4;
+                    raw
+                } else {
+                    Posting::raw(
+                        postings_start + p.offset - old_start.ok_or_else(bad)?,
+                        p.count,
+                    )
+                };
                 if layout == Layout::JsonPayloadCopy {
                     if n != 0 {
                         sink.write_all(b",")?;
                     }
                     serde_json::to_writer(&mut sink, &(term, p))?;
                 } else {
-                    write_posting(&mut sink, &term, p)?;
+                    write_posting(&mut sink, &term, p, false)?;
                 }
                 n += 1;
             }
@@ -677,7 +747,7 @@ mod tests {
         assert_eq!(index.len(), 0);
         assert!(index.source_references);
         drop(index);
-        assert_eq!(&std::fs::read(&target).unwrap()[..8], MAGIC);
+        assert!(layout(&std::fs::read(&target).unwrap()[..8]).is_some());
         let resolved = root.canonicalize().unwrap();
         assert!(resolved.starts_with(std::env::temp_dir().canonicalize().unwrap()));
         assert!(
@@ -704,25 +774,25 @@ mod tests {
         let p = Posting::raw(123, 456);
         let mut bytes = Vec::new();
         for term in &values {
-            write_posting(&mut bytes, term, p).unwrap();
+            write_posting(&mut bytes, term, p, false).unwrap();
         }
         assert_eq!(
-            decode_page(&bytes, values.len()).unwrap(),
+            decode_page(&bytes, values.len(), false).unwrap(),
             values.into_iter().map(|t| (t, p)).collect::<Vec<_>>()
         );
         for cut in 0..bytes.len() {
-            assert!(decode_page(&bytes[..cut], 7).is_err(), "cut {cut}");
+            assert!(decode_page(&bytes[..cut], 7, false).is_err(), "cut {cut}");
         }
         let mut bad = Vec::new();
-        write_posting(&mut bad, &Term::Scope("a".into()), p).unwrap();
+        write_posting(&mut bad, &Term::Scope("a".into()), p, false).unwrap();
         bad[5] = 255;
-        assert!(decode_page(&bad, 1).is_err());
+        assert!(decode_page(&bad, 1, false).is_err());
         bad[0] = 6;
-        assert!(decode_page(&bad, 1).is_err());
+        assert!(decode_page(&bad, 1, false).is_err());
         bad[0] = 0;
         bad[1..5].copy_from_slice(&u32::MAX.to_le_bytes());
-        assert!(decode_page(&bad, 1).is_err());
-        assert!(decode_page(&bytes, 6).is_err());
+        assert!(decode_page(&bad, 1, false).is_err());
+        assert!(decode_page(&bytes, 6, false).is_err());
     }
     #[test]
     #[ignore = "subprocess helper for publication kill tests"]

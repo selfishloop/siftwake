@@ -36,7 +36,7 @@ fn put_varint(out: &mut Vec<u8>, mut value: u32) {
 }
 
 /// Varint at `*at`; at most five bytes, value must fit in u32.
-fn varint(bytes: &[u8], at: &mut usize) -> Result<u32> {
+pub(crate) fn varint(bytes: &[u8], at: &mut usize) -> Result<u32> {
     if let Some(&b) = bytes.get(*at)
         && b < 0x80
     {
@@ -287,6 +287,269 @@ impl<'a> View<'a> {
     }
 }
 
+/// Whether `id` is in a posting stored at `offset` (`len` bytes, `count`
+/// ids), reading through `read`: short lists in one read, long lists by one
+/// table read and one block read.
+pub(crate) fn contains_at(
+    mut read: impl FnMut(u64, &mut [u8]) -> Result<()>,
+    offset: u64,
+    len: u32,
+    count: u32,
+    limit: u32,
+    id: u32,
+) -> Result<bool> {
+    let table = table_len(count);
+    if count as usize <= BLOCK || (len as usize) <= 4 * table {
+        let mut bytes = vec![0; len as usize];
+        read(offset, &mut bytes)?;
+        return View::new(&bytes, count, limit)?.contains(id);
+    }
+    if (len as usize) < table + blocks(count) {
+        return Err(corrupt("header"));
+    }
+    let data_len = len as usize - table;
+    let mut entries = vec![0; table];
+    read(offset + data_len as u64, &mut entries)?;
+    let entry = |b: usize| {
+        let e = &entries[b * ENTRY..b * ENTRY + ENTRY];
+        (
+            u32::from_le_bytes(e[..4].try_into().unwrap()),
+            u32::from_le_bytes(e[4..].try_into().unwrap()) as usize,
+        )
+    };
+    let n = blocks(count);
+    let (mut lo, mut hi) = (0, n);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if entry(mid).0 <= id {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo == 0 {
+        return Ok(false);
+    }
+    let b = lo - 1;
+    let (first, start) = entry(b);
+    let (next, end) = if b + 1 < n {
+        let (next, end) = entry(b + 1);
+        (Some(next), end)
+    } else {
+        (None, data_len)
+    };
+    if (b == 0 && start != 0) || start >= end || end > data_len || next.is_some_and(|x| x <= first)
+    {
+        return Err(corrupt("table bounds"));
+    }
+    let mut bytes = vec![0; end - start];
+    read(offset + start as u64, &mut bytes)?;
+    let mut found = false;
+    walk_block(&bytes, Some(first), block_ids(count, b), next, limit, |x| {
+        found = x == id;
+        x < id
+    })?;
+    Ok(found)
+}
+
+/// Block table of a posting: (first id, byte offset) per block. A short list
+/// has one block at offset 0 whose first id is not known until decoded.
+pub(crate) fn read_table(
+    mut read: impl FnMut(u64, &mut [u8]) -> Result<()>,
+    offset: u64,
+    len: u32,
+    count: u32,
+) -> Result<Vec<(u32, u32)>> {
+    let table = table_len(count);
+    if count == 0 || (len as usize) < table + blocks(count) {
+        return Err(corrupt("header"));
+    }
+    if table == 0 {
+        return Ok(vec![(0, 0)]);
+    }
+    let data_len = len as usize - table;
+    let mut bytes = vec![0; table];
+    read(offset + data_len as u64, &mut bytes)?;
+    let entries: Vec<(u32, u32)> = bytes
+        .as_chunks::<ENTRY>()
+        .0
+        .iter()
+        .map(|e| {
+            (
+                u32::from_le_bytes(e[..4].try_into().unwrap()),
+                u32::from_le_bytes(e[4..].try_into().unwrap()),
+            )
+        })
+        .collect();
+    let ordered = entries[0].1 == 0
+        && entries
+            .windows(2)
+            .all(|w| w[0].0 < w[1].0 && w[0].1 < w[1].1)
+        && (entries[entries.len() - 1].1 as usize) < data_len;
+    if !ordered {
+        return Err(corrupt("table order"));
+    }
+    Ok(entries)
+}
+
+/// Block that may hold `id`: the last whose first id is <= `id`.
+pub(crate) fn block_for(table: &[(u32, u32)], count: u32, id: u32) -> Option<usize> {
+    if count as usize <= BLOCK {
+        return Some(0);
+    }
+    let after = table.partition_point(|e| e.0 <= id);
+    after.checked_sub(1)
+}
+
+/// Decode block `b` of a posting into `out`, fully validated.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn read_block(
+    mut read: impl FnMut(u64, &mut [u8]) -> Result<()>,
+    offset: u64,
+    len: u32,
+    count: u32,
+    table: &[(u32, u32)],
+    b: usize,
+    limit: u32,
+    out: &mut Vec<u32>,
+) -> Result<()> {
+    let data_len = len as usize - table_len(count);
+    if b >= table.len() || table.len() != blocks(count) {
+        return Err(corrupt("block index"));
+    }
+    let start = table[b].1 as usize;
+    let end = table.get(b + 1).map_or(data_len, |e| e.1 as usize);
+    if start >= end || end > data_len {
+        return Err(corrupt("table bounds"));
+    }
+    let mut bytes = vec![0; end - start];
+    read(offset + start as u64, &mut bytes)?;
+    let named = (count as usize > BLOCK).then_some(table[b].0);
+    let next = table.get(b + 1).map(|e| e.0);
+    out.clear();
+    walk_block(&bytes, named, block_ids(count, b), next, limit, |id| {
+        out.push(id);
+        true
+    })
+}
+
+/// One block's ids in order until `visit` returns false; a block read to its
+/// end is fully validated (see `View::walk`).
+fn walk_block(
+    bytes: &[u8],
+    named: Option<u32>,
+    ids: usize,
+    next: Option<u32>,
+    limit: u32,
+    mut visit: impl FnMut(u32) -> bool,
+) -> Result<()> {
+    let mut at = 0;
+    let mut id = varint(bytes, &mut at)?;
+    if named.is_some_and(|named| named != id) || id >= limit {
+        return Err(corrupt("block first id"));
+    }
+    if !visit(id) {
+        return Ok(());
+    }
+    for _ in 1..ids {
+        let gap = varint(bytes, &mut at)?;
+        id = id
+            .checked_add(gap)
+            .filter(|&id| gap > 0 && id < limit)
+            .ok_or_else(|| corrupt("gap"))?;
+        if !visit(id) {
+            return Ok(());
+        }
+    }
+    if at != bytes.len() {
+        return Err(corrupt("block length"));
+    }
+    if next.is_some_and(|next| id >= next) {
+        return Err(corrupt("block order"));
+    }
+    Ok(())
+}
+
+/// Sequential reader of one posting through a small window. It decodes the
+/// blocks in order and ignores the table, which only serves random access;
+/// ids are validated (block starts, positive gaps, slot limit) and the data
+/// must end exactly at the table.
+pub(crate) struct Stream {
+    offset: u64,
+    data_end: u64,
+    count: u32,
+    consumed: u32,
+    previous: Option<u32>,
+    window: Vec<u8>,
+    start: u64,
+    filled: usize,
+}
+
+const STREAM_WINDOW: usize = 4096;
+
+impl Stream {
+    pub(crate) fn new(offset: u64, len: u32, count: u32) -> Result<Self> {
+        let table = table_len(count) as u64;
+        if count == 0 || u64::from(len) < table + blocks(count) as u64 {
+            return Err(corrupt("header"));
+        }
+        Ok(Self {
+            offset,
+            data_end: offset + u64::from(len) - table,
+            count,
+            consumed: 0,
+            previous: None,
+            window: vec![0; STREAM_WINDOW],
+            start: offset,
+            filled: 0,
+        })
+    }
+    pub(crate) fn next(
+        &mut self,
+        mut read: impl FnMut(u64, &mut [u8]) -> Result<()>,
+        limit: u32,
+    ) -> Result<Option<u32>> {
+        if self.consumed == self.count {
+            if self.offset != self.data_end {
+                return Err(corrupt("length"));
+            }
+            return Ok(None);
+        }
+        let left = self.data_end.saturating_sub(self.offset);
+        if left == 0 {
+            return Err(corrupt("length"));
+        }
+        let want = left.min(5);
+        if self.offset < self.start || self.offset + want > self.start + self.filled as u64 {
+            let n = left.min(self.window.len() as u64) as usize;
+            read(self.offset, &mut self.window[..n])?;
+            self.start = self.offset;
+            self.filled = n;
+        }
+        let from = (self.offset - self.start) as usize;
+        let mut at = 0;
+        let value = varint(&self.window[from..self.filled], &mut at)?;
+        self.offset += at as u64;
+        let id = if (self.consumed as usize).is_multiple_of(BLOCK) {
+            if self.previous.is_some_and(|p| p >= value) {
+                return Err(corrupt("block order"));
+            }
+            value
+        } else {
+            self.previous
+                .filter(|_| value > 0)
+                .and_then(|p| p.checked_add(value))
+                .ok_or_else(|| corrupt("gap"))?
+        };
+        if id >= limit {
+            return Err(corrupt("slot bounds"));
+        }
+        self.previous = Some(id);
+        self.consumed += 1;
+        Ok(Some(id))
+    }
+}
+
 fn blocks(count: u32) -> usize {
     (count as usize).div_ceil(BLOCK).max(1)
 }
@@ -471,5 +734,117 @@ mod tests {
         let mut bytes = Vec::new();
         encode(&short, &mut bytes).unwrap();
         assert_eq!(bytes.len(), 1 + 127 * 2);
+    }
+}
+
+#[cfg(test)]
+mod disk_tests {
+    use super::*;
+
+    fn reader(bytes: &[u8]) -> impl FnMut(u64, &mut [u8]) -> Result<()> + '_ {
+        move |at, out| {
+            let data = bytes
+                .get(at as usize..at as usize + out.len())
+                .ok_or_else(|| corrupt("cut"))?;
+            out.copy_from_slice(data);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn table_and_block_reads_cover_every_id_once() {
+        for len in [1usize, 128, 129, 1000] {
+            let ids: Vec<u32> = (0..len as u32).map(|n| n * 5 + 2).collect();
+            let mut bytes = vec![1u8; 11];
+            let offset = bytes.len() as u64;
+            encode(&ids, &mut bytes).unwrap();
+            let encoded = (bytes.len() as u64 - offset) as u32;
+            let limit = ids[ids.len() - 1] + 1;
+            let table = read_table(reader(&bytes), offset, encoded, len as u32).unwrap();
+            let mut all = Vec::new();
+            let mut block = Vec::new();
+            for b in 0..table.len() {
+                read_block(
+                    reader(&bytes),
+                    offset,
+                    encoded,
+                    len as u32,
+                    &table,
+                    b,
+                    limit,
+                    &mut block,
+                )
+                .unwrap();
+                all.extend_from_slice(&block);
+            }
+            assert_eq!(all, ids);
+            for probe in 0..limit + 2 {
+                let found = block_for(&table, len as u32, probe).is_some_and(|b| {
+                    read_block(
+                        reader(&bytes),
+                        offset,
+                        encoded,
+                        len as u32,
+                        &table,
+                        b,
+                        limit,
+                        &mut block,
+                    )
+                    .unwrap();
+                    block.binary_search(&probe).is_ok()
+                });
+                assert_eq!(
+                    found,
+                    ids.binary_search(&probe).is_ok(),
+                    "len {len} probe {probe}"
+                );
+            }
+            // A table entry moved out of order is corrupt.
+            if table.len() > 1 {
+                let mut bad = bytes.clone();
+                let at = offset as usize + encoded as usize - table_len(len as u32);
+                for i in 0..8 {
+                    bad.swap(at + i, at + 8 + i);
+                }
+                assert!(read_table(reader(&bad), offset, encoded, len as u32).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn disk_contains_and_stream_match_the_list() {
+        for len in [1usize, 5, 128, 129, 700, 5000] {
+            let ids: Vec<u32> = (0..len as u32).map(|n| n * 7 + (n % 3)).collect();
+            let mut bytes = vec![9u8; 33];
+            let offset = bytes.len() as u64;
+            encode(&ids, &mut bytes).unwrap();
+            let encoded = (bytes.len() as u64 - offset) as u32;
+            bytes.extend_from_slice(&[7u8; 20]);
+            let limit = ids[ids.len() - 1] + 1;
+            let mut stream = Stream::new(offset, encoded, len as u32).unwrap();
+            let mut out = Vec::new();
+            while let Some(id) = stream.next(reader(&bytes), limit).unwrap() {
+                out.push(id);
+            }
+            assert_eq!(out, ids);
+            for probe in (0..limit + 3).step_by(5) {
+                assert_eq!(
+                    contains_at(reader(&bytes), offset, encoded, len as u32, limit, probe).unwrap(),
+                    ids.binary_search(&probe).is_ok(),
+                    "len {len} probe {probe}"
+                );
+            }
+            // A wrong length or count is corrupt, never a panic.
+            for (bad_len, bad_count) in [(encoded - 1, len as u32), (encoded, len as u32 + 1)] {
+                let Ok(mut stream) = Stream::new(offset, bad_len, bad_count) else {
+                    continue;
+                };
+                let mut result = Ok(Some(0));
+                while let Ok(Some(_)) = result {
+                    result = stream.next(reader(&bytes), limit);
+                }
+                assert!(result.is_err());
+            }
+        }
     }
 }

@@ -100,18 +100,25 @@ impl Spills {
         offset: &mut u64,
     ) -> Result<Vec<(Term, u64, u32)>> {
         let mut result = Vec::new();
-        self.merge_with(writer, offset, |term, start, count| {
+        self.merge_with(writer, offset, false, |term, start, count, _| {
             result.push((term, start, count));
             Ok(())
         })?;
         Ok(result)
     }
+    /// Merge spilled lists into `writer`; `emit` gets each term's start,
+    /// id count and encoded byte length. `packed` writes SEG06 postings.
     pub fn merge_with(
         &mut self,
         writer: &mut impl Write,
         offset: &mut u64,
-        mut emit: impl FnMut(Term, u64, u32) -> Result<()>,
+        packed: bool,
+        mut emit: impl FnMut(Term, u64, u32, u32) -> Result<()>,
     ) -> Result<()> {
+        #[cfg(not(feature = "experimental-compressed-postings"))]
+        if packed {
+            return Err(Error::Invalid("packed postings are not compiled in".into()));
+        }
         self.flush()?;
         #[cfg(feature = "bounded-engine")]
         bounded::collapse(self)?;
@@ -136,12 +143,21 @@ impl Spills {
             let start = *offset;
             let mut count = 0u32;
             let mut previous = None;
+            #[cfg(feature = "experimental-compressed-postings")]
+            let mut encoder = crate::segment::packed_postings::Encoder::default();
             for n in same {
                 let reader = &mut readers[n];
                 count = count
                     .checked_add(reader.remaining)
                     .ok_or_else(|| Error::Invalid("posting count overflow".into()))?;
                 copy_ids(reader, &mut previous, |bytes| {
+                    #[cfg(feature = "experimental-compressed-postings")]
+                    if packed {
+                        for id in bytes.as_chunks::<4>().0 {
+                            encoder.push(u32::from_le_bytes(*id), writer)?;
+                        }
+                        return Ok(());
+                    }
                     writer.write_all(bytes)?;
                     *offset += bytes.len() as u64;
                     Ok(())
@@ -150,7 +166,17 @@ impl Spills {
                     heap.push(Reverse((next, n)));
                 }
             }
-            emit(term, start, count)?;
+            #[cfg(feature = "experimental-compressed-postings")]
+            if packed {
+                let (written, len) = encoder.finish(writer)?;
+                if written != count {
+                    return Err(Error::Corrupt("spill packed posting count".into()));
+                }
+                *offset += u64::from(len);
+                emit(term, start, count, len)?;
+                continue;
+            }
+            emit(term, start, count, count * 4)?;
         }
         Ok(())
     }

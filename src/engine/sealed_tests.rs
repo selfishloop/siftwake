@@ -227,7 +227,7 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
         let mut db = Database::open_strict(&dir).unwrap();
         let mut state = 0x9e37_79b9_7f4a_7c15u64;
         let mut batch = Vec::new();
-        for n in 0..3000 {
+        for n in 0..9000 {
             let text = (0..30)
                 .map(|_| {
                     state ^= state << 13;
@@ -328,7 +328,7 @@ fn damaged_stale_or_unknown_seals_fall_back_to_strict_open() {
             "unknown version",
             Box::new(|p, b| {
                 let mut b = b.to_vec();
-                b[8] = 2;
+                b[8] = 99;
                 // A valid checksum: only the version is wrong.
                 let n = b.len() - 4;
                 let c = crate::format::crc(&b[..n]);
@@ -447,9 +447,10 @@ fn seals_of_merged_runs_are_reclaimed() {
     let before = files(&dir, ".seal.idx");
     assert!(before.len() >= 2);
     {
+        // maintain_idle merges every eligible group and reports reclaim
+        // errors, unlike the best-effort cleanup after a publication.
         let mut db = Database::open_strict(&dir).unwrap();
-        db.compact().unwrap();
-        db.wait_for_compaction().unwrap();
+        db.maintain_idle().unwrap();
     }
     drop(Database::open_strict(&dir).unwrap());
     assert!(

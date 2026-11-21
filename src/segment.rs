@@ -805,6 +805,8 @@ struct Directory {
 pub(crate) struct Builder {
     #[cfg(feature = "bounded-engine")]
     source_references: bool,
+    /// Writes SEG06 packed postings (source-referencing layout only).
+    packed: bool,
     temporary: PathBuf,
     target: PathBuf,
     writer: Option<BufWriter<File>>,
@@ -873,7 +875,13 @@ impl Builder {
             .open(&temporary)?;
         let mut writer = BufWriter::with_capacity(8 * 1024, file);
         #[cfg(feature = "bounded-engine")]
-        let magic = if source_references {
+        let packed = source_references && cfg!(feature = "experimental-compressed-postings");
+        #[cfg(not(feature = "bounded-engine"))]
+        let packed = false;
+        #[cfg(feature = "bounded-engine")]
+        let magic = if packed {
+            compact::PACKED_MAGIC
+        } else if source_references {
             compact::MAGIC
         } else {
             MAGIC
@@ -887,6 +895,7 @@ impl Builder {
         Ok(Self {
             #[cfg(feature = "bounded-engine")]
             source_references,
+            packed,
             #[cfg(feature = "experimental-write-buffer-budget")]
             _write_lease: write_lease,
             #[cfg(feature = "bounded-engine")]
@@ -1050,10 +1059,22 @@ impl Builder {
         #[cfg(feature = "bounded-engine")]
         let postings = {
             let mut postings = posting_output(&self.temporary)?;
-            self.postings
-                .merge_with(writer, &mut self.offset, |t, start, count| {
-                    push_posting(&mut postings, t, Posting::raw(start, count))
-                })?;
+            self.postings.merge_with(
+                writer,
+                &mut self.offset,
+                self.packed,
+                |t, start, count, len| {
+                    push_posting(
+                        &mut postings,
+                        t,
+                        Posting {
+                            offset: start,
+                            count,
+                            len,
+                        },
+                    )
+                },
+            )?;
             postings
         };
         self.finish_directory(postings)
@@ -1074,6 +1095,7 @@ impl Builder {
                 inputs,
                 self.writer.as_mut().unwrap(),
                 &mut self.offset,
+                self.packed,
                 |t, p| push_posting(&mut postings, t, p),
             )?;
             postings
@@ -1118,6 +1140,22 @@ impl Builder {
                 return Err(Error::Corrupt("delta checkpoint dictionary order".into()));
             }
             let start = self.offset;
+            #[cfg_attr(not(feature = "experimental-compressed-postings"), allow(unused_mut))]
+            let mut posting = Posting::raw(start, count);
+            #[cfg(feature = "experimental-compressed-postings")]
+            if self.packed {
+                let writer = self.writer.as_mut().unwrap();
+                let mut encoder = packed_postings::Encoder::default();
+                for &id in &ids {
+                    encoder.push(id, writer)?;
+                }
+                let (_, len) = encoder.finish(writer)?;
+                self.offset += u64::from(len);
+                posting.len = len;
+                previous = Some(term.clone());
+                push_posting(&mut postings, term, posting)?;
+                return Ok(());
+            }
             // Bounded I/O scratch; one term's remapped IDs, no global posting copy.
             for chunk in ids.chunks(2048) {
                 let mut bytes = [0u8; 8192];
@@ -1129,7 +1167,7 @@ impl Builder {
                 self.offset += length as u64;
             }
             previous = Some(term.clone());
-            push_posting(&mut postings, term, Posting::raw(start, count))?;
+            push_posting(&mut postings, term, posting)?;
             Ok(())
         })?;
         self.finish_directory(postings)
@@ -1195,7 +1233,7 @@ impl Builder {
                     postings.count(),
                 )?;
                 self.records.write_binary_with(&mut sink, Some(&mut feed))?;
-                postings.write_binary(&mut sink)?;
+                postings.write_binary(&mut sink, self.packed)?;
                 return Ok(());
             }
             sink.write_all(b"{\"records\":")?;
@@ -1231,7 +1269,7 @@ impl Builder {
         writer.get_mut().seek(SeekFrom::Start(end))?;
         #[cfg(feature = "bounded-engine")]
         let footer_magic = if self.source_references {
-            compact::FOOTER
+            compact::footer(self.packed)
         } else {
             FOOTER
         };
@@ -1303,6 +1341,9 @@ pub(crate) struct DiskIndex {
     order: Option<order::OrderIndex>,
     #[cfg(feature = "bounded-engine")]
     compact_directory: bool,
+    /// SEG06: postings are packed (`packed_postings`), not raw u32.
+    #[cfg(feature = "bounded-engine")]
+    packed: bool,
     #[cfg(feature = "bounded-engine")]
     source_references: bool,
     #[cfg(feature = "bounded-engine")]
@@ -1326,6 +1367,55 @@ pub(crate) struct DiskIndex {
     pub bytes: u64,
     pub posting_entries: u64,
     live_records: usize,
+}
+
+/// Sequential ids of one posting: raw u32 pieces or a SEG06 stream.
+enum PostingIds {
+    Raw {
+        posting: Posting,
+        slot: u32,
+        previous: Option<u32>,
+        bytes: Vec<u8>,
+        at: usize,
+    },
+    #[cfg(feature = "experimental-compressed-postings")]
+    Packed(packed_postings::Stream),
+}
+impl PostingIds {
+    fn next(&mut self, index: &DiskIndex) -> Result<Option<u32>> {
+        match self {
+            Self::Raw {
+                posting,
+                slot,
+                previous,
+                bytes,
+                at,
+            } => {
+                if *at == bytes.len() {
+                    if *slot == posting.count {
+                        return Ok(None);
+                    }
+                    let n = (posting.count - *slot).min(1024) as usize;
+                    bytes.resize(n * 4, 0);
+                    index.read_at(posting.offset + u64::from(*slot) * 4, bytes)?;
+                    *slot += n as u32;
+                    *at = 0;
+                }
+                let id = u32::from_le_bytes(bytes[*at..*at + 4].try_into().unwrap());
+                *at += 4;
+                if id as usize >= index.len() || previous.is_some_and(|old| old >= id) {
+                    return Err(Error::Corrupt("invalid sorted posting list".into()));
+                }
+                *previous = Some(id);
+                Ok(Some(id))
+            }
+            #[cfg(feature = "experimental-compressed-postings")]
+            Self::Packed(stream) => {
+                let limit = u32::try_from(index.len()).unwrap_or(u32::MAX);
+                stream.next(|at, out| index.read_at(at, out), limit)
+            }
+        }
+    }
 }
 
 /// Source binding (checkpoint end, checkpoint CRC) recorded in an index header.
@@ -1505,7 +1595,9 @@ impl DiskIndex {
         let mut header = [0; HEADER_SIZE as usize];
         read_at(&file, 0, &mut header)?;
         #[cfg(feature = "bounded-engine")]
-        let compact_directory = &header[..8] == compact::MAGIC;
+        let layout = compact::layout(&header[..8]);
+        #[cfg(feature = "bounded-engine")]
+        let (compact_directory, packed) = (layout.is_some(), layout == Some(true));
         #[cfg(not(feature = "bounded-engine"))]
         let compact_directory = false;
         if &header[..8] != MAGIC && &header[..8] != LEGACY_MAGIC && !compact_directory {
@@ -1527,7 +1619,7 @@ impl DiskIndex {
         };
         #[cfg(feature = "bounded-engine")]
         let footer_magic = if compact_directory {
-            compact::FOOTER
+            compact::footer(packed)
         } else {
             footer_magic
         };
@@ -1588,6 +1680,8 @@ impl DiskIndex {
                 #[cfg(feature = "bounded-engine")]
                 compact_directory,
                 #[cfg(feature = "bounded-engine")]
+                packed,
+                #[cfg(feature = "bounded-engine")]
                 source_references,
                 #[cfg(feature = "bounded-engine")]
                 payload_source: None,
@@ -1627,6 +1721,8 @@ impl DiskIndex {
                 order: None,
                 #[cfg(feature = "bounded-engine")]
                 compact_directory,
+                #[cfg(feature = "bounded-engine")]
+                packed,
                 #[cfg(feature = "bounded-engine")]
                 source_references,
                 #[cfg(feature = "bounded-engine")]
@@ -2523,6 +2619,49 @@ impl DiskIndex {
             })
             .collect()
     }
+    /// Sequential ids of `p`, raw or packed, validated as they are read.
+    fn posting_stream(&self, p: Posting) -> Result<PostingIds> {
+        #[cfg(feature = "experimental-compressed-postings")]
+        if self.packed {
+            return Ok(PostingIds::Packed(packed_postings::Stream::new(
+                p.offset, p.len, p.count,
+            )?));
+        }
+        if p.len != p.count.wrapping_mul(4) {
+            return Err(Error::Corrupt("raw posting length".into()));
+        }
+        Ok(PostingIds::Raw {
+            posting: p,
+            slot: 0,
+            previous: None,
+            bytes: Vec::new(),
+            at: 0,
+        })
+    }
+    /// Every id of `p`, raw (SEG04/SEG05) or packed (SEG06), validated.
+    fn posting_ids(&self, p: Posting, out: &mut Vec<u32>) -> Result<()> {
+        let mut bytes = vec![0; p.len as usize];
+        self.read_at(p.offset, &mut bytes)?;
+        #[cfg(feature = "experimental-compressed-postings")]
+        if self.packed {
+            let limit = u32::try_from(self.len()).unwrap_or(u32::MAX);
+            return packed_postings::View::new(&bytes, p.count, limit)?.decode(out);
+        }
+        if p.len != p.count.wrapping_mul(4) {
+            return Err(Error::Corrupt("raw posting length".into()));
+        }
+        out.clear();
+        let mut previous = None;
+        for chunk in bytes.as_chunks::<4>().0 {
+            let id = u32::from_le_bytes(*chunk);
+            if id as usize >= self.len() || previous.is_some_and(|old| old >= id) {
+                return Err(Error::Corrupt("invalid sorted posting list".into()));
+            }
+            previous = Some(id);
+            out.push(id);
+        }
+        Ok(())
+    }
     fn id_at(&self, p: Posting, slot: u32) -> Result<u32> {
         #[cfg(feature = "diagnostic-timing")]
         let _probe = crate::timing::span("query.posting_probe");
@@ -2538,6 +2677,18 @@ impl DiskIndex {
         // A sorted, unique posting covering all record IDs needs no disk probe.
         if p.count as usize == self.live_records {
             return Ok(true);
+        }
+        #[cfg(feature = "experimental-compressed-postings")]
+        if self.packed {
+            let limit = u32::try_from(self.len()).unwrap_or(u32::MAX);
+            return packed_postings::contains_at(
+                |at, bytes| self.read_at(at, bytes),
+                p.offset,
+                p.len,
+                p.count,
+                limit,
+                id,
+            );
         }
         let (mut lo, mut hi) = (0, p.count);
         while lo < hi {
@@ -2563,18 +2714,10 @@ impl DiskIndex {
         #[cfg(feature = "diagnostic-timing")]
         let _read = crate::timing::span("query.posting_cache_read");
         let mut ids = vec![];
+        let mut one = Vec::new();
         for &p in group {
-            let mut bytes = vec![0; p.count as usize * 4];
-            self.read_at(p.offset, &mut bytes)?;
-            let mut previous = None;
-            for chunk in bytes.as_chunks::<4>().0 {
-                let id = u32::from_le_bytes(*chunk);
-                if id as usize >= self.len() || previous.is_some_and(|old| old >= id) {
-                    return Err(Error::Corrupt("invalid small posting list".into()));
-                }
-                previous = Some(id);
-                ids.push(id);
-            }
+            self.posting_ids(p, &mut one)?;
+            ids.extend_from_slice(&one);
         }
         ids.sort_unstable();
         ids.dedup();
@@ -2829,114 +2972,99 @@ impl DiskIndex {
         let mut text_cursor = paged::TextCursor::default();
         // Stream the smallest posting group in blocks; no full list hydration.
         let mut matched = vec![];
-        let mut buffer = [0; 4096];
         for &p in &groups[0] {
-            let mut slot = 0;
-            let mut previous = None;
-            while slot < p.count {
-                let count = (p.count - slot).min((buffer.len() / 4) as u32);
-                self.read_at(
-                    p.offset + slot as u64 * 4,
-                    &mut buffer[..count as usize * 4],
-                )?;
-                for bytes in buffer[..count as usize * 4].as_chunks::<4>().0 {
-                    let id = u32::from_le_bytes(*bytes);
-                    if id as usize >= self.len() || previous.is_some_and(|old| old >= id) {
-                        return Err(Error::Corrupt("invalid sorted posting list".into()));
-                    }
-                    previous = Some(id);
+            let mut ids = self.posting_stream(p)?;
+            while let Some(id) = ids.next(self)? {
+                #[cfg(feature = "diagnostic-timing")]
+                {
+                    work.seed_ids += 1;
+                }
+                if hidden(id) {
                     #[cfg(feature = "diagnostic-timing")]
                     {
-                        work.seed_ids += 1;
+                        work.hidden_skipped += 1;
                     }
-                    if hidden(id) {
-                        #[cfg(feature = "diagnostic-timing")]
-                        {
-                            work.hidden_skipped += 1;
-                        }
-                        continue;
-                    }
-                    if self.deleted(id) {
-                        #[cfg(feature = "diagnostic-timing")]
-                        {
-                            work.deleted_skipped += 1;
-                        }
-                        continue;
-                    }
-                    #[cfg(feature = "diagnostic-timing")]
-                    let intersection_start = std::time::Instant::now();
-                    let mut include = true;
-                    for (group, cached) in groups[1..].iter().zip(&cached) {
-                        let found = if let Some(ids) = cached {
-                            ids.binary_search(&id).is_ok()
-                        } else {
-                            posting_pages.contains_group(self, group, id)?
-                        };
-                        if !found {
-                            include = false;
-                            break;
-                        }
-                    }
+                    continue;
+                }
+                if self.deleted(id) {
                     #[cfg(feature = "diagnostic-timing")]
                     {
-                        work.visible += 1;
-                        work.intersection_ns += intersection_start.elapsed().as_nanos() as u64;
+                        work.deleted_skipped += 1;
                     }
-                    if include && verification_terms.len() != terms.len() {
-                        #[cfg(feature = "diagnostic-timing")]
-                        {
-                            work.covered += 1;
-                        }
+                    continue;
+                }
+                #[cfg(feature = "diagnostic-timing")]
+                let intersection_start = std::time::Instant::now();
+                let mut include = true;
+                for (group, cached) in groups[1..].iter().zip(&cached) {
+                    let found = if let Some(ids) = cached {
+                        ids.binary_search(&id).is_ok()
+                    } else {
+                        posting_pages.contains_group(self, group, id)?
+                    };
+                    if !found {
+                        include = false;
+                        break;
                     }
-                    if include && !verification_terms.is_empty() {
-                        #[cfg(feature = "diagnostic-timing")]
-                        let _candidate = crate::timing::span("query.candidate_verify");
-                        #[cfg(feature = "diagnostic-timing")]
-                        {
-                            work.candidates += 1;
-                        }
-                        #[cfg(feature = "experimental-rkyv-payload")]
-                        let overlay_match = self.benchmark_matches(
+                }
+                #[cfg(feature = "diagnostic-timing")]
+                {
+                    work.visible += 1;
+                    work.intersection_ns += intersection_start.elapsed().as_nanos() as u64;
+                }
+                if include && verification_terms.len() != terms.len() {
+                    #[cfg(feature = "diagnostic-timing")]
+                    {
+                        work.covered += 1;
+                    }
+                }
+                if include && !verification_terms.is_empty() {
+                    #[cfg(feature = "diagnostic-timing")]
+                    let _candidate = crate::timing::span("query.candidate_verify");
+                    #[cfg(feature = "diagnostic-timing")]
+                    {
+                        work.candidates += 1;
+                    }
+                    #[cfg(feature = "experimental-rkyv-payload")]
+                    let overlay_match = self.benchmark_matches(
+                        id,
+                        &mut text_scratch,
+                        &verification_terms,
+                        &mut folded_content,
+                        &mut folded_bytes,
+                    )?;
+                    #[cfg(not(feature = "experimental-rkyv-payload"))]
+                    let overlay_match: Option<bool> = None;
+                    if let Some(result) = overlay_match {
+                        include = result;
+                    } else if self.binary_payload {
+                        include = self.binary_matches(
                             id,
                             &mut text_scratch,
                             &verification_terms,
                             &mut folded_content,
                             &mut folded_bytes,
                         )?;
-                        #[cfg(not(feature = "experimental-rkyv-payload"))]
-                        let overlay_match: Option<bool> = None;
-                        if let Some(result) = overlay_match {
-                            include = result;
-                        } else if self.binary_payload {
-                            include = self.binary_matches(
-                                id,
-                                &mut text_scratch,
-                                &verification_terms,
-                                &mut folded_content,
-                                &mut folded_bytes,
-                            )?;
-                        } else {
-                            #[cfg(feature = "experimental-paged-metadata")]
-                            let d = self.read_text_document(id, &mut text_cursor)?.document;
-                            #[cfg(not(feature = "experimental-paged-metadata"))]
-                            let d = self.read_document(id)?.document;
-                            include = text_scratch.matches(
-                                &d,
-                                &verification_terms,
-                                &mut folded_content,
-                                &mut folded_bytes,
-                            );
-                        }
-                    }
-                    if include {
-                        #[cfg(feature = "diagnostic-timing")]
-                        {
-                            work.accepted += 1;
-                        }
-                        matched.push(id);
+                    } else {
+                        #[cfg(feature = "experimental-paged-metadata")]
+                        let d = self.read_text_document(id, &mut text_cursor)?.document;
+                        #[cfg(not(feature = "experimental-paged-metadata"))]
+                        let d = self.read_document(id)?.document;
+                        include = text_scratch.matches(
+                            &d,
+                            &verification_terms,
+                            &mut folded_content,
+                            &mut folded_bytes,
+                        );
                     }
                 }
-                slot += count;
+                if include {
+                    #[cfg(feature = "diagnostic-timing")]
+                    {
+                        work.accepted += 1;
+                    }
+                    matched.push(id);
+                }
             }
         }
         matched.sort_unstable();
@@ -3179,123 +3307,108 @@ impl DiskIndex {
         let mut text_cursor = paged::TextCursor::default();
         // Stream the smallest posting group in blocks; no full list hydration.
         let mut total = 0;
-        let mut buffer = [0; 4096];
         for (n, &p) in groups[0].iter().enumerate() {
-            let mut slot = 0;
-            let mut previous = None;
-            while slot < p.count {
-                let count = (p.count - slot).min((buffer.len() / 4) as u32);
-                self.read_at(
-                    p.offset + slot as u64 * 4,
-                    &mut buffer[..count as usize * 4],
-                )?;
-                for bytes in buffer[..count as usize * 4].as_chunks::<4>().0 {
-                    let id = u32::from_le_bytes(*bytes);
-                    if id as usize >= self.len() || previous.is_some_and(|old| old >= id) {
-                        return Err(Error::Corrupt("invalid sorted posting list".into()));
-                    }
-                    previous = Some(id);
+            let mut ids = self.posting_stream(p)?;
+            while let Some(id) = ids.next(self)? {
+                #[cfg(feature = "diagnostic-timing")]
+                {
+                    work.seed_ids += 1;
+                }
+                if hidden(id) {
                     #[cfg(feature = "diagnostic-timing")]
                     {
-                        work.seed_ids += 1;
+                        work.hidden_skipped += 1;
                     }
-                    if hidden(id) {
-                        #[cfg(feature = "diagnostic-timing")]
-                        {
-                            work.hidden_skipped += 1;
-                        }
-                        continue;
-                    }
-                    if self.deleted(id) {
-                        #[cfg(feature = "diagnostic-timing")]
-                        {
-                            work.deleted_skipped += 1;
-                        }
-                        continue;
-                    }
-                    #[cfg(feature = "diagnostic-timing")]
-                    let intersection_start = std::time::Instant::now();
-                    let mut include = true;
-                    for (group, cached) in groups[1..].iter().zip(&cached) {
-                        let found = if let Some(ids) = cached {
-                            ids.binary_search(&id).is_ok()
-                        } else {
-                            posting_pages.contains_group(self, group, id)?
-                        };
-                        if !found {
-                            include = false;
-                            break;
-                        }
-                    }
+                    continue;
+                }
+                if self.deleted(id) {
                     #[cfg(feature = "diagnostic-timing")]
                     {
-                        work.visible += 1;
-                        work.intersection_ns += intersection_start.elapsed().as_nanos() as u64;
+                        work.deleted_skipped += 1;
                     }
-                    if include && verification_terms.len() != terms.len() {
-                        #[cfg(feature = "diagnostic-timing")]
-                        {
-                            work.covered += 1;
-                        }
+                    continue;
+                }
+                #[cfg(feature = "diagnostic-timing")]
+                let intersection_start = std::time::Instant::now();
+                let mut include = true;
+                for (group, cached) in groups[1..].iter().zip(&cached) {
+                    let found = if let Some(ids) = cached {
+                        ids.binary_search(&id).is_ok()
+                    } else {
+                        posting_pages.contains_group(self, group, id)?
+                    };
+                    if !found {
+                        include = false;
+                        break;
                     }
-                    if include && !verification_terms.is_empty() {
-                        #[cfg(feature = "diagnostic-timing")]
-                        let _candidate = crate::timing::span("query.candidate_verify");
-                        #[cfg(feature = "diagnostic-timing")]
-                        {
-                            work.candidates += 1;
-                        }
-                        #[cfg(feature = "experimental-rkyv-payload")]
-                        let overlay_match = self.benchmark_matches(
+                }
+                #[cfg(feature = "diagnostic-timing")]
+                {
+                    work.visible += 1;
+                    work.intersection_ns += intersection_start.elapsed().as_nanos() as u64;
+                }
+                if include && verification_terms.len() != terms.len() {
+                    #[cfg(feature = "diagnostic-timing")]
+                    {
+                        work.covered += 1;
+                    }
+                }
+                if include && !verification_terms.is_empty() {
+                    #[cfg(feature = "diagnostic-timing")]
+                    let _candidate = crate::timing::span("query.candidate_verify");
+                    #[cfg(feature = "diagnostic-timing")]
+                    {
+                        work.candidates += 1;
+                    }
+                    #[cfg(feature = "experimental-rkyv-payload")]
+                    let overlay_match = self.benchmark_matches(
+                        id,
+                        &mut text_scratch,
+                        &verification_terms,
+                        &mut folded_content,
+                        &mut folded_bytes,
+                    )?;
+                    #[cfg(not(feature = "experimental-rkyv-payload"))]
+                    let overlay_match: Option<bool> = None;
+                    if let Some(result) = overlay_match {
+                        include = result;
+                    } else if self.binary_payload {
+                        include = self.binary_matches_with_capture(
                             id,
                             &mut text_scratch,
                             &verification_terms,
                             &mut folded_content,
                             &mut folded_bytes,
+                            capture,
                         )?;
-                        #[cfg(not(feature = "experimental-rkyv-payload"))]
-                        let overlay_match: Option<bool> = None;
-                        if let Some(result) = overlay_match {
-                            include = result;
-                        } else if self.binary_payload {
-                            include = self.binary_matches_with_capture(
-                                id,
-                                &mut text_scratch,
-                                &verification_terms,
-                                &mut folded_content,
-                                &mut folded_bytes,
-                                capture,
-                            )?;
-                        } else {
-                            #[cfg(feature = "experimental-paged-metadata")]
-                            let d = self.read_text_document(id, &mut text_cursor)?.document;
-                            #[cfg(not(feature = "experimental-paged-metadata"))]
-                            let d = self.read_document(id)?.document;
-                            include = text_scratch.matches(
-                                &d,
-                                &verification_terms,
-                                &mut folded_content,
-                                &mut folded_bytes,
-                            );
-                        }
-                    }
-                    if include {
-                        #[cfg(feature = "diagnostic-timing")]
-                        {
-                            work.accepted += 1;
-                        }
-                        if COUNT {
-                            total += 1;
-                        }
-                        emit(id, n);
-                        if let Some(count) = fast_total
-                            && total >= capture_limit
-                        {
-                            return Ok(count);
-                        }
+                    } else {
+                        #[cfg(feature = "experimental-paged-metadata")]
+                        let d = self.read_text_document(id, &mut text_cursor)?.document;
+                        #[cfg(not(feature = "experimental-paged-metadata"))]
+                        let d = self.read_document(id)?.document;
+                        include = text_scratch.matches(
+                            &d,
+                            &verification_terms,
+                            &mut folded_content,
+                            &mut folded_bytes,
+                        );
                     }
                 }
-                slot += count;
+                if include {
+                    #[cfg(feature = "diagnostic-timing")]
+                    {
+                        work.accepted += 1;
+                    }
+                    if COUNT {
+                        total += 1;
+                    }
+                    emit(id, n);
+                    if let Some(count) = fast_total
+                        && total >= capture_limit
+                    {
+                        return Ok(count);
+                    }
+                }
             }
         }
         Ok(fast_total.unwrap_or(total))

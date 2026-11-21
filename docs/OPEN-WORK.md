@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+21 Kasım — SEG06, 2. aşama: bayrak açıkken yeni run'lar sıkıştırılmış posting
+yazıyor, tüm okuma yolları ve merge SEG05/SEG06 okuyor. 50k tek koşu: disk
+308,3 → 229,5 MB, indeks 133,3 → 54,5 MB. Blok önbelleğiyle nadir AND SEG05'in
+%5 üstünde (önbelleksiz 2×). Ingest ve p95'te küçük artış olabilir: 8 kollu
+ölçüm, 41 sorgu p95 ve karışık sürüm testleri açık. [Not](COMPRESSED-POSTINGS-STAGE2-20261121.md)
+
 21 Kasım — Sıkıştırılmış posting (SEG06), 1. aşama: yalnız kodlayıcı,
 opt-in. 40 run'lık slotta posting'ler indeksin %81'i; 190,0 → 52,9 MB
 (−%72), indeks tahmini 235 → ~98 MB. Tam çözme 3,5 ns/id (ham 2,1), konumla

@@ -24,7 +24,10 @@ impl Postings {
         })
     }
     pub fn push(&mut self, term: Term, posting: Posting) -> Result<()> {
-        let bytes = serde_json::to_vec(&(term, posting))?;
+        // JSON keeps the unchanged {offset, count} form; the encoded byte
+        // length follows it and is covered by the entry checksum.
+        let mut bytes = serde_json::to_vec(&(term, posting))?;
+        bytes.extend_from_slice(&posting.len.to_le_bytes());
         if bytes.len() > MAX_DIRECTORY as usize {
             return Err(Error::Invalid("posting directory entry limit".into()));
         }
@@ -41,7 +44,7 @@ impl Postings {
             if n != 0 {
                 output.write_all(b",")?;
             }
-            output.write_all(bytes)?;
+            output.write_all(json(bytes)?)?;
             Ok(())
         })?;
         output.write_all(b"]")?;
@@ -50,10 +53,14 @@ impl Postings {
     pub fn count(&self) -> usize {
         self.count
     }
-    pub fn write_binary(&mut self, output: &mut impl Write) -> Result<()> {
+    pub fn write_binary(&mut self, output: &mut impl Write, packed: bool) -> Result<()> {
         self.drain(|_, bytes| {
-            let (term, posting) = serde_json::from_slice(bytes)?;
-            super::compact::write_posting(output, &term, posting)
+            let (term, mut posting): (Term, Posting) = serde_json::from_slice(json(bytes)?)?;
+            posting.len = u32::from_le_bytes(bytes[bytes.len() - 4..].try_into().unwrap());
+            if !packed && posting.len != posting.count.wrapping_mul(4) {
+                return Err(Error::Corrupt("posting spool length".into()));
+            }
+            super::compact::write_posting(output, &term, posting, packed)
         })
     }
     fn drain(&mut self, mut accept: impl FnMut(usize, &[u8]) -> Result<()>) -> Result<()> {
@@ -84,6 +91,14 @@ impl Postings {
         }
         Ok(())
     }
+}
+/// The JSON part of a spooled entry (its last four bytes are the length).
+fn json(bytes: &[u8]) -> Result<&[u8]> {
+    bytes
+        .len()
+        .checked_sub(4)
+        .map(|n| &bytes[..n])
+        .ok_or_else(|| Error::Corrupt("posting spool entry".into()))
 }
 impl Drop for Postings {
     fn drop(&mut self) {

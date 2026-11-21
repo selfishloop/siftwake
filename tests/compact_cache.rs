@@ -2,6 +2,13 @@
 use siftwake::{Database, Document, IndexCacheLayout as Layout, Key, Mutation, Query};
 use std::{collections::BTreeMap, path::PathBuf};
 
+/// Header and footer magic of a default native index: SEG06 with packed
+/// postings when that experimental feature is compiled in, else SEG05.
+const NATIVE: (&[u8; 8], &[u8; 8]) = if cfg!(feature = "experimental-compressed-postings") {
+    (b"FDBSEG06", b"FDBEND06")
+} else {
+    (b"FDBSEG05", b"FDBEND05")
+};
 struct Temp(PathBuf);
 impl Temp {
     fn new() -> Self {
@@ -113,14 +120,17 @@ fn source_files(temp: &Temp) -> Vec<(PathBuf, Vec<u8>)> {
 
 fn assert_references(path: &std::path::Path) {
     let bytes = std::fs::read(path).unwrap();
-    assert_eq!(&bytes[..8], b"FDBSEG05");
+    assert_eq!(&bytes[..8], NATIVE.0);
     let footer = bytes.len() - 32;
-    assert_eq!(&bytes[footer..footer + 8], b"FDBEND05");
+    assert_eq!(&bytes[footer..footer + 8], NATIVE.1);
     let directory = u64::from_le_bytes(bytes[footer + 8..footer + 16].try_into().unwrap()) as usize;
     assert_eq!(&bytes[directory..directory + 8], b"FDBDIC01");
     assert_eq!(bytes[directory + 8], 1);
-    // The entire data area consists of u32 posting IDs, no OFF1 payload copy.
-    assert_eq!((directory - 28) % 4, 0);
+    // The entire data area consists of posting IDs (u32, or packed in
+    // SEG06), no OFF1 payload copy.
+    if !cfg!(feature = "experimental-compressed-postings") {
+        assert_eq!((directory - 28) % 4, 0);
+    }
     assert!(!bytes[28..directory].windows(4).any(|w| w == b"OFF1"));
 }
 

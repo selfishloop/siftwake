@@ -9,6 +9,14 @@ use std::{
 };
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
+/// Header and footer magic of a default native index: SEG06 with packed
+/// postings when that experimental feature is compiled in, else SEG05.
+#[allow(dead_code)]
+const NATIVE: (&[u8; 8], &[u8; 8]) = if cfg!(feature = "experimental-compressed-postings") {
+    (b"FDBSEG06", b"FDBEND06")
+} else {
+    (b"FDBSEG05", b"FDBEND05")
+};
 struct Temp(PathBuf);
 impl Temp {
     fn new() -> Self {
@@ -71,7 +79,7 @@ fn native_binary_roundtrip_versions_queries_and_cache_rebuild() {
     assert!(raw.windows(4).any(|w| w == b"OFF1"));
     let idx = source.with_extension("idx");
     #[cfg(feature = "bounded-engine")]
-    assert_eq!(&fs::read(&idx).unwrap()[..8], b"FDBSEG05");
+    assert_eq!(&fs::read(&idx).unwrap()[..8], NATIVE.0);
     #[cfg(not(feature = "bounded-engine"))]
     assert_eq!(&fs::read(&idx).unwrap()[..8], b"FDBSEG04");
     assert!(!fs::read_dir(&temp.0).unwrap().any(|e| {

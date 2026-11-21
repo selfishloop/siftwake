@@ -28,6 +28,58 @@ pub(super) struct Pages {
     pages: Vec<Page>,
     slots: BTreeMap<(u64, u32), usize>,
     hints: BTreeMap<u64, Hint>,
+    #[cfg(feature = "experimental-compressed-postings")]
+    packed: Blocks,
+}
+
+/// SEG06 counterpart of the pages: block tables and decoded 128-id blocks,
+/// least recently used out, within the same byte allowance.
+#[cfg(feature = "experimental-compressed-postings")]
+#[derive(Default)]
+struct Blocks {
+    limit: usize,
+    bytes: usize,
+    /// Posting offset -> (id count, table, last use).
+    tables: BTreeMap<u64, CachedTable>,
+    /// (posting offset, block) -> (ids, last use).
+    blocks: BTreeMap<(u64, u32), (Vec<u32>, u64)>,
+}
+/// Id count, (first id, byte offset) per block, last use.
+#[cfg(feature = "experimental-compressed-postings")]
+type CachedTable = (u32, Vec<(u32, u32)>, u64);
+#[cfg(feature = "experimental-compressed-postings")]
+const ENTRY_COST: usize = 96;
+#[cfg(feature = "experimental-compressed-postings")]
+impl Blocks {
+    fn evict(&mut self) {
+        while self.bytes > self.limit {
+            let table = self
+                .tables
+                .iter()
+                .min_by_key(|(_, v)| v.2)
+                .map(|(k, v)| (*k, v.2));
+            let block = self
+                .blocks
+                .iter()
+                .min_by_key(|(_, v)| v.1)
+                .map(|(k, v)| (*k, v.1));
+            match (table, block) {
+                (Some((k, t)), Some((_, b))) if t <= b => {
+                    let (_, entries, _) = self.tables.remove(&k).unwrap();
+                    self.bytes -= entries.len() * 8 + ENTRY_COST;
+                }
+                (_, Some((k, _))) => {
+                    let (ids, _) = self.blocks.remove(&k).unwrap();
+                    self.bytes -= ids.len() * 4 + ENTRY_COST;
+                }
+                (Some((k, _)), None) => {
+                    let (_, entries, _) = self.tables.remove(&k).unwrap();
+                    self.bytes -= entries.len() * 8 + ENTRY_COST;
+                }
+                (None, None) => return,
+            }
+        }
+    }
 }
 impl Pages {
     pub(super) fn empty() -> Self {
@@ -37,6 +89,8 @@ impl Pages {
             pages: Vec::new(),
             slots: BTreeMap::new(),
             hints: BTreeMap::new(),
+            #[cfg(feature = "experimental-compressed-postings")]
+            packed: Blocks::default(),
         }
     }
     pub(super) fn new(groups: &[Vec<Posting>], budget: &mut usize, records: usize) -> Self {
@@ -57,7 +111,56 @@ impl Pages {
             pages: Vec::new(),
             slots: BTreeMap::new(),
             hints: BTreeMap::new(),
+            #[cfg(feature = "experimental-compressed-postings")]
+            packed: Blocks {
+                limit: capacity * COST,
+                ..Blocks::default()
+            },
         }
+    }
+    /// Membership in a SEG06 posting through the cached table and block.
+    #[cfg(feature = "experimental-compressed-postings")]
+    fn packed_contains(&mut self, index: &DiskIndex, p: Posting, id: u32) -> Result<bool> {
+        use super::packed_postings::{block_for, read_block, read_table};
+        let limit = u32::try_from(index.len()).unwrap_or(u32::MAX);
+        let read = |at: u64, bytes: &mut [u8]| index.read_at(at, bytes);
+        self.clock = self.clock.saturating_add(1);
+        let clock = self.clock;
+        let cache = &mut self.packed;
+        match cache.tables.get_mut(&p.offset) {
+            Some((count, _, used)) => {
+                if *count != p.count {
+                    return Err(Error::Corrupt("posting cache identity mismatch".into()));
+                }
+                *used = clock;
+            }
+            None => {
+                let table = read_table(read, p.offset, p.len, p.count)?;
+                cache.bytes += table.len() * 8 + ENTRY_COST;
+                cache.tables.insert(p.offset, (p.count, table, clock));
+            }
+        }
+        let table = &cache.tables[&p.offset].1;
+        let Some(b) = block_for(table, p.count, id) else {
+            return Ok(false);
+        };
+        let key = (p.offset, b as u32);
+        if let Some((ids, used)) = cache.blocks.get_mut(&key) {
+            *used = clock;
+            #[cfg(feature = "diagnostic-timing")]
+            crate::timing::count("query.posting_block_hits", 1);
+            let found = ids.binary_search(&id).is_ok();
+            return Ok(found);
+        }
+        #[cfg(feature = "diagnostic-timing")]
+        let _span = crate::timing::span("query.posting_block_read");
+        let mut ids = Vec::new();
+        read_block(read, p.offset, p.len, p.count, table, b, limit, &mut ids)?;
+        let found = ids.binary_search(&id).is_ok();
+        cache.bytes += ids.len() * 4 + ENTRY_COST;
+        cache.blocks.insert(key, (ids, clock));
+        cache.evict();
+        Ok(found)
     }
     pub(super) fn contains_group(
         &mut self,
@@ -67,6 +170,16 @@ impl Pages {
     ) -> Result<bool> {
         if self.capacity == 0 {
             return index.group_contains(group, id);
+        }
+        // Pages hold raw u32 ids; packed postings cache tables and blocks.
+        #[cfg(feature = "experimental-compressed-postings")]
+        if index.packed {
+            for &p in group {
+                if p.count as usize == index.live_records || self.packed_contains(index, p, id)? {
+                    return Ok(true);
+                }
+            }
+            return Ok(false);
         }
         for &p in group {
             if p.count as usize == index.live_records {

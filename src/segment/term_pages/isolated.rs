@@ -46,8 +46,13 @@ mod tests {
         for i in 0..400 {
             let term = Term::Gram("şirket".into(), format!("東京{i:06}"));
             let start = bytes.len() as u64;
-            super::super::super::compact::write_posting(&mut bytes, &term, Posting::raw(offset, 1))
-                .unwrap();
+            super::super::super::compact::write_posting(
+                &mut bytes,
+                &term,
+                Posting::raw(offset, 1),
+                false,
+            )
+            .unwrap();
             push_fence(&mut fences, &term, start, bytes.len() as u64, 1).unwrap();
             bloom.add(&term);
         }

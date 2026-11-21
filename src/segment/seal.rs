@@ -14,7 +14,8 @@
 use super::*;
 
 const SEAL_MAGIC: &[u8; 8] = b"SWSEAL01";
-const VERSION: u32 = 1;
+/// 2: postings carry their encoded byte length (SEG06).
+const VERSION: u32 = 2;
 const HEADER: usize = 72;
 /// Seal and its JSON body stay small next to the index; bound the reader.
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
@@ -38,7 +39,8 @@ struct Body {
     collections: Vec<(String, String)>,
     universal: Vec<(String, String)>,
     universal_bytes: usize,
-    postings: Vec<(Term, Posting)>,
+    /// Term, raw form {offset, count}, encoded byte length.
+    postings: Vec<(Term, Posting, u32)>,
     live: usize,
     entries: u64,
     last: Option<Key>,
@@ -118,7 +120,11 @@ impl DiskIndex {
             collections: collections.to_vec(),
             universal,
             universal_bytes,
-            postings: self.postings.iter().map(|(t, p)| (t.clone(), *p)).collect(),
+            postings: self
+                .postings
+                .iter()
+                .map(|(t, p)| (t.clone(), *p, p.len))
+                .collect(),
             live: self.live_records,
             entries: self.posting_entries,
             last: last.cloned(),
@@ -253,7 +259,8 @@ impl DiskIndex {
         let size = binding.index_size;
         let mut header = [0; HEADER_SIZE as usize];
         read_at(&file, 0, &mut header)?;
-        let compact_directory = &header[..8] == compact::MAGIC;
+        let layout = compact::layout(&header[..8]);
+        let (compact_directory, packed) = (layout.is_some(), layout == Some(true));
         if &header[..8] != MAGIC && !compact_directory {
             return Err(Error::Corrupt("unsupported sealed segment format".into()));
         }
@@ -302,6 +309,7 @@ impl DiskIndex {
             #[cfg(feature = "experimental-mtime-order")]
             order: None,
             compact_directory,
+            packed,
             source_references,
             payload_source: None,
             covering: covering::Covering::new(&metadata).with_grams(universal),
@@ -315,7 +323,15 @@ impl DiskIndex {
             groups: Vec::new(),
             ids: String::new(),
             term_pages,
-            postings: sealed.body.postings.into_iter().collect(),
+            postings: sealed
+                .body
+                .postings
+                .into_iter()
+                .map(|(t, mut p, len)| {
+                    p.len = len;
+                    (t, p)
+                })
+                .collect(),
             sequence: binding.sequence,
             bytes,
             posting_entries: sealed.body.entries,

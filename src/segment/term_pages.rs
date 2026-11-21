@@ -199,6 +199,9 @@ fn strings(term: &Term) -> usize {
 pub(super) struct Pages {
     #[cfg(feature = "bounded-engine")]
     binary: bool,
+    /// SEG06 page entries carry each posting's byte length.
+    #[cfg(feature = "bounded-engine")]
+    packed: bool,
     file: File,
     fences: Vec<Fence>,
     pub collections: Vec<(String, String)>,
@@ -256,14 +259,17 @@ impl Pages {
         isolated::count(isolated::OWNER_CREATED, 1);
         fences.shrink_to_fit();
         #[cfg(feature = "bounded-engine")]
-        let binary = {
+        let (binary, packed) = {
             let mut magic = [0; 8];
             read_at(file, 0, &mut magic)?;
-            &magic == super::compact::MAGIC
+            let layout = super::compact::layout(&magic);
+            (layout.is_some(), layout == Some(true))
         };
         Ok(Self {
             #[cfg(feature = "bounded-engine")]
             binary,
+            #[cfg(feature = "bounded-engine")]
+            packed,
             file: file.try_clone()?,
             fences,
             collections,
@@ -314,7 +320,7 @@ impl Pages {
         let values: Vec<(Term, Posting)> = if binary {
             #[cfg(feature = "bounded-engine")]
             {
-                super::compact::decode_page(&raw[1..p.len + 1], p.count)?
+                super::compact::decode_page(&raw[1..p.len + 1], p.count, self.packed)?
             }
             #[cfg(not(feature = "bounded-engine"))]
             {
@@ -547,14 +553,17 @@ impl Pages {
         #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
         isolated::count(isolated::OWNER_CREATED, 1);
         #[cfg(feature = "bounded-engine")]
-        let binary = {
+        let (binary, packed) = {
             let mut magic = [0; 8];
             read_at(file, 0, &mut magic)?;
-            &magic == super::compact::MAGIC
+            let layout = super::compact::layout(&magic);
+            (layout.is_some(), layout == Some(true))
         };
         Ok(Self {
             #[cfg(feature = "bounded-engine")]
             binary,
+            #[cfg(feature = "bounded-engine")]
+            packed,
             file: file.try_clone()?,
             fences,
             collections,
