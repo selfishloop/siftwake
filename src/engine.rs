@@ -1867,9 +1867,31 @@ impl Database {
     /// Explicit full integrity pass, including sources verified earlier this session.
     /// Corrupt/missing derived indexes may be rebuilt; source bytes are never repaired.
     pub fn check_integrity(&self) -> Result<()> {
+        self.check_integrity_sealing(false)
+    }
+    /// Full check; with `seal`, a run without a seal gets one from the handle
+    /// this check has just opened strictly.
+    fn check_integrity_sealing(&self, seal: bool) -> Result<()> {
         self.healthy()?;
         for run in &self.runs {
-            let _verified = open_source(&self.dir, run.source.clone(), false)?;
+            let verified = open_source(&self.dir, run.source.clone(), false)?;
+            #[cfg(feature = "experimental-sealed-open")]
+            if seal && verified.source.kind == Kind::Run {
+                let path = verified
+                    .source
+                    .path(&self.dir, crate::segment::seal::SUFFIX);
+                // Best effort: a missing seal only means a strict next open.
+                if !path.exists()
+                    && verified
+                        .index
+                        .prepare_open_checks(&verified.source.path(&self.dir, "idx"))
+                        .is_ok()
+                {
+                    let _ = verified.index.write_seal(&path);
+                }
+            }
+            #[cfg(not(feature = "experimental-sealed-open"))]
+            let _ = (seal, verified);
             if let Some(state) = &run.deferred {
                 *state
                     .lock()
@@ -3317,7 +3339,8 @@ impl Database {
             },
         )?;
         self.refresh_snapshots()?;
-        self.check_integrity()?;
+        // The strict per-run check also seals runs that have no seal yet.
+        self.check_integrity_sealing(true)?;
         crate::reclaim::collect_open_temporaries(&self.dir)?;
         self.collect_obsolete()?;
         self.stats()

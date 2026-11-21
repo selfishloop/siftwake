@@ -469,3 +469,47 @@ fn seals_of_merged_runs_are_reclaimed() {
     drop(db);
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn maintain_idle_seals_every_live_run_and_check_integrity_writes_none() {
+    let dir = temp("maintain");
+    let model = build(&dir);
+    {
+        let db = Database::open_strict(&dir).unwrap();
+        db.check_integrity().unwrap();
+    }
+    assert!(
+        files(&dir, ".seal.idx").is_empty(),
+        "check_integrity writes no seal"
+    );
+    let runs = {
+        let mut db = Database::open_strict(&dir).unwrap();
+        let stats = db.maintain_idle().unwrap();
+        stats.segments
+    };
+    assert!(runs >= 1);
+    // Every live run source has a seal; none is left for a merged input.
+    let sources: Vec<_> = files(&dir, ".fdb")
+        .into_iter()
+        .filter(|p| p.with_extension("idx").exists())
+        .collect();
+    let seals = files(&dir, ".seal.idx");
+    assert_eq!(seals.len(), runs, "{seals:?} for {sources:?}");
+    for seal in &seals {
+        assert!(seal.with_extension("").with_extension("fdb").exists());
+    }
+    sealed_runs();
+    let db = Database::open(&dir).unwrap();
+    assert_eq!(
+        sealed_runs(),
+        runs,
+        "first open after maintenance is sealed"
+    );
+    let sealed = snapshot(&db, &model);
+    drop(db);
+    assert_eq!(
+        snapshot(&Database::open_strict(&dir).unwrap(), &model),
+        sealed
+    );
+    fs::remove_dir_all(&dir).unwrap();
+}

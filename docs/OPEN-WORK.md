@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+21 Kasım — `maintain_idle` canlı run'ları kendi strict doğrulamasından sonra
+mühürlüyor. 50k 8 kol: ingest sonrası ilk açılış 346 → 9,2 ms, bakım aynı
+(3,58 → 3,56 s), disk +0,6 MB, ilk sayfa +0,9 ms. `poll_maintenance` ile
+mühür, soğuk açılış ve 39 run'da kalan 176 ms açık.
+[Rapor](MAINTENANCE-SEAL-50K-20261121.md)
+
 21 Kasım — Ingest sırasında sorgu (tek okuyucu, 8 kol). Sınır 20'de run en
 çok 14'e çıktı; `olduğu` p95 4,0 ms ve nadir AND p95 80 ms iki sınırda aynı.
 Sınır 20 korunuyor (commit max 595 → 375 ms). Nadir AND ingest boyunca
