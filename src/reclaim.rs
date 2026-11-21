@@ -22,7 +22,8 @@ pub(crate) fn owned(name: &str) -> Option<(Kind, u64, &str)> {
     }
     let id = u64::from_str_radix(digits, 16).ok().filter(|id| *id != 0)?;
     match suffix {
-        "fdb" | "idx" | "records04.idx" | "vfy" | "svfy" | "rmp" | "words.idx" | "order.idx" => {}
+        "fdb" | "idx" | "records04.idx" | "vfy" | "svfy" | "rmp" | "words.idx" | "order.idx"
+        | "seal.idx" => {}
         "ready" | "pending" if kind == Kind::Legacy => {}
         _ => return None,
     }

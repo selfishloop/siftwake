@@ -34,6 +34,8 @@ pub(crate) use covering::SourceLease;
 pub(crate) mod order;
 #[cfg(feature = "bounded-engine")]
 mod posting_spool;
+#[cfg(feature = "experimental-sealed-open")]
+pub(crate) mod seal;
 #[cfg(feature = "experimental-streaming-open")]
 mod term_pages;
 #[cfg(feature = "experimental-word-dictionary")]

@@ -111,6 +111,7 @@ impl OpeningDatabase {
                         Options::default(),
                         false,
                         false,
+                        false,
                         permits.0,
                         Some(lock),
                     );

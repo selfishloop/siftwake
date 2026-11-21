@@ -484,6 +484,87 @@ impl Cursor<'_> {
     }
 }
 
+/// Parts a seal stores and restores; the checksum is the one computed by the
+/// verified open that wrote the seal.
+#[cfg(feature = "experimental-sealed-open")]
+impl Fence {
+    pub(super) fn seal_parts(&self) -> (&Term, &Term, u64, usize, usize, u32, u32) {
+        (
+            &self.first,
+            &self.last,
+            self.offset,
+            self.len,
+            self.count,
+            self.max_count,
+            self.checksum,
+        )
+    }
+    pub(super) fn from_seal(
+        (first, last, offset, len, count, max_count, checksum): (
+            Term,
+            Term,
+            u64,
+            usize,
+            usize,
+            u32,
+            u32,
+        ),
+    ) -> Self {
+        Self {
+            first,
+            last,
+            offset,
+            len,
+            count,
+            max_count,
+            checksum,
+        }
+    }
+}
+#[cfg(feature = "experimental-sealed-open")]
+impl Bloom {
+    pub(super) fn words(&self) -> &[u64] {
+        &self.words
+    }
+    pub(super) fn from_words(words: Vec<u64>) -> Self {
+        Self { words }
+    }
+}
+#[cfg(feature = "experimental-sealed-open")]
+impl Pages {
+    pub(super) fn seal_parts(&self) -> (&[Fence], &[(String, String)], &Bloom) {
+        (&self.fences, &self.collections, &self.bloom)
+    }
+    /// Pages whose per-page checksums come from a seal; each page is still
+    /// checked against its checksum when it is read.
+    pub(super) fn from_seal(
+        file: &File,
+        fences: Vec<Fence>,
+        collections: Vec<(String, String)>,
+        bloom: Bloom,
+    ) -> Result<Self> {
+        let count = fences.iter().map(|p| p.count).sum();
+        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+        isolated::count(isolated::OWNER_CREATED, 1);
+        #[cfg(feature = "bounded-engine")]
+        let binary = {
+            let mut magic = [0; 8];
+            read_at(file, 0, &mut magic)?;
+            &magic == super::compact::MAGIC
+        };
+        Ok(Self {
+            #[cfg(feature = "bounded-engine")]
+            binary,
+            file: file.try_clone()?,
+            fences,
+            collections,
+            count,
+            owner: OWNER.fetch_add(1, Ordering::Relaxed),
+            bloom,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[cfg(feature = "diagnostic-timing")]

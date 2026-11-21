@@ -214,6 +214,34 @@ impl Universal {
     }
 }
 
+#[cfg(feature = "experimental-sealed-open")]
+impl Universal {
+    pub(super) fn seal_parts(&self) -> (Vec<(String, String)>, usize) {
+        (
+            self.grams
+                .iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect(),
+            self.string_bytes,
+        )
+    }
+    pub(super) fn from_seal(grams: Vec<(String, String)>, string_bytes: usize) -> Self {
+        Self {
+            grams: grams
+                .into_iter()
+                .map(|(a, b)| (a.into_boxed_str(), b.into_boxed_str()))
+                .collect(),
+            string_bytes,
+        }
+    }
+}
+#[cfg(feature = "experimental-sealed-open")]
+impl Covering {
+    pub(super) fn universal(&self) -> &Universal {
+        &self.universal
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

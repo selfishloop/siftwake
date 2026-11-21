@@ -1,0 +1,2 @@
+{"case":"ranking-3run","created":6,"seal_bytes":529071.0,"vfy_bytes":2120.0,"unexpected_created":[],"changed_existing":[],"inventory_equal_after_cleanup":true}
+{"case":"fdb-39run","created":78,"seal_bytes":3423613.0,"vfy_bytes":4988.0,"unexpected_created":[],"changed_existing":[],"inventory_equal_after_cleanup":true}

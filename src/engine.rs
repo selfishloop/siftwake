@@ -475,6 +475,71 @@ fn open_source_policy(
 fn open_source_built(dir: &Path, source: Source, index: DiskIndex) -> Result<Run> {
     open_source_with(dir, source, true, true, Some(index))
 }
+
+/// Sealed open of one run; anything unexpected takes the strict open, whose
+/// verified result is then sealed for the next sealed open.
+#[cfg(feature = "experimental-sealed-open")]
+fn open_source_sealed(dir: &Path, source: Source) -> Result<Run> {
+    use crate::segment::seal;
+    #[cfg(feature = "diagnostic-timing")]
+    let _span = crate::timing::span("open.sealed_run");
+    if source.kind != Kind::Run {
+        return open_source_policy(dir, source, false, true);
+    }
+    let seal_path = source.path(dir, seal::SUFFIX);
+    match sealed_run(dir, &source, &seal_path) {
+        Ok(Some(run)) => return Ok(run),
+        Ok(None) => {}
+        Err(Error::Corrupt(_)) => {}
+        Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let run = open_source_policy(dir, source, false, true)?;
+    // Best effort: a failed seal write only means the next open is strict.
+    let target = run.source.path(dir, "idx");
+    if run.index.prepare_open_checks(&target).is_ok() {
+        let _ = run.index.write_seal(&seal_path);
+    }
+    Ok(run)
+}
+
+#[cfg(feature = "experimental-sealed-open")]
+fn sealed_run(dir: &Path, source: &Source, seal_path: &Path) -> Result<Option<Run>> {
+    if !seal_path.exists() {
+        return Ok(None);
+    }
+    let file = crate::segment::SourceLease::open(&source.path(dir, "fdb"), true)?;
+    if file.metadata()?.len() != source.end {
+        return Err(Error::Corrupt("immutable source length mismatch".into()));
+    }
+    let mut magic = [0; 8];
+    crate::segment::read_at(&file, 0, &mut magic)?;
+    if &magic != format::MAGIC_V4 {
+        return Ok(None);
+    }
+    let mut index = DiskIndex::open_sealed(
+        &source.path(dir, "idx"),
+        (source.end, source.checksum),
+        seal_path,
+    )?;
+    if index.len() != source.keys || index.sequence != source.sequence {
+        return Err(Error::Corrupt("manifest/index identity mismatch".into()));
+    }
+    index.bind_text_source(source.path(dir, "fdb"), file)?;
+    #[cfg(feature = "experimental-word-dictionary")]
+    attach_words(dir, source, &mut index);
+    #[cfg(feature = "experimental-mtime-order")]
+    attach_order(dir, source, &mut index);
+    #[cfg(test)]
+    sealed_tests::SEALED_RUNS.with(|n| n.set(n.get() + 1));
+    Ok(Some(Run {
+        source: source.clone(),
+        index: Arc::new(index),
+        deferred: None,
+        source_records: None,
+    }))
+}
+
 fn open_source_with(
     dir: &Path,
     mut source: Source,
@@ -1324,13 +1389,24 @@ impl Database {
         deferred: bool,
         record_reads: bool,
     ) -> Result<Self> {
-        Self::open_policy(dir, options, deferred, record_reads, 1, None)
+        Self::open_policy(dir, options, deferred, record_reads, false, 1, None)
+    }
+    /// Experimental: open runs from their seals (written by an earlier strict
+    /// open). Source length and manifest identity are checked at open; index
+    /// blocks, term pages and document payloads are checked when they are read,
+    /// so damage in an unread area is reported by the read that reaches it.
+    /// A missing, stale or damaged seal falls back to the strict open, which
+    /// then writes a fresh seal. Old generations are not reclaimed by this open.
+    #[cfg(feature = "experimental-sealed-open")]
+    pub fn open_sealed(dir: impl AsRef<Path>) -> Result<Self> {
+        Self::open_policy(dir, Options::default(), false, false, true, 1, None)
     }
     fn open_policy(
         dir: impl AsRef<Path>,
         options: Options,
         deferred: bool,
         record_reads: bool,
+        sealed: bool,
         workers: usize,
         held_lock: Option<File>,
     ) -> Result<Self> {
@@ -1416,12 +1492,16 @@ impl Database {
                         }
                         Ok(run)
                     } else {
+                        #[cfg(feature = "experimental-sealed-open")]
+                        if sealed {
+                            return open_source_sealed(&dir, s);
+                        }
                         open_source_policy(&dir, s, false, !cache_only)
                     }
                 };
                 let runs = if workers == 1 {
                     #[cfg(feature = "bounded-engine")]
-                    let runs = if !deferred && !cache_only {
+                    let runs = if !deferred && !cache_only && !sealed {
                         load_strict_runs(&dir, m.runs)?
                     } else {
                         m.runs.into_iter().map(load).collect::<Result<Vec<_>>>()?
@@ -1680,7 +1760,7 @@ impl Database {
         if db.needs_flush() {
             db.flush()?;
         }
-        if !deferred {
+        if !deferred && !sealed {
             db.try_reclaim();
         }
         Ok(db)
@@ -3288,3 +3368,6 @@ mod reclaim_tests;
 
 #[cfg(all(test, feature = "bounded-engine"))]
 mod strict_open_tests;
+
+#[cfg(all(test, feature = "experimental-sealed-open"))]
+mod sealed_tests;

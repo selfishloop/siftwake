@@ -845,6 +845,19 @@ fn decode_leaf(bytes: &[u8], local: usize) -> Result<Record> {
     Ok(record)
 }
 
+#[cfg(feature = "experimental-sealed-open")]
+impl PagedRecords {
+    /// Deleted-slot bitmap and last key, as a verified open rebuilt them.
+    pub(super) fn seal_parts(&self) -> (&[u64], Option<&Key>) {
+        (&self.deleted, self.last.as_ref())
+    }
+}
+#[cfg(all(
+    feature = "experimental-sealed-open",
+    feature = "experimental-streaming-metadata"
+))]
+pub(super) use streaming::open_sealed;
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -352,6 +352,27 @@ pub(in crate::segment) fn prepare(
     existing(path, file, size, footer_crc, sequence, offset, len)
 }
 
+/// MET04 opened for a sealed open: its own file CRC and root directory are
+/// checked here, the per-record comparison with the index directory was done
+/// by the verified open that wrote the seal, which also supplies the deleted
+/// bitmap and last key that comparison would rebuild.
+#[cfg(feature = "experimental-sealed-open")]
+pub(in crate::segment) fn open_sealed(
+    path: &Path,
+    binding: (u64, u32, u64),
+    deleted: Vec<u64>,
+    last: Option<Key>,
+) -> Result<PagedRecords> {
+    let validator = Validator::open(&path.with_extension("records04.idx"), binding)?;
+    let mut paged = validator.paged;
+    if deleted.len() != paged.count.div_ceil(64) || (paged.count == 0) != last.is_none() {
+        return Err(corrupt("sealed record summary"));
+    }
+    paged.deleted = deleted;
+    paged.last = last;
+    Ok(paged)
+}
+
 /// MET04 pages written by the index builder from the records it already
 /// streams, so the first open validates them instead of re-deriving them.
 /// The binding is only known once the index footer exists.

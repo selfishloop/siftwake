@@ -1,5 +1,13 @@
 # Siftwake açık işler
 
+21 Kasım — Mühürlü açılış (opt-in, `Database::open_sealed`, SWSEAL01).
+Sıcak açılış + ilk sayfa: 3 run 192,3 → 43,3 ms, 39 run 450,7 → 189,5 ms,
+sonuçlar aynı. İlk sayfa 1–5 ms yavaş. Bloklar okundukça doğrulanıyor;
+bozuk kaynak açılışta değil okumada `Corrupt` veriyor. İlk mühürlü açılış
+strict yapılıp mühür yazıyor (39 run 950 ms). Mühürün bakımda üretilmesi,
+39 run'da kalan 176 ms, soğuk açılış, RAM ve 4R açık.
+[Rapor](SEALED-OPEN-20261121.md)
+
 21 Kasım — Büyük akışlı commit'ler merge'i beklemiyor, yazıcı ve bakım ayrı
 yuvalarda. 50k ingest toplam 36,9–38,5 → 34,3–34,9 s, commit p95 961–978 →
 463–483 ms, tepe RAM aynı (16,4–17,1 MiB). Commit max ~1 s, seri posting

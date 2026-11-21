@@ -37,6 +37,8 @@ experimental-shared-documents = []
 experimental-word-dictionary = ["bounded-engine"]
 # Opt-in derived per-run mtime order (SWORD001) and ranked first pages.
 experimental-mtime-order = ["experimental-word-dictionary"]
+# Opt-in: reopen verified runs from a per-run seal; blocks are checked on read.
+experimental-sealed-open = ["bounded-engine"]
 # Compatibility alias for existing callers and archived benchmark commands.
 experimental-builder-budget = ["bounded-engine"]
 # Opt-in benchmark/API control; enabled builds still default to synced commits.
