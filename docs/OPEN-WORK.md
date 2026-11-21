@@ -1,5 +1,13 @@
 # Siftwake açık işler
 
+21 Kasım — SEG06 testleri: karışık sürüm (SEG05 run'ları + SEG06 run'ları,
+compact ve `maintain_idle` merge, sonuç SEG06), kesilmiş/bit'i değişmiş SEG06
+önbelleği (strict yeniden kuruyor, mühürlü açılış doğru sonuç veya `Corrupt`),
+CRC'si geçerli bozuk posting (panik yok, yanlış pozitif yok), bayraksız
+derlemenin SEG06 önbelleğini kaynaktan yeniden kurması. Hepsi geçti. Sürüm ve
+geri dönüş önerisi onay bekliyor. Yan bulgu: küçük indeksi yeniden kurmak
+~150 ms (SEG05'te de); incelenmedi. [Not](COMPRESSED-POSTINGS-TESTS-20261121.md)
+
 21 Kasım — SEG05 ve blok yazımlı SEG06, aynı commit, 8 kol 50k ingest: SEG06
 toplam −%1,8, CPU −%2,3, commit p95 ve OS tepe RAM aynı, disk −%26. İlk
 ölçümdeki +%6 ingest bedeli bu koşuda yok (makine o koşuda yavaştı; ayrılmadı).
