@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+21 Kasım — SEG06 8 kol + 41 sorgu: disk 308,3 → 229,5 MB (indeks −%59),
+sorgu p95 toplamı ilk sayfa +%0,8, exact +%3, 1,2× üstü yavaş vaka 0,
+sonuçlar aynı. Ingest +%6 (CPU +%10, p50 +22 ms), RAM +0,3 MiB. Kodlayıcıda
+toplu yazım, karışık sürüm testleri ve varsayılan kararı açık.
+[Rapor](COMPRESSED-POSTINGS-ABBA-50K-20261121.md)
+
 21 Kasım — SEG06, 2. aşama: bayrak açıkken yeni run'lar sıkıştırılmış posting
 yazıyor, tüm okuma yolları ve merge SEG05/SEG06 okuyor. 50k tek koşu: disk
 308,3 → 229,5 MB, indeks 133,3 → 54,5 MB. Blok önbelleğiyle nadir AND SEG05'in
