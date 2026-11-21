@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+21 Kasım — Ingest sırasında sorgu (tek okuyucu, 8 kol). Sınır 20'de run en
+çok 14'e çıktı; `olduğu` p95 4,0 ms ve nadir AND p95 80 ms iki sınırda aynı.
+Sınır 20 korunuyor (commit max 595 → 375 ms). Nadir AND ingest boyunca
+~15 → ~80 ms büyüyor. 4R, churn ve sözlüklü nadir AND açık.
+[Rapor](QUERY-DURING-INGEST-50K-20261121.md)
+
 21 Kasım — Merge posting okuma penceresi (giriş başına 64 KiB). 50k 8 kol:
 toplam ingest 21,6 → 16,9 s, bakım 7,3 → 3,6 s, commit max 632 → 277 ms,
 p95 178 → 151 ms, RAM aynı, çıktı bayt bayt aynı. Ingest sırasında sorgu,
