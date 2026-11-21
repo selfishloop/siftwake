@@ -393,6 +393,135 @@ mod tests {
         assert_eq!(cursor.next().unwrap(), None);
     }
 
+    /// Read-only size estimate for compressed postings over the existing
+    /// fixed slot: raw u32 lists vs delta varint, with and without 128-id
+    /// blocks carrying an absolute first id and a byte offset each.
+    #[test]
+    #[ignore = "read-only posting size probe of the existing fixed slot, never generates a corpus"]
+    fn posting_compression_size_probe() {
+        fn varint_len(mut v: u32) -> u64 {
+            let mut n = 1;
+            while v >= 0x80 {
+                v >>= 7;
+                n += 1;
+            }
+            n
+        }
+        let dir = std::env::var_os("FDB_POSTING_PROBE_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/benchmark-work/fdb")
+            });
+        let mut paths: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|p| p.unwrap().path())
+            .filter(|p| {
+                let n = p.file_name().unwrap().to_string_lossy().to_string();
+                n.starts_with("run-") && n.ends_with(".idx") && n.matches('.').count() == 1
+            })
+            .collect();
+        paths.sort();
+        let (mut index_bytes, mut terms, mut entries) = (0u64, 0u64, 0u64);
+        let (mut raw, mut varint, mut blocked) = (0u64, 0u64, 0u64);
+        #[cfg(feature = "experimental-compressed-postings")]
+        let (mut encoded_bytes, mut raw_ns, mut decode_ns, mut get_ns, mut gets) =
+            (0u64, 0u128, 0u128, 0u128, 0u64);
+        let mut buckets = [0u64; 6];
+        let mut bucket_raw = [0u64; 6];
+        for path in &paths {
+            index_bytes += std::fs::metadata(path).unwrap().len();
+            let index = DiskIndex::open(path, None).unwrap();
+            let mut cursor = index.term_cursor();
+            while let Some((_, p)) = cursor.next().unwrap() {
+                let mut bytes = vec![0u8; p.count as usize * 4];
+                read_at(&index.file, p.offset, &mut bytes).unwrap();
+                #[cfg(feature = "experimental-compressed-postings")]
+                let start = std::time::Instant::now();
+                let ids: Vec<u32> = bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|b| u32::from_le_bytes(*b))
+                    .collect();
+                #[cfg(feature = "experimental-compressed-postings")]
+                {
+                    raw_ns += start.elapsed().as_nanos();
+                    use crate::segment::packed_postings::{View, encode};
+                    let mut packed = Vec::new();
+                    encode(&ids, &mut packed).unwrap();
+                    encoded_bytes += packed.len() as u64;
+                    let view = View::new(&packed, ids.len() as u32, u32::MAX).unwrap();
+                    let mut out = Vec::new();
+                    let start = std::time::Instant::now();
+                    view.decode(&mut out).unwrap();
+                    decode_ns += start.elapsed().as_nanos();
+                    assert_eq!(out, ids);
+                    if ids.len() > 1024 {
+                        let start = std::time::Instant::now();
+                        for n in (0..ids.len() as u32).step_by(97) {
+                            std::hint::black_box(view.get(n).unwrap());
+                            gets += 1;
+                        }
+                        get_ns += start.elapsed().as_nanos();
+                    }
+                }
+                terms += 1;
+                entries += ids.len() as u64;
+                raw += ids.len() as u64 * 4;
+                let b = match ids.len() {
+                    0..=1 => 0,
+                    2..=8 => 1,
+                    9..=128 => 2,
+                    129..=1024 => 3,
+                    1025..=16384 => 4,
+                    _ => 5,
+                };
+                buckets[b] += 1;
+                bucket_raw[b] += ids.len() as u64 * 4;
+                let mut previous = None;
+                for &id in &ids {
+                    varint += varint_len(previous.map_or(id, |p: u32| id - p));
+                    previous = Some(id);
+                }
+                if ids.len() <= 128 {
+                    let mut previous = None;
+                    for &id in &ids {
+                        blocked += varint_len(previous.map_or(id, |p: u32| id - p));
+                        previous = Some(id);
+                    }
+                } else {
+                    for block in ids.chunks(128) {
+                        blocked += 8;
+                        for pair in block.windows(2) {
+                            blocked += varint_len(pair[1] - pair[0]);
+                        }
+                    }
+                }
+            }
+        }
+        println!(
+            "{}",
+            serde_json::json!({
+                "runs": paths.len(), "index_bytes": index_bytes, "terms": terms,
+                "entries": entries, "raw_posting_bytes": raw,
+                "delta_varint_bytes": varint, "blocked128_bytes": blocked,
+                "terms_by_len_1_8_128_1k_16k_more": buckets,
+                "raw_bytes_by_len": bucket_raw,
+            })
+        );
+        #[cfg(feature = "experimental-compressed-postings")]
+        println!(
+            "{}",
+            serde_json::json!({
+                "encoded_bytes": encoded_bytes,
+                "raw_parse_ms": raw_ns as f64 / 1e6,
+                "decode_ms": decode_ns as f64 / 1e6,
+                "decode_ns_per_id": decode_ns as f64 / entries as f64,
+                "get_ns_each": get_ns as f64 / gets.max(1) as f64, "gets": gets,
+            })
+        );
+    }
+
     #[test]
     #[ignore = "read-only probe of the existing fixed 10k indexes, never generates a corpus"]
     fn posting_workspace_existing_10k_probe() {

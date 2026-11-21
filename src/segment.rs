@@ -23,6 +23,9 @@ mod compact;
 mod covering;
 #[cfg(feature = "bounded-engine")]
 pub(crate) mod first;
+#[cfg(feature = "experimental-compressed-postings")]
+#[allow(dead_code)]
+pub(crate) mod packed_postings;
 mod posting_pages;
 #[cfg(feature = "bounded-engine")]
 mod short_ascii;

@@ -38,6 +38,8 @@ experimental-word-dictionary = ["bounded-engine"]
 # Opt-in derived per-run mtime order (SWORD001) and ranked first pages.
 experimental-mtime-order = ["experimental-word-dictionary"]
 # Opt-in: reopen verified runs from a per-run seal; blocks are checked on read.
+# Opt-in SEG06 posting encoding (delta varint, 128-id blocks); stage 1: codec only.
+experimental-compressed-postings = ["bounded-engine"]
 experimental-sealed-open = ["bounded-engine"]
 # Compatibility alias for existing callers and archived benchmark commands.
 experimental-builder-budget = ["bounded-engine"]

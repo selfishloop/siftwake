@@ -1,5 +1,11 @@
 # Siftwake açık işler
 
+21 Kasım — Sıkıştırılmış posting (SEG06), 1. aşama: yalnız kodlayıcı,
+opt-in. 40 run'lık slotta posting'ler indeksin %81'i; 190,0 → 52,9 MB
+(−%72), indeks tahmini 235 → ~98 MB. Tam çözme 3,5 ns/id (ham 2,1), konumla
+tek id 72 ns. Kurucu/okuma yolları, merge, mühür sürümü ve ölçüm açık.
+[Not](COMPRESSED-POSTINGS-STAGE1-20261121.md)
+
 21 Kasım — Sözlük/sıralama `maintain_idle` döndükten sonra arka planda,
 mühürlü yeniden açılışla. 50k 8 kol: `maintain_idle` 10,9 → 5,0 s; kapanış
 0 → 4,8 s; bekleme ölçümünde bakım + sözlük 10,6 → 10,5 s, CPU ve tepe
