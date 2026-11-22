@@ -300,6 +300,27 @@ impl Snapshot {
     ) -> Result<crate::FirstPage> {
         self.view().search_recent_cancellable(q, token)
     }
+    /// First page by an integer field; see `Database::search_sorted`.
+    #[cfg(feature = "mtime-order")]
+    pub fn search_sorted(
+        &self,
+        q: &Query,
+        field: &str,
+        order: crate::SortOrder,
+    ) -> Result<crate::FirstPage> {
+        self.view().search_sorted(q, field, order)
+    }
+    #[cfg(feature = "mtime-order")]
+    pub fn search_sorted_cancellable(
+        &self,
+        q: &Query,
+        field: &str,
+        order: crate::SortOrder,
+        token: &crate::CancelToken,
+    ) -> Result<crate::FirstPage> {
+        self.view()
+            .search_sorted_cancellable(q, field, order, token)
+    }
     #[cfg(feature = "bounded-engine")]
     pub fn search_first_cancellable(
         &self,
@@ -808,6 +829,8 @@ impl Database {
                 disabled: true,
                 ..Default::default()
             },
+            #[cfg(feature = "mtime-order")]
+            sorted_fields: self.sorted_fields.clone(),
         };
         #[cfg(feature = "bounded-engine")]
         if self.write_profile.is_some() {

@@ -308,6 +308,8 @@ impl DiskIndex {
             words: None,
             #[cfg(feature = "mtime-order")]
             order: None,
+            #[cfg(feature = "mtime-order")]
+            sorted: Default::default(),
             compact_directory,
             packed,
             source_references,

@@ -555,6 +555,25 @@ byte-eşit, eski/yeni okuyucu ve10k oracle geçti. Yazma+bakım2 çiftte+%1,34,
 open serileri tutarsız; genel performans/RAM kapısı kapanmaz.
 [Davranış, güvenlik ve ölçüm](RECLAIM-10K-20261017.md).
 
+2026-11-22: `search_sorted(&q, field, SortOrder)` herhangi bir tam sayı alana
+göre ilk sayfayı verir. Eşitlerde anahtar sırası; değeri olmayanlar iki yönde
+de sonda.
+- **Önbellek:** alan başına türetilmiş SWSRT001 (`run-….sort-<crc32>.idx`,
+  alan adı başlıkta). Alan ilk kullanımda kaydedilir; bakım önbelleği arka
+  planda kurar.
+- **Kayıt:** diskteki dosyalardan geri okunur. En çok 8 alan;
+  `drop_sorted_field` siler.
+- **Bozuk önbellek:** bozuk veya yabancı dosya kullanılmaz, yeniden kurulur.
+- **Reclaim:** bu dosyaları run'ın türetilmiş dosyası olarak tanır.
+
+[Plan](SORTED-FIELDS-PLAN-20261122.md) · [Ölçüm](SORTED-FIELDS-50K-20261122.md).
+
+2026-11-22: sıralama önbelleğinin kurulması açılış seçeneği
+`Options::mtime_order`. Varsayılan `true`; `false` olunca bakım yalnız sözlüğü
+kurar, `search_recent` aynı sayfayı bütün eşleşmeleri sıralayarak verir.
+Diskteki önbellekler her iki durumda kullanılır.
+[Ölçüm](RECENT-ORDER-50K-20261122.md).
+
 2026-11-21 kullanıcı kararıyla sözlük (`word-dictionary`, SWWRD002) ve
 sıralama (`mtime-order`, SWORD001) da varsayılandır. İkisi türetilmiş
 önbellektir: `maintain_idle` sonrası arka planda kurulur, kaynaktan yeniden

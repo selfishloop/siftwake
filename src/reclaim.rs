@@ -25,9 +25,22 @@ pub(crate) fn owned(name: &str) -> Option<(Kind, u64, &str)> {
         "fdb" | "idx" | "records04.idx" | "vfy" | "svfy" | "rmp" | "words.idx" | "order.idx"
         | "seal.idx" => {}
         "ready" | "pending" if kind == Kind::Legacy => {}
+        // SWSRT001 field order cache: `sort-<crc32 of the field, 8 hex>.idx`.
+        _ if kind == Kind::Run && sort_cache(suffix) => {}
         _ => return None,
     }
     Some((kind, id, suffix))
+}
+
+fn sort_cache(suffix: &str) -> bool {
+    suffix
+        .strip_prefix("sort-")
+        .and_then(|s| s.strip_suffix(".idx"))
+        .is_some_and(|h| {
+            h.len() == 8
+                && h.bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        })
 }
 
 fn decimal(s: &str) -> bool {

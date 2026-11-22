@@ -177,18 +177,44 @@ pub struct IndexMemoryLayout {
     pub term_page_root_capacity_bytes: usize,
 }
 
+/// Direction of `search_sorted`. Ties are in key order; documents without an
+/// integer value for the field come last in both directions.
+#[cfg(feature = "mtime-order")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortOrder {
+    Asc,
+    Desc,
+}
+
 #[derive(Debug, Clone)]
 pub struct Options {
     /// Maintenance happens before the next validated write after this watermark.
     pub max_delta_keys: usize,
     /// Serialized live delta size, excluding the caller's batch and build memory.
     pub max_delta_bytes: usize,
+    /// Build the mtime order cache (SWORD001, newest-first `search_recent`
+    /// pages) for runs during maintenance. On by default: at 50k it is about
+    /// 0.6 MB and half a second to build, and makes `search_recent` 8x
+    /// faster. Off, `search_recent` returns the same pages by ranking every
+    /// match. Order caches already on disk are used either way;
+    /// `prepare_order_indexes` builds them on request.
+    #[cfg(feature = "mtime-order")]
+    pub mtime_order: bool,
 }
 impl Default for Options {
     fn default() -> Self {
+        Self::with_delta_limits(10_000, 16 * 1024 * 1024)
+    }
+}
+impl Options {
+    /// Default options with these delta watermarks. Unlike a struct literal,
+    /// this keeps compiling when options gain fields or differ by feature.
+    pub fn with_delta_limits(max_delta_keys: usize, max_delta_bytes: usize) -> Self {
         Self {
-            max_delta_keys: 10_000,
-            max_delta_bytes: 16 * 1024 * 1024,
+            max_delta_keys,
+            max_delta_bytes,
+            #[cfg(feature = "mtime-order")]
+            mtime_order: true,
         }
     }
 }

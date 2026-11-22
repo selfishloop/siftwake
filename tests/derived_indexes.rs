@@ -148,6 +148,31 @@ fn write_round(db: &mut Database, model: &mut Model, round: u64) {
     db.commit(batch).unwrap();
 }
 
+/// Open with the mtime order cache on or off (on is the default).
+fn open_order(dir: &std::path::Path, mtime_order: bool) -> Database {
+    Database::open_with_options(
+        dir,
+        siftwake::Options {
+            mtime_order,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn the_order_cache_is_on_by_default() {
+    assert!(siftwake::Options::default().mtime_order);
+}
+
+fn cache_files(dir: &std::path::Path, suffix: &str) -> std::collections::BTreeSet<String> {
+    fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| e.unwrap().file_name().to_str().map(str::to_owned))
+        .filter(|n| n.ends_with(suffix))
+        .collect()
+}
+
 #[test]
 fn maintenance_attaches_caches_to_new_runs_without_reopen() {
     let t = Temp::new();
@@ -213,6 +238,72 @@ fn maintenance_attaches_caches_to_new_runs_without_reopen() {
     let db = Database::open(&t.0).unwrap();
     assert!(db.word_index_bytes() > 0 && db.order_index_bytes() > 0);
     check(&db, &model, "reopened");
+}
+
+#[test]
+fn order_off_builds_only_the_word_dictionary() {
+    let t = Temp::new();
+    let mut db = open_order(&t.0, false);
+    let mut model = Model::new();
+    for round in 0..3 {
+        write_round(&mut db, &mut model, round);
+        db.flush().unwrap();
+    }
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+    assert!(db.word_index_bytes() > 0, "the dictionary is built");
+    assert_eq!(db.order_index_bytes(), 0, "no order cache when off");
+    assert!(cache_files(&t.0, ".order.idx").is_empty());
+    assert!(!cache_files(&t.0, ".words.idx").is_empty());
+    // Newest-first pages stay correct without the cache.
+    check(&db, &model, "order off");
+    drop(db);
+    let db = open_order(&t.0, false);
+    assert_eq!(db.order_index_bytes(), 0);
+    check(&db, &model, "order off reopen");
+}
+
+#[test]
+fn the_order_option_can_change_between_opens() {
+    let t = Temp::new();
+    let mut model = Model::new();
+    {
+        let mut db = open_order(&t.0, false);
+        for round in 0..3 {
+            write_round(&mut db, &mut model, round);
+            db.flush().unwrap();
+        }
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        assert!(cache_files(&t.0, ".order.idx").is_empty());
+    }
+    // The default later: maintenance builds the order for the existing runs.
+    let ordered = {
+        let mut db = Database::open(&t.0).unwrap();
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        assert!(db.order_index_bytes() > 0, "order built for existing runs");
+        check(&db, &model, "default open");
+        cache_files(&t.0, ".order.idx")
+    };
+    assert!(!ordered.is_empty());
+    // Off again: existing caches are still used, new runs get none.
+    let mut db = open_order(&t.0, false);
+    assert!(db.order_index_bytes() > 0, "caches on disk are used");
+    for round in 3..6 {
+        write_round(&mut db, &mut model, round);
+        db.flush().unwrap();
+    }
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+    let after = cache_files(&t.0, ".order.idx");
+    assert!(
+        after.is_subset(&ordered),
+        "order off built new order caches: {after:?} vs {ordered:?}"
+    );
+    check(&db, &model, "order off after default");
+    drop(db);
+    check(&Database::open(&t.0).unwrap(), &model, "default reopen");
 }
 
 #[test]

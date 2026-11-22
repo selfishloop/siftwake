@@ -772,25 +772,102 @@ impl Database {
     }
 }
 
-/// One ranked candidate: `mtime DESC, key ASC`, then source and slot.
+/// One ranked candidate: rank (smaller first), key, then source and slot.
 #[cfg(feature = "mtime-order")]
-type Ranked = (std::cmp::Reverse<i64>, Key, usize, u32);
+type Ranked = (u64, Key, usize, u32);
+
+/// Rank of a value: smaller first. Missing (`i64::MIN`) is last in both
+/// directions; present values map to `0..u64::MAX` in the chosen direction.
+#[cfg(feature = "mtime-order")]
+fn rank(value: i64, order: crate::SortOrder) -> u64 {
+    if value == i64::MIN {
+        return u64::MAX;
+    }
+    let ordered = (value as u64) ^ (1 << 63);
+    match order {
+        crate::SortOrder::Desc => !ordered,
+        crate::SortOrder::Asc => ordered - 1,
+    }
+}
 
 /// Per-source stream of verified hits in rank order.
 #[cfg(feature = "mtime-order")]
 enum RankStream<'a> {
     /// Every verified hit of the source, already sorted.
     Sorted(std::vec::IntoIter<Ranked>),
-    /// Walk the run's mtime order; stop as soon as enough hits are merged.
+    /// Walk the run's order cache; stop as soon as enough hits are merged.
     Walk(Box<Walker<'a>>),
+}
+
+/// Position in a cache's `value DESC, slot ASC` list. Descending reads it
+/// forward. Ascending reads groups of equal values from the end, each group
+/// forward (slot ASC), and the missing tail last.
+#[cfg(feature = "mtime-order")]
+struct Cursor<'a> {
+    order: &'a [u32],
+    values: &'a [i64],
+    ascending: bool,
+    /// Descending: next position. Ascending: within the current group.
+    at: usize,
+    group_end: usize,
+    /// Ascending: groups left are `order[..rest]`.
+    rest: usize,
+    /// Ascending: start of the missing tail; emitted after every group.
+    missing: usize,
+    missing_done: bool,
+}
+
+#[cfg(feature = "mtime-order")]
+impl<'a> Cursor<'a> {
+    fn new(order: &'a [u32], values: &'a [i64], sort: crate::SortOrder) -> Self {
+        let ascending = sort == crate::SortOrder::Asc;
+        let missing = order.partition_point(|&s| values[s as usize] != i64::MIN);
+        Self {
+            order,
+            values,
+            ascending,
+            at: 0,
+            group_end: 0,
+            rest: missing,
+            missing,
+            missing_done: false,
+        }
+    }
+    fn next(&mut self) -> Option<u32> {
+        if !self.ascending {
+            let id = *self.order.get(self.at)?;
+            self.at += 1;
+            return Some(id);
+        }
+        loop {
+            if self.at < self.group_end {
+                let id = self.order[self.at];
+                self.at += 1;
+                return Some(id);
+            }
+            if self.rest > 0 {
+                let value = self.values[self.order[self.rest - 1] as usize];
+                let start =
+                    self.order[..self.rest].partition_point(|&s| self.values[s as usize] > value);
+                (self.at, self.group_end, self.rest) = (start, self.rest, start);
+                continue;
+            }
+            if !self.missing_done {
+                self.missing_done = true;
+                (self.at, self.group_end) = (self.missing, self.order.len());
+                continue;
+            }
+            return None;
+        }
+    }
 }
 
 #[cfg(feature = "mtime-order")]
 struct Walker<'a> {
     source: usize,
-    order: &'a [u32],
-    mtime: &'a [i64],
-    at: usize,
+    cursor: Cursor<'a>,
+    sort: crate::SortOrder,
+    steps: usize,
     probe: Candidates<'a>,
     verifier: Verifier<'a>,
 }
@@ -803,15 +880,15 @@ impl RankStream<'_> {
             Self::Walk(walker) => {
                 let Walker {
                     source,
-                    order,
-                    mtime,
-                    at,
+                    cursor,
+                    sort,
+                    steps,
                     probe,
                     verifier,
                 } = walker.as_mut();
-                while let Some(&id) = order.get(*at) {
-                    *at += 1;
-                    if (*at).is_multiple_of(64) {
+                while let Some(id) = cursor.next() {
+                    *steps += 1;
+                    if (*steps).is_multiple_of(64) {
                         crate::cancel::check(token)?;
                     }
                     if !probe.included(id)? || !verifier.one(id)? {
@@ -819,7 +896,7 @@ impl RankStream<'_> {
                     }
                     let key = probe.key(id)?;
                     return Ok(Some((
-                        std::cmp::Reverse(mtime[id as usize]),
+                        rank(cursor.values[id as usize], *sort),
                         key,
                         *source,
                         id,
@@ -833,17 +910,51 @@ impl RankStream<'_> {
 
 #[cfg(feature = "mtime-order")]
 impl Database {
-    /// Experimental ranked first page: newest `fields.mtime` first, ties by
-    /// key, offset 0 and limit 1..200. Same matching and visibility as
-    /// `search_first`. A run without an order cache is ranked exhaustively.
+    /// Ranked first page: newest `fields.mtime` first, ties by key, offset 0
+    /// and limit 1..200. Same matching and visibility as `search_first`. A
+    /// run without an order cache is ranked exhaustively.
     pub fn search_recent(&self, q: &Query) -> Result<FirstPage> {
-        self.search_recent_mode(q, None)
+        self.search_ranked(q, "mtime", crate::SortOrder::Desc, None)
     }
     pub fn search_recent_cancellable(&self, q: &Query, token: &CancelToken) -> Result<FirstPage> {
-        self.search_recent_mode(q, Some(token))
+        self.search_ranked(q, "mtime", crate::SortOrder::Desc, Some(token))
     }
-    fn search_recent_mode(&self, q: &Query, token: Option<&CancelToken>) -> Result<FirstPage> {
+    /// Ranked first page by an integer field, in `order`, ties by key;
+    /// documents without an integer value come last. Offset 0, limit
+    /// 1..200, same matching and visibility as `search_first`.
+    ///
+    /// Runs with the field's order cache stop after enough hits; runs
+    /// without it are ranked exhaustively. The first use of a field without
+    /// caches registers it (at most 8 fields), and later maintenance builds
+    /// its caches in the background. `mtime` uses the mtime cache.
+    pub fn search_sorted(
+        &self,
+        q: &Query,
+        field: &str,
+        order: crate::SortOrder,
+    ) -> Result<FirstPage> {
+        self.search_ranked(q, field, order, None)
+    }
+    pub fn search_sorted_cancellable(
+        &self,
+        q: &Query,
+        field: &str,
+        order: crate::SortOrder,
+        token: &CancelToken,
+    ) -> Result<FirstPage> {
+        self.search_ranked(q, field, order, Some(token))
+    }
+    fn search_ranked(
+        &self,
+        q: &Query,
+        field: &str,
+        sort: crate::SortOrder,
+        token: Option<&CancelToken>,
+    ) -> Result<FirstPage> {
         validate(q, SearchExecution::default(), true)?;
+        if field.is_empty() || field.len() > crate::segment::order::MAX_FIELD {
+            return Err(Error::Invalid("sort field must be 1..256 bytes".into()));
+        }
         let _reader = self.maintenance_activity.read();
         self.first_ready(token)?;
         let masks = (0..self.runs.len())
@@ -852,12 +963,35 @@ impl Database {
                 self.first_mask(n)
             })
             .collect::<Result<Vec<_>>>()?;
+        let mtime = field == "mtime";
+        // Field caches live in each run's handle; hold them for the query.
+        let caches: Vec<Option<Arc<crate::segment::order::OrderIndex>>> = if mtime {
+            vec![None; self.runs.len()]
+        } else {
+            self.runs
+                .iter()
+                .map(|run| self.sorted_cache(run, field))
+                .collect()
+        };
+        if !mtime
+            && caches
+                .iter()
+                .zip(&self.runs)
+                .any(|(c, r)| c.is_none() && r.source.kind == Kind::Run)
+        {
+            self.register_sorted_field(field);
+        }
         let mut streams = Vec::with_capacity(self.runs.len() + 1);
         for (n, run) in self.runs.iter().enumerate() {
             crate::cancel::check(token)?;
             let index = &run.index;
             let mut budget = 512 * 1024;
-            let columns = index.order_columns()?;
+            let columns = if mtime {
+                index.order_columns()?
+            } else {
+                // Checked when the cache was loaded.
+                caches[n].as_ref().map(|c| c.columns()).transpose()?
+            };
             let mut probe = Candidates::new_probe(index, q, &masks[n], &mut budget, token)?;
             let mut verifier =
                 Verifier::new_cancellable(index, q, SearchExecution::default(), token)?;
@@ -866,9 +1000,9 @@ impl Database {
                     probe.prepare_pages(&mut budget);
                     streams.push(RankStream::Walk(Box::new(Walker {
                         source: n,
-                        order: &c.order,
-                        mtime: &c.mtime,
-                        at: 0,
+                        cursor: Cursor::new(&c.order, &c.values, sort),
+                        sort,
+                        steps: 0,
                         probe,
                         verifier,
                     })));
@@ -887,13 +1021,14 @@ impl Database {
                         if !verifier.one(id)? {
                             continue;
                         }
-                        let mtime = match columns {
-                            Some(c) => c.mtime[id as usize],
-                            None => crate::segment::order::document_mtime(
+                        let value = match columns {
+                            Some(c) => c.values[id as usize],
+                            None => crate::segment::order::field_value(
                                 &index.read_selected_document(id)?.document.fields,
+                                field,
                             ),
                         };
-                        items.push((std::cmp::Reverse(mtime), cursor.key(id)?, n, id));
+                        items.push((rank(value, sort), cursor.key(id)?, n, id));
                     }
                     items.sort_unstable();
                     streams.push(RankStream::Sorted(items.into_iter()));
@@ -908,8 +1043,8 @@ impl Database {
             let stored = self
                 .get(&key)?
                 .ok_or_else(|| Error::Corrupt("missing delta hit".into()))?;
-            let mtime = crate::segment::order::document_mtime(&stored.document.fields);
-            items.push((std::cmp::Reverse(mtime), key, delta, 0));
+            let value = crate::segment::order::field_value(&stored.document.fields, field);
+            items.push((rank(value, sort), key, delta, 0));
         }
         items.sort_unstable();
         streams.push(RankStream::Sorted(items.into_iter()));

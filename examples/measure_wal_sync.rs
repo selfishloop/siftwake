@@ -30,10 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("new directory required".into());
     }
     let count: usize = 5000;
-    let options = Options {
-        max_delta_keys: count + 1,
-        max_delta_bytes: 64 * 1024 * 1024,
-    };
+    let options = Options::with_delta_limits(count + 1, 64 * 1024 * 1024);
     let mut db = Database::open_with_options(&path, options)?;
     db.set_wal_sync(mode == "on")?;
     let body = corpus::body(256);

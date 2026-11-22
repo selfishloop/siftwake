@@ -219,6 +219,38 @@ impl DiskIndex {
     pub(crate) fn build_order(&self, path: &Path, binding: words::Binding) -> Result<u64> {
         order::build(self, path, binding)
     }
+    /// The SWSRT001 cache of `field`, loaded and fully checked once per
+    /// handle. A missing, stale or damaged cache is `None`: the caller ranks
+    /// exhaustively and never sees a wrong order.
+    pub(crate) fn sorted(
+        &self,
+        field: &str,
+        path: impl FnOnce() -> std::path::PathBuf,
+        binding: words::Binding,
+    ) -> Option<std::sync::Arc<order::OrderIndex>> {
+        let mut map = self.sorted.lock().ok()?;
+        if let Some(found) = map.get(field) {
+            return found.clone();
+        }
+        let loaded = order::OrderIndex::load_field(&path(), binding, field)
+            .ok()
+            .filter(|o| o.live() == self.live_records as u64 && o.columns().is_ok())
+            .map(std::sync::Arc::new);
+        map.insert(field.to_owned(), loaded.clone());
+        loaded
+    }
+    /// Drop the loaded cache of `field` (its files were removed).
+    pub(crate) fn forget_sorted(&self, field: &str) {
+        if let Ok(mut map) = self.sorted.lock() {
+            map.insert(field.to_owned(), None);
+        }
+    }
+    /// Bytes of SWSRT001 caches loaded in this handle.
+    pub(crate) fn sorted_bytes(&self) -> u64 {
+        self.sorted
+            .lock()
+            .map_or(0, |map| map.values().flatten().map(|o| o.bytes).sum())
+    }
 }
 
 #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
@@ -1321,6 +1353,12 @@ pub(crate) struct DiskIndex {
     words: Option<words::WordIndex>,
     #[cfg(feature = "mtime-order")]
     order: Option<order::OrderIndex>,
+    /// SWSRT001 caches by field, loaded on first use: None when absent or
+    /// unusable. The index is immutable, so a loaded cache stays valid.
+    #[cfg(feature = "mtime-order")]
+    sorted: std::sync::Mutex<
+        std::collections::BTreeMap<String, Option<std::sync::Arc<order::OrderIndex>>>,
+    >,
     #[cfg(feature = "bounded-engine")]
     compact_directory: bool,
     /// SEG06: postings are packed (`packed_postings`), not raw u32.
@@ -1659,6 +1697,8 @@ impl DiskIndex {
                 words: None,
                 #[cfg(feature = "mtime-order")]
                 order: None,
+                #[cfg(feature = "mtime-order")]
+                sorted: Default::default(),
                 #[cfg(feature = "bounded-engine")]
                 compact_directory,
                 #[cfg(feature = "bounded-engine")]
@@ -1701,6 +1741,8 @@ impl DiskIndex {
                 words: None,
                 #[cfg(feature = "mtime-order")]
                 order: None,
+                #[cfg(feature = "mtime-order")]
+                sorted: Default::default(),
                 #[cfg(feature = "bounded-engine")]
                 compact_directory,
                 #[cfg(feature = "bounded-engine")]
@@ -1812,6 +1854,8 @@ impl DiskIndex {
                 words: None,
                 #[cfg(feature = "mtime-order")]
                 order: None,
+                #[cfg(feature = "mtime-order")]
+                sorted: Default::default(),
                 file,
                 verification,
                 binary_payload,

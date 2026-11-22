@@ -108,10 +108,7 @@ fn main() -> input::Result<()> {
     let mut docs = (0..1000)
         .map(|_| source.read())
         .collect::<input::Result<Vec<_>>>()?;
-    let options = Options {
-        max_delta_keys: 2000,
-        max_delta_bytes: 128 * 1024 * 1024,
-    };
+    let options = Options::with_delta_limits(2000, 128 * 1024 * 1024);
     let mut db = Database::open_with_options(&path, options.clone())?;
     commit(
         &mut db,

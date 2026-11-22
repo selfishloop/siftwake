@@ -194,10 +194,7 @@ fn missing_corrupt_and_wrong_generation_segments_rebuild_from_log() {
 #[test]
 fn automatic_maintenance_preserves_guards_and_does_not_run_for_rejected_batch() {
     let temp = Temp::new();
-    let options = Options {
-        max_delta_keys: 2,
-        max_delta_bytes: 16 * 1024 * 1024,
-    };
+    let options = Options::with_delta_limits(2, 16 * 1024 * 1024);
     let mut db = Database::open_with_options(&temp.0, options).unwrap();
     db.commit(vec![put(doc("a", "a")), put(doc("b", "b"))])
         .unwrap();
@@ -312,14 +309,8 @@ fn runtime_document_corruption_is_reported_before_returning_payload() {
 #[test]
 fn delta_byte_watermark_bounds_resident_long_content_after_next_write() {
     let temp = Temp::new();
-    let mut db = Database::open_with_options(
-        &temp.0,
-        Options {
-            max_delta_keys: 1000,
-            max_delta_bytes: 4096,
-        },
-    )
-    .unwrap();
+    let mut db =
+        Database::open_with_options(&temp.0, Options::with_delta_limits(1000, 4096)).unwrap();
     db.commit(vec![put(doc("a", &"metin ".repeat(1000)))])
         .unwrap();
     assert_eq!(

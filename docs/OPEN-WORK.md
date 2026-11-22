@@ -1,5 +1,32 @@
 # Siftwake açık işler
 
+22 Kasım — `search_sorted(&q, field, Asc|Desc)` ve otomatik SWSRT001 alan
+önbelleği (en çok 8 alan, `drop_sorted_field`). 50k, `size` alanı, 8 kol:
+- önbellekle tur 13.450 → 1.580 ms (8,5×), sık kelimelerde 25–370×; azalan
+  36/41, artan 37/41 vaka hızlı;
+- önbellek 0,6 MB; sonuçlar 8 kolda aynı.
+
+Testler dört profilde temiz. Açık:
+- `zx` önbellekle yavaş (323 → 760 ms);
+- ondalık değerler (2. sürüm);
+- C ABI;
+- BM25 tasarımı.
+
+[Rapor](SORTED-FIELDS-50K-20261122.md)
+
+22 Kasım — mtime sıralama önbelleği açılış seçeneği oldu (`Options::mtime_order`).
+Aşağıdaki ölçümden sonra kullanıcı kararıyla varsayılanı `true`. Kapatmak için
+`mtime_order: false`. `Options::with_delta_limits` eklendi.
+
+`search_recent` ölçümü, 50k, 8 kol:
+- önbellekle tur 4.976 → 594 ms (8,4×), sık kelimelerde 25–400×, 39/41 vaka
+  hızlı, sonuçlar aynı;
+- maliyet 0,60 MB ve ~0,5 s kurulum; ek diskin %99'u sözlüğün;
+- `zx` önbellekle yavaş (232 → 491 ms).
+
+Açık: `zx` gibi kısa terimler; C ABI'de `search_recent` karşılığı yok.
+[Rapor](RECENT-ORDER-50K-20261122.md)
+
 21 Kasım — Tantivy kıyası, yeni varsayılan profil (SEG06 + sözlük + sıralama +
 mühürlü açılış):
 

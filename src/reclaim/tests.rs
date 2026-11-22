@@ -135,14 +135,9 @@ fn dirty_open_scavenges_before_recovery_flush_can_start_a_live_merge() {
     drop(db);
     let scratch = t.0.join("run-0000000000000001.build-999-123-0-records");
     fs::write(&scratch, b"abandoned prior builder").unwrap();
-    let mut db = Database::open_with_options(
-        &t.0,
-        crate::Options {
-            max_delta_keys: 1,
-            max_delta_bytes: 16 * 1024 * 1024,
-        },
-    )
-    .unwrap();
+    let mut db =
+        Database::open_with_options(&t.0, crate::Options::with_delta_limits(1, 16 * 1024 * 1024))
+            .unwrap();
     assert!(!scratch.exists());
     db.wait_for_compaction().unwrap();
     assert_eq!(db.stats().unwrap().documents, 8);

@@ -460,6 +460,10 @@ pub struct Database {
     write_profile: Option<profile::CaptureHandle>,
     #[cfg(feature = "word-dictionary")]
     derived: derived::State,
+    /// Fields whose SWSRT001 caches maintenance builds; shared with snapshot
+    /// views so a field first used by a reader is built by the writer.
+    #[cfg(feature = "mtime-order")]
+    sorted_fields: Arc<std::sync::Mutex<BTreeSet<String>>>,
 }
 
 fn open_source(dir: &Path, source: Source, legacy_unknown: bool) -> Result<Run> {
@@ -842,7 +846,86 @@ impl Database {
     pub fn order_index_bytes(&self) -> u64 {
         self.runs.iter().filter_map(|r| r.index.order_bytes()).sum()
     }
+
+    /// The SWSRT001 cache of `field` for one run, if usable.
+    fn sorted_cache(
+        &self,
+        run: &Run,
+        field: &str,
+    ) -> Option<Arc<crate::segment::order::OrderIndex>> {
+        if run.source.kind != Kind::Run {
+            return None;
+        }
+        run.index.sorted(
+            field,
+            || {
+                run.source
+                    .path(&self.dir, &crate::segment::order::field_suffix(field))
+            },
+            word_binding(&run.source, &run.index),
+        )
+    }
+
+    /// Register a field for background cache builds; ignored past the limit.
+    fn register_sorted_field(&self, field: &str) {
+        if let Ok(mut fields) = self.sorted_fields.lock()
+            && (fields.len() < MAX_SORTED_FIELDS || fields.contains(field))
+        {
+            fields.insert(field.to_owned());
+        }
+    }
+
+    /// Fields whose order caches maintenance builds (not `mtime`, which
+    /// `Options::mtime_order` controls).
+    pub fn sorted_fields(&self) -> Vec<String> {
+        self.sorted_fields
+            .lock()
+            .map(|f| f.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Bytes of field order caches loaded in this handle by earlier queries.
+    pub fn sorted_index_bytes(&self) -> u64 {
+        self.runs.iter().map(|r| r.index.sorted_bytes()).sum()
+    }
+
+    /// Stop maintaining a field's order caches and remove them. Queries by
+    /// the field still work, ranked exhaustively, and register it again.
+    /// Returns the number of cache files removed.
+    pub fn drop_sorted_field(&mut self, field: &str) -> Result<usize> {
+        self.healthy()?;
+        self.collect_finished_derived()?;
+        if let Ok(mut fields) = self.sorted_fields.lock() {
+            fields.remove(field);
+        }
+        let suffix = crate::segment::order::field_suffix(field);
+        let mut removed = 0;
+        for entry in std::fs::read_dir(&self.dir)? {
+            let path = entry?.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let Some((_, _, found)) = crate::reclaim::owned(name) else {
+                continue;
+            };
+            // Only this field's caches: the name hash can collide.
+            if found == suffix
+                && crate::segment::order::read_field_name(&path).as_deref() == Some(field)
+            {
+                std::fs::remove_file(&path)?;
+                removed += 1;
+            }
+        }
+        for run in &self.runs {
+            run.index.forget_sorted(field);
+        }
+        Ok(removed)
+    }
 }
+
+/// Fields with background order caches per database.
+#[cfg(feature = "mtime-order")]
+pub(crate) const MAX_SORTED_FIELDS: usize = 8;
 
 #[cfg(feature = "word-dictionary")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1721,6 +1804,11 @@ impl Database {
             index.change_shared(&stored, true, key.clone())?;
             delta_bytes += row.serialized_len;
         }
+        // Fields with SWSRT001 caches on disk stay registered across opens.
+        #[cfg(feature = "mtime-order")]
+        let sorted_fields = Arc::new(std::sync::Mutex::new(
+            crate::segment::order::discover_fields(&dir, MAX_SORTED_FIELDS),
+        ));
         let mut db = Self {
             dir,
             _lock: lock,
@@ -1766,6 +1854,8 @@ impl Database {
             write_profile: None,
             #[cfg(feature = "word-dictionary")]
             derived: derived::State::default(),
+            #[cfg(feature = "mtime-order")]
+            sorted_fields,
         };
         if !deferred {
             crate::reclaim::collect_open_temporaries(&db.dir)?;

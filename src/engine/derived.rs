@@ -25,18 +25,24 @@ pub(super) struct State {
 /// Upper bound for parallel builds in maintain_idle.
 const DRAIN_WORKERS: usize = 4;
 
-fn missing(run: &Run) -> bool {
-    if run.source.kind != Kind::Run || run.deferred.is_some() {
-        return false;
-    }
-    #[cfg(feature = "mtime-order")]
-    if run.index.order_bytes().is_none() {
-        return true;
-    }
-    run.index.word_bytes().is_none()
+/// Caches a build should leave behind besides the word dictionary. Without
+/// `mtime-order` there are none, so the fields are not read.
+#[derive(Clone, Default)]
+#[cfg_attr(not(feature = "mtime-order"), allow(dead_code))]
+struct Wanted {
+    /// The mtime order (`Options::mtime_order`).
+    order: bool,
+    /// Registered `search_sorted` fields.
+    fields: Vec<String>,
 }
 
-fn build(dir: PathBuf, source: Source, index: Arc<DiskIndex>, budget: usize) -> Result<Run> {
+fn build(
+    dir: PathBuf,
+    source: Source,
+    index: Arc<DiskIndex>,
+    budget: usize,
+    wanted: Wanted,
+) -> Result<Run> {
     let binding = word_binding(&source, &index);
     let words = source.path(&dir, crate::segment::words::SUFFIX);
     let need_words = index.word_bytes().is_none()
@@ -44,38 +50,80 @@ fn build(dir: PathBuf, source: Source, index: Arc<DiskIndex>, budget: usize) -> 
     #[cfg(feature = "mtime-order")]
     let order = source.path(&dir, crate::segment::order::SUFFIX);
     #[cfg(feature = "mtime-order")]
-    let need_order = index.order_bytes().is_none()
+    let need_order = wanted.order
+        && index.order_bytes().is_none()
         && crate::segment::order::OrderIndex::load(&order, binding).is_err();
     #[cfg(not(feature = "mtime-order"))]
     let need_order = false;
+    // Field caches missing on disk, with their paths.
+    #[cfg(feature = "mtime-order")]
+    let fields: Vec<(String, PathBuf)> = wanted
+        .fields
+        .iter()
+        .map(|f| {
+            let path = source.path(&dir, &crate::segment::order::field_suffix(f));
+            (f.clone(), path)
+        })
+        .filter(|(f, path)| {
+            // Fully checked, as queries use it: a damaged cache is rebuilt.
+            crate::segment::order::OrderIndex::load_field(path, binding, f)
+                .and_then(|o| o.columns().map(|_| ()))
+                .is_err()
+        })
+        .collect();
+    #[cfg(not(feature = "mtime-order"))]
+    let fields: Vec<(String, PathBuf)> = {
+        let _ = wanted;
+        Vec::new()
+    };
     #[cfg(feature = "diagnostic-timing")]
     let build_span = crate::timing::span("derived.build_caches");
     if need_words {
-        // One read of every document feeds both caches.
+        // One read of every document feeds every cache.
+        let collect = need_order || !fields.is_empty();
+        let slots = if collect { index.len() } else { 0 };
         #[cfg_attr(not(feature = "mtime-order"), allow(unused_mut))]
-        let mut mtime = vec![i64::MIN; if need_order { index.len() } else { 0 }];
+        let mut mtime = vec![i64::MIN; if need_order { slots } else { 0 }];
+        #[cfg_attr(not(feature = "mtime-order"), allow(unused_mut))]
+        let mut values = vec![vec![i64::MIN; slots]; fields.len()];
         let mut live = Vec::new();
         crate::segment::words_build::build(&index, &words, binding, budget, |id, stored| {
-            if need_order {
+            if collect {
                 #[cfg(feature = "mtime-order")]
                 {
-                    mtime[id as usize] =
-                        crate::segment::order::document_mtime(&stored.document.fields);
+                    if need_order {
+                        mtime[id as usize] =
+                            crate::segment::order::document_mtime(&stored.document.fields);
+                    }
+                    for (n, (field, _)) in fields.iter().enumerate() {
+                        values[n][id as usize] =
+                            crate::segment::order::field_value(&stored.document.fields, field);
+                    }
                 }
                 live.push(id);
             }
             let _ = stored;
         })?;
         #[cfg(feature = "mtime-order")]
-        if need_order {
-            crate::segment::order::write(&order, binding, mtime, live)?;
+        {
+            if need_order {
+                crate::segment::order::write(&order, binding, mtime, live.clone())?;
+            }
+            for ((field, path), values) in fields.iter().zip(values) {
+                crate::segment::order::write_field(path, binding, field, values, live.clone())?;
+            }
         }
         #[cfg(not(feature = "mtime-order"))]
-        let _ = (mtime, live);
+        let _ = (mtime, values, live);
     } else {
         #[cfg(feature = "mtime-order")]
-        if need_order {
-            index.build_order(&order, binding)?;
+        {
+            if need_order {
+                index.build_order(&order, binding)?;
+            }
+            if !fields.is_empty() {
+                crate::segment::order::build_fields(&index, binding, &fields)?;
+            }
         }
     }
     #[cfg(test)]
@@ -100,19 +148,56 @@ fn build(dir: PathBuf, source: Source, index: Arc<DiskIndex>, budget: usize) -> 
 }
 
 impl Database {
-    /// Experimental: whether maintenance prepares derived caches for new runs.
+    /// Whether maintenance prepares derived caches for new runs.
     /// Enabled by default when the feature is compiled in.
     pub fn set_derived_indexes(&mut self, enabled: bool) {
         self.derived.disabled = !enabled;
+    }
+
+    /// The mtime order cache only when the open asked for it; field caches
+    /// for registered `search_sorted` fields.
+    fn wanted(&self) -> Wanted {
+        #[cfg(feature = "mtime-order")]
+        {
+            Wanted {
+                order: self.options.mtime_order,
+                fields: self.sorted_fields(),
+            }
+        }
+        #[cfg(not(feature = "mtime-order"))]
+        Wanted::default()
+    }
+
+    /// The run lacks a derived cache that `wanted` asks for.
+    fn missing(&self, run: &Run, wanted: &Wanted) -> bool {
+        if run.source.kind != Kind::Run || run.deferred.is_some() {
+            return false;
+        }
+        #[cfg(feature = "mtime-order")]
+        {
+            if wanted.order && run.index.order_bytes().is_none() {
+                return true;
+            }
+            if wanted
+                .fields
+                .iter()
+                .any(|f| self.sorted_cache(run, f).is_none())
+            {
+                return true;
+            }
+        }
+        let _ = wanted;
+        run.index.word_bytes().is_none()
     }
 
     /// Start workers for runs without caches, up to limit at once. The sort
     /// budget is shared, so parallel builds keep the same memory ceiling.
     pub(super) fn start_derived_limit(&mut self, limit: usize) -> Result<bool> {
         let mut started = false;
+        let wanted = self.wanted();
         while !self.derived.disabled && self.derived.jobs.len() < limit {
             let Some(run) = self.runs.iter().find(|r| {
-                missing(r)
+                self.missing(r, &wanted)
                     && !self.derived.skipped.contains(&r.source.id)
                     && !self.derived.jobs.iter().any(|j| j.source == r.source)
             }) else {
@@ -121,9 +206,10 @@ impl Database {
             let (dir, source, index) = (self.dir.clone(), run.source.clone(), run.index.clone());
             let job_source = source.clone();
             let budget = (crate::segment::words_build::SORT_BUDGET / limit).max(64 * 1024);
+            let job_wanted = wanted.clone();
             let handle = std::thread::Builder::new()
                 .name("siftwake-derived".into())
-                .spawn(move || build(dir, source, index, budget))?;
+                .spawn(move || build(dir, source, index, budget, job_wanted))?;
             self.derived.jobs.push(Job {
                 source: job_source,
                 handle,
@@ -166,7 +252,7 @@ impl Database {
             return Ok(true);
         };
         match result {
-            Ok(run) if !missing(&run) => {
+            Ok(run) if !self.missing(&run, &self.wanted()) => {
                 self.runs[at] = run;
                 self.refresh_snapshots()?;
             }
@@ -285,11 +371,23 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Both caches are built only when the open asks for the order.
+    fn open_ordered(path: impl AsRef<std::path::Path>) -> Database {
+        Database::open_with_options(
+            path,
+            crate::Options {
+                mtime_order: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    }
+
     #[test]
     #[ignore = "subprocess helper, started by process_kill_during_derived_build"]
     fn derived_child() {
         let path = std::env::var_os("FDB_TEST_DERIVED_ROOT").unwrap();
-        let mut db = Database::open(path).unwrap();
+        let mut db = open_ordered(path);
         db.maintain_idle().unwrap();
         db.wait_for_derived_indexes().unwrap();
         unreachable!("the parent kills this process before installation");
@@ -330,7 +428,7 @@ mod tests {
         child.wait().unwrap();
         std::fs::remove_file(&marker).unwrap();
         // Files were complete before the kill: the reopen attaches them.
-        let db = Database::open(&dir).unwrap();
+        let db = open_ordered(&dir);
         assert!(db.word_index_bytes() > 0 && db.order_index_bytes() > 0);
         assert_eq!(ids(&db, "zafer"), vec!["b", "a"]);
         assert_eq!(ids(&db, "ışık"), vec!["a"]);

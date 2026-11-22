@@ -735,14 +735,7 @@ fn manifest_copied_under_another_generation_is_rejected() {
 #[test]
 fn random_multi_segment_operations_match_reference_with_fields_and_links() {
     let t = Temp::new();
-    let mut db = Database::open_with_options(
-        &t.0,
-        Options {
-            max_delta_keys: 3,
-            max_delta_bytes: 4096,
-        },
-    )
-    .unwrap();
+    let mut db = Database::open_with_options(&t.0, Options::with_delta_limits(3, 4096)).unwrap();
     let mut model = BTreeMap::new();
     let mut seed = 987654u64;
     for step in 0..250 {
@@ -774,14 +767,7 @@ fn random_multi_segment_operations_match_reference_with_fields_and_links() {
         }
         if step % 31 == 0 {
             drop(db);
-            db = Database::open_with_options(
-                &t.0,
-                Options {
-                    max_delta_keys: 3,
-                    max_delta_bytes: 4096,
-                },
-            )
-            .unwrap();
+            db = Database::open_with_options(&t.0, Options::with_delta_limits(3, 4096)).unwrap();
         }
         for text in ["", "technology", "gold"] {
             let mut q = Query::new("shared");

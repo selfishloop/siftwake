@@ -1,19 +1,77 @@
-//! Experimental derived mtime order (SWORD001) for one immutable run.
+//! Derived per-run order caches for one immutable run.
 //!
-//! Per slot the signed `fields.mtime` value, and the live slots ordered by
-//! `mtime DESC, slot ASC`. Slot order is key order inside a run, so this is
-//! `mtime DESC, key ASC`. A missing or non-integer mtime sorts as `i64::MIN`.
-//! The file is a disposable cache bound to its run's manifest identity; a
-//! missing, stale or unreadable header leaves the run without ranked order.
+//! * **SWORD001** (`run-….order.idx`): `fields.mtime`, used by
+//!   `search_recent`.
+//! * **SWSRT001** (`run-….sort-<crc32(field)>.idx`): any integer field, used
+//!   by `search_sorted`. Same layout plus the field name after the header; the
+//!   name must match byte for byte, so a name-hash collision is never used.
+//!
+//! Per slot the signed field value, and the live slots ordered by
+//! `value DESC, slot ASC`. Slot order is key order inside a run, so this is
+//! `value DESC, key ASC`. A missing or non-integer value is `i64::MIN`
+//! ("missing"; an actual `i64::MIN` is treated the same). The file is a
+//! disposable cache bound to its run's manifest identity; a missing, stale or
+//! unreadable file leaves the run on the exhaustive ranked path.
 use super::words::Binding;
 use super::{DiskIndex, Error, File, Path, Result, read_at};
 use crate::format::crc;
 use std::io::Write;
 
 const MAGIC: &[u8; 8] = b"SWORD001";
+const FIELD_MAGIC: &[u8; 8] = b"SWSRT001";
 const VERSION: u32 = 1;
 const HEADER: u64 = 96;
 pub(crate) const SUFFIX: &str = "order.idx";
+/// Field names are document field names: at most 256 bytes.
+pub(crate) const MAX_FIELD: usize = 256;
+
+/// File suffix of the SWSRT001 cache of `field`.
+pub(crate) fn field_suffix(field: &str) -> String {
+    format!("sort-{:08x}.idx", crc(field.as_bytes()))
+}
+
+/// Field name of a SWSRT001 file whose header and name checks pass.
+pub(crate) fn read_field_name(path: &Path) -> Option<String> {
+    let file = File::open(path).ok()?;
+    let mut h = [0u8; HEADER as usize];
+    read_at(&file, 0, &mut h).ok()?;
+    if &h[..8] != FIELD_MAGIC || u32_at(&h, 8) != VERSION || crc(&h[..92]) != u32_at(&h, 92) {
+        return None;
+    }
+    let len = u32_at(&h, 68) as usize;
+    if len == 0 || len > MAX_FIELD {
+        return None;
+    }
+    let mut name = vec![0u8; len];
+    read_at(&file, HEADER, &mut name).ok()?;
+    if crc(&name) != u32_at(&h, 72) {
+        return None;
+    }
+    String::from_utf8(name).ok()
+}
+
+/// Fields that have SWSRT001 caches in `dir`, at most `limit` of them.
+pub(crate) fn discover_fields(dir: &Path, limit: usize) -> std::collections::BTreeSet<String> {
+    let mut fields = std::collections::BTreeSet::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return fields;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_cache = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(crate::reclaim::owned)
+            .is_some_and(|(_, _, suffix)| suffix.starts_with("sort-"));
+        if is_cache
+            && let Some(name) = read_field_name(&path)
+            && (fields.len() < limit || fields.contains(&name))
+        {
+            fields.insert(name);
+        }
+    }
+    fields
+}
 
 fn u32_at(b: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(b[at..at + 4].try_into().unwrap())
@@ -23,13 +81,16 @@ fn u64_at(b: &[u8], at: usize) -> u64 {
 }
 
 pub(crate) struct Columns {
-    pub mtime: Vec<i64>,
-    /// Live slots, `mtime DESC, slot ASC`.
+    /// Per slot value; `i64::MIN` when missing.
+    pub values: Vec<i64>,
+    /// Live slots, `value DESC, slot ASC`.
     pub order: Vec<u32>,
 }
 
 pub(crate) struct OrderIndex {
     file: File,
+    /// Bytes of the field name after the header (0 for SWORD001).
+    name_len: u64,
     slots: u64,
     live: u64,
     data_crc: u32,
@@ -37,19 +98,37 @@ pub(crate) struct OrderIndex {
     pub(crate) bytes: u64,
 }
 
-/// Value used for ordering one stored document.
-pub(crate) fn document_mtime(
+/// Value used for ordering one stored document by `field`.
+pub(crate) fn field_value(
     fields: &std::collections::BTreeMap<String, serde_json::Value>,
+    field: &str,
 ) -> i64 {
     fields
-        .get("mtime")
+        .get(field)
         .and_then(serde_json::Value::as_i64)
         .unwrap_or(i64::MIN)
 }
 
+/// Value used for ordering one stored document by mtime.
+pub(crate) fn document_mtime(
+    fields: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> i64 {
+    field_value(fields, "mtime")
+}
+
 impl OrderIndex {
-    /// Header and binding only; the columns are read and checked on first use.
+    /// SWORD001 (mtime). Header and binding only; the columns are read and
+    /// checked on first use.
     pub(crate) fn load(path: &Path, binding: Binding) -> Result<Self> {
+        Self::load_named(path, binding, None)
+    }
+
+    /// SWSRT001 for `field`.
+    pub(crate) fn load_field(path: &Path, binding: Binding, field: &str) -> Result<Self> {
+        Self::load_named(path, binding, Some(field))
+    }
+
+    fn load_named(path: &Path, binding: Binding, field: Option<&str>) -> Result<Self> {
         let file = File::open(path)?;
         let size = file.metadata()?.len();
         let mut h = [0u8; HEADER as usize];
@@ -57,7 +136,8 @@ impl OrderIndex {
             return Err(Error::Corrupt("order cache length".into()));
         }
         read_at(&file, 0, &mut h)?;
-        if &h[..8] != MAGIC || u32_at(&h, 8) != VERSION || crc(&h[..92]) != u32_at(&h, 92) {
+        let magic = if field.is_some() { FIELD_MAGIC } else { MAGIC };
+        if &h[..8] != magic || u32_at(&h, 8) != VERSION || crc(&h[..92]) != u32_at(&h, 92) {
             return Err(Error::Corrupt("order cache header/version".into()));
         }
         let found = Binding {
@@ -70,12 +150,30 @@ impl OrderIndex {
         if found != binding {
             return Err(Error::Corrupt("order cache run binding".into()));
         }
+        let name_len = u64::from(u32_at(&h, 68));
+        match field {
+            None if name_len != 0 => {
+                return Err(Error::Corrupt("order cache field name".into()));
+            }
+            None => {}
+            Some(field) => {
+                if name_len != field.len() as u64 || size < HEADER + name_len {
+                    return Err(Error::Corrupt("order cache field name".into()));
+                }
+                let mut name = vec![0u8; name_len as usize];
+                read_at(&file, HEADER, &mut name)?;
+                if crc(&name) != u32_at(&h, 72) || name != field.as_bytes() {
+                    return Err(Error::Corrupt("order cache field name".into()));
+                }
+            }
+        }
         let live = u64_at(&h, 56);
-        if live > found.slots || size != HEADER + found.slots * 8 + live * 4 {
+        if live > found.slots || size != HEADER + name_len + found.slots * 8 + live * 4 {
             return Err(Error::Corrupt("order cache section bounds".into()));
         }
         Ok(Self {
             file,
+            name_len,
             slots: found.slots,
             live,
             data_crc: u32_at(&h, 64),
@@ -93,12 +191,12 @@ impl OrderIndex {
             return Ok(c);
         }
         let mut bytes = vec![0u8; (self.slots * 8 + self.live * 4) as usize];
-        read_at(&self.file, HEADER, &mut bytes)?;
+        read_at(&self.file, HEADER + self.name_len, &mut bytes)?;
         if crc(&bytes) != self.data_crc {
             return Err(Error::Corrupt("order cache checksum mismatch".into()));
         }
         let (m, o) = bytes.split_at(self.slots as usize * 8);
-        let mtime: Vec<i64> = m
+        let values: Vec<i64> = m
             .as_chunks::<8>()
             .0
             .iter()
@@ -113,7 +211,7 @@ impl OrderIndex {
         let mut seen = vec![false; self.slots as usize];
         for pair in order.windows(2) {
             let (a, b) = (pair[0] as usize, pair[1] as usize);
-            if a >= mtime.len() || b >= mtime.len() || (mtime[a], b) <= (mtime[b], a) {
+            if a >= values.len() || b >= values.len() || (values[a], b) <= (values[b], a) {
                 return Err(Error::Corrupt("order cache sort order".into()));
             }
         }
@@ -124,12 +222,12 @@ impl OrderIndex {
             }
             seen[s] = true;
         }
-        let _ = self.columns.set(Columns { mtime, order });
+        let _ = self.columns.set(Columns { values, order });
         Ok(self.columns.get().unwrap())
     }
 }
 
-/// Build from the run's checked documents and publish atomically.
+/// Build the mtime cache from the run's checked documents and publish it.
 pub(crate) fn build(index: &DiskIndex, path: &Path, binding: Binding) -> Result<u64> {
     if binding.slots != index.len() as u64 {
         return Err(Error::Invalid("order cache slot binding".into()));
@@ -147,27 +245,75 @@ pub(crate) fn build(index: &DiskIndex, path: &Path, binding: Binding) -> Result<
     write(path, binding, mtime, live)
 }
 
-/// Publish an order cache from a per-slot mtime column and the live slots in
-/// slot order, collected by a pass that already reads each document.
-pub(crate) fn write(
-    path: &Path,
+/// Build SWSRT001 caches for several fields with one read of each document.
+pub(crate) fn build_fields(
+    index: &DiskIndex,
     binding: Binding,
-    mtime: Vec<i64>,
-    mut live: Vec<u32>,
+    fields: &[(String, std::path::PathBuf)],
 ) -> Result<u64> {
-    if binding.slots != mtime.len() as u64 {
+    if binding.slots != index.len() as u64 {
         return Err(Error::Invalid("order cache slot binding".into()));
     }
-    live.sort_by(|&a, &b| mtime[b as usize].cmp(&mtime[a as usize]).then(a.cmp(&b)));
-    let mut data = Vec::with_capacity(mtime.len() * 8 + live.len() * 4);
-    for m in &mtime {
+    let mut values = vec![vec![i64::MIN; index.len()]; fields.len()];
+    let mut live = Vec::new();
+    for id in 0..index.len() as u32 {
+        if index.deleted(id) {
+            continue;
+        }
+        let stored = index.read_document(id)?;
+        for (n, (field, _)) in fields.iter().enumerate() {
+            values[n][id as usize] = field_value(&stored.document.fields, field);
+        }
+        live.push(id);
+    }
+    let mut bytes = 0;
+    for ((field, path), values) in fields.iter().zip(values) {
+        bytes += write_field(path, binding, field, values, live.clone())?;
+    }
+    Ok(bytes)
+}
+
+/// Publish an mtime cache from a per-slot column and the live slots in slot
+/// order, collected by a pass that already reads each document.
+pub(crate) fn write(path: &Path, binding: Binding, mtime: Vec<i64>, live: Vec<u32>) -> Result<u64> {
+    write_named(path, binding, None, mtime, live)
+}
+
+/// Publish the SWSRT001 cache of `field`.
+pub(crate) fn write_field(
+    path: &Path,
+    binding: Binding,
+    field: &str,
+    values: Vec<i64>,
+    live: Vec<u32>,
+) -> Result<u64> {
+    if field.is_empty() || field.len() > MAX_FIELD {
+        return Err(Error::Invalid("sort field name".into()));
+    }
+    write_named(path, binding, Some(field), values, live)
+}
+
+fn write_named(
+    path: &Path,
+    binding: Binding,
+    field: Option<&str>,
+    values: Vec<i64>,
+    mut live: Vec<u32>,
+) -> Result<u64> {
+    if binding.slots != values.len() as u64 {
+        return Err(Error::Invalid("order cache slot binding".into()));
+    }
+    live.sort_by(|&a, &b| values[b as usize].cmp(&values[a as usize]).then(a.cmp(&b)));
+    let name = field.map_or(&[][..], str::as_bytes);
+    let mut data = Vec::with_capacity(values.len() * 8 + live.len() * 4);
+    for m in &values {
         data.extend_from_slice(&m.to_le_bytes());
     }
     for s in &live {
         data.extend_from_slice(&s.to_le_bytes());
     }
     let mut h = [0u8; HEADER as usize];
-    h[..8].copy_from_slice(MAGIC);
+    h[..8].copy_from_slice(if field.is_some() { FIELD_MAGIC } else { MAGIC });
     h[8..12].copy_from_slice(&VERSION.to_le_bytes());
     h[16..24].copy_from_slice(&binding.run.to_le_bytes());
     h[24..32].copy_from_slice(&binding.end.to_le_bytes());
@@ -176,6 +322,10 @@ pub(crate) fn write(
     h[48..56].copy_from_slice(&binding.slots.to_le_bytes());
     h[56..64].copy_from_slice(&(live.len() as u64).to_le_bytes());
     h[64..68].copy_from_slice(&crc(&data).to_le_bytes());
+    if field.is_some() {
+        h[68..72].copy_from_slice(&(name.len() as u32).to_le_bytes());
+        h[72..76].copy_from_slice(&crc(name).to_le_bytes());
+    }
     let header_crc = crc(&h[..92]);
     h[92..96].copy_from_slice(&header_crc.to_le_bytes());
 
@@ -198,6 +348,7 @@ pub(crate) fn write(
             .create_new(true)
             .open(&temporary)?;
         output.write_all(&h)?;
+        output.write_all(name)?;
         output.write_all(&data)?;
         output.sync_all()?;
         drop(output);
@@ -216,7 +367,7 @@ pub(crate) fn write(
         let _ = std::fs::remove_file(&temporary);
     }
     result?;
-    Ok(HEADER + data.len() as u64)
+    Ok(HEADER + name.len() as u64 + data.len() as u64)
 }
 
 #[cfg(test)]
@@ -313,6 +464,126 @@ mod tests {
         let db = Database::open(&dir).unwrap();
         assert!(db.order_index_bytes() > 0);
         assert_eq!(newest(&db), vec!["b", "a", "c"]);
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod field_kill_tests {
+    use crate::{Database, Document, Guard, Key, Mutation, Options, Query, SortOrder};
+    use std::collections::BTreeMap;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    fn put(id: &str, size: i64) -> Mutation {
+        Mutation::Put {
+            document: Document {
+                key: Key::new("shared", "files", id),
+                title: String::new(),
+                text: "dosya".into(),
+                fields: BTreeMap::from([("size".into(), size.into())]),
+                links: vec![],
+            },
+            guard: Guard::Any,
+        }
+    }
+    fn largest(db: &Database) -> Vec<String> {
+        let mut q = Query::new("shared");
+        q.collection = Some("files".into());
+        q.limit = 10;
+        db.search_sorted(&q, "size", SortOrder::Desc)
+            .unwrap()
+            .hits
+            .into_iter()
+            .map(|d| d.document.key.id)
+            .collect()
+    }
+    /// Only the field cache is written, so the marker stops in its write.
+    fn open(dir: &std::path::Path) -> Database {
+        Database::open_with_options(
+            dir,
+            Options {
+                mtime_order: false,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    #[ignore = "subprocess helper, started by process_kill_during_field_cache_build"]
+    fn field_build_child() {
+        let path = std::env::var_os("FDB_TEST_ORDER_ROOT").unwrap();
+        let mut db = open(std::path::Path::new(&path));
+        largest(&db);
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        unreachable!("the parent kills this process before publication");
+    }
+
+    #[test]
+    fn process_kill_during_field_cache_build_keeps_results_and_cleans_scratch() {
+        let dir = std::env::temp_dir().join(format!("siftwake-field-kill-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        {
+            let mut db = open(&dir);
+            db.commit(vec![put("a", 5), put("b", 9), put("c", 5), put("d", -1)])
+                .unwrap();
+            db.flush().unwrap();
+            db.maintain_idle().unwrap();
+            db.wait_for_derived_indexes().unwrap();
+        }
+        let marker = dir.join("stage.marker");
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "segment::order::field_kill_tests::field_build_child",
+                "--ignored",
+            ])
+            .env("FDB_TEST_ORDER_ROOT", &dir)
+            .env("FDB_TEST_ORDER_MARKER", &marker)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        while !marker.exists() {
+            assert!(
+                start.elapsed() < Duration::from_secs(60),
+                "child did not reach stage"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        child.kill().unwrap();
+        child.wait().unwrap();
+        std::fs::remove_file(&marker).unwrap();
+        let names = || -> Vec<String> {
+            std::fs::read_dir(&dir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect()
+        };
+        assert!(
+            names().iter().any(|n| n.contains(".build-")),
+            "scratch file expected"
+        );
+        assert!(!names().iter().any(|n| n.contains(".sort-")));
+        let mut db = open(&dir);
+        assert!(
+            !names().iter().any(|n| n.contains(".build-")),
+            "open removes scratch"
+        );
+        assert_eq!(largest(&db), vec!["b", "a", "c", "d"]);
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        assert!(
+            names().iter().any(|n| n.contains(".sort-")),
+            "rebuilt after the kill"
+        );
+        assert_eq!(largest(&db), vec!["b", "a", "c", "d"]);
+        assert!(db.sorted_index_bytes() > 0);
         drop(db);
         std::fs::remove_dir_all(&dir).unwrap();
     }
