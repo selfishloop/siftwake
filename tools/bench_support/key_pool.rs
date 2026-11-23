@@ -1,7 +1,7 @@
 //! Isolated key-cost pool in the existing owner database; never creates a corpus.
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use siftwake::{Document, FirstPage, Guard, Key, MatchTotal, Mutation, Query, StoredDocument};
+use siftwake::{Document, Guard, Key, MatchTotal, Mutation, Page, Query, StoredDocument};
 use std::{
     fs::File,
     io::{Read, Seek, SeekFrom},
@@ -14,7 +14,7 @@ use std::{
 pub type Result<T> = super::churn::Result<T>;
 pub trait View {
     fn sequence(&self) -> u64;
-    fn first(&self, q: &Query) -> Result<FirstPage>;
+    fn first(&self, q: &Query) -> Result<Page>;
     fn get(&self, k: &Key) -> Result<Option<StoredDocument>>;
     fn begin_probe_diagnostic(&self) -> Box<dyn FnOnce() -> serde_json::Value> {
         Box::new(|| serde_json::Value::Null)
@@ -217,7 +217,7 @@ fn at(h: &Shared, sequence: u64) -> Vec<Row> {
         })
         .collect()
 }
-fn verify(page: &FirstPage, rows: &[Row], templates: &Bodies, variant: &str, text: &str) {
+fn verify(page: &Page, rows: &[Row], templates: &Bodies, variant: &str, text: &str) {
     let terms: Vec<_> = text.split_whitespace().map(super::churn::fold).collect();
     let mut matched: Vec<_> = rows
         .iter()

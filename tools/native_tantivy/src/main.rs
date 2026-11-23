@@ -74,16 +74,17 @@ impl ReadView {
     fn search(&self, text: &str, offset: usize, limit: usize, capped: bool) -> Result<Page> {
         match self {
             Self::Fdb(view) => {
-                let query = query(text, offset, limit);
+                let mut query = query(text, offset, limit);
                 let (total, hits) = if capped {
-                    let page = view.search_first_hybrid(&query, 200)?;
+                    let page = view.search(&query)?;
                     let total = match page.total {
                         MatchTotal::Exact(n) | MatchTotal::AtLeast(n) => n.min(offset + limit),
                     };
                     (total, page.hits)
                 } else {
+                    query.count = siftwake::Count::Exact;
                     let page = view.search(&query)?;
-                    (page.total, page.hits)
+                    (page.total.count(), page.hits)
                 };
                 Ok(Page {
                     total,

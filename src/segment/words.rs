@@ -736,7 +736,7 @@ mod tests {
         q.collection = Some("files".into());
         q.text = text.into();
         q.limit = 100;
-        db.search(&q)
+        db.search(&crate::model::exact_count(&q))
             .unwrap()
             .hits
             .into_iter()

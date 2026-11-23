@@ -98,7 +98,7 @@ fn delta_references_preserve_documents_updates_search_recovery_and_flush() {
     assert!(db.get(&document("2").key).unwrap().is_none());
     let mut q = Query::new("shared");
     q.text = "teknoloji".into();
-    let page = db.search(&q).unwrap();
+    let page = db.search(&exact_count(&q)).unwrap();
     assert_eq!(page.total, 1);
     assert_eq!(page.hits[0].document, expected);
     db.flush().unwrap();
@@ -130,9 +130,19 @@ fn runtime_delta_corruption_is_not_hidden_by_resident_index_or_cached_result() {
     assert!(matches!(db.get(&doc.key), Err(Error::Corrupt(_))));
     let mut q = Query::new("shared");
     q.text = "teknoloji".into();
-    assert!(matches!(db.search(&q), Err(Error::Corrupt(_))));
+    assert!(matches!(
+        db.search(&exact_count(&q)),
+        Err(Error::Corrupt(_))
+    ));
     assert!(matches!(db.flush(), Err(Error::Corrupt(_))));
     drop(db);
     assert!(matches!(Database::open(&tmp.0), Err(Error::Corrupt(_))));
     assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
 }

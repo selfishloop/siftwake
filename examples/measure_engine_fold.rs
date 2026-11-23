@@ -167,9 +167,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 #[cfg(feature = "diagnostic-timing")]
                 let _ = siftwake::timing::take();
                 let start = Instant::now();
-                let page = db.search(&q)?;
+                let page = db.search(&siftwake::Query {
+                    count: siftwake::Count::Exact,
+                    ..q.clone()
+                })?;
                 let elapsed = start.elapsed().as_secs_f64() * 1000.;
-                assert_eq!(page.total, request.ids.len(), "{}", request.name);
+                assert_eq!(page.total.count(), request.ids.len(), "{}", request.name);
                 assert_eq!(page.hits, expected, "{} offset={offset}", request.name);
                 assert_eq!(page.sequence, 200);
                 if page_index != 0 || repeat != 0 {

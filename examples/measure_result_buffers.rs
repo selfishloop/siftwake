@@ -15,7 +15,9 @@ mod matrix;
 mod reads;
 use serde::Deserialize;
 use serde_json::json;
-use siftwake::{Database, Query, SearchPage};
+#[cfg(feature = "bounded-engine")]
+use siftwake::diag::DiagnosticSearch;
+use siftwake::{Database, Page, Query};
 use std::{
     io::{BufRead, Write},
     path::Path,
@@ -29,14 +31,10 @@ struct Block {
     seed: u64,
     repeats: usize,
 }
-fn empty() -> SearchPage {
-    SearchPage {
-        total: 0,
-        sequence: 0,
-        hits: Vec::new(),
-    }
+fn empty() -> Page {
+    Page::default()
 }
-fn run(db: &Database, query: &Query, page: &mut SearchPage, reuse: bool) -> input::Result<()> {
+fn run(db: &Database, query: &Query, page: &mut Page, reuse: bool) -> input::Result<()> {
     #[cfg(feature = "bounded-engine")]
     if reuse {
         db.search_into(query, page)?;
@@ -50,14 +48,15 @@ fn run(db: &Database, query: &Query, page: &mut SearchPage, reuse: bool) -> inpu
 }
 fn query(text: &str, offset: usize, limit: usize) -> Query {
     let mut q = Query::new("shared");
+    q.count = siftwake::Count::Exact;
     q.collection = Some("texts".into());
     q.text = text.into();
     q.offset = offset;
     q.limit = limit;
     q
 }
-fn check(matrix: &matrix::Matrix, case: &matrix::Case, page: &SearchPage) {
-    assert_eq!(page.total, case.total);
+fn check(matrix: &matrix::Matrix, case: &matrix::Case, page: &Page) {
+    assert_eq!(page.total.count(), case.total);
     assert_eq!(page.sequence, 20);
     assert_eq!(page.hits.len(), case.ids.len());
     for (stored, id) in page.hits.iter().zip(&case.ids) {
@@ -86,7 +85,7 @@ fn memory_probe(db: &Database, reuse: bool) -> input::Result<()> {
             ("the", 0, 200, 10000),
         ] {
             run(db, &query(text, offset, limit), &mut page, reuse)?;
-            assert_eq!(page.total, total);
+            assert_eq!(page.total.count(), total);
             assert_eq!(page.sequence, 20);
             assert_eq!(page.hits.len(), total.saturating_sub(offset).min(limit));
             let mut previous = None;

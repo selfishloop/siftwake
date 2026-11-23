@@ -1,5 +1,71 @@
 # Siftwake açık işler
 
+23 Kasım — **Sonraya bırakıldı (kullanıcı kararı):** arama dışındaki API
+yüzeyinin sadeleştirilmesi. Arama işi ölçülüp commit'lendikten sonra ayrı bir
+plan belgesiyle ele alınacak.
+- **Açılış:** 8 fonksiyon (`open`, `open_with_options`, `open_strict`,
+  `open_strict_with_options`, `open_deferred`, `open_record_reads`,
+  `open_sealed`, `open_for_search`). Hedef: tek `open(dir, options)`,
+  doğrulama biçimi (`sealed` / `strict` / `deferred`) `Options` içinde.
+  `open_for_search` ayrı bir tip döndürdüğü için ayrıca tasarım istiyor.
+- **Bakım:** yaklaşık 14 fonksiyon (`flush`, `compact`, `start_compaction`,
+  `poll_compaction`, `wait_for_compaction`, `maintenance_step`,
+  `prepare_word_indexes`, `reclaim_obsolete`, `start_revision_reclamation`…).
+  Hedef: uygulamaya `poll_maintenance`, `maintain_idle` ve
+  `wait_for_derived_indexes` kalsın; diğerleri `diag`'a ya da içeriye insin.
+- **Yazma:** `commit` (Vec) ve `commit_streamed` (akış) tek `commit` olabilir.
+  `commit_streamed_chunks` bilinçli olarak atomik olmadığı için ayrı kalır.
+- **Ayarlar:** açtıktan sonra çağrılan `set_wal_sync`,
+  `set_streamed_wal_layer`, `set_derived_indexes`,
+  `set_revision_reclamation`, `set_query_visibility_pruning` `Options`'a
+  taşınmalı.
+- **Teşhis:** `diagnostic_*`, `*_for_diagnostics`, `start_write_profile`,
+  `index_memory_layout`, `attach_payload_benchmark`, `acquire_timed` →
+  `diag` modülü.
+- **Okuyucu:** `snapshot_reader` → `acquire` → `search` / `get` yeterli; ayrı
+  iş gerekmiyor.
+
+23 Kasım — **Uygulandı ve ölçüldü:** tek arama fonksiyonu ve bildirilen
+sıralama alanları.
+- **50k hız kontrolü, 8 kol:** p95 toplamları, yeni/eski oranı:
+  - ilk sayfa 1,006;
+  - tam sayım 0,958;
+  - en yeni 0,995;
+  - en küçük 0,968.
+
+  Dördü de %5 içinde. Sonuçlar 8 kolda eskisiyle aynı. Tepe private commit
+  17,8 MiB, değişmedi.
+- **Testler:**
+  - varsayılan 289;
+  - sıralamasız 254;
+  - SEG06 + sözlük 270;
+  - bayraksız 116;
+  - C ABI 8.
+
+  Hepsinde kalan 0. Clippy her profilde temiz.
+- [Rapor](SEARCH-API-50K-20261123.md)
+
+Değişiklikler:
+- `search(&q)` + `q.sort` (`Key` / `Field`) + `q.count` (`Fast` / `Exact`).
+- Kalkanlar:
+  - `search_first*`, `search_recent*`, `search_sorted*`;
+  - gizli alan kaydı;
+  - `Options::mtime_order`.
+- Önbelleği kurulacak alanlar `Options::sorted_fields` ile açılışta
+  bildirilir. Varsayılan `["mtime"]`.
+- Listede olmayan alana göre sıralama `Invalid` döner.
+- `Count` varsayılanı `Fast`; alan sınırı 8.
+- Disk formatı değişmiyor. BM25 bundan sonra `Sort::Relevance` olarak gelecek.
+- **Eskiden kalan açıklar:**
+  - `zx` gibi kısa terimler;
+  - ondalıklı alanlar;
+  - C ABI'de sıralı arama;
+  - disk 300,85 MB (Tantivy 137,8 MB);
+  - açılış 24 ms (Tantivy 3,8 ms);
+  - churn, eşzamanlı yük ve soğuk açılış ölçülmedi.
+
+[Plan](SEARCH-API-PLAN-20261123.md)
+
 22 Kasım — `search_sorted(&q, field, Asc|Desc)` ve otomatik SWSRT001 alan
 önbelleği (en çok 8 alan, `drop_sorted_field`). 50k, `size` alanı, 8 kol:
 - önbellekle tur 13.450 → 1.580 ms (8,5×), sık kelimelerde 25–370×; azalan

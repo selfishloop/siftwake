@@ -50,29 +50,6 @@ pub(crate) fn read_field_name(path: &Path) -> Option<String> {
     String::from_utf8(name).ok()
 }
 
-/// Fields that have SWSRT001 caches in `dir`, at most `limit` of them.
-pub(crate) fn discover_fields(dir: &Path, limit: usize) -> std::collections::BTreeSet<String> {
-    let mut fields = std::collections::BTreeSet::new();
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return fields;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let is_cache = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .and_then(crate::reclaim::owned)
-            .is_some_and(|(_, _, suffix)| suffix.starts_with("sort-"));
-        if is_cache
-            && let Some(name) = read_field_name(&path)
-            && (fields.len() < limit || fields.contains(&name))
-        {
-            fields.insert(name);
-        }
-    }
-    fields
-}
-
 fn u32_at(b: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(b[at..at + 4].try_into().unwrap())
 }
@@ -372,7 +349,7 @@ fn write_named(
 
 #[cfg(test)]
 mod tests {
-    use crate::{Database, Document, Guard, Key, Mutation, Query};
+    use crate::{Database, Document, Guard, Key, Mutation, Query, Sort, SortOrder};
     use std::collections::BTreeMap;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -393,7 +370,8 @@ mod tests {
         let mut q = Query::new("shared");
         q.collection = Some("files".into());
         q.limit = 10;
-        db.search_recent(&q)
+        q.sort = Sort::field("mtime", SortOrder::Desc);
+        db.search(&q)
             .unwrap()
             .hits
             .into_iter()
@@ -406,7 +384,7 @@ mod tests {
     fn build_child() {
         let path = std::env::var_os("FDB_TEST_ORDER_ROOT").unwrap();
         let mut db = Database::open(path).unwrap();
-        db.prepare_order_indexes().unwrap();
+        db.wait_for_derived_indexes().unwrap();
         unreachable!("the parent kills this process before publication");
     }
 
@@ -459,7 +437,10 @@ mod tests {
         );
         assert_eq!(db.order_index_bytes(), 0);
         assert_eq!(newest(&db), vec!["b", "a", "c"]);
-        db.prepare_order_indexes().unwrap();
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        assert!(db.order_index_bytes() > 0, "rebuilt after the kill");
+        assert_eq!(newest(&db), vec!["b", "a", "c"]);
         drop(db);
         let db = Database::open(&dir).unwrap();
         assert!(db.order_index_bytes() > 0);
@@ -471,7 +452,7 @@ mod tests {
 
 #[cfg(test)]
 mod field_kill_tests {
-    use crate::{Database, Document, Guard, Key, Mutation, Options, Query, SortOrder};
+    use crate::{Database, Document, Guard, Key, Mutation, Options, Query, Sort, SortOrder};
     use std::collections::BTreeMap;
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -492,7 +473,8 @@ mod field_kill_tests {
         let mut q = Query::new("shared");
         q.collection = Some("files".into());
         q.limit = 10;
-        db.search_sorted(&q, "size", SortOrder::Desc)
+        q.sort = Sort::field("size", SortOrder::Desc);
+        db.search(&q)
             .unwrap()
             .hits
             .into_iter()
@@ -501,10 +483,13 @@ mod field_kill_tests {
     }
     /// Only the field cache is written, so the marker stops in its write.
     fn open(dir: &std::path::Path) -> Database {
+        open_with(dir, &["size"])
+    }
+    fn open_with(dir: &std::path::Path, fields: &[&str]) -> Database {
         Database::open_with_options(
             dir,
             Options {
-                mtime_order: false,
+                sorted_fields: fields.iter().map(|f| f.to_string()).collect(),
                 ..Default::default()
             },
         )
@@ -516,7 +501,6 @@ mod field_kill_tests {
     fn field_build_child() {
         let path = std::env::var_os("FDB_TEST_ORDER_ROOT").unwrap();
         let mut db = open(std::path::Path::new(&path));
-        largest(&db);
         db.maintain_idle().unwrap();
         db.wait_for_derived_indexes().unwrap();
         unreachable!("the parent kills this process before publication");
@@ -528,7 +512,8 @@ mod field_kill_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         {
-            let mut db = open(&dir);
+            // No listed field: the child builds the field cache.
+            let mut db = open_with(&dir, &[]);
             db.commit(vec![put("a", 5), put("b", 9), put("c", 5), put("d", -1)])
                 .unwrap();
             db.flush().unwrap();
@@ -584,6 +569,110 @@ mod field_kill_tests {
         );
         assert_eq!(largest(&db), vec!["b", "a", "c", "d"]);
         assert!(db.sorted_index_bytes() > 0);
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn put2(id: &str, size: i64, rank: i64) -> Mutation {
+        let mut m = put(id, size);
+        if let Mutation::Put { document, .. } = &mut m {
+            document.fields.insert("rank".into(), rank.into());
+        }
+        m
+    }
+    fn by(db: &Database, field: &str) -> crate::Result<Vec<String>> {
+        let mut q = Query::new("shared");
+        q.collection = Some("files".into());
+        q.limit = 10;
+        q.sort = Sort::field(field, SortOrder::Desc);
+        Ok(db
+            .search(&q)?
+            .hits
+            .into_iter()
+            .map(|d| d.document.key.id)
+            .collect())
+    }
+
+    #[test]
+    #[ignore = "subprocess helper, started by process_kill_during_unlisted_cache_removal"]
+    fn removal_child() {
+        let path = std::env::var_os("FDB_TEST_ORDER_ROOT").unwrap();
+        let db = open_with(std::path::Path::new(&path), &["rank"]);
+        db.remove_unlisted_order_caches().unwrap();
+        unreachable!("the parent kills this process after the first removal");
+    }
+
+    /// A field leaves `Options::sorted_fields`; the process dies after the
+    /// first of its cache files is removed. The files left behind are never
+    /// used for the unlisted field and the next maintenance removes them.
+    #[test]
+    fn process_kill_during_unlisted_cache_removal_keeps_listed_caches() {
+        let dir = std::env::temp_dir().join(format!("siftwake-unlist-kill-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sort_files = |dir: &std::path::Path| -> Vec<String> {
+            std::fs::read_dir(dir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .filter(|n| n.contains(".sort-"))
+                .collect()
+        };
+        let size_suffix = super::field_suffix("size");
+        let rank_suffix = super::field_suffix("rank");
+        {
+            // Two runs, no maintenance: caches built per run, no merge.
+            let mut db = open_with(&dir, &["size", "rank"]);
+            db.commit(vec![put2("a", 5, 1), put2("b", 9, 3)]).unwrap();
+            db.flush().unwrap();
+            db.commit(vec![put2("c", 7, 2), put2("d", -1, 4)]).unwrap();
+            db.flush().unwrap();
+            db.wait_for_derived_indexes().unwrap();
+            assert_eq!(by(&db, "size").unwrap(), vec!["b", "c", "a", "d"]);
+        }
+        let count = |suffix: &str| {
+            sort_files(&dir)
+                .iter()
+                .filter(|n| n.ends_with(suffix))
+                .count()
+        };
+        assert_eq!((count(&size_suffix), count(&rank_suffix)), (2, 2));
+        let marker = dir.join("stage.marker");
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "segment::order::field_kill_tests::removal_child",
+                "--ignored",
+            ])
+            .env("FDB_TEST_ORDER_ROOT", &dir)
+            .env("FDB_TEST_REMOVAL_MARKER", &marker)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        while !marker.exists() {
+            assert!(
+                start.elapsed() < Duration::from_secs(60),
+                "child did not reach stage"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        child.kill().unwrap();
+        child.wait().unwrap();
+        std::fs::remove_file(&marker).unwrap();
+        assert_eq!(
+            (count(&size_suffix), count(&rank_suffix)),
+            (1, 2),
+            "killed after one removal"
+        );
+        let mut db = open_with(&dir, &["rank"]);
+        assert!(matches!(by(&db, "size"), Err(crate::Error::Invalid(_))));
+        assert_eq!(by(&db, "rank").unwrap(), vec!["d", "b", "c", "a"]);
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        assert_eq!(count(&size_suffix), 0, "maintenance finishes the removal");
+        assert!(count(&rank_suffix) > 0, "listed caches stay");
+        assert_eq!(by(&db, "rank").unwrap(), vec!["d", "b", "c", "a"]);
         drop(db);
         std::fs::remove_dir_all(&dir).unwrap();
     }

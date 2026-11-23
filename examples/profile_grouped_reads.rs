@@ -15,12 +15,14 @@ fn main() {
 #[cfg(feature = "grouped-read")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use serde_json::json;
+    use siftwake::diag::DiagnosticSearch;
     use siftwake::{Database, Query, Range};
     let path = std::env::args()
         .nth(1)
         .ok_or("profile_grouped_reads <healthy-db>")?;
     let db = Database::open(path)?;
     let mut exact = Query::new("shared");
+    exact.count = siftwake::Count::Exact;
     exact.collection = Some("contents".into());
     exact.limit = 50;
     exact.exact.insert("source".into(), json!("synthetic"));

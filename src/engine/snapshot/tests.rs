@@ -39,14 +39,49 @@ fn owned_delta_snapshots_are_atomic_and_stay_at_their_commit_boundary() {
     .unwrap();
     let new = reader.acquire().unwrap();
     assert!(new.sequence() > old.sequence());
-    assert_eq!(old.search(&q("old")).unwrap().total, 80);
-    assert_eq!(new.search(&q("old")).unwrap().total, 78);
-    assert_eq!(new.search(&q("new")).unwrap().total, 1);
+    assert_eq!(
+        old.search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        80
+    );
+    assert_eq!(
+        new.search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        78
+    );
+    assert_eq!(
+        new.search(&crate::model::exact_count(&q("new")))
+            .unwrap()
+            .total
+            .count(),
+        1
+    );
     assert!(new.get(&doc("0001").key).unwrap().is_none());
     db.flush().unwrap();
-    assert_eq!(new.search(&q("old")).unwrap().total, 78);
-    assert_eq!(old.search(&q("old")).unwrap().total, 80);
-    assert_eq!(new.search(&q("new")).unwrap().sequence, new.sequence());
+    assert_eq!(
+        new.search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        78
+    );
+    assert_eq!(
+        old.search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        80
+    );
+    assert_eq!(
+        new.search(&crate::model::exact_count(&q("new")))
+            .unwrap()
+            .sequence,
+        new.sequence()
+    );
 }
 #[cfg(feature = "paged-metadata")]
 #[test]
@@ -62,14 +97,38 @@ fn lazy_sparse_mask_after_budget_miss_does_not_claim_wal_shadow_coverage() {
         cache.entries.clear();
         cache.bytes = 0;
     }
-    assert_eq!(view.search(&q("old")).unwrap().total, 79);
-    assert_eq!(view.search(&q("old")).unwrap().total, 79);
+    assert_eq!(
+        view.search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        79
+    );
+    assert_eq!(
+        view.search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        79
+    );
     db.commit(vec![put(1, "new")]).unwrap();
     assert_eq!(
-        reader.acquire().unwrap().search(&q("old")).unwrap().total,
+        reader
+            .acquire()
+            .unwrap()
+            .search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
         78
     );
-    assert_eq!(view.search(&q("old")).unwrap().total, 79);
+    assert_eq!(
+        view.search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        79
+    );
 }
 #[test]
 fn four_readers_observe_whole_update_insert_delete_epochs() {
@@ -151,9 +210,21 @@ fn last_reader_unpins_old_segment_and_active_wal_without_another_write() {
     assert!(db.start_revision_reclamation().unwrap());
     db.wait_for_compaction().unwrap();
     assert!(path.exists() && wal.exists());
-    assert_eq!(old.search(&q("old")).unwrap().total, 80);
     assert_eq!(
-        reader.acquire().unwrap().search(&q("new")).unwrap().total,
+        old.search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        80
+    );
+    assert_eq!(
+        reader
+            .acquire()
+            .unwrap()
+            .search(&crate::model::exact_count(&q("new")))
+            .unwrap()
+            .total
+            .count(),
         80
     );
     let released = old.release();
@@ -200,7 +271,14 @@ fn snapshots_keep_lock_and_readability_after_writer_closes() {
     let snapshot = reader.acquire().unwrap();
     drop(db);
     assert!(matches!(Database::open(&t.0), Err(Error::Locked)));
-    assert_eq!(snapshot.search(&q("old")).unwrap().total, 80);
+    assert_eq!(
+        snapshot
+            .search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        80
+    );
     drop(reader);
     drop(snapshot);
     Database::open(&t.0).unwrap().check_integrity().unwrap();
@@ -246,13 +324,40 @@ fn rejected_stream_does_not_publish_a_partial_view() {
     assert!(result.is_err());
     let snapshot = reader.acquire().unwrap();
     assert_eq!(snapshot.sequence(), before);
-    assert_eq!(snapshot.search(&q("old")).unwrap().total, 80);
-    assert_eq!(snapshot.search(&q("new")).unwrap().total, 0);
+    assert_eq!(
+        snapshot
+            .search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        80
+    );
+    assert_eq!(
+        snapshot
+            .search(&crate::model::exact_count(&q("new")))
+            .unwrap()
+            .total
+            .count(),
+        0
+    );
     db.commit_streamed((0..80).map(|id| Ok(put(id, "new"))))
         .unwrap();
-    assert_eq!(snapshot.search(&q("old")).unwrap().total, 80);
     assert_eq!(
-        reader.acquire().unwrap().search(&q("new")).unwrap().total,
+        snapshot
+            .search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        80
+    );
+    assert_eq!(
+        reader
+            .acquire()
+            .unwrap()
+            .search(&crate::model::exact_count(&q("new")))
+            .unwrap()
+            .total
+            .count(),
         80
     );
 }
@@ -278,14 +383,42 @@ fn paused_stream_never_publishes_half_of_a_group() {
     });
     ready_rx.recv().unwrap();
     let snapshot = reader.acquire().unwrap();
-    assert_eq!(snapshot.search(&q("old")).unwrap().total, 80);
-    assert_eq!(snapshot.search(&q("new")).unwrap().total, 0);
+    assert_eq!(
+        snapshot
+            .search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        80
+    );
+    assert_eq!(
+        snapshot
+            .search(&crate::model::exact_count(&q("new")))
+            .unwrap()
+            .total
+            .count(),
+        0
+    );
     go_tx.send(()).unwrap();
     let (_db, seq) = writer.join().unwrap();
-    assert_eq!(snapshot.search(&q("old")).unwrap().total, 80);
+    assert_eq!(
+        snapshot
+            .search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        80
+    );
     let current = reader.acquire().unwrap();
     assert_eq!(current.sequence(), seq);
-    assert_eq!(current.search(&q("new")).unwrap().total, 80);
+    assert_eq!(
+        current
+            .search(&crate::model::exact_count(&q("new")))
+            .unwrap()
+            .total
+            .count(),
+        80
+    );
 }
 #[cfg(feature = "write-maintenance-slots")]
 #[test]
@@ -310,7 +443,13 @@ fn writer_cancels_rewrite_while_snapshot_keeps_old_source_pinned() {
     while !cancel.is_cancelled() {
         std::thread::yield_now();
     }
-    assert_eq!(old.search(&q("old")).unwrap().total, 80);
+    assert_eq!(
+        old.search(&crate::model::exact_count(&q("old")))
+            .unwrap()
+            .total
+            .count(),
+        80
+    );
     drop(block);
     let mut db = writer.join().unwrap();
     assert!(path.exists());
@@ -318,9 +457,10 @@ fn writer_cancels_rewrite_while_snapshot_keeps_old_source_pinned() {
         reader
             .acquire()
             .unwrap()
-            .search(&q("latest"))
+            .search(&crate::model::exact_count(&q("latest")))
             .unwrap()
-            .total,
+            .total
+            .count(),
         1
     );
     assert!(db.start_revision_reclamation().unwrap());

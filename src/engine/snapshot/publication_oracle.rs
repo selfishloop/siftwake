@@ -114,7 +114,7 @@ impl Model {
                 .exact(&q)
                 .unwrap_or_else(|e| panic!("{context}: exact {text}: {e:?}"));
             assert_eq!(
-                (exact.sequence, exact.total),
+                (exact.sequence, exact.total.count()),
                 (self.sequence, matching.len()),
                 "{context}: exact total {text}"
             );
@@ -163,7 +163,7 @@ enum View<'a> {
     Reader(&'a Snapshot),
 }
 
-impl View<'_> {
+impl<'a> View<'a> {
     fn sequence(self) -> u64 {
         match self {
             Self::Writer(db) => db.sequence,
@@ -185,19 +185,25 @@ impl View<'_> {
         }
     }
 
-    fn exact(self, q: &Query) -> Result<SearchPage> {
+    fn db(self) -> &'a Database {
         match self {
-            Self::Writer(db) => db.search(q),
-            Self::Reader(snapshot) => snapshot.search(q),
+            Self::Writer(db) => db,
+            Self::Reader(snapshot) => snapshot.view(),
         }
     }
 
-    fn first(self, q: &Query, hybrid: bool) -> Result<crate::FirstPage> {
-        match (self, hybrid) {
-            (Self::Writer(db), false) => db.search_first(q),
-            (Self::Writer(db), true) => db.search_first_hybrid(q, 2),
-            (Self::Reader(snapshot), false) => snapshot.search_first(q),
-            (Self::Reader(snapshot), true) => snapshot.search_first_hybrid(q, 2),
+    fn exact(self, q: &Query) -> Result<crate::Page> {
+        self.db().search_exact(q)
+    }
+
+    /// Serial first page, or the hybrid one with a budget of 2 so the
+    /// handoff to workers is exercised.
+    fn first(self, q: &Query, hybrid: bool) -> Result<crate::Page> {
+        let db = self.db();
+        if hybrid {
+            db.first_hybrid_for_tests(q, 2)
+        } else {
+            db.first_with_execution(q, crate::SearchExecution::default())
         }
     }
 }

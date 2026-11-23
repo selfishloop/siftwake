@@ -24,7 +24,7 @@ pub(crate) struct Candidates<'a> {
     pub(crate) keys: KeyCursor,
     #[cfg(feature = "word-dictionary")]
     word: Option<(Vec<u32>, usize)>,
-    #[cfg(feature = "mtime-order")]
+    #[cfg(feature = "sorted-fields")]
     bits: Option<Vec<u64>>,
 }
 impl<'a> Candidates<'a> {
@@ -39,7 +39,7 @@ impl<'a> Candidates<'a> {
     }
     /// Membership tester for ranked pages: without a dictionary slot list, no
     /// posting becomes a seed and every group stays for `included`.
-    #[cfg(feature = "mtime-order")]
+    #[cfg(feature = "sorted-fields")]
     pub(crate) fn new_probe(
         index: &'a DiskIndex,
         q: &Query,
@@ -49,7 +49,7 @@ impl<'a> Candidates<'a> {
     ) -> Result<Self> {
         Self::build(index, q, mask, budget, cancel, true)
     }
-    #[cfg(feature = "mtime-order")]
+    #[cfg(feature = "sorted-fields")]
     pub(crate) fn word_mode(&self) -> bool {
         self.word.is_some()
     }
@@ -151,7 +151,7 @@ impl<'a> Candidates<'a> {
         let smallest = groups.remove(0);
         // A ranked walk visits slots out of key order. The most selective group
         // becomes a bitset so most rejections need no posting page.
-        #[cfg(feature = "mtime-order")]
+        #[cfg(feature = "sorted-fields")]
         let bits = if probe && word.is_none() && !groups.is_empty() {
             let n = groups[0].iter().map(|p| p.count as usize).sum::<usize>();
             if n * 4 + index.len() / 8 <= *budget {
@@ -208,7 +208,7 @@ impl<'a> Candidates<'a> {
             keys: KeyCursor::default(),
             #[cfg(feature = "word-dictionary")]
             word,
-            #[cfg(feature = "mtime-order")]
+            #[cfg(feature = "sorted-fields")]
             bits,
         })
     }
@@ -217,7 +217,7 @@ impl<'a> Candidates<'a> {
         if self.index.deleted(id) || self.mask[id as usize / 64] & (1u64 << (id % 64)) != 0 {
             return Ok(false);
         }
-        #[cfg(feature = "mtime-order")]
+        #[cfg(feature = "sorted-fields")]
         if self
             .bits
             .as_ref()

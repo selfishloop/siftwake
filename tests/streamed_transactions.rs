@@ -1,5 +1,7 @@
 #![cfg(feature = "bounded-engine")]
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::{DiagnosticSearch, DiagnosticSnapshot};
 use siftwake::{Database, Document, Error, Guard, Key, Mutation, Query, Range};
 use std::{collections::BTreeMap, path::PathBuf};
 struct Temp(PathBuf);
@@ -101,8 +103,8 @@ fn covered_grams_preserve_unicode_mixed_terms_visibility_and_numbered_pages() {
                 query.text = text.into();
                 query.limit = 2;
                 query.offset = offset;
-                let page = db.search(&query).unwrap();
-                assert_eq!(page.total, hits.len(), "{text} offset{offset}");
+                let page = db.search(&exact_count(&query)).unwrap();
+                assert_eq!(page.total.count(), hits.len(), "{text} offset{offset}");
                 assert_eq!(
                     page.hits,
                     hits.iter()
@@ -199,8 +201,12 @@ fn short_coverage_and_isolated_short_fallback_match_independent_oracle() {
                         q.collection = collection.map(str::to_owned);
                         q.offset = offset;
                         q.limit = 2;
-                        let page = db.search(&q).unwrap();
-                        assert_eq!(page.total, expected.len(), "{text}/{scope}/{collection:?}");
+                        let page = db.search(&exact_count(&q)).unwrap();
+                        assert_eq!(
+                            page.total.count(),
+                            expected.len(),
+                            "{text}/{scope}/{collection:?}"
+                        );
                         assert_eq!(
                             page.hits,
                             expected
@@ -298,8 +304,11 @@ fn covered_query_never_accepts_corrupt_source_with_valid_index_and_address_cache
             Ok(db) => {
                 for text in ["the man", "he"] {
                     query.text = text.into();
+                    assert!(matches!(
+                        db.search(&exact_count(&query)),
+                        Err(Error::Corrupt(_))
+                    ));
                     assert!(matches!(db.search(&query), Err(Error::Corrupt(_))));
-                    assert!(matches!(db.search_first(&query), Err(Error::Corrupt(_))));
                     assert!(matches!(
                         db.search_with_execution(
                             &query,
@@ -337,7 +346,7 @@ fn covered_queries_reject_source_or_index_changed_after_successful_warm_search()
         db.flush().unwrap();
         let mut query = Query::new("şirket");
         query.text = "the".into();
-        assert_eq!(db.search(&query).unwrap().total, 1);
+        assert_eq!(db.search(&exact_count(&query)).unwrap().total.count(), 1);
         let source = std::fs::read_dir(&temp.0)
             .unwrap()
             .map(|entry| entry.unwrap().path())
@@ -354,7 +363,7 @@ fn covered_queries_reject_source_or_index_changed_after_successful_warm_search()
                     .open(&source)
                     .is_err()
             );
-            assert_eq!(db.search(&query).unwrap().total, 1);
+            assert_eq!(db.search(&exact_count(&query)).unwrap().total.count(), 1);
             drop(db);
             let mut bytes = std::fs::read(&source).unwrap();
             bytes[32] ^= 0x40;
@@ -374,7 +383,7 @@ fn covered_queries_reject_source_or_index_changed_after_successful_warm_search()
         for text in ["the", "xyz", "he"] {
             query.text = text.into();
             assert!(
-                matches!(db.search(&query), Err(Error::Corrupt(_))),
+                matches!(db.search(&exact_count(&query)), Err(Error::Corrupt(_))),
                 "{extension}/{text}"
             );
         }
@@ -459,19 +468,19 @@ fn atomic_streamed_input_filters_delete_update_reopen_and_normal_interop() {
     }
     let mut q = Query::new("şirket");
     q.text = "sirket teknoloji".into();
-    assert_eq!(db.search(&q).unwrap().total, 180);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 180);
     q.exact.insert("number".into(), json!(127));
-    assert_eq!(db.search(&q).unwrap().total, 1);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 1);
     q.exact.clear();
     q.ranges.push(Range {
         field: "number".into(),
         min: 126,
         max: 129,
     });
-    assert_eq!(db.search(&q).unwrap().total, 4);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 4);
     q.ranges.clear();
     q.linked_to = Some(Key::new("şirket", "links", "target"));
-    assert_eq!(db.search(&q).unwrap().total, 180);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 180);
     let wal_before = db.stats().unwrap().log_bytes;
     let duplicate = db.commit_streamed([
         Ok(Mutation::Put {
@@ -649,15 +658,15 @@ fn streamed_process_kill_before_ack_during_wal_publication_and_after_ack() {
         }
         let mut q = Query::new("şirket");
         q.text = "teknoloji örnek".into();
-        let exact = db.search(&q).unwrap();
-        assert_eq!(db.search_first_hybrid(&q, 200).unwrap().hits, exact.hits);
+        let exact = db.search(&exact_count(&q)).unwrap();
+        assert_eq!(db.search(&q).unwrap().hits, exact.hits);
         assert_eq!(
-            db.search_first_hybrid_cancellable(&q, 200, &siftwake::CancelToken::new())
+            db.search_cancellable(&q, &siftwake::CancelToken::new())
                 .unwrap()
                 .hits,
             exact.hits
         );
-        assert_eq!(exact.total, if mode == "intake" { 0 } else { 500 });
+        assert_eq!(exact.total.count(), if mode == "intake" { 0 } else { 500 });
         for e in [
             siftwake::SearchExecution::default(),
             siftwake::SearchExecution {
@@ -762,4 +771,11 @@ fn mixed_writer_workspace_admission_does_not_deadlock() {
         assert_eq!(db.stats().unwrap().documents, 100);
         assert_eq!(db.get(&doc(99).key).unwrap().unwrap().version, 3);
     }
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
 }

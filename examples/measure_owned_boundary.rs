@@ -40,6 +40,7 @@ fn main() -> input::Result<()> {
     ];
     let queries = texts.map(|text| {
         let mut query = Query::new("shared");
+        query.count = siftwake::Count::Exact;
         query.collection = Some("texts".into());
         query.text = text.into();
         query.limit = 50;

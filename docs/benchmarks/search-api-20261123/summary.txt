@@ -1,0 +1,22 @@
+ingest 31.31 s, segments 3, idx 141608289 B
+block 0 old: open 9.22 ms, order 600288 B, field 600300 B
+block 1 new: open 8.31 ms, order 600288 B, field 600300 B
+block 2 new: open 8.48 ms, order 600288 B, field 600300 B
+block 3 old: open 8.36 ms, order 600288 B, field 600300 B
+block 4 new: open 7.89 ms, order 600288 B, field 600300 B
+block 5 old: open 8.57 ms, order 600288 B, field 600300 B
+block 6 old: open 8.44 ms, order 600288 B, field 600300 B
+block 7 new: open 8.00 ms, order 600288 B, field 600300 B
+digests equal in all 8 arms (old and new): true
+old: round (164 calls) wall p50 3267.83 ms p95 3496.45 ms, cpu p50 3375.00 ms
+old: peak private 17.83 / 17.78 / 17.75 / 17.77 MiB
+new: round (164 calls) wall p50 3242.40 ms p95 3326.29 ms, cpu p50 3343.75 ms
+new: peak private 17.76 / 17.75 / 17.77 / 17.75 MiB
+
+mode | old p95 sum | new p95 sum | new/old | within 5%
+key_fast | 249.76 | 251.35 | 1.006 | true
+key_exact | 1550.84 | 1485.30 | 0.958 | true
+mtime_desc | 856.75 | 852.66 | 0.995 | true
+size_asc | 893.69 | 864.90 | 0.968 | true
+
+largest per-case differences (p95 ms, > 1 ms and > 20%):

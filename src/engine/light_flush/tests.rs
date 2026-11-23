@@ -30,7 +30,14 @@ fn oracle(db: &Database) {
     for (text, expected) in [("oldmarker", 0), ("newmarker東京", 1), ("insertmarker", 1)] {
         let mut q = Query::new("shared");
         q.text = text.into();
-        assert_eq!(db.search(&q).unwrap().total, expected, "{text}");
+        assert_eq!(
+            db.search(&crate::model::exact_count(&q))
+                .unwrap()
+                .total
+                .count(),
+            expected,
+            "{text}"
+        );
     }
 }
 fn seed(t: &Temp) -> Database {
@@ -55,13 +62,28 @@ fn hundred_entry_streamed_epochs_use_wal_proofs_without_resident_payloads() {
         assert_eq!(view.sequence(), seq);
         let mut q = Query::new("shared");
         q.text = revision.into();
-        assert_eq!(view.search(&q).unwrap().total, 100);
+        assert_eq!(
+            view.search(&crate::model::exact_count(&q))
+                .unwrap()
+                .total
+                .count(),
+            100
+        );
         assert_eq!(db.stats().unwrap().resident_documents, 0);
         assert_eq!(db.stats().unwrap().resident_text_bytes, 0);
     }
     let mut q = Query::new("shared");
     q.text = "oldmarker".into();
-    assert_eq!(reader.acquire().unwrap().search(&q).unwrap().total, 0);
+    assert_eq!(
+        reader
+            .acquire()
+            .unwrap()
+            .search(&crate::model::exact_count(&q))
+            .unwrap()
+            .total
+            .count(),
+        0
+    );
     drop(reader);
     drop(db);
     assert_eq!(
@@ -110,10 +132,10 @@ fn wal_prefix_install_invalidates_writer_visibility_masks() {
         let expected = db.get(&doc("a").key).unwrap().unwrap();
         assert_eq!(expected.document.text, text);
         assert_eq!(expected.version, sequence);
-        let exact = db.search(query).unwrap();
-        assert_eq!(exact.total, total);
+        let exact = db.search(&crate::model::exact_count(query)).unwrap();
+        assert_eq!(exact.total.count(), total);
         assert_eq!(exact.sequence, sequence);
-        let capped = db.search_first(query).unwrap();
+        let capped = db.search(query).unwrap();
         assert_eq!(capped.sequence, sequence);
         assert_eq!(capped.hits, exact.hits);
         assert_eq!(exact.hits.len(), total);
@@ -148,9 +170,9 @@ fn wal_prefix_install_invalidates_writer_visibility_masks() {
         (reader.acquire().unwrap(), 2, 1, "oldmarker revised"),
         (old, 1, 2, "oldmarker"),
     ] {
-        let exact = view.search(&query).unwrap();
-        assert_eq!((exact.sequence, exact.total), (sequence, total));
-        assert_eq!(view.search_first(&query).unwrap().hits, exact.hits);
+        let exact = view.search(&crate::model::exact_count(&query)).unwrap();
+        assert_eq!((exact.sequence, exact.total.count()), (sequence, total));
+        assert_eq!(view.search(&query).unwrap().hits, exact.hits);
         assert_eq!(exact.hits[0].document.text, text);
         assert_eq!(exact.hits[0].version, sequence);
     }

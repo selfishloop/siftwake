@@ -1,4 +1,6 @@
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::{DiagnosticSearch, DiagnosticSnapshot};
 use siftwake::{Database, Document, Error, Guard, Key, Mutation, Options, Query, Range};
 use std::collections::BTreeMap;
 use std::fs;
@@ -86,7 +88,7 @@ fn checkpoint_evicts_content_and_postings_from_resident_state() {
     assert_eq!(db.stats().unwrap().resident_text_bytes, 0);
     let mut q = Query::new("shared");
     q.text = "TEKNOLOJİ".into();
-    assert_eq!(db.search(&q).unwrap().total, 1);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 1);
 }
 
 #[test]
@@ -112,19 +114,22 @@ fn disk_delta_merge_masks_stale_results_and_preserves_page_order() {
     let mut q = Query::new("shared");
     q.text = "teknoloji".into();
     q.limit = 1;
-    let page = db.search(&q).unwrap();
-    assert_eq!(page.total, 2);
+    let page = db.search(&exact_count(&q)).unwrap();
+    assert_eq!(page.total.count(), 2);
     assert_eq!(page.hits[0].document.key.id, "a");
     q.offset = 1;
-    assert_eq!(db.search(&q).unwrap().hits[0].document.key.id, "b");
+    assert_eq!(
+        db.search(&exact_count(&q)).unwrap().hits[0].document.key.id,
+        "b"
+    );
     q.offset = usize::MAX;
-    assert!(db.search(&q).unwrap().hits.is_empty());
+    assert!(db.search(&exact_count(&q)).unwrap().hits.is_empty());
     drop(db);
     let mut db = Database::open(&temp.0).unwrap();
     q.offset = 0;
-    assert_eq!(db.search(&q).unwrap().total, 2);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
     db.compact().unwrap();
-    assert_eq!(db.search(&q).unwrap().total, 2);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
     assert!(db.get(&doc("e", "").key).unwrap().is_none());
 }
 
@@ -140,17 +145,17 @@ fn deleted_disk_fields_and_links_never_leak_through_old_postings() {
     db.commit(vec![put(replacement)]).unwrap();
     let mut q = Query::new("shared");
     q.exact.insert("category".into(), json!("tech"));
-    assert_eq!(db.search(&q).unwrap().total, 0);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 0);
     q.exact.clear();
     q.ranges.push(Range {
         field: "day".into(),
         min: 0,
         max: 10,
     });
-    assert_eq!(db.search(&q).unwrap().total, 0);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 0);
     q.ranges.clear();
     q.linked_to = Some(Key::new("shared", "funds", "ABC"));
-    assert_eq!(db.search(&q).unwrap().total, 0);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 0);
 }
 
 #[test]
@@ -257,12 +262,12 @@ fn numeric_groups_unicode_and_exact_filters_work_across_collections() {
         min: -3,
         max: 4,
     });
-    assert_eq!(db.search(&q).unwrap().total, 8);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 8);
     q.collection = Some("reports".into());
-    assert_eq!(db.search(&q).unwrap().total, 4);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 4);
     q.ranges[0].min = i64::MIN;
     q.ranges[0].max = i64::MAX;
-    assert_eq!(db.search(&q).unwrap().total, 10);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 10);
 }
 
 #[test]
@@ -287,11 +292,14 @@ fn runtime_document_corruption_is_reported_before_returning_payload() {
     assert!(matches!(got, Err(Error::Corrupt(_))), "{got:?}");
     let mut text_query = Query::new("shared");
     text_query.text = "hello".into();
-    assert!(matches!(db.search(&text_query), Err(Error::Corrupt(_))));
+    assert!(matches!(
+        db.search(&exact_count(&text_query)),
+        Err(Error::Corrupt(_))
+    ));
     // A metadata-only query hydrates directly from the selected run/slot.
     // It must still check the payload CRC, even without text verification.
     assert!(matches!(
-        db.search(&Query::new("shared")),
+        db.search(&exact_count(&Query::new("shared"))),
         Err(Error::Corrupt(_))
     ));
     #[cfg(feature = "direct-slot")]
@@ -349,12 +357,12 @@ fn postings_cross_block_boundaries_without_losing_page_entries() {
     q.text = "teknoloji".into();
     q.offset = 1020;
     q.limit = 10;
-    let page = db.search(&q).unwrap();
-    assert_eq!(page.total, 2500);
+    let page = db.search(&exact_count(&q)).unwrap();
+    assert_eq!(page.total.count(), 2500);
     assert_eq!(page.hits[0].document.key.id, "01020");
     assert_eq!(page.hits[9].document.key.id, "01029");
     q.offset = 2499;
-    assert_eq!(db.search(&q).unwrap().hits.len(), 1);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().hits.len(), 1);
 }
 
 #[test]
@@ -375,12 +383,12 @@ fn v01_checkpoint_fixture_opens_without_rewriting_authoritative_bytes() {
     let mut q = Query::new("shared");
     q.text = "TEKNOLOJİ yatırımları".into();
     q.linked_to = Some(Key::new("shared", "funds", "ABC"));
-    assert_eq!(db.search(&q).unwrap().total, 2);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
     #[cfg(feature = "bounded-engine")]
     {
         assert_eq!(
-            db.search_first(&q).unwrap().hits,
-            db.search(&q).unwrap().hits
+            db.search(&q).unwrap().hits,
+            db.search(&exact_count(&q)).unwrap().hits
         );
         let e = siftwake::SearchExecution {
             verification_workers: 4,
@@ -389,13 +397,13 @@ fn v01_checkpoint_fixture_opens_without_rewriting_authoritative_bytes() {
         };
         assert_eq!(
             db.search_with_execution(&q, e).unwrap().hits,
-            db.search(&q).unwrap().hits
+            db.search(&exact_count(&q)).unwrap().hits
         );
         q.limit = 51;
-        let mut page = db.search(&q).unwrap();
+        let mut page = db.search(&exact_count(&q)).unwrap();
         let expected = page.hits.clone();
         db.search_into(&q, &mut page).unwrap();
-        assert_eq!(page.total, 2);
+        assert_eq!(page.total.count(), 2);
         assert_eq!(page.hits, expected);
         assert_eq!(fs::read(&log).unwrap(), original);
     }
@@ -416,7 +424,7 @@ fn v01_checkpoint_fixture_opens_without_rewriting_authoritative_bytes() {
     drop(db);
     let db = Database::open(&temp.0).unwrap();
     assert_eq!(db.stats().unwrap().documents, 5);
-    assert_eq!(db.search(&q).unwrap().total, 2);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
 }
 
 #[test]
@@ -478,4 +486,11 @@ fn killing_compaction_before_publication_preserves_acknowledged_data() {
             500_000
         );
     }
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
 }

@@ -69,8 +69,22 @@ fn idle_notification_reclaims_thirty_rounds_of_obsolete_barriers_without_resurre
         );
         let mut q = Query::new("shared");
         q.text = "alive".into();
-        assert_eq!(db.search(&q).unwrap().total, 0);
-        assert_eq!(pin.as_ref().unwrap().search(&q).unwrap().total, 160);
+        assert_eq!(
+            db.search(&crate::model::exact_count(&q))
+                .unwrap()
+                .total
+                .count(),
+            0
+        );
+        assert_eq!(
+            pin.as_ref()
+                .unwrap()
+                .search(&crate::model::exact_count(&q))
+                .unwrap()
+                .total
+                .count(),
+            160
+        );
     }
     drop(pin);
     drop(reader);
@@ -93,9 +107,21 @@ fn rewrite_preserves_barriers_pins_pending_delta_and_reused_postings() {
     // Query the published view while its replacement is being constructed.
     let mut query = Query::new("shared");
     query.text = "newrevision".into();
-    assert_eq!(db.search(&query).unwrap().total, 20);
+    assert_eq!(
+        db.search(&crate::model::exact_count(&query))
+            .unwrap()
+            .total
+            .count(),
+        20
+    );
     query.text = "oldrevision".into();
-    assert_eq!(db.search(&query).unwrap().total, 40);
+    assert_eq!(
+        db.search(&crate::model::exact_count(&query))
+            .unwrap()
+            .total
+            .count(),
+        40
+    );
     // A later unflushed update must win even if worker completion races it.
     db.commit(vec![put(79, "latestrevision")]).unwrap();
     let sequence = db.sequence;
@@ -150,7 +176,13 @@ fn rewrite_preserves_barriers_pins_pending_delta_and_reused_postings() {
     assert!(!path.exists());
     drop(db);
     let db = Database::open(&t.0).unwrap();
-    assert_eq!(db.search(&query).unwrap().total, 39);
+    assert_eq!(
+        db.search(&crate::model::exact_count(&query))
+            .unwrap()
+            .total
+            .count(),
+        39
+    );
     db.check_integrity().unwrap();
 }
 
@@ -263,8 +295,8 @@ fn query_visibility_pruning_keeps_updates_deletes_and_empty_segment_totals() {
     ] {
         let mut query = Query::new("shared");
         query.text = text.into();
-        let page = db.search(&query).unwrap();
-        assert_eq!(page.total, total, "{text}");
+        let page = db.search(&crate::model::exact_count(&query)).unwrap();
+        assert_eq!(page.total.count(), total, "{text}");
         assert!(
             page.hits
                 .iter()
@@ -287,7 +319,13 @@ fn query_visibility_pruning_keeps_updates_deletes_and_empty_segment_totals() {
         ] {
             let mut q = Query::new("shared");
             q.text = text.into();
-            assert_eq!(db.search(&q).unwrap().total, total);
+            assert_eq!(
+                db.search(&crate::model::exact_count(&q))
+                    .unwrap()
+                    .total
+                    .count(),
+                total
+            );
         }
     }
     db.check_integrity().unwrap();

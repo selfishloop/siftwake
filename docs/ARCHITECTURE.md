@@ -555,6 +555,31 @@ byte-eşit, eski/yeni okuyucu ve10k oracle geçti. Yazma+bakım2 çiftte+%1,34,
 open serileri tutarsız; genel performans/RAM kapısı kapanmaz.
 [Davranış, güvenlik ve ölçüm](RECLAIM-10K-20261017.md).
 
+2026-11-23 kullanıcı kararıyla arama API'si tek giriş noktasına indi:
+`search(&q)` ve `search_cancellable(&q, &token)`; `Database`,
+`Snapshot` ve `OpeningDatabase` aynı imzayı taşır.
+- **Sorgu alanları:** `q.sort` (`Sort::Key` varsayılan,
+  `Sort::Field { name, order }`) ve `q.count` (`Count::Fast` varsayılan,
+  `Count::Exact`). Sonuç tek tip `Page`, toplam `MatchTotal`.
+- **Yol seçimi motorda:**
+  - anahtar + `Fast` + offset 0 + limit ≤ 200: ilk sayfa yolu (200 seri aday,
+    sonra en çok 4 işçi);
+  - diğer anahtar sorguları: tam yol;
+  - alan: önbellekli sıralı yol (offset 0, limit ≤ 200, yalnız `Fast`).
+- **Sıralama alanları açılışta bildirilir:** `Options::sorted_fields` (en çok
+  8, varsayılan `["mtime"]`). Listede olmayan alana göre sıralama `Invalid`.
+  Bakım listedeki alanların önbelleklerini kurar, listeden çıkanlarınkini
+  siler. Sorgunun alanı gizlice kaydetmesi, `Options::mtime_order`,
+  `drop_sorted_field` ve `prepare_order_indexes` kalktı.
+- **Teşhis yolları:** `siftwake::diag` (`search_with_execution`,
+  `search_into`, `search_direct_slots`/`search_grouped_slots`,
+  `search_with_waits` vb.).
+- **Feature adı:** `mtime-order` → `sorted-fields`.
+- **Disk biçimi değişmedi.**
+
+[Plan](SEARCH-API-PLAN-20261123.md). Aşağıdaki 22 Kasım notları
+tarihseldir.
+
 2026-11-22: `search_sorted(&q, field, SortOrder)` herhangi bir tam sayı alana
 göre ilk sayfayı verir. Eşitlerde anahtar sırası; değeri olmayanlar iki yönde
 de sonda.

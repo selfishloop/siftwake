@@ -29,12 +29,15 @@ fn query(
     let mut times = vec![];
     for repeat in 0..=repeats {
         let start = Instant::now();
-        let page = db.search(q)?;
+        let page = db.search(&siftwake::Query {
+            count: siftwake::Count::Exact,
+            ..q.clone()
+        })?;
         let elapsed = start.elapsed().as_secs_f64() * 1000.0;
         if repeat != 0 {
             times.push(elapsed);
         }
-        assert_eq!(page.total, expected.0);
+        assert_eq!(page.total.count(), expected.0);
         assert_eq!(page.hits, expected.1);
     }
     diagnostic(&format!(

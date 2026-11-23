@@ -306,9 +306,9 @@ impl DiskIndex {
         Ok(Self {
             #[cfg(feature = "word-dictionary")]
             words: None,
-            #[cfg(feature = "mtime-order")]
+            #[cfg(feature = "sorted-fields")]
             order: None,
-            #[cfg(feature = "mtime-order")]
+            #[cfg(feature = "sorted-fields")]
             sorted: Default::default(),
             compact_directory,
             packed,

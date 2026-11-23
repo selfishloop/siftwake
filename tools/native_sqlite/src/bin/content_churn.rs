@@ -17,7 +17,8 @@ mod write_hardening;
 use churn::{Backend, Change, Corpus, Result};
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde_json::{Value, json};
-use siftwake::{SearchPage, StoredDocument};
+use churn::SearchPage;
+use siftwake::StoredDocument;
 use std::{path::Path, time::Instant};
 fn search_connection(
     db: &Connection,
@@ -74,12 +75,12 @@ struct Engine {
     sequence: u64,
 }
 impl Backend for Engine {
-    fn query_variant(&self, text: &str, variant: &str) -> Result<siftwake::FirstPage> {
+    fn query_variant(&self, text: &str, variant: &str) -> Result<siftwake::Page> {
         let capped = variant.starts_with("cap");
         let tx = self.db.unchecked_transaction()?;
         let p = search_connection_mode(&tx, self.sequence, text, 0, 50, capped)?;
         tx.commit()?;
-        Ok(siftwake::FirstPage {
+        Ok(siftwake::Page {
             total: if capped && p.hits.len() == 50 {
                 siftwake::MatchTotal::AtLeast(50)
             } else {

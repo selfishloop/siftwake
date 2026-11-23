@@ -138,7 +138,7 @@ fn verify_window(start: usize, end: usize, base: usize, shadow: bool) {
     });
     let pages = queries
         .iter()
-        .map(|q| old.search(q).unwrap())
+        .map(|q| old.search(&crate::model::exact_count(q)).unwrap())
         .collect::<Vec<_>>();
     let before = (0..80)
         .map(|n| old.get(&doc(&format!("{n:04}")).key).unwrap())
@@ -158,10 +158,13 @@ fn verify_window(start: usize, end: usize, base: usize, shadow: bool) {
     let current = reader.acquire().unwrap();
     assert_eq!(current.sequence(), seq);
     for (q, wanted) in queries.iter().zip(pages) {
-        for got in [current.search(q).unwrap(), old.search(q).unwrap()] {
+        for got in [
+            current.search(&crate::model::exact_count(q)).unwrap(),
+            old.search(&crate::model::exact_count(q)).unwrap(),
+        ] {
             assert_eq!(
-                (got.total, got.sequence, &got.hits),
-                (wanted.total, wanted.sequence, &wanted.hits)
+                (got.total.count(), got.sequence, &got.hits),
+                (wanted.total.count(), wanted.sequence, &wanted.hits)
             );
         }
     }

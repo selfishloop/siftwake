@@ -28,13 +28,13 @@ impl View for Snapshot {
     fn sequence(&self) -> u64 {
         self.sequence()
     }
-    fn first(&self, q: &Query) -> Result<siftwake::FirstPage> {
+    fn first(&self, q: &Query) -> Result<siftwake::Page> {
         #[cfg(feature = "diagnostic-timing")]
         let _isolated = (std::env::var_os("POOL_VISIBILITY_PROFILE").is_some()
             && std::env::var_os("FDB_TIMING_DISABLED").is_none()
             && siftwake::timing::request::current().is_none())
         .then(siftwake::timing::request::Request::new);
-        Ok(self.search_first_hybrid(q, 200)?)
+        Ok(self.search(q)?)
     }
     fn begin_probe_diagnostic(&self) -> Box<dyn FnOnce() -> serde_json::Value> {
         #[cfg(feature = "diagnostic-timing")]
@@ -63,8 +63,11 @@ impl Store for Engine {
         let mut q = Query::new("shared");
         q.collection = Some(col.into());
         q.limit = 1000;
-        let page = self.0.search(&q)?;
-        assert!(page.total <= 1000, "unexpected pool size");
+        let page = self.0.search(&siftwake::Query {
+            count: siftwake::Count::Exact,
+            ..q.clone()
+        })?;
+        assert!(page.total.count() <= 1000, "unexpected pool size");
         Ok(page.hits.into_iter().map(|d| d.document.key).collect())
     }
     fn maintain(&mut self) -> Result<()> {

@@ -1,6 +1,7 @@
-//! `search_sorted`: pages ordered by an integer field, with and without the
-//! SWSRT001 field caches, always equal to a brute-force order.
-#![cfg(feature = "mtime-order")]
+//! `Sort::Field`: pages ordered by an integer field listed in
+//! `Options::sorted_fields`, with and without the order caches, always equal
+//! to a brute-force order.
+#![cfg(feature = "sorted-fields")]
 use serde_json::{Value, json};
 use siftwake::{Database, Document, Guard, Key, Mutation, Query};
 use std::collections::{BTreeMap, BTreeSet};
@@ -150,7 +151,7 @@ fn query(text: &str) -> Query {
 }
 
 fn sorted(db: &Database, q: &str, field: &str, order: siftwake::SortOrder) -> Vec<String> {
-    db.search_sorted(&query(q), field, order)
+    db.search(&sorted_by(&query(q), field, order))
         .unwrap()
         .hits
         .into_iter()
@@ -180,9 +181,20 @@ fn sort_files(dir: &Path) -> BTreeSet<String> {
         .collect()
 }
 
-/// Three runs plus an unflushed delta, with overwrites and deletes.
+fn open(dir: &Path, fields: &[&str]) -> siftwake::Result<Database> {
+    Database::open_with_options(
+        dir,
+        siftwake::Options {
+            sorted_fields: fields.iter().map(|f| f.to_string()).collect(),
+            ..Default::default()
+        },
+    )
+}
+
+/// Three runs plus an unflushed delta, with overwrites and deletes; the
+/// fields are listed in `Options::sorted_fields`.
 fn populate(dir: &Path, fields: &[&str], seed: u64) -> (Database, Model, Rng) {
-    let mut db = Database::open(dir).unwrap();
+    let mut db = open(dir, fields).unwrap();
     let mut model = Model::new();
     let mut rng = Rng(seed);
     for _ in 0..3 {
@@ -193,14 +205,21 @@ fn populate(dir: &Path, fields: &[&str], seed: u64) -> (Database, Model, Rng) {
     (db, model, rng)
 }
 
+fn unlisted(db: &Database, field: &str) -> bool {
+    matches!(
+        db.search(&sorted_by(&query(""), field, siftwake::SortOrder::Desc)),
+        Err(siftwake::Error::Invalid(_))
+    )
+}
+
 #[test]
 fn sorted_pages_equal_brute_force_with_and_without_caches() {
     let t = Temp::new();
     let (mut db, mut model, mut rng) = populate(&t.0, &["size", "mtime"], 0x9e37_79b9);
-    // No caches yet: exhaustive ranking; the first use registers the field.
+    assert_eq!(db.sorted_fields(), ["size", "mtime"]);
+    // Listed, not built yet: exhaustive ranking, same pages.
     assert!(sort_files(&t.0).is_empty());
     check(&db, &model, &["size", "mtime"], "no cache");
-    assert_eq!(db.sorted_fields(), vec!["size".to_string()]);
     // Maintenance builds the field caches.
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
@@ -214,21 +233,28 @@ fn sorted_pages_equal_brute_force_with_and_without_caches() {
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
     check(&db, &model, &["size", "mtime"], "after merge");
+    // Fields not listed are refused, with or without values.
+    assert!(unlisted(&db, "other"));
     drop(db);
-    // The registration survives a reopen through the files on disk.
-    let db = Database::open(&t.0).unwrap();
-    assert_eq!(db.sorted_fields(), vec!["size".to_string()]);
+    let db = open(&t.0, &["size", "mtime"]).unwrap();
     check(&db, &model, &["size", "mtime"], "reopened");
     drop(db);
-    let db = Database::open_strict(&t.0).unwrap();
+    let db = Database::open_strict_with_options(
+        &t.0,
+        siftwake::Options {
+            sorted_fields: vec!["size".into()],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     check(&db, &model, &["size"], "strict");
+    assert!(unlisted(&db, "mtime"));
 }
 
 #[test]
 fn merged_runs_leave_no_field_caches_behind() {
     let t = Temp::new();
     let (mut db, model, _) = populate(&t.0, &["size"], 7);
-    sorted(&db, "", "size", siftwake::SortOrder::Desc);
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
     db.compact().unwrap();
@@ -237,7 +263,14 @@ fn merged_runs_leave_no_field_caches_behind() {
     db.wait_for_derived_indexes().unwrap();
     drop(db);
     // Strict open reclaims merged inputs, their field caches included.
-    let db = Database::open_strict(&t.0).unwrap();
+    let db = Database::open_strict_with_options(
+        &t.0,
+        siftwake::Options {
+            sorted_fields: vec!["size".into()],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     for name in sort_files(&t.0) {
         let stem = name.split_once('.').unwrap().0;
         assert!(
@@ -252,13 +285,12 @@ fn merged_runs_leave_no_field_caches_behind() {
 fn a_snapshot_keeps_its_order_while_the_writer_changes_values() {
     let t = Temp::new();
     let (mut db, model, _) = populate(&t.0, &["size"], 11);
-    sorted(&db, "", "size", siftwake::SortOrder::Desc);
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
     let reader = db.snapshot_reader().unwrap();
     let old = reader.acquire().unwrap();
     let before: Vec<String> = old
-        .search_sorted(&query(""), "size", siftwake::SortOrder::Desc)
+        .search(&sorted_by(&query(""), "size", siftwake::SortOrder::Desc))
         .unwrap()
         .hits
         .into_iter()
@@ -277,7 +309,7 @@ fn a_snapshot_keeps_its_order_while_the_writer_changes_values() {
     db.commit(vec![put(&id, &text, &fields)]).unwrap();
     db.flush().unwrap();
     let again: Vec<String> = old
-        .search_sorted(&query(""), "size", siftwake::SortOrder::Desc)
+        .search(&sorted_by(&query(""), "size", siftwake::SortOrder::Desc))
         .unwrap()
         .hits
         .into_iter()
@@ -288,62 +320,71 @@ fn a_snapshot_keeps_its_order_while_the_writer_changes_values() {
 }
 
 #[test]
-fn at_most_eight_fields_get_caches_and_drop_removes_one() {
+fn eight_fields_and_a_field_taken_off_the_list() {
     let t = Temp::new();
-    let fields = ["f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8"];
+    let fields = ["f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7"];
     let (mut db, model, _) = populate(&t.0, &fields, 3);
-    check(&db, &model, &fields, "registering");
-    assert_eq!(
-        db.sorted_fields().len(),
-        8,
-        "the ninth field is not registered"
-    );
-    assert!(!db.sorted_fields().contains(&"f8".to_string()));
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
-    check(&db, &model, &fields, "eight cached, one exhaustive");
-    let removed = db.drop_sorted_field("f0").unwrap();
-    assert!(removed > 0);
-    assert!(!db.sorted_fields().contains(&"f0".to_string()));
-    check(&db, &model, &fields, "after drop");
-    // The query above registered f0 again, below the limit.
-    assert!(db.sorted_fields().contains(&"f0".to_string()));
-    db.drop_sorted_field("f0").unwrap();
+    check(&db, &model, &fields, "eight cached");
+    let suffix = |f: &str| format!("sort-{:08x}.idx", crc32fast::hash(f.as_bytes()));
+    let count = |f: &str| {
+        sort_files(&t.0)
+            .iter()
+            .filter(|n| n.ends_with(&suffix(f)))
+            .count()
+    };
+    assert!(count("f0") > 0);
     drop(db);
-    let db = Database::open(&t.0).unwrap();
-    assert!(
-        !db.sorted_fields().contains(&"f0".to_string()),
-        "no files left"
-    );
-    check(&db, &model, &fields, "reopened");
+    // f0 off the list: refused at once, its caches go with maintenance.
+    let mut db = open(&t.0, &fields[1..]).unwrap();
+    assert!(unlisted(&db, "f0"));
+    check(&db, &model, &fields[1..], "f0 unlisted");
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+    assert_eq!(count("f0"), 0, "maintenance removes unlisted caches");
+    assert!(count("f1") > 0, "listed caches stay");
+    check(&db, &model, &fields[1..], "after removal");
+    drop(db);
+    // Listed again: correct at once, cached after maintenance.
+    let mut db = open(&t.0, &fields).unwrap();
+    check(&db, &model, &fields, "relisted");
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+    assert!(count("f0") > 0);
+    check(&db, &model, &fields, "relisted and built");
 }
 
 #[test]
 fn damaged_or_foreign_field_caches_are_never_used() {
     let t = Temp::new();
     let (mut db, model, _) = populate(&t.0, &["size", "other"], 5);
-    sorted(&db, "", "size", siftwake::SortOrder::Desc);
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
     db.flush().unwrap();
     drop(db);
-    let files: Vec<PathBuf> = sort_files(&t.0).iter().map(|n| t.0.join(n)).collect();
+    let size_suffix = format!("sort-{:08x}.idx", crc32fast::hash(b"size"));
+    let files: Vec<PathBuf> = sort_files(&t.0)
+        .iter()
+        .filter(|n| n.ends_with(&size_suffix))
+        .map(|n| t.0.join(n))
+        .collect();
     assert!(!files.is_empty());
     let original: Vec<Vec<u8>> = files.iter().map(|p| fs::read(p).unwrap()).collect();
-    // Every byte of one cache, flipped in turn: never a wrong order.
+    let reopen = || open(&t.0, &["size", "other"]).unwrap();
+    // Bytes of one cache, flipped in turn: never a wrong order.
     let len = original[0].len();
     for at in (0..len).step_by((len / 97).max(1)).chain(len - 8..len) {
         let mut bytes = original[0].clone();
         bytes[at] ^= 0x40;
         fs::write(&files[0], &bytes).unwrap();
-        let db = Database::open(&t.0).unwrap();
-        check(&db, &model, &["size"], &format!("flip {at}"));
+        check(&reopen(), &model, &["size"], &format!("flip {at}"));
     }
     // A cut cache.
     fs::write(&files[0], &original[0][..len / 2]).unwrap();
-    check(&Database::open(&t.0).unwrap(), &model, &["size"], "cut");
+    check(&reopen(), &model, &["size"], "cut");
     fs::write(&files[0], &original[0]).unwrap();
-    // A valid cache of `size` placed where `other`'s cache would be: the
+    // A valid cache of `size` placed where the cache of `other` is: the
     // name inside does not match, so `other` ranks exhaustively.
     let stem = files[0]
         .file_name()
@@ -356,14 +397,14 @@ fn damaged_or_foreign_field_caches_are_never_used() {
         .to_owned();
     let other_suffix = format!("sort-{:08x}.idx", crc32fast::hash(b"other"));
     fs::write(t.0.join(format!("{stem}.{other_suffix}")), &original[0]).unwrap();
-    let mut db = Database::open(&t.0).unwrap();
+    let mut db = reopen();
     check(&db, &model, &["other", "size"], "foreign name");
     // Maintenance replaces a damaged cache.
     let mut bytes = original[0].clone();
     bytes[len - 1] ^= 1;
     drop(db);
     fs::write(&files[0], &bytes).unwrap();
-    db = Database::open(&t.0).unwrap();
+    db = reopen();
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
     check(&db, &model, &["size", "other"], "rebuilt");
@@ -376,13 +417,44 @@ fn damaged_or_foreign_field_caches_are_never_used() {
 }
 
 #[test]
-fn invalid_field_names_are_rejected() {
+fn invalid_lists_and_field_queries_are_rejected() {
     let t = Temp::new();
-    let db = Database::open(&t.0).unwrap();
-    for field in ["".to_string(), "x".repeat(257)] {
-        assert!(matches!(
-            db.search_sorted(&query(""), &field, siftwake::SortOrder::Asc),
-            Err(siftwake::Error::Invalid(_))
-        ));
+    let nine: Vec<String> = (0..9).map(|n| format!("f{n}")).collect();
+    let long = "x".repeat(257);
+    for list in [
+        nine.iter().map(String::as_str).collect::<Vec<_>>(),
+        vec![""],
+        vec![long.as_str()],
+        vec!["size", "mtime", "size"],
+    ] {
+        assert!(
+            matches!(open(&t.0, &list), Err(siftwake::Error::Invalid(_))),
+            "{list:?}"
+        );
     }
+    let longest = "x".repeat(256);
+    let db = open(&t.0, &["size", longest.as_str()]).unwrap();
+    assert!(
+        db.search(&sorted_by(&query(""), &longest, siftwake::SortOrder::Asc))
+            .is_ok()
+    );
+    for field in ["", "x", "Size"] {
+        assert!(unlisted(&db, field), "{field:?}");
+    }
+    // Field order: Count::Fast only, offset 0, limit 1..200.
+    let mut q = sorted_by(&query(""), "size", siftwake::SortOrder::Asc);
+    q.count = siftwake::Count::Exact;
+    assert!(matches!(db.search(&q), Err(siftwake::Error::Invalid(_))));
+    let mut q = sorted_by(&query(""), "size", siftwake::SortOrder::Asc);
+    q.offset = 1;
+    assert!(matches!(db.search(&q), Err(siftwake::Error::Invalid(_))));
+    q.offset = 0;
+    q.limit = 201;
+    assert!(matches!(db.search(&q), Err(siftwake::Error::Invalid(_))));
+}
+
+fn sorted_by(q: &siftwake::Query, field: &str, order: siftwake::SortOrder) -> siftwake::Query {
+    let mut q = q.clone();
+    q.sort = siftwake::Sort::field(field, order);
+    q
 }

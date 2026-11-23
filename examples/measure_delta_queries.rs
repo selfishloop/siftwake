@@ -66,7 +66,10 @@ fn queries(db: &Database, docs: &[StoredDocument], state: &str) -> input::Result
             #[cfg(feature = "diagnostic-timing")]
             let _ = siftwake::timing::take();
             let start = Instant::now();
-            let page = db.search(&q)?;
+            let page = db.search(&siftwake::Query {
+                count: siftwake::Count::Exact,
+                ..q.clone()
+            })?;
             let elapsed = start.elapsed().as_secs_f64() * 1000.;
             #[cfg(feature = "diagnostic-timing")]
             if turn == 1 {
@@ -75,7 +78,7 @@ fn queries(db: &Database, docs: &[StoredDocument], state: &str) -> input::Result
                     json!({"phase":"query_profile","state":state,"text":text,"elapsed_ms":elapsed,"counters":siftwake::timing::take(),"instrumented":true,"nested_spans_do_not_sum":true})
                 );
             }
-            assert_eq!(page.total, expected.len(), "{state} {text}");
+            assert_eq!(page.total.count(), expected.len(), "{state} {text}");
             assert_eq!(
                 page.hits,
                 expected.iter().take(50).cloned().collect::<Vec<_>>(),

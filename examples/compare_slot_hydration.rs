@@ -8,6 +8,7 @@ fn main() {
 #[cfg(feature = "direct-slot")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use serde_json::json;
+    use siftwake::diag::DiagnosticSearch;
     use siftwake::{Database, Query, Range};
     use std::time::Instant;
     let path = std::env::args()
@@ -53,7 +54,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if skip_text && name == "text" {
                 continue;
             }
-            let expected = serde_json::to_value(db.search(q)?)?;
+            let expected = serde_json::to_value(db.search(&siftwake::Query {
+                count: siftwake::Count::Exact,
+                ..q.clone()
+            })?)?;
             assert_eq!(serde_json::to_value(db.search_direct_slots(q)?)?, expected);
             #[cfg(feature = "grouped-read")]
             if grouped {
@@ -82,7 +86,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 for mode in order {
                     let start = Instant::now();
                     let page = match mode {
-                        0 => db.search(q)?,
+                        0 => db.search(&siftwake::Query {
+                            count: siftwake::Count::Exact,
+                            ..q.clone()
+                        })?,
                         1 => db.search_direct_slots(q)?,
                         #[cfg(feature = "grouped-read")]
                         2 => db.search_grouped_slots(q)?,

@@ -99,8 +99,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let mut n = 0;
                         while active.load(Ordering::Acquire) {
                             let snapshot = reader.acquire()?;
-                            let page =
-                                snapshot.search_first_hybrid(&queries[(n + id * 9) % 41], 200)?;
+                            let page = snapshot.search(&queries[(n + id * 9) % 41])?;
                             let _ = std::hint::black_box(&page);
                             drop(page);
                             if let Some(error) = snapshot.release().cleanup_error {
@@ -139,7 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut q = siftwake::Query::new("shared");
             q.collection = Some("texts".into());
             q.text = text;
-            drop(reader.acquire()?.search_first_hybrid(&q, 200)?);
+            drop(reader.acquire()?.search(&q)?);
         }
     } else if mode != "idle" {
         return Err("unknown mode".into());

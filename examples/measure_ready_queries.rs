@@ -15,9 +15,12 @@ fn measured(
     let mut times = Vec::new();
     for repeat in 0..repeats + 10 {
         let start = Instant::now();
-        let page = db.search(q)?;
+        let page = db.search(&siftwake::Query {
+            count: siftwake::Count::Exact,
+            ..q.clone()
+        })?;
         let ms = start.elapsed().as_secs_f64() * 1000.;
-        assert_eq!(page.total, expected.0);
+        assert_eq!(page.total.count(), expected.0);
         assert_eq!(page.hits, expected.1);
         if repeat >= 10 {
             times.push(ms);

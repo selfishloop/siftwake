@@ -1,4 +1,5 @@
 //! Comparator-only SQLite WAL reader transactions; never linked into the FDB engine.
+use crate::churn::SearchPage;
 use super::{
     Engine,
     churn::Result,
@@ -8,7 +9,7 @@ use super::{
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 use siftwake::{
-    Query, SearchPage, SnapshotAdmission, SnapshotReadWait, SnapshotRelease, StoredDocument,
+    Query, SnapshotAdmission, SnapshotReadWait, SnapshotRelease, StoredDocument,
 };
 use std::{
     cell::Cell,
@@ -70,9 +71,9 @@ impl Client for SqlClient {
     }
 }
 impl View for SqlView {
-    fn first(&self, q: &Query) -> Result<siftwake::FirstPage> {
+    fn first(&self, q: &Query) -> Result<siftwake::Page> {
         let p = search_connection_mode(&self.db, self.seq, &q.text, q.offset, q.limit, true)?;
-        Ok(siftwake::FirstPage {
+        Ok(siftwake::Page {
             total: if p.hits.len() == q.limit {
                 siftwake::MatchTotal::AtLeast(q.limit)
             } else {

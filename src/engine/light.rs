@@ -177,21 +177,45 @@ mod tests {
         let old = reader.acquire().unwrap();
         let mut q = Query::new("shared");
         q.text = "isik sartname".into();
-        assert_eq!(old.search(&q).unwrap().total, 20);
+        assert_eq!(
+            old.search(&crate::model::exact_count(&q))
+                .unwrap()
+                .total
+                .count(),
+            20
+        );
         q.exact.insert("n".into(), serde_json::json!(7));
         q.ranges.push(crate::Range {
             field: "n".into(),
             min: 7,
             max: 7,
         });
-        assert_eq!(old.search(&q).unwrap().total, 1);
+        assert_eq!(
+            old.search(&crate::model::exact_count(&q))
+                .unwrap()
+                .total
+                .count(),
+            1
+        );
         db.commit(vec![Mutation::Delete {
             key: doc("00007").key,
             guard: Guard::Any,
         }])
         .unwrap();
-        assert_eq!(db.search(&q).unwrap().total, 0);
-        assert_eq!(old.search(&q).unwrap().total, 1);
+        assert_eq!(
+            db.search(&crate::model::exact_count(&q))
+                .unwrap()
+                .total
+                .count(),
+            0
+        );
+        assert_eq!(
+            old.search(&crate::model::exact_count(&q))
+                .unwrap()
+                .total
+                .count(),
+            1
+        );
         db.flush().unwrap();
         drop(old);
         drop(reader);
@@ -199,7 +223,13 @@ mod tests {
         let db = Database::open(&t.0).unwrap();
         q.exact.clear();
         q.ranges.clear();
-        assert_eq!(db.search(&q).unwrap().total, 19);
+        assert_eq!(
+            db.search(&crate::model::exact_count(&q))
+                .unwrap()
+                .total
+                .count(),
+            19
+        );
     }
     #[test]
     fn chunks_report_partial_success_and_do_not_claim_atomicity() {
@@ -333,7 +363,13 @@ mod tests {
             assert_eq!(db.stats().unwrap().documents, expected);
             let mut q = Query::new("shared");
             q.text = "isik sartname".into();
-            assert_eq!(db.search(&q).unwrap().total, expected);
+            assert_eq!(
+                db.search(&crate::model::exact_count(&q))
+                    .unwrap()
+                    .total
+                    .count(),
+                expected
+            );
             for id in 0..2 {
                 assert_eq!(
                     db.get(&doc(&format!("{id:05}")).key).unwrap().is_some(),

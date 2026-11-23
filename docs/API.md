@@ -79,27 +79,70 @@ streamed input.
 `Query` selects a required scope, optional collection, text, exact metadata,
 inclusive integer ranges and reverse links. Terms separated by whitespace
 are combined with AND. Each term can occur in either title or text.
-Results follow lexicographic key order.
 
 Text matching uses Unicode lowercase and Turkish normalization, including
 `I/İ/ı → i`, `ş → s`, `ğ → g`, `ç → c`, `ö → o`, `ü → u`.
 Exact metadata equality has its own typed matching rules.
 
+There is one search entry point. The query says the order and how exactly
+matches are counted; the engine chooses the execution path, and every path
+returns the same page.
+
 | Method | Result |
 | --- | --- |
-| `search(&query)` | `SearchPage`, exact total, serial verification |
-| `search_first(&query)` | `FirstPage`, capped first-page search |
-| `search_first_hybrid(&query, 200)` | Serial first 200 candidates, then shared worker admission |
-| `search_first_hybrid_cancellable(&query, 200, &token)` | Hybrid first page with cooperative cancellation |
+| `search(&query)` | `Page` |
+| `search_cancellable(&query, &token)` | `Page`, stops at cancellation |
 
-The first-page methods require offset 0 and a limit from 1 to 200.
-`MatchTotal::Exact(n)` is an exhausted count.
-`MatchTotal::AtLeast(n)` is a proved lower bound. It should be displayed
-as a lower bound in the application.
+| `Query` field | Values |
+| --- | --- |
+| `sort` | `Sort::Key` (default): key byte order. `Sort::Field { name, order }`: an integer field listed in `Options::sorted_fields`, `SortOrder::Asc` or `Desc`, ties in key order, documents without an integer value last |
+| `count` | `Count::Fast` (default): stop when the page is full. `Count::Exact`: count every match |
+| `offset`, `limit` | Key order: limit 1..1000. Field order: offset 0, limit 1..200, `Count::Fast` only |
 
-After the hybrid serial budget, worker admission uses one non-blocking try.
-If admission is unavailable, the caller continues serially. The normal
-`search` method retains exact serial behavior.
+`Page::total` is `MatchTotal::Exact(n)` when every match was counted, or
+`MatchTotal::AtLeast(n)`, a proved lower bound, when a fast first page stopped
+early. Display a lower bound as such ("50+"). Key order with `Count::Fast`,
+offset 0 and limit up to 200 is the fast first-page path; any other key-order
+query counts every match.
+
+```rust
+use siftwake::{Count, Query, Sort, SortOrder};
+
+let mut query = Query::new("shared");
+query.text = "project notes".into();
+let first = db.search(&query)?; // first 50 in key order
+
+query.sort = Sort::field("mtime", SortOrder::Desc); // newest 50
+let newest = db.search(&query)?;
+
+query.sort = Sort::Key;
+query.count = Count::Exact; // exact total and any page
+query.offset = 100;
+let third = db.search(&query)?;
+```
+
+### Sorted fields
+
+`Options::sorted_fields` lists the fields `Sort::Field` may use: at most 8,
+each name 1..256 bytes, no duplicates. The default is `["mtime"]`. A query
+sorting by an unlisted field is `Invalid`.
+
+For each listed field, `maintain_idle` starts building an order cache per run
+in the background (`mtime`: SWORD001 `order.idx`, others: SWSRT001
+`sort-<crc32>.idx`); `wait_for_derived_indexes` waits for them. Until a run's
+cache is built, that run is ranked exhaustively with the same results. When a
+field leaves the list, the next maintenance removes its caches. Caches are
+derived: a missing or damaged one is never used and is rebuilt.
+
+### Diagnostics
+
+`siftwake::diag::DiagnosticSearch` exposes execution settings and internal
+read paths for measurements: `search_with_execution`,
+`search_first_with_execution`, their cancellable forms, `search_into`
+(caller-owned page buffers), `search_direct_slots` and
+`search_grouped_slots`. `DiagnosticSnapshot::search_with_waits` reports a
+snapshot read with its writer waits. They are key order only and are not
+needed by applications.
 
 ## Snapshots
 
@@ -110,7 +153,7 @@ fn read_after_commit(db: &mut Database, query: &Query) -> siftwake::Result<()> {
     let reader = db.snapshot_reader()?;
     let snapshot = reader.acquire()?;
     let sequence = snapshot.sequence();
-    let page = snapshot.search_first_hybrid(query, 200)?;
+    let page = snapshot.search(query)?;
     assert_eq!(page.sequence, sequence);
     Ok(())
 }
@@ -124,7 +167,8 @@ snapshots promptly so obsolete source files can be collected.
 ## Cancellation
 
 Create one `CancelToken` per search request. Give a clone to the controller
-and pass the token to the cancellable method. Calling `cancel()` is sticky
+and pass the token to `search_cancellable`. A cancellable search needs
+sources that are already verified. Calling `cancel()` is sticky
 and causes cooperative checks to return `Error::Cancelled`. A new request
 uses a new token. Cancellation timing depends on the current work unit.
 

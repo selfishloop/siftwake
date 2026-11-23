@@ -38,9 +38,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut timings = vec![];
     for _ in 0..100 {
         let start = Instant::now();
-        let result = db.search(&query)?;
+        let result = db.search(&siftwake::Query {
+            count: siftwake::Count::Exact,
+            ..query.clone()
+        })?;
         timings.push(start.elapsed().as_secs_f64() * 1000.0);
-        assert_eq!(result.total, 1);
+        assert_eq!(result.total.count(), 1);
     }
     timings.sort_by(f64::total_cmp);
     let start = Instant::now();

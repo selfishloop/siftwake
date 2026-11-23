@@ -102,9 +102,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = siftwake::timing::take();
         for repeat in 0..=repeats {
             let start = Instant::now();
-            let page = db.search(&q)?;
+            let page = db.search(&siftwake::Query {
+                count: siftwake::Count::Exact,
+                ..q.clone()
+            })?;
             let elapsed = start.elapsed().as_secs_f64() * 1000.;
-            assert_eq!(page.total, selected.len(), "{name}");
+            assert_eq!(page.total.count(), selected.len(), "{name}");
             assert_eq!(page.hits, expected, "{name}");
             if repeat == 0 {
                 first_ms = elapsed;

@@ -2,7 +2,7 @@
 use super::*;
 use crate::CancelToken;
 use crate::segment::first::{Candidates, Verifier};
-use crate::{FirstPage, MatchTotal, SearchExecution, ValidationStatus};
+use crate::{Count, MatchTotal, Page, SearchExecution, Sort, ValidationStatus};
 use std::sync::{Condvar, Mutex, TryLockError};
 
 thread_local! {static REFERENCE_WAIT:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
@@ -92,6 +92,11 @@ impl Drop for Permits {
         }
     }
 }
+/// Largest `limit` of a first page.
+const FIRST_LIMIT: usize = 200;
+/// Candidates verified serially before `search` hands the rest to workers.
+const HYBRID_SERIAL: usize = 200;
+
 fn validate(q: &Query, e: SearchExecution, first: bool) -> Result<()> {
     validate_key(&Key::new(
         &q.scope,
@@ -149,7 +154,7 @@ impl Database {
         front: Frontier<'_>,
         token: Option<&CancelToken>,
         permits: Option<Permits>,
-    ) -> Result<FirstPage> {
+    ) -> Result<Page> {
         #[cfg(feature = "diagnostic-timing")]
         crate::timing::count("first.hybrid_handoffs", 1);
         let Frontier {
@@ -285,7 +290,7 @@ impl Database {
             }
         }
         crate::cancel::check(token)?;
-        Ok(FirstPage {
+        Ok(Page {
             total: if hits.len() == q.limit {
                 MatchTotal::AtLeast(q.limit)
             } else {
@@ -392,29 +397,60 @@ impl Database {
         self.ensure_sources()?;
         crate::cancel::check(token)
     }
-    /// Serial first200 verified candidates, then continue remaining work on <=4 workers.
-    pub fn search_first_hybrid(&self, q: &Query, serial_candidates: usize) -> Result<FirstPage> {
-        self.search_first_mode(q, SearchExecution::default(), Some(serial_candidates), None)
+    /// `search` that stops at the token's cancellation. Needs sources that
+    /// are already verified.
+    pub fn search_cancellable(&self, q: &Query, token: &CancelToken) -> Result<Page> {
+        self.search_routed(q, Some(token))
     }
-    pub fn search_first_hybrid_cancellable(
-        &self,
-        q: &Query,
-        serial_candidates: usize,
-        token: &CancelToken,
-    ) -> Result<FirstPage> {
-        self.search_first_mode(
-            q,
-            SearchExecution::default(),
-            Some(serial_candidates),
-            Some(token),
-        )
+
+    /// Chooses the path of `search`; all paths return the same page.
+    pub(super) fn search_routed(&self, q: &Query, token: Option<&CancelToken>) -> Result<Page> {
+        match &q.sort {
+            Sort::Key => {
+                if q.count == Count::Fast && q.offset == 0 && (1..=FIRST_LIMIT).contains(&q.limit) {
+                    // Serial first candidates, then at most 4 workers.
+                    return self.search_first_mode(
+                        q,
+                        SearchExecution::default(),
+                        Some(HYBRID_SERIAL),
+                        token,
+                    );
+                }
+                match token {
+                    Some(t) => self.exact_with_execution(q, SearchExecution::default(), Some(t)),
+                    None => self.search_exact(q),
+                }
+            }
+            #[cfg(feature = "sorted-fields")]
+            Sort::Field { name, order } => {
+                if q.count == Count::Exact {
+                    return Err(Error::Invalid(
+                        "Sort::Field counts with Count::Fast only".into(),
+                    ));
+                }
+                if !self.sorted_fields.iter().any(|f| f == name) {
+                    return Err(Error::Invalid(format!(
+                        "sort field {name:?} is not in Options::sorted_fields"
+                    )));
+                }
+                self.search_ranked(q, name, *order, token)
+            }
+            #[cfg(not(feature = "sorted-fields"))]
+            Sort::Field { .. } => Err(Error::Invalid(
+                "Sort::Field needs the sorted-fields feature".into(),
+            )),
+        }
     }
-    pub fn search_first_cancellable(
+    #[cfg(test)]
+    pub(crate) fn first_hybrid_for_tests(&self, q: &Query, budget: usize) -> Result<Page> {
+        self.search_first_mode(q, SearchExecution::default(), Some(budget), None)
+    }
+    pub(crate) fn first_cancellable(
         &self,
         q: &Query,
         e: SearchExecution,
         token: &CancelToken,
-    ) -> Result<FirstPage> {
+    ) -> Result<Page> {
         self.search_first_mode(q, e, None, Some(token))
     }
     fn first_mask(&self, n: usize) -> Result<Vec<u64>> {
@@ -449,10 +485,7 @@ impl Database {
         Ok(mask)
     }
     /// First N in key order, offset0 and limit1..200. No exact-total tail scan.
-    pub fn search_first(&self, q: &Query) -> Result<FirstPage> {
-        self.search_first_with_execution(q, SearchExecution::default())
-    }
-    pub fn search_first_with_execution(&self, q: &Query, e: SearchExecution) -> Result<FirstPage> {
+    pub(crate) fn first_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
         self.search_first_mode(q, e, None, None)
     }
     fn search_first_mode(
@@ -461,7 +494,7 @@ impl Database {
         e: SearchExecution,
         mut hybrid: Option<usize>,
         token: Option<&CancelToken>,
-    ) -> Result<FirstPage> {
+    ) -> Result<Page> {
         #[cfg(feature = "diagnostic-timing")]
         let _profile = crate::timing::span("first.total");
         validate(q, e, true)?;
@@ -584,7 +617,7 @@ impl Database {
                 });
                 if hits.len() == q.limit {
                     crate::cancel::check(token)?;
-                    return Ok(FirstPage {
+                    return Ok(Page {
                         total: MatchTotal::AtLeast(q.limit),
                         sequence: self.sequence,
                         hits,
@@ -601,7 +634,7 @@ impl Database {
             }
         }
         crate::cancel::check(token)?;
-        Ok(FirstPage {
+        Ok(Page {
             total: MatchTotal::Exact(hits.len()),
             sequence: self.sequence,
             hits,
@@ -609,38 +642,25 @@ impl Database {
         })
     }
 
-    /// Explicit experiments; ordinary exact search is unchanged.
-    pub fn search_with_execution(&self, q: &Query, e: SearchExecution) -> Result<SearchPage> {
-        validate(q, e, false)?;
-        let (total, hits) = self.execute_prefixes(q, e, None, None)?;
-        Ok(SearchPage {
-            total,
-            sequence: self.sequence,
-            hits,
-        })
-    }
-    pub fn search_cancellable(
+    /// Key order and exact count with explicit execution settings.
+    pub(crate) fn exact_with_execution(
         &self,
         q: &Query,
         e: SearchExecution,
-        token: &CancelToken,
-    ) -> Result<SearchPage> {
+        token: Option<&CancelToken>,
+    ) -> Result<Page> {
         validate(q, e, false)?;
-        let (total, hits) = self.execute_prefixes(q, e, None, Some(token))?;
-        Ok(SearchPage {
-            total,
-            sequence: self.sequence,
-            hits,
-        })
+        let (total, hits) = self.execute_prefixes(q, e, None, token)?;
+        Ok(Page::exact(total, self.sequence, hits))
     }
     fn first_parallel(
         &self,
         q: &Query,
         e: SearchExecution,
         token: Option<&CancelToken>,
-    ) -> Result<FirstPage> {
+    ) -> Result<Page> {
         let (_, hits) = self.execute_prefixes(q, e, Some(q.limit), token)?;
-        Ok(FirstPage {
+        Ok(Page {
             total: if hits.len() == q.limit {
                 MatchTotal::AtLeast(q.limit)
             } else {
@@ -773,12 +793,12 @@ impl Database {
 }
 
 /// One ranked candidate: rank (smaller first), key, then source and slot.
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 type Ranked = (u64, Key, usize, u32);
 
 /// Rank of a value: smaller first. Missing (`i64::MIN`) is last in both
 /// directions; present values map to `0..u64::MAX` in the chosen direction.
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 fn rank(value: i64, order: crate::SortOrder) -> u64 {
     if value == i64::MIN {
         return u64::MAX;
@@ -791,7 +811,7 @@ fn rank(value: i64, order: crate::SortOrder) -> u64 {
 }
 
 /// Per-source stream of verified hits in rank order.
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 enum RankStream<'a> {
     /// Every verified hit of the source, already sorted.
     Sorted(std::vec::IntoIter<Ranked>),
@@ -802,7 +822,7 @@ enum RankStream<'a> {
 /// Position in a cache's `value DESC, slot ASC` list. Descending reads it
 /// forward. Ascending reads groups of equal values from the end, each group
 /// forward (slot ASC), and the missing tail last.
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 struct Cursor<'a> {
     order: &'a [u32],
     values: &'a [i64],
@@ -817,7 +837,7 @@ struct Cursor<'a> {
     missing_done: bool,
 }
 
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 impl<'a> Cursor<'a> {
     fn new(order: &'a [u32], values: &'a [i64], sort: crate::SortOrder) -> Self {
         let ascending = sort == crate::SortOrder::Asc;
@@ -862,7 +882,7 @@ impl<'a> Cursor<'a> {
     }
 }
 
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 struct Walker<'a> {
     source: usize,
     cursor: Cursor<'a>,
@@ -872,7 +892,7 @@ struct Walker<'a> {
     verifier: Verifier<'a>,
 }
 
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 impl RankStream<'_> {
     fn next(&mut self, token: Option<&CancelToken>) -> Result<Option<Ranked>> {
         match self {
@@ -908,49 +928,20 @@ impl RankStream<'_> {
     }
 }
 
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 impl Database {
-    /// Ranked first page: newest `fields.mtime` first, ties by key, offset 0
-    /// and limit 1..200. Same matching and visibility as `search_first`. A
-    /// run without an order cache is ranked exhaustively.
-    pub fn search_recent(&self, q: &Query) -> Result<FirstPage> {
-        self.search_ranked(q, "mtime", crate::SortOrder::Desc, None)
-    }
-    pub fn search_recent_cancellable(&self, q: &Query, token: &CancelToken) -> Result<FirstPage> {
-        self.search_ranked(q, "mtime", crate::SortOrder::Desc, Some(token))
-    }
-    /// Ranked first page by an integer field, in `order`, ties by key;
-    /// documents without an integer value come last. Offset 0, limit
-    /// 1..200, same matching and visibility as `search_first`.
-    ///
-    /// Runs with the field's order cache stop after enough hits; runs
-    /// without it are ranked exhaustively. The first use of a field without
-    /// caches registers it (at most 8 fields), and later maintenance builds
-    /// its caches in the background. `mtime` uses the mtime cache.
-    pub fn search_sorted(
-        &self,
-        q: &Query,
-        field: &str,
-        order: crate::SortOrder,
-    ) -> Result<FirstPage> {
-        self.search_ranked(q, field, order, None)
-    }
-    pub fn search_sorted_cancellable(
-        &self,
-        q: &Query,
-        field: &str,
-        order: crate::SortOrder,
-        token: &CancelToken,
-    ) -> Result<FirstPage> {
-        self.search_ranked(q, field, order, Some(token))
-    }
+    /// Ranked first page by an integer field, ties by key; documents
+    /// without an integer value come last. Offset 0, limit 1..200, same
+    /// matching and visibility as the key-order first page. Runs with the
+    /// field's order cache stop after enough hits; runs without it (not yet
+    /// built) are ranked exhaustively. `mtime` uses the SWORD001 cache.
     fn search_ranked(
         &self,
         q: &Query,
         field: &str,
         sort: crate::SortOrder,
         token: Option<&CancelToken>,
-    ) -> Result<FirstPage> {
+    ) -> Result<Page> {
         validate(q, SearchExecution::default(), true)?;
         if field.is_empty() || field.len() > crate::segment::order::MAX_FIELD {
             return Err(Error::Invalid("sort field must be 1..256 bytes".into()));
@@ -973,14 +964,6 @@ impl Database {
                 .map(|run| self.sorted_cache(run, field))
                 .collect()
         };
-        if !mtime
-            && caches
-                .iter()
-                .zip(&self.runs)
-                .any(|(c, r)| c.is_none() && r.source.kind == Kind::Run)
-        {
-            self.register_sorted_field(field);
-        }
         let mut streams = Vec::with_capacity(self.runs.len() + 1);
         for (n, run) in self.runs.iter().enumerate() {
             crate::cancel::check(token)?;
@@ -1065,7 +1048,7 @@ impl Database {
                 self.runs[source].index.read_selected_document(id)?
             });
             if hits.len() == q.limit {
-                return Ok(FirstPage {
+                return Ok(Page {
                     total: MatchTotal::AtLeast(q.limit),
                     sequence: self.sequence,
                     hits,
@@ -1076,7 +1059,7 @@ impl Database {
                 heap.push(Reverse((item, n)));
             }
         }
-        Ok(FirstPage {
+        Ok(Page {
             total: MatchTotal::Exact(hits.len()),
             sequence: self.sequence,
             hits,
@@ -1122,12 +1105,68 @@ mod tests {
             guard: Guard::Any,
         }
     }
+    /// The internal paths these tests cover, under their former names.
+    trait Paths {
+        fn db(&self) -> &Database;
+        fn search_first(&self, q: &Query) -> Result<Page> {
+            self.db()
+                .first_with_execution(q, SearchExecution::default())
+        }
+        fn search_first_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
+            self.db().first_with_execution(q, e)
+        }
+        fn search_first_hybrid(&self, q: &Query, budget: usize) -> Result<Page> {
+            self.db()
+                .search_first_mode(q, SearchExecution::default(), Some(budget), None)
+        }
+        fn search_first_hybrid_cancellable(
+            &self,
+            q: &Query,
+            budget: usize,
+            token: &CancelToken,
+        ) -> Result<Page> {
+            self.db()
+                .search_first_mode(q, SearchExecution::default(), Some(budget), Some(token))
+        }
+        fn search_first_cancellable(
+            &self,
+            q: &Query,
+            e: SearchExecution,
+            token: &CancelToken,
+        ) -> Result<Page> {
+            self.db().first_cancellable(q, e, token)
+        }
+        fn search_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
+            self.db().exact_with_execution(q, e, None)
+        }
+        fn search_exact_cancellable(
+            &self,
+            q: &Query,
+            e: SearchExecution,
+            token: &CancelToken,
+        ) -> Result<Page> {
+            self.db().exact_with_execution(q, e, Some(token))
+        }
+        fn exact(&self, q: &Query) -> Result<Page> {
+            self.db().search_exact(q)
+        }
+    }
+    impl Paths for Database {
+        fn db(&self) -> &Database {
+            self
+        }
+    }
+    impl Paths for crate::Snapshot {
+        fn db(&self) -> &Database {
+            self.view()
+        }
+    }
     fn compare(db: &Database, q: &Query) {
-        let exact = db.search(q).unwrap();
+        let exact = db.exact(q).unwrap();
         for n in [1, 10, 50, 200] {
             let mut query = q.clone();
             query.limit = n;
-            let expected = db.search(&query).unwrap();
+            let expected = db.exact(&query).unwrap();
             for budget in [1, 20, 200] {
                 let page = db.search_first_hybrid(&query, budget).unwrap();
                 assert_eq!(page.hits, expected.hits);
@@ -1167,7 +1206,9 @@ mod tests {
                     expected.hits
                 );
                 assert_eq!(
-                    db.search_cancellable(&query, e, &token).unwrap().total,
+                    db.search_exact_cancellable(&query, e, &token)
+                        .unwrap()
+                        .total,
                     expected.total
                 );
                 assert_eq!(
@@ -1177,10 +1218,10 @@ mod tests {
                 assert_eq!(first.sequence, expected.sequence);
                 assert_eq!(
                     first.total,
-                    if expected.total >= n {
+                    if expected.total.count() >= n {
                         MatchTotal::AtLeast(n)
                     } else {
-                        MatchTotal::Exact(expected.total)
+                        MatchTotal::Exact(expected.total.count())
                     }
                 );
                 let checked = db.search_with_execution(&query, e).unwrap();
@@ -1234,8 +1275,8 @@ mod tests {
         q.text = "absent needle".into();
         compare(&db, &q);
         q.text = "needle fox".into();
-        let before = old.search(&q).unwrap();
-        assert_eq!(before.total, 60);
+        let before = old.exact(&q).unwrap();
+        assert_eq!(before.total.count(), 60);
         assert_eq!(old.search_first(&q).unwrap().total, MatchTotal::AtLeast(50));
         db.maintain_idle().unwrap();
         assert_eq!(
@@ -1293,7 +1334,7 @@ mod tests {
             Err(Error::Cancelled)
         ));
         assert!(matches!(
-            db.search_cancellable(&q, SearchExecution::default(), &token),
+            db.search_exact_cancellable(&q, SearchExecution::default(), &token),
             Err(Error::Cancelled)
         ));
         assert_eq!(
@@ -1333,7 +1374,7 @@ mod tests {
             assert!(matches!(worker.join().unwrap(), Err(Error::Cancelled)));
         });
         drop(permits);
-        assert_eq!(db.search(&q).unwrap().total, 1);
+        assert_eq!(db.exact(&q).unwrap().total.count(), 1);
         db.check_integrity().unwrap();
     }
     #[test]
@@ -1355,9 +1396,9 @@ mod tests {
                 let mut q = Query::new("shared");
                 q.text = "needle".into();
                 q.exact.insert("f".into(), value);
-                let expected = db.search(&q).unwrap();
+                let expected = db.exact(&q).unwrap();
                 let actual = db
-                    .search_cancellable(&q, SearchExecution::default(), &CancelToken::new())
+                    .search_exact_cancellable(&q, SearchExecution::default(), &CancelToken::new())
                     .unwrap();
                 assert_eq!(actual.total, expected.total, "light={light}");
                 assert_eq!(actual.hits, expected.hits);
@@ -1589,8 +1630,8 @@ mod tests {
             }
             let mut q = Query::new("shared");
             q.text = "oldonly".into();
-            assert_eq!(db.search(&q).unwrap().total, 70);
-            assert_eq!(old.search(&q).unwrap().total, 160);
+            assert_eq!(db.exact(&q).unwrap().total.count(), 70);
+            assert_eq!(old.exact(&q).unwrap().total.count(), 160);
             assert!(matches!(
                 db.search_first_hybrid_cancellable(&q, 200, &{
                     let t = CancelToken::new();

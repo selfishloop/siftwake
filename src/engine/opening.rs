@@ -1,7 +1,7 @@
 //! Opt-in background opening, including source checks, SEG05 parsing and index
 //! CRC. This conservative prototype waits for ALL strict checks before results.
 use super::*;
-use crate::{FirstPage, SearchExecution, ValidationStatus};
+use crate::{Page, ValidationStatus};
 use std::sync::{Condvar, Mutex};
 use std::time::Instant;
 
@@ -149,20 +149,8 @@ impl OpeningDatabase {
     pub fn validation_elapsed_ms(&self) -> Option<f64> {
         self.shared.0.lock().ok().and_then(|s| s.elapsed_ms)
     }
-    pub fn search_first(&self, q: &Query) -> std::result::Result<FirstPage, OpeningFailure> {
-        self.search_first_with_execution(
-            q,
-            SearchExecution {
-                verification_workers: 4,
-                ..Default::default()
-            },
-        )
-    }
-    pub fn search_first_with_execution(
-        &self,
-        q: &Query,
-        e: SearchExecution,
-    ) -> std::result::Result<FirstPage, OpeningFailure> {
+    /// `Database::search` once the background checks pass; waits for them.
+    pub fn search(&self, q: &Query) -> std::result::Result<Page, OpeningFailure> {
         let (mutex, ready) = &*self.shared;
         let mut state = mutex
             .lock()
@@ -173,7 +161,7 @@ impl OpeningDatabase {
                 .map_err(|_| OpeningFailure::RebuildRequired("opening wait poisoned".into()))?;
         }
         let result = match &state.outcome {
-            Outcome::Ready(db) => db.search_first_with_execution(q, e),
+            Outcome::Ready(db) => db.search(q),
             Outcome::Failed(s) => return Err(OpeningFailure::RebuildRequired(s.clone())),
             Outcome::Taken => return Err(OpeningFailure::Consumed),
             Outcome::Pending => unreachable!(),
@@ -266,7 +254,7 @@ mod tests {
         t.seed();
         let mut session = OpeningDatabase::open_for_search(&t.0).unwrap();
         assert!(matches!(Database::open(&t.0), Err(Error::Locked)));
-        let page = session.search_first(&query()).unwrap();
+        let page = session.search(&query()).unwrap();
         assert_eq!(page.hits.len(), 3);
         assert_eq!(page.validation, ValidationStatus::Verified);
         assert_eq!(session.validation_status(), ValidationStatus::Verified);
@@ -275,12 +263,7 @@ mod tests {
         assert_eq!(db.search(&query()).unwrap().hits, page.hits);
         let reader = db.snapshot_reader().unwrap();
         assert_eq!(
-            reader
-                .acquire()
-                .unwrap()
-                .search_first(&query())
-                .unwrap()
-                .hits,
+            reader.acquire().unwrap().search(&query()).unwrap().hits,
             page.hits
         );
         assert!(matches!(
@@ -314,18 +297,12 @@ mod tests {
         bad[32] ^= 1;
         fs::write(&source, &bad).unwrap();
         let session = OpeningDatabase::open_for_search(&t.0).unwrap();
-        assert_eq!(
-            session.search_first(&query()).unwrap_err().code(),
-            "ERR_REBUILD"
-        );
+        assert_eq!(session.search(&query()).unwrap_err().code(), "ERR_REBUILD");
         assert_eq!(
             session.validation_status(),
             ValidationStatus::RebuildRequired
         );
-        assert_eq!(
-            session.search_first(&query()).unwrap_err().code(),
-            "ERR_REBUILD"
-        );
+        assert_eq!(session.search(&query()).unwrap_err().code(), "ERR_REBUILD");
         drop(session);
         assert_eq!(fs::read(&source).unwrap(), bad);
         fs::write(&source, &original).unwrap();
@@ -336,10 +313,7 @@ mod tests {
             let bytes = fs::read(&path).unwrap();
             fs::remove_file(&path).unwrap();
             let session = OpeningDatabase::open_for_search(&t.0).unwrap();
-            assert_eq!(
-                session.search_first(&query()).unwrap_err().code(),
-                "ERR_REBUILD"
-            );
+            assert_eq!(session.search(&query()).unwrap_err().code(), "ERR_REBUILD");
             drop(session);
             assert!(!path.exists());
             assert_eq!(fs::read(&source).unwrap(), original);
@@ -347,12 +321,9 @@ mod tests {
         }
         let session = OpeningDatabase::open_for_search(&t.0).unwrap();
         let mut invalid = query();
-        invalid.offset = 1;
-        assert_eq!(
-            session.search_first(&invalid).unwrap_err().code(),
-            "QUERY_ERROR"
-        );
+        invalid.limit = 0;
+        assert_eq!(session.search(&invalid).unwrap_err().code(), "QUERY_ERROR");
         assert_eq!(session.validation_status(), ValidationStatus::Verified);
-        assert_eq!(session.search_first(&query()).unwrap().hits.len(), 3);
+        assert_eq!(session.search(&query()).unwrap().hits.len(), 3);
     }
 }

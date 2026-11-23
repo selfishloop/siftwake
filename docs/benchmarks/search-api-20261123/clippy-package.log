@@ -1,0 +1,20 @@
+== clippy -p siftwake []
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.66s
+CLIPPY_OK []
+== clippy -p siftwake [--no-default-features --features bounded-engine,sealed-open]
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.35s
+CLIPPY_OK [--no-default-features --features bounded-engine,sealed-open]
+== clippy -p siftwake [--no-default-features --features bounded-engine,sealed-open,compressed-postings,word-dictionary]
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.12s
+CLIPPY_OK [--no-default-features --features bounded-engine,sealed-open,compressed-postings,word-dictionary]
+== clippy -p siftwake [--no-default-features]
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.40s
+CLIPPY_OK [--no-default-features]
+== clippy --workspace (capi) default
+    Checking siftwake-capi v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb\capi)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.34s
+CLIPPY_OK [workspace]

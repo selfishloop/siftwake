@@ -1,4 +1,6 @@
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::{DiagnosticSearch, DiagnosticSnapshot};
 use siftwake::{Database, Document, Error, Guard, Key, Mutation, Query, Range};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -196,11 +198,7 @@ fn checked_page_preserves_global_order_visibility_filters_and_fallback_pages() {
         put(doc("delta", "needle İstanbul")),
     ])
     .unwrap();
-    let mut reused_page = siftwake::SearchPage {
-        total: 0,
-        sequence: 0,
-        hits: Vec::new(),
-    };
+    let mut reused_page = siftwake::Page::default();
     for text in ["needle", "needle istanbul", "zzzz", "nee", ""] {
         for filtered in [false, true] {
             let mut q = Query::new("shared");
@@ -217,7 +215,7 @@ fn checked_page_preserves_global_order_visibility_filters_and_fallback_pages() {
             for (offset, limit) in [(0, 1), (0, 5), (0, 50), (0, 51), (1, 5), (5000, 5)] {
                 q.offset = offset;
                 q.limit = limit;
-                let actual = db.search(&q).unwrap();
+                let actual = db.search(&exact_count(&q)).unwrap();
                 db.search_into(&q, &mut reused_page).unwrap();
                 assert_eq!(reused_page.total, actual.total);
                 assert_eq!(reused_page.sequence, actual.sequence);
@@ -245,7 +243,7 @@ fn checked_page_preserves_global_order_visibility_filters_and_fallback_pages() {
     assert!(db.search_into(&invalid, &mut reused_page).is_err());
     assert_eq!(
         (
-            reused_page.total,
+            reused_page.total.count(),
             reused_page.sequence,
             reused_page.hits.len(),
             reused_page.hits.capacity()
@@ -340,23 +338,41 @@ fn combined_indexes_turkish_pagination_and_scope() {
     });
     q.linked_to = Some(target);
     q.limit = 2;
-    let page = db.search(&q).unwrap();
-    assert_eq!(page.total, 3);
+    let page = db.search(&exact_count(&q)).unwrap();
+    assert_eq!(page.total.count(), 3);
     assert_eq!(page.hits.len(), 2);
     assert_eq!(page.hits[0].document.key.id, "1");
     q.offset = 2;
-    assert_eq!(db.search(&q).unwrap().hits[0].document.key.id, "3");
+    assert_eq!(
+        db.search(&exact_count(&q)).unwrap().hits[0].document.key.id,
+        "3"
+    );
     q.offset = 0;
     q.text = "不存在".into();
-    assert_eq!(db.search(&q).unwrap().total, 0);
-    assert_eq!(db.search(&Query::new("user:42")).unwrap().total, 1);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 0);
+    assert_eq!(
+        db.search(&exact_count(&Query::new("user:42")))
+            .unwrap()
+            .total
+            .count(),
+        1
+    );
     db.compact().unwrap();
     drop(db);
     let db = Database::open(&tmp.0).unwrap();
     q.text = "sirketin YATIRIM".into();
-    assert_eq!(db.search(&q).unwrap().total, 3);
-    assert_eq!(db.search(&q).unwrap().hits[0].document.key.id, "1");
-    assert_eq!(db.search(&Query::new("user:42")).unwrap().total, 1);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 3);
+    assert_eq!(
+        db.search(&exact_count(&q)).unwrap().hits[0].document.key.id,
+        "1"
+    );
+    assert_eq!(
+        db.search(&exact_count(&Query::new("user:42")))
+            .unwrap()
+            .total
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -369,22 +385,22 @@ fn stale_postings_removed_and_short_unicode_terms_work() {
     db.commit(vec![put(d)]).unwrap();
     let mut q = Query::new("shared");
     q.text = "東京".into();
-    assert_eq!(db.search(&q).unwrap().total, 1);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 1);
     db.commit(vec![put(doc("1", "yeni"))]).unwrap();
-    assert_eq!(db.search(&q).unwrap().total, 0);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 0);
     q.text.clear();
     q.exact.insert("day".into(), json!(1));
-    assert_eq!(db.search(&q).unwrap().total, 0);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 0);
     q.exact.clear();
     q.linked_to = Some(Key::new("shared", "funds", "ABC"));
-    assert_eq!(db.search(&q).unwrap().total, 0);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 0);
     q.linked_to = None;
     q.ranges.push(Range {
         field: "day".into(),
         min: 0,
         max: 2,
     });
-    assert_eq!(db.search(&q).unwrap().total, 0);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 0);
 }
 
 #[test]
@@ -508,7 +524,7 @@ fn invalid_batch_and_cross_scope_reference_do_not_write() {
         min: 2,
         max: 1,
     });
-    assert!(db.search(&q).is_err());
+    assert!(db.search(&exact_count(&q)).is_err());
 }
 
 #[test]
@@ -545,7 +561,7 @@ fn randomized_operations_match_reference_across_reopens() {
             let mut q = Query::new("shared");
             q.text = term.into();
             let actual: Vec<_> = db
-                .search(&q)
+                .search(&exact_count(&q))
                 .unwrap()
                 .hits
                 .iter()
@@ -664,4 +680,11 @@ fn empty_checkpoint_after_deleting_all_documents_reopens() {
     let mut db = Database::open(&tmp.0).unwrap();
     assert_eq!(db.stats().unwrap().documents, 0);
     assert_eq!(db.commit(vec![put(doc("2", "x"))]).unwrap(), 3);
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
 }

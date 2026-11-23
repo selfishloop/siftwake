@@ -2,7 +2,7 @@
 use super::churn::{self, Corpus, Model, Result};
 use serde::Deserialize;
 use serde_json::json;
-use siftwake::{FirstPage, Key, MatchTotal, Query, StoredDocument, ValidationStatus};
+use siftwake::{Key, MatchTotal, Page, Query, StoredDocument, ValidationStatus};
 use std::{
     fs,
     time::{Instant, SystemTime, UNIX_EPOCH},
@@ -10,7 +10,7 @@ use std::{
 
 pub trait Reader {
     fn get(&mut self, key: &Key) -> Result<Option<StoredDocument>>;
-    fn first(&mut self, query: &Query) -> Result<FirstPage>;
+    fn first(&mut self, query: &Query) -> Result<Page>;
 }
 
 #[derive(Deserialize)]
@@ -22,7 +22,7 @@ struct Expected {
     returned: usize,
 }
 
-fn check(page: &FirstPage, expected: &Expected, sequence: u64) -> Result<()> {
+fn check(page: &Page, expected: &Expected, sequence: u64) -> Result<()> {
     assert_eq!(page.sequence, sequence);
     assert_eq!(page.validation, ValidationStatus::Verified);
     assert_eq!(page.hits.len(), expected.returned);

@@ -231,10 +231,11 @@ fn verify(db: &Database, count: usize) -> input::Result<()> {
     }
     for (n, text) in queries.iter().enumerate() {
         let mut query = Query::new("shared");
+        query.count = siftwake::Count::Exact;
         query.collection = Some("texts".into());
         query.text = (*text).into();
         let page = db.search(&query)?;
-        assert_eq!(page.total, totals[n], "{text}");
+        assert_eq!(page.total.count(), totals[n], "{text}");
         assert_eq!(page.hits, expected[n], "{text}");
         assert_eq!(page.sequence, 20);
     }

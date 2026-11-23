@@ -22,9 +22,12 @@ mod snapshot_load;
 mod write50;
 #[path = "../tools/bench_support/write_hardening.rs"]
 mod write_hardening;
+use churn::SearchPage;
 use churn::{Backend, Change, Corpus, Result};
 use serde_json::{Value, json};
-use siftwake::{Database, Query, SearchPage, StoredDocument};
+#[allow(unused_imports)]
+use siftwake::diag::{DiagnosticSearch, DiagnosticSnapshot};
+use siftwake::{Database, Query, StoredDocument};
 use std::{path::Path, time::Instant};
 struct Engine(Database);
 fn long_cancel_probe(engine: &Engine, state: &str) -> Result<()> {
@@ -60,10 +63,16 @@ fn long_cancel_probe(engine: &Engine, state: &str) -> Result<()> {
         q.exact.insert("bytes".into(), json!(bytes));
         let mut identity = q.clone();
         identity.text.clear();
-        let only = engine.0.search(&identity)?;
-        assert_eq!(only.total, 1);
+        let only = engine.0.search(&siftwake::Query {
+            count: siftwake::Count::Exact,
+            ..identity.clone()
+        })?;
+        assert_eq!(only.total.count(), 1);
         assert_eq!(only.hits[0].document.key, doc.key);
-        let expected = engine.0.search(&q)?;
+        let expected = engine.0.search(&siftwake::Query {
+            count: siftwake::Count::Exact,
+            ..q.clone()
+        })?;
         for repeat in 0..40 {
             for variant in ["serial", "four", "hybrid", "exact-four"] {
                 let token = siftwake::CancelToken::observed();
@@ -77,12 +86,9 @@ fn long_cancel_probe(engine: &Engine, state: &str) -> Result<()> {
                             ..Default::default()
                         };
                         let result = if variant == "hybrid" {
-                            engine
-                                .0
-                                .search_first_hybrid_cancellable(q, 200, t)
-                                .map(|p| p.hits)
+                            engine.0.search_cancellable(q, t).map(|p| p.hits)
                         } else if variant == "exact-four" {
-                            engine.0.search_cancellable(q, e, t).map(|p| p.hits)
+                            engine.0.search_exact_cancellable(q, e, t).map(|p| p.hits)
                         } else {
                             engine.0.search_first_cancellable(q, e, t).map(|p| p.hits)
                         };
@@ -152,7 +158,10 @@ fn cancel_probe(engine: &Engine, state: &str) -> Result<()> {
         let mut q = Query::new("shared");
         q.collection = Some("texts".into());
         q.text = text.clone();
-        let expected = engine.0.search(&q)?;
+        let expected = engine.0.search(&siftwake::Query {
+            count: siftwake::Count::Exact,
+            ..q.clone()
+        })?;
         for target in [32u64, 256] {
             for repeat in 0..10 {
                 for variant in ["serial", "four", "hybrid", "exact-four"] {
@@ -169,12 +178,9 @@ fn cancel_probe(engine: &Engine, state: &str) -> Result<()> {
                                 ..Default::default()
                             };
                             let result = if variant == "hybrid" {
-                                engine
-                                    .0
-                                    .search_first_hybrid_cancellable(q, 200, t)
-                                    .map(|p| p.hits)
+                                engine.0.search_cancellable(q, t).map(|p| p.hits)
                             } else if variant == "exact-four" {
-                                engine.0.search_cancellable(q, e, t).map(|p| p.hits)
+                                engine.0.search_exact_cancellable(q, e, t).map(|p| p.hits)
                             } else {
                                 engine.0.search_first_cancellable(q, e, t).map(|p| p.hits)
                             };
@@ -256,9 +262,10 @@ impl snapshot_common::View for BenchView {
         Ok(self.0.get(&churn::key(id))?)
     }
     fn search(&self, q: &Query) -> Result<(SearchPage, siftwake::SnapshotReadWait)> {
-        Ok(self.0.search_with_waits(q)?)
+        let (page, waits) = self.0.search_with_waits(q)?;
+        Ok((page.into(), waits))
     }
-    fn first(&self, q: &Query) -> Result<siftwake::FirstPage> {
+    fn first(&self, q: &Query) -> Result<siftwake::Page> {
         let _reference = std::env::var_os("FDB_HYBRID_WAIT_REFERENCE")
             .map(|_| siftwake::Database::hybrid_wait_reference_for_diagnostics(true));
         #[cfg(feature = "diagnostic-timing")]
@@ -269,9 +276,9 @@ impl snapshot_common::View for BenchView {
                 .transpose()?
                 .unwrap_or(4),
         );
-        Ok(self.0.search_first_hybrid(q, 200)?)
+        Ok(self.0.search(q)?)
     }
-    fn first_profiled(&self, q: &Query) -> Result<(siftwake::FirstPage, Value)> {
+    fn first_profiled(&self, q: &Query) -> Result<(siftwake::Page, Value)> {
         #[cfg(feature = "diagnostic-timing")]
         if std::env::var_os("FDB_QUERY_PROFILE").is_some() {
             let request = siftwake::timing::request::Request::new();
@@ -359,7 +366,7 @@ impl snapshot_common::Writer for Engine {
     }
 }
 impl Backend for Engine {
-    fn query_variant(&self, text: &str, variant: &str) -> Result<siftwake::FirstPage> {
+    fn query_variant(&self, text: &str, variant: &str) -> Result<siftwake::Page> {
         let _reference = std::env::var_os("FDB_HYBRID_WAIT_REFERENCE")
             .map(|_| siftwake::Database::hybrid_wait_reference_for_diagnostics(true));
         let mut q = Query::new("shared");
@@ -368,15 +375,18 @@ impl Backend for Engine {
         if variant.starts_with("cap-hybrid") {
             return Ok(if variant.contains("cancel") {
                 self.0
-                    .search_first_hybrid_cancellable(&q, 200, &siftwake::CancelToken::new())?
+                    .search_cancellable(&q, &siftwake::CancelToken::new())?
             } else {
-                self.0.search_first_hybrid(&q, 200)?
+                self.0.search(&q)?
             });
         }
         if variant == "legacy" {
-            let p = self.0.search(&q)?;
-            return Ok(siftwake::FirstPage {
-                total: siftwake::MatchTotal::Exact(p.total),
+            let p = self.0.search(&siftwake::Query {
+                count: siftwake::Count::Exact,
+                ..q.clone()
+            })?;
+            return Ok(siftwake::Page {
+                total: siftwake::MatchTotal::Exact(p.total.count()),
                 sequence: p.sequence,
                 hits: p.hits,
                 validation: siftwake::ValidationStatus::Verified,
@@ -404,8 +414,8 @@ impl Backend for Engine {
             Ok(self.0.search_first_with_execution(&q, e)?)
         } else {
             let p = self.0.search_with_execution(&q, e)?;
-            Ok(siftwake::FirstPage {
-                total: siftwake::MatchTotal::Exact(p.total),
+            Ok(siftwake::Page {
+                total: siftwake::MatchTotal::Exact(p.total.count()),
                 sequence: p.sequence,
                 hits: p.hits,
                 validation: siftwake::ValidationStatus::Verified,
@@ -437,7 +447,13 @@ impl Backend for Engine {
         q.text = text.into();
         q.offset = offset;
         q.limit = limit;
-        Ok(self.0.search(&q)?)
+        Ok(self
+            .0
+            .search(&siftwake::Query {
+                count: siftwake::Count::Exact,
+                ..q.clone()
+            })?
+            .into())
     }
     fn commit(&mut self, corpus: &mut Corpus, changes: &[Change], streamed: bool) -> Result<u64> {
         let mutations = changes.iter().map(|c| churn::mutation(corpus, c));
@@ -531,7 +547,7 @@ fn run() -> Result<()> {
             churn::emit(
                 json!({"phase":"session_return","session_ms":session_ms,"status":session.validation_status()}),
             );
-            let page = session.search_first(&q)?;
+            let page = session.search(&q)?;
             let full = session.validation_elapsed_ms().unwrap();
             (page, session.try_finish()?.unwrap(), full, session_ms)
         } else {
@@ -560,7 +576,12 @@ fn run() -> Result<()> {
             .find(|c| c.text == q.text && c.offset == 0 && c.limit == 50)
             .unwrap()
             .clone();
-        let exact = db.search(&q)?;
+        let exact: SearchPage = db
+            .search(&siftwake::Query {
+                count: siftwake::Count::Exact,
+                ..q.clone()
+            })?
+            .into();
         churn::check_page(&mut corpus, &model, &case, &exact)?;
         assert_eq!(page.hits, exact.hits);
         assert_eq!(page.sequence, exact.sequence);

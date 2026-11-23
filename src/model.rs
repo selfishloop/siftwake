@@ -97,10 +97,57 @@ pub struct Query {
     pub offset: usize,
     #[serde(default = "default_limit")]
     pub limit: usize,
+    /// Result order; key order by default.
+    #[serde(default)]
+    pub sort: Sort,
+    /// How exactly `Page::total` is counted; `Fast` by default.
+    #[serde(default)]
+    pub count: Count,
 }
 
 fn default_limit() -> usize {
     50
+}
+
+/// Direction of a field sort.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SortOrder {
+    Asc,
+    Desc,
+}
+
+/// Result order of a query.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sort {
+    /// Key byte order, the cheapest order.
+    #[default]
+    Key,
+    /// An integer field declared in `Options::sorted_fields`, ties by key.
+    /// Documents without an integer value come last in both directions.
+    /// Offset 0, limit 1..200 and `Count::Fast` only.
+    Field { name: String, order: SortOrder },
+}
+impl Sort {
+    pub fn field(name: impl Into<String>, order: SortOrder) -> Self {
+        Self::Field {
+            name: name.into(),
+            order,
+        }
+    }
+}
+
+/// How exactly a query counts its matches.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Count {
+    /// Stop when the page is full. The total is exact when every match was
+    /// seen, otherwise a proved lower bound.
+    #[default]
+    Fast,
+    /// Count every match; the total is always exact.
+    Exact,
 }
 
 impl Query {
@@ -114,15 +161,10 @@ impl Query {
             linked_to: None,
             offset: 0,
             limit: 50,
+            sort: Sort::Key,
+            count: Count::Fast,
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SearchPage {
-    pub total: usize,
-    pub sequence: u64,
-    pub hits: Vec<StoredDocument>,
 }
 
 /// Exact when exhausted; otherwise a proved lower bound, never an estimate.
@@ -132,6 +174,17 @@ pub enum MatchTotal {
     Exact(usize),
     AtLeast(usize),
 }
+impl MatchTotal {
+    /// The exact count, or the proved lower bound.
+    pub fn count(&self) -> usize {
+        match *self {
+            Self::Exact(n) | Self::AtLeast(n) => n,
+        }
+    }
+    pub fn is_exact(&self) -> bool {
+        matches!(self, Self::Exact(_))
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ValidationStatus {
@@ -139,12 +192,28 @@ pub enum ValidationStatus {
     Pending,
     RebuildRequired,
 }
+/// One page of results.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FirstPage {
+pub struct Page {
     pub total: MatchTotal,
     pub sequence: u64,
     pub hits: Vec<StoredDocument>,
     pub validation: ValidationStatus,
+}
+impl Default for Page {
+    fn default() -> Self {
+        Self::exact(0, 0, Vec::new())
+    }
+}
+impl Page {
+    pub(crate) fn exact(total: usize, sequence: u64, hits: Vec<StoredDocument>) -> Self {
+        Self {
+            total: MatchTotal::Exact(total),
+            sequence,
+            hits,
+            validation: ValidationStatus::Verified,
+        }
+    }
 }
 /// Opt-in, query-local experiments. Ordinary search retains checked serial execution.
 #[derive(Debug, Clone, Copy)]
@@ -171,4 +240,20 @@ impl Default for SearchExecution {
 pub struct ReclaimStats {
     pub removed_files: usize,
     pub reclaimed_bytes: u64,
+}
+
+/// Test helper: `q` with an exact count, the checked full key-order path.
+#[cfg(test)]
+pub(crate) fn exact_count(q: &Query) -> Query {
+    let mut q = q.clone();
+    q.count = Count::Exact;
+    q
+}
+/// Test helper: `q` sorted by `field`.
+#[cfg(test)]
+#[cfg_attr(not(feature = "sorted-fields"), allow(dead_code))]
+pub(crate) fn sorted_by(q: &Query, field: &str, order: SortOrder) -> Query {
+    let mut q = q.clone();
+    q.sort = Sort::field(field, order);
+    q
 }

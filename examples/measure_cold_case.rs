@@ -4,15 +4,15 @@ mod churn;
 #[path = "../tools/bench_support/cold_case.rs"]
 mod cold_case;
 use churn::Result;
-use siftwake::{Database, FirstPage, Key, Query, StoredDocument};
+use siftwake::{Database, Key, Page, Query, StoredDocument};
 
 impl cold_case::Reader for Database {
     fn get(&mut self, key: &Key) -> Result<Option<StoredDocument>> {
         Ok(Database::get(self, key)?)
     }
 
-    fn first(&mut self, q: &Query) -> Result<FirstPage> {
-        Ok(self.search_first_hybrid(q, 200)?)
+    fn first(&mut self, q: &Query) -> Result<Page> {
+        Ok(self.search(q)?)
     }
 }
 

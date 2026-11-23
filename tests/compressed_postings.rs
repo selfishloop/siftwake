@@ -87,7 +87,7 @@ fn query(word: &str) -> Query {
 
 fn hits(db: &Database, word: &str) -> siftwake::Result<BTreeSet<String>> {
     Ok(db
-        .search(&query(word))?
+        .search(&exact_count(&query(word)))?
         .hits
         .into_iter()
         .map(|d| d.document.key.id)
@@ -414,4 +414,11 @@ fn build_without_the_feature_rebuilds_a_seg06_cache_from_source() {
         assert_eq!(std::fs::read(&path).unwrap(), original, "rebuilt as SEG05");
     }
     assert_eq!(sources(&t.0), source);
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
 }

@@ -121,7 +121,7 @@ fn old_json_fixture_still_opens_with_rkyv_feature_enabled() {
     assert_eq!(db.stats().unwrap().documents, 4);
     let mut query = siftwake::Query::new("shared");
     query.text = "TEKNOLOJİ yatırımları".into();
-    assert_eq!(db.search(&query).unwrap().total, 2);
+    assert_eq!(db.search(&exact_count(&query)).unwrap().total, 2);
     assert_eq!(
         fs::read(temp.0.join("generation-0000000000000002.fdb")).unwrap(),
         fs::read(fixture.join("checkpoint.fdb")).unwrap()
@@ -269,15 +269,15 @@ fn real_engine_overlay_pages_filters_and_mismatched_cache_fail_closed() {
         q.text = "istanbul şirket 🦀".into();
         q.limit = 2;
         q.offset = 2;
-        let page = db.search(&q).unwrap();
+        let page = db.search(&exact_count(&q)).unwrap();
         assert_eq!(page.total, 4);
         assert_eq!(page.hits, docs[2..]);
         q.exact.insert("marker".into(), serde_json::json!(true));
-        assert_eq!(db.search(&q).unwrap().hits, docs[2..]);
+        assert_eq!(db.search(&exact_count(&q)).unwrap().hits, docs[2..]);
         q.text.clear();
-        assert_eq!(db.search(&q).unwrap().hits, docs[2..]);
+        assert_eq!(db.search(&exact_count(&q)).unwrap().hits, docs[2..]);
         q.scope = "user:unrelated".into();
-        assert_eq!(db.search(&q).unwrap().total, 0);
+        assert_eq!(db.search(&exact_count(&q)).unwrap().total, 0);
         // Alter an actually selected payload after attachment, not merely a copy.
         use std::io::{Seek, SeekFrom, Write};
         let mut file = fs::OpenOptions::new().write(true).open(&good).unwrap();
@@ -319,7 +319,7 @@ fn overlay_engine_child() {
     db.attach_payload_benchmark(path, Codec::Binary).unwrap();
     let mut q = siftwake::Query::new("shared");
     q.text = "şirket".into();
-    assert_eq!(db.search(&q).unwrap().total, 4);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total, 4);
     println!("FDB_OVERLAY_READY");
     std::io::stdout().flush().unwrap();
     loop {
@@ -426,4 +426,11 @@ fn export_process_kill() {
             }
         }
     }
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
 }

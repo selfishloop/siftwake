@@ -20,14 +20,19 @@ A request file can contain formatted JSON.
 | --- | --- | --- |
 | `commit` | `mutations` array | Object containing `sequence` |
 | `get` | `key` | Stored document and version, or `null` |
-| `search` | `query` | Exact total, sequence, versioned hits |
+| `search` | `query` | Total (`{"exact":n}` or `{"at_least":n}`), sequence, versioned hits |
 | `stats` | Operation only | Engine statistics |
 | `flush` | Operation only | Statistics after delta flush |
 | `compact` | Operation only | Statistics after flush and scheduling |
 | `poll_compaction` | Operation only | `{"published":true/false}` |
 | `wait_compaction` | Operation only | `{"published":true/false}` |
 
-The CLI uses the owned batch API. Streamed intake, capped search, cancellation,
+The query takes the same `sort` and `count` fields as the Rust `Query`
+(`"count":"exact"` for an exact total; `"sort":{"field":{"name":"mtime","order":"desc"}}`
+for newest first). The CLI opens with default options, so `mtime` is the
+sortable field.
+
+The CLI uses the owned batch API. Streamed intake, cancellation,
 snapshot handles and the combined maintenance tick are exposed by the Rust API.
 The request enum in [main.rs](../src/main.rs) defines accepted operations.
 

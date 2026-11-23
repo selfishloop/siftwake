@@ -70,7 +70,10 @@ fn native_binary_roundtrip_versions_queries_and_cache_rebuild() {
     db.compact().unwrap();
     let mut q = Query::new("shared");
     q.text = "istanbul bilançosu".into();
-    assert_eq!(db.search(&q).unwrap().hits, vec![before.clone()]);
+    assert_eq!(
+        db.search(&exact_count(&q)).unwrap().hits,
+        vec![before.clone()]
+    );
     drop(db);
     let source = immutable_source(&temp.0);
     let raw = fs::read(&source).unwrap();
@@ -94,11 +97,11 @@ fn native_binary_roundtrip_versions_queries_and_cache_rebuild() {
         serde_json::to_vec(&db.get(&expected.key).unwrap().unwrap()).unwrap(),
         serde_json::to_vec(&before).unwrap()
     );
-    assert_eq!(db.search(&q).unwrap().hits, vec![before]);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().hits, vec![before]);
     let mut changed = expected.clone();
     changed.text = "yeni altın".into();
     db.commit(vec![put(changed.clone())]).unwrap();
-    assert_eq!(db.search(&q).unwrap().total, 0);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 0);
     db.compact().unwrap();
     drop(db);
     let mut db = Database::open(&temp.0).unwrap();
@@ -241,7 +244,10 @@ fn deferred_open_checks_source_before_reads_searches_and_writes() {
         db.get(&Key::new("shared", "texts", "missing")),
         Err(Error::Corrupt(_))
     ));
-    assert!(matches!(db.search(&q), Err(Error::Corrupt(_))));
+    assert!(matches!(
+        db.search(&exact_count(&q)),
+        Err(Error::Corrupt(_))
+    ));
     assert!(matches!(db.check_integrity(), Err(Error::Corrupt(_))));
     let snapshot: BTreeMap<_, _> = fs::read_dir(&temp.0)
         .unwrap()
@@ -433,7 +439,10 @@ fn source_record_addresses_check_actual_source_and_fall_back_for_bad_caches() {
     ));
     let mut q = Query::new("shared");
     q.text = "notfound".into();
-    assert!(matches!(db.search(&q), Err(Error::Corrupt(_))));
+    assert!(matches!(
+        db.search(&exact_count(&q)),
+        Err(Error::Corrupt(_))
+    ));
     assert!(matches!(
         db.commit(vec![put(document("b"))]),
         Err(Error::Corrupt(_))
@@ -538,4 +547,11 @@ fn binary_size_limit_and_depth_fail_before_append() {
     d.fields.insert("deep".into(), v);
     assert!(matches!(db.commit(vec![put(d)]), Err(Error::Invalid(_))));
     assert_eq!(db.stats().unwrap().log_bytes, initial);
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
 }

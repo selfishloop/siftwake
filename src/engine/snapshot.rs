@@ -261,7 +261,7 @@ impl Snapshot {
         self.view().visit_content_keys(visit)
     }
 
-    fn view(&self) -> &Database {
+    pub(crate) fn view(&self) -> &Database {
         self.data.view.as_ref().unwrap()
     }
     pub fn sequence(&self) -> u64 {
@@ -276,106 +276,26 @@ impl Snapshot {
     pub fn get(&self, key: &Key) -> Result<Option<StoredDocument>> {
         self.view().get(key)
     }
-    pub fn search(&self, query: &Query) -> Result<SearchPage> {
-        self.search_with_waits(query).map(|(page, _)| page)
+    /// `Database::search` on this snapshot.
+    pub fn search(&self, query: &Query) -> Result<crate::Page> {
+        self.view().search(query)
     }
-    #[cfg(feature = "bounded-engine")]
-    pub fn search_first(&self, query: &Query) -> Result<crate::FirstPage> {
-        self.view().search_first(query)
-    }
-    #[cfg(feature = "bounded-engine")]
-    pub fn search_first_hybrid(&self, q: &Query, budget: usize) -> Result<crate::FirstPage> {
-        self.view().search_first_hybrid(q, budget)
-    }
-    /// Experimental: newest `fields.mtime` first, ties by key.
-    #[cfg(feature = "mtime-order")]
-    pub fn search_recent(&self, q: &Query) -> Result<crate::FirstPage> {
-        self.view().search_recent(q)
-    }
-    #[cfg(feature = "mtime-order")]
-    pub fn search_recent_cancellable(
-        &self,
-        q: &Query,
-        token: &crate::CancelToken,
-    ) -> Result<crate::FirstPage> {
-        self.view().search_recent_cancellable(q, token)
-    }
-    /// First page by an integer field; see `Database::search_sorted`.
-    #[cfg(feature = "mtime-order")]
-    pub fn search_sorted(
-        &self,
-        q: &Query,
-        field: &str,
-        order: crate::SortOrder,
-    ) -> Result<crate::FirstPage> {
-        self.view().search_sorted(q, field, order)
-    }
-    #[cfg(feature = "mtime-order")]
-    pub fn search_sorted_cancellable(
-        &self,
-        q: &Query,
-        field: &str,
-        order: crate::SortOrder,
-        token: &crate::CancelToken,
-    ) -> Result<crate::FirstPage> {
-        self.view()
-            .search_sorted_cancellable(q, field, order, token)
-    }
-    #[cfg(feature = "bounded-engine")]
-    pub fn search_first_cancellable(
-        &self,
-        q: &Query,
-        e: crate::SearchExecution,
-        token: &crate::CancelToken,
-    ) -> Result<crate::FirstPage> {
-        self.view().search_first_cancellable(q, e, token)
-    }
-    #[cfg(feature = "bounded-engine")]
-    pub fn search_first_hybrid_cancellable(
-        &self,
-        q: &Query,
-        budget: usize,
-        token: &crate::CancelToken,
-    ) -> Result<crate::FirstPage> {
-        self.view()
-            .search_first_hybrid_cancellable(q, budget, token)
-    }
+    /// `Database::search_cancellable` on this snapshot.
     #[cfg(feature = "bounded-engine")]
     pub fn search_cancellable(
         &self,
-        q: &Query,
-        e: crate::SearchExecution,
+        query: &Query,
         token: &crate::CancelToken,
-    ) -> Result<SearchPage> {
-        self.view().search_cancellable(q, e, token)
+    ) -> Result<crate::Page> {
+        self.view().search_cancellable(query, token)
     }
-    #[cfg(feature = "bounded-engine")]
-    pub fn search_first_with_execution(
+    pub(crate) fn search_with_waits_page(
         &self,
         query: &Query,
-        execution: crate::SearchExecution,
-    ) -> Result<crate::FirstPage> {
-        self.view().search_first_with_execution(query, execution)
-    }
-    #[cfg(feature = "bounded-engine")]
-    pub fn search_with_execution(
-        &self,
-        query: &Query,
-        execution: crate::SearchExecution,
-    ) -> Result<SearchPage> {
-        self.view().search_with_execution(query, execution)
-    }
-    pub fn search_with_waits(
-        &self,
-        query: &Query,
-    ) -> Result<(SearchPage, crate::SnapshotReadWait)> {
+    ) -> Result<(crate::Page, crate::SnapshotReadWait)> {
         let tracking = crate::access::ReadScope::enter();
-        let page = self.view().search(query)?;
+        let page = self.view().search_exact(query)?;
         Ok((page, tracking.finish()))
-    }
-    #[cfg(feature = "bounded-engine")]
-    pub fn search_into(&self, query: &Query, page: &mut SearchPage) -> Result<()> {
-        self.view().search_into(query, page)
     }
     /// Ordinary Drop has identical cleanup semantics. Explicit release exposes
     /// the last-reader GC wait and I/O, so benchmarks cannot hide that latency.
@@ -829,7 +749,7 @@ impl Database {
                 disabled: true,
                 ..Default::default()
             },
-            #[cfg(feature = "mtime-order")]
+            #[cfg(feature = "sorted-fields")]
             sorted_fields: self.sorted_fields.clone(),
         };
         #[cfg(feature = "bounded-engine")]

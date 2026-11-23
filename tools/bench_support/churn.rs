@@ -1,7 +1,7 @@
 //! Measurement-only workload. No engine hooks, format changes or corpus generation.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use siftwake::{Document, Guard, Key, Mutation, SearchPage, StoredDocument};
+use siftwake::{Document, Guard, Key, Mutation, StoredDocument};
 use std::{
     collections::BTreeMap,
     fs::{self, File},
@@ -13,6 +13,24 @@ use std::{
     time::{Duration, Instant},
 };
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+/// Exact key-order page shared by the FDB and SQLite backends: the total
+/// always counts every match.
+#[derive(Debug, Clone, Serialize)]
+pub struct SearchPage {
+    pub total: usize,
+    pub sequence: u64,
+    pub hits: Vec<StoredDocument>,
+}
+impl From<siftwake::Page> for SearchPage {
+    fn from(p: siftwake::Page) -> Self {
+        Self {
+            total: p.total.count(),
+            sequence: p.sequence,
+            hits: p.hits,
+        }
+    }
+}
 pub const INDEX: &str = "docs/benchmarks/churn-10k-20261024-corpus-index.json";
 pub fn emit(value: Value) {
     println!("{value}");
@@ -301,12 +319,12 @@ pub struct Change {
     pub kind: String,
 }
 pub trait Backend: Send {
-    fn query_variant(&self, text: &str, variant: &str) -> Result<siftwake::FirstPage> {
+    fn query_variant(&self, text: &str, variant: &str) -> Result<siftwake::Page> {
         if variant != "legacy" {
             return Err("query experiments unsupported".into());
         }
         let p = self.search(text, 0, 50)?;
-        Ok(siftwake::FirstPage {
+        Ok(siftwake::Page {
             total: siftwake::MatchTotal::Exact(p.total),
             sequence: p.sequence,
             hits: p.hits,

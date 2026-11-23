@@ -31,6 +31,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "segments":db.index_memory_layout()?})
     );
     let mut exact = Query::new("shared");
+    exact.count = siftwake::Count::Exact;
     exact.collection = Some("contents".into());
     exact.exact.insert("source".into(), json!("synthetic"));
     let mut ranged = exact.clone();
@@ -40,6 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         max: 5,
     });
     let mut text = Query::new("shared");
+    text.count = siftwake::Count::Exact;
     text.collection = Some("contents".into());
     text.text = "teknoloji".into();
     for (name, query) in [

@@ -73,7 +73,11 @@ impl Temp {
             let mut q = Query::new("shared");
             q.collection = Some("texts".into());
             q.text = text.into();
-            assert_eq!(db.search(&q).unwrap().total, total, "{text}");
+            assert_eq!(
+                db.search(&exact_count(&q)).unwrap().total.count(),
+                total,
+                "{text}"
+            );
         }
         let mut q = Query::new("shared");
         q.collection = Some("texts".into());
@@ -84,7 +88,7 @@ impl Temp {
             max: -122,
         });
         q.linked_to = Some(Key::new("shared", "texts", "a"));
-        assert_eq!(db.search(&q).unwrap().total, 3);
+        assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 3);
         db.check_integrity().unwrap();
     }
 }
@@ -213,7 +217,7 @@ fn native_layout_roundtrip_query_get_maintenance_and_source_bytes() {
             let mut q = Query::new("shared");
             q.collection = Some("texts".into());
             q.text = "quixote".into();
-            assert_eq!(db.search(&q).unwrap().total, 2);
+            assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
             assert_eq!(db.pending_source_checks().unwrap(), 0);
         }
         assert_eq!(source_files(&t), source);
@@ -316,4 +320,11 @@ fn crc_valid_invalid_binary_flags_counts_and_addresses_cannot_hide_behind_metada
         std::fs::write(&path, bytes).unwrap();
         t.verify();
     }
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
 }

@@ -47,6 +47,7 @@ fn main() -> input::Result<()> {
         let matrix = matrix::Matrix::load()?;
         for case in &matrix.cases {
             let mut query = Query::new("shared");
+            query.count = siftwake::Count::Exact;
             query.collection = Some("texts".into());
             query.text = case.text.clone();
             query.offset = case.offset;
@@ -77,13 +78,14 @@ fn main() -> input::Result<()> {
             |key| Ok(db.get(key)?),
             |text, offset, limit| {
                 let mut query = Query::new("shared");
+                query.count = siftwake::Count::Exact;
                 query.collection = Some("texts".into());
                 query.text = text.into();
                 query.offset = offset;
                 query.limit = limit;
                 let page = db.search(&query)?;
                 assert_eq!(page.sequence, 20);
-                Ok((page.total, page.hits))
+                Ok((page.total.count(), page.hits))
             },
         );
     }
@@ -131,12 +133,13 @@ fn main() -> input::Result<()> {
             json!({"phase":"first_get_profile","counters":siftwake::timing::take(),"nested_spans_do_not_sum":true})
         );
         let mut query = Query::new("shared");
+        query.count = siftwake::Count::Exact;
         query.collection = Some("texts".into());
         query.text = "quixote".into();
         let start = Instant::now();
         let page = db.search(&query)?;
         let first_search_ms = start.elapsed().as_secs_f64() * 1000.;
-        assert_eq!(page.total, 56);
+        assert_eq!(page.total.count(), 56);
         assert_eq!(page.hits.len(), 50);
         assert_eq!(db.pending_source_checks()?, 0);
         #[cfg(feature = "diagnostic-timing")]
@@ -174,6 +177,7 @@ fn main() -> input::Result<()> {
         if std::env::args().any(|arg| arg == "--matrix-check") {
             for case in &matrix.cases {
                 let mut query = Query::new("shared");
+                query.count = siftwake::Count::Exact;
                 query.collection = Some("texts".into());
                 query.text = case.text.clone();
                 query.offset = case.offset;
@@ -184,7 +188,7 @@ fn main() -> input::Result<()> {
                     .iter()
                     .map(|id| matrix.documents[id].clone())
                     .collect();
-                assert_eq!(page.total, case.total, "{}", case.text);
+                assert_eq!(page.total.count(), case.total, "{}", case.text);
                 assert_eq!(page.hits, expected, "{}", case.text);
                 assert_eq!(page.sequence, 20);
             }
@@ -213,13 +217,14 @@ fn main() -> input::Result<()> {
             |key| Ok(db.get(key)?),
             |text, offset, limit| {
                 let mut query = Query::new("shared");
+                query.count = siftwake::Count::Exact;
                 query.collection = Some("texts".into());
                 query.text = text.into();
                 query.offset = offset;
                 query.limit = limit;
                 let page = db.search(&query)?;
                 assert_eq!(page.sequence, 20);
-                Ok((page.total, page.hits))
+                Ok((page.total.count(), page.hits))
             },
         );
     }
@@ -238,6 +243,7 @@ fn main() -> input::Result<()> {
             let pending = db.pending_source_checks()?;
             let _ = siftwake::timing::take();
             let mut query = Query::new("shared");
+            query.count = siftwake::Count::Exact;
             query.collection = Some("texts".into());
             query.text = "the".into();
             let start = Instant::now();
@@ -297,6 +303,7 @@ fn main() -> input::Result<()> {
         }) {
             let text = &case.text;
             let mut query = Query::new("shared");
+            query.count = siftwake::Count::Exact;
             query.collection = Some("texts".into());
             query.text = text.into();
             query.limit = case.limit;
@@ -332,6 +339,7 @@ fn main() -> input::Result<()> {
     if std::env::args().any(|arg| arg == "--profile") {
         for (n, text) in reads::QUERIES.iter().enumerate() {
             let mut query = Query::new("shared");
+            query.count = siftwake::Count::Exact;
             query.collection = Some("texts".into());
             query.text = (*text).into();
             let _ = db.search(&query)?;
@@ -354,11 +362,12 @@ fn main() -> input::Result<()> {
         |key| Ok(db.get(key)?),
         |text| {
             let mut query = Query::new("shared");
+            query.count = siftwake::Count::Exact;
             query.collection = Some("texts".into());
             query.text = text.into();
             let page = db.search(&query)?;
             assert_eq!(page.sequence, 20);
-            Ok((page.total, page.hits))
+            Ok((page.total.count(), page.hits))
         },
     )
 }

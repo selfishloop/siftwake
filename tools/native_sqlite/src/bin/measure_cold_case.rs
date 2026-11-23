@@ -5,7 +5,7 @@ mod churn;
 mod cold_case;
 use churn::Result;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params, params_from_iter};
-use siftwake::{FirstPage, Key, MatchTotal, Query, StoredDocument, ValidationStatus};
+use siftwake::{Page, Key, MatchTotal, Query, StoredDocument, ValidationStatus};
 
 struct Reader {
     db: Connection,
@@ -22,7 +22,7 @@ impl cold_case::Reader for Reader {
         Ok(payload.map(|s| serde_json::from_str(&s)).transpose()?)
     }
 
-    fn first(&mut self, q: &Query) -> Result<FirstPage> {
+    fn first(&mut self, q: &Query) -> Result<Page> {
         let values: Vec<_> = q
             .text
             .split_whitespace()
@@ -44,7 +44,7 @@ impl cold_case::Reader for Reader {
         } else {
             MatchTotal::Exact(hits.len())
         };
-        Ok(FirstPage {
+        Ok(Page {
             sequence: self.sequence,
             total,
             hits,

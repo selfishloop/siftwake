@@ -6,10 +6,7 @@ mod churn;
 mod repair;
 use churn::Result;
 use serde_json::{Value, json};
-use siftwake::{
-    Database, FirstPage, Guard, Key, MatchTotal, Mutation, Query, SearchPage, StoredDocument,
-    ValidationStatus,
-};
+use siftwake::{Database, Guard, Key, Mutation, Page, Query, StoredDocument};
 use std::{
     io::{BufRead, BufReader, Write},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
@@ -25,8 +22,8 @@ impl repair::Store for Engine {
     fn get(&mut self, key: &Key) -> Result<Option<StoredDocument>> {
         Ok(self.0.get(key)?)
     }
-    fn first(&mut self, q: &Query) -> Result<FirstPage> {
-        Ok(self.0.search_first_hybrid(q, 200)?)
+    fn first(&mut self, q: &Query) -> Result<Page> {
+        Ok(self.0.search(q)?)
     }
     fn delete_expected(&mut self, rows: &[StoredDocument]) -> Result<u64> {
         assert_eq!(rows.len(), 16);
@@ -87,15 +84,10 @@ impl repair::Store for Legacy {
             self.request(json!({"op":"get","key":key}))?,
         )?)
     }
-    fn first(&mut self, q: &Query) -> Result<FirstPage> {
-        let p: SearchPage =
-            serde_json::from_value(self.request(json!({"op":"search","query":q}))?)?;
-        Ok(FirstPage {
-            sequence: p.sequence,
-            hits: p.hits,
-            total: MatchTotal::Exact(p.total),
-            validation: ValidationStatus::Verified,
-        })
+    fn first(&mut self, q: &Query) -> Result<Page> {
+        Ok(serde_json::from_value(
+            self.request(json!({"op":"search","query":q}))?,
+        )?)
     }
     fn delete_expected(&mut self, _: &[StoredDocument]) -> Result<u64> {
         Err("legacy verification is read-only".into())

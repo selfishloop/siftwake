@@ -2,7 +2,7 @@
 use super::churn::{self, Corpus, Model, Result};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use siftwake::{Document, FirstPage, Key, MatchTotal, Query, StoredDocument};
+use siftwake::{Document, Key, MatchTotal, Page, Query, StoredDocument};
 use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Seek, SeekFrom, Write},
@@ -12,7 +12,7 @@ pub trait Store {
     fn sequence(&mut self) -> Result<u64>;
     fn count(&mut self) -> Result<usize>;
     fn get(&mut self, key: &Key) -> Result<Option<StoredDocument>>;
-    fn first(&mut self, query: &Query) -> Result<FirstPage>;
+    fn first(&mut self, query: &Query) -> Result<Page>;
     fn delete_expected(&mut self, expected: &[StoredDocument]) -> Result<u64>;
 }
 #[derive(Deserialize)]

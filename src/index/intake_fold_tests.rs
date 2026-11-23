@@ -220,7 +220,8 @@ fn existing_corpus_postwrite_control() -> Result<(), Box<dyn std::error::Error>>
         }
         for index in order {
             let start = Instant::now();
-            let page = black_box(db.search(black_box(&queries[index]))?);
+            let page =
+                black_box(db.search(&crate::model::exact_count(black_box(&queries[index])))?);
             let search_ms = start.elapsed().as_secs_f64() * 1000.;
             let start = Instant::now();
             let value = black_box(serde_json::to_value(page)?);

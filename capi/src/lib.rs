@@ -459,10 +459,7 @@ pub unsafe extern "C" fn sw_content_search(
         q.collection = Some(COLLECTION.into());
         q.text = text.into();
         q.limit = max as usize;
-        let page = resources
-            .reader
-            .acquire()?
-            .search_first_hybrid_cancellable(&q, 200, &token)?;
+        let page = resources.reader.acquire()?.search_cancellable(&q, &token)?;
         let (total, kind) = match page.total {
             MatchTotal::Exact(n) => (n as u32, 0),
             MatchTotal::AtLeast(n) => (n as u32, 1),

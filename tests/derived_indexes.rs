@@ -1,6 +1,6 @@
 //! Experimental background derived caches: maintenance prepares word and
 //! mtime caches for new runs without a reopen, and results never change.
-#![cfg(feature = "mtime-order")]
+#![cfg(feature = "sorted-fields")]
 use serde_json::json;
 use siftwake::{Database, Document, Guard, Key, Mutation, Query};
 use std::collections::BTreeMap;
@@ -102,7 +102,11 @@ fn check(db: &Database, model: &Model, label: &str) {
     for q in QUERIES {
         let want = matching(model, q);
         let ranked: Vec<String> = db
-            .search_recent(&query(q, 50))
+            .search(&sorted_by(
+                &query(q, 50),
+                "mtime",
+                siftwake::SortOrder::Desc,
+            ))
             .unwrap()
             .hits
             .into_iter()
@@ -113,7 +117,7 @@ fn check(db: &Database, model: &Model, label: &str) {
         let mut keys: Vec<String> = want.into_iter().map(|(_, k)| k).collect();
         keys.sort();
         let exact: Vec<String> = db
-            .search(&query(q, 1000))
+            .search(&exact_count(&query(q, 1000)))
             .unwrap()
             .hits
             .into_iter()
@@ -148,21 +152,47 @@ fn write_round(db: &mut Database, model: &mut Model, round: u64) {
     db.commit(batch).unwrap();
 }
 
-/// Open with the mtime order cache on or off (on is the default).
-fn open_order(dir: &std::path::Path, mtime_order: bool) -> Database {
+/// Open with `mtime` listed in `Options::sorted_fields` or not (listed is
+/// the default).
+fn open_order(dir: &std::path::Path, mtime: bool) -> Database {
     Database::open_with_options(
         dir,
         siftwake::Options {
-            mtime_order,
+            sorted_fields: if mtime { vec!["mtime".into()] } else { vec![] },
             ..Default::default()
         },
     )
     .unwrap()
 }
 
+/// Unlisted `mtime`: sorting by it is refused, key order still matches.
+fn check_unlisted(db: &Database, model: &Model, label: &str) {
+    for q in QUERIES {
+        let ranked = db.search(&sorted_by(
+            &query(q, 50),
+            "mtime",
+            siftwake::SortOrder::Desc,
+        ));
+        assert!(
+            matches!(ranked, Err(siftwake::Error::Invalid(_))),
+            "{label}: unlisted mtime must be refused"
+        );
+        let mut keys: Vec<String> = matching(model, q).into_iter().map(|(_, k)| k).collect();
+        keys.sort();
+        let exact: Vec<String> = db
+            .search(&exact_count(&query(q, 1000)))
+            .unwrap()
+            .hits
+            .into_iter()
+            .map(|d| d.document.key.id)
+            .collect();
+        assert_eq!(exact, keys, "{label}: exact {q:?}");
+    }
+}
+
 #[test]
 fn the_order_cache_is_on_by_default() {
-    assert!(siftwake::Options::default().mtime_order);
+    assert_eq!(siftwake::Options::default().sorted_fields, vec!["mtime"]);
 }
 
 fn cache_files(dir: &std::path::Path, suffix: &str) -> std::collections::BTreeSet<String> {
@@ -205,7 +235,15 @@ fn maintenance_attaches_caches_to_new_runs_without_reopen() {
         // A snapshot taken before installation still answers correctly.
         for q in QUERIES {
             assert_eq!(
-                before.search_recent(&query(q, 50)).unwrap().hits.len(),
+                before
+                    .search(&sorted_by(
+                        &query(q, 50),
+                        "mtime",
+                        siftwake::SortOrder::Desc
+                    ))
+                    .unwrap()
+                    .hits
+                    .len(),
                 matching(&model, q).len().min(50)
             );
         }
@@ -228,7 +266,15 @@ fn maintenance_attaches_caches_to_new_runs_without_reopen() {
     let snapshot = reader.acquire().unwrap();
     for q in QUERIES {
         assert_eq!(
-            snapshot.search_recent(&query(q, 50)).unwrap().hits.len(),
+            snapshot
+                .search(&sorted_by(
+                    &query(q, 50),
+                    "mtime",
+                    siftwake::SortOrder::Desc
+                ))
+                .unwrap()
+                .hits
+                .len(),
             matching(&model, q).len().min(50)
         );
     }
@@ -241,7 +287,7 @@ fn maintenance_attaches_caches_to_new_runs_without_reopen() {
 }
 
 #[test]
-fn order_off_builds_only_the_word_dictionary() {
+fn unlisted_mtime_builds_only_the_word_dictionary() {
     let t = Temp::new();
     let mut db = open_order(&t.0, false);
     let mut model = Model::new();
@@ -252,19 +298,18 @@ fn order_off_builds_only_the_word_dictionary() {
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
     assert!(db.word_index_bytes() > 0, "the dictionary is built");
-    assert_eq!(db.order_index_bytes(), 0, "no order cache when off");
+    assert_eq!(db.order_index_bytes(), 0, "no order cache when unlisted");
     assert!(cache_files(&t.0, ".order.idx").is_empty());
     assert!(!cache_files(&t.0, ".words.idx").is_empty());
-    // Newest-first pages stay correct without the cache.
-    check(&db, &model, "order off");
+    check_unlisted(&db, &model, "order off");
     drop(db);
     let db = open_order(&t.0, false);
     assert_eq!(db.order_index_bytes(), 0);
-    check(&db, &model, "order off reopen");
+    check_unlisted(&db, &model, "order off reopen");
 }
 
 #[test]
-fn the_order_option_can_change_between_opens() {
+fn the_sorted_fields_list_can_change_between_opens() {
     let t = Temp::new();
     let mut model = Model::new();
     {
@@ -277,33 +322,39 @@ fn the_order_option_can_change_between_opens() {
         db.wait_for_derived_indexes().unwrap();
         assert!(cache_files(&t.0, ".order.idx").is_empty());
     }
-    // The default later: maintenance builds the order for the existing runs.
-    let ordered = {
+    // Listed later: maintenance builds the order for the existing runs.
+    {
         let mut db = Database::open(&t.0).unwrap();
+        // Before the build: ranked exhaustively, same pages.
+        check(&db, &model, "listed, not built");
         db.maintain_idle().unwrap();
         db.wait_for_derived_indexes().unwrap();
         assert!(db.order_index_bytes() > 0, "order built for existing runs");
         check(&db, &model, "default open");
-        cache_files(&t.0, ".order.idx")
-    };
-    assert!(!ordered.is_empty());
-    // Off again: existing caches are still used, new runs get none.
+        assert!(!cache_files(&t.0, ".order.idx").is_empty());
+    }
+    // Unlisted again: refused, and maintenance removes the caches.
     let mut db = open_order(&t.0, false);
-    assert!(db.order_index_bytes() > 0, "caches on disk are used");
+    check_unlisted(&db, &model, "unlisted before maintenance");
     for round in 3..6 {
         write_round(&mut db, &mut model, round);
         db.flush().unwrap();
     }
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
-    let after = cache_files(&t.0, ".order.idx");
     assert!(
-        after.is_subset(&ordered),
-        "order off built new order caches: {after:?} vs {ordered:?}"
+        cache_files(&t.0, ".order.idx").is_empty(),
+        "maintenance removes unlisted order caches"
     );
-    check(&db, &model, "order off after default");
+    check_unlisted(&db, &model, "unlisted after maintenance");
     drop(db);
-    check(&Database::open(&t.0).unwrap(), &model, "default reopen");
+    // Listed once more: correct at once, cached after maintenance.
+    let mut db = Database::open(&t.0).unwrap();
+    check(&db, &model, "relisted");
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+    assert!(db.order_index_bytes() > 0);
+    check(&db, &model, "relisted and built");
 }
 
 #[test]
@@ -325,4 +376,17 @@ fn disabled_maintenance_writes_no_derived_caches() {
             .is_some_and(|n| n.ends_with(".words.idx") || n.ends_with(".order.idx"))
     }));
     check(&db, &model, "disabled");
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
+}
+
+fn sorted_by(q: &siftwake::Query, field: &str, order: siftwake::SortOrder) -> siftwake::Query {
+    let mut q = q.clone();
+    q.sort = siftwake::Sort::field(field, order);
+    q
 }

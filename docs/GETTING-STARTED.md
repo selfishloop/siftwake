@@ -50,7 +50,7 @@ fn main() -> siftwake::Result<()> {
     query.limit = 50;
 
     let page = db.search(&query)?;
-    println!("{} matches", page.total);
+    println!("{:?} matches", page.total); // Exact(n) or AtLeast(n)
     for hit in page.hits {
         println!("{} {}", hit.document.key.id, hit.version);
     }
@@ -64,9 +64,13 @@ document use `Guard::Version { version: stored.version }`.
 
 ## Get the first page
 
-`search` returns an exact total. For an interactive first page with offset 0,
-use `search_first_hybrid(&query, 200)`. The result's `MatchTotal` distinguishes
-an exact count from a proved lower bound.
+`search` returns the first page fast by default: `page.total` is
+`MatchTotal::Exact(n)` when every match was seen, or `MatchTotal::AtLeast(n)`
+when the page filled up first. Set `query.count = Count::Exact` for an exact
+total and later pages (`offset`). `query.sort = Sort::field("mtime",
+SortOrder::Desc)` returns the newest documents first; sortable fields are
+listed in `Options::sorted_fields` (default `["mtime"]`). See
+[Search](API.md#search).
 
 ## Read while writing
 

@@ -56,17 +56,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut query = Query::new("shared");
     query.text = "TEKNOLOJİ yatırımları".into();
     query.linked_to = Some(Key::new("shared", "funds", "ABC"));
-    println!("{}", serde_json::to_string_pretty(&db.search(&query)?)?);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&db.search(&siftwake::Query {
+            count: siftwake::Count::Exact,
+            ..query.clone()
+        })?)?
+    );
     query.collection = Some("kap_reports".into());
     query.ranges = vec![Range {
         field: "as_of".into(),
         min: 20261001,
         max: 20261031,
     }];
-    assert_eq!(db.search(&query)?.total, 1);
+    assert_eq!(
+        db.search(&siftwake::Query {
+            count: siftwake::Count::Exact,
+            ..query.clone()
+        })?
+        .total
+        .count(),
+        1
+    );
     db.compact()?;
     drop(db);
     let reopened = Database::open(dir)?;
-    assert_eq!(reopened.search(&query)?.total, 1);
+    assert_eq!(
+        reopened
+            .search(&siftwake::Query {
+                count: siftwake::Count::Exact,
+                ..query.clone()
+            })?
+            .total
+            .count(),
+        1
+    );
     Ok(())
 }

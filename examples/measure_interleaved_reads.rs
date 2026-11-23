@@ -95,9 +95,12 @@ fn main() -> input::Result<()> {
                 query.text = text.into();
                 query.offset = offset;
                 query.limit = limit;
-                let page = db.search(&query)?;
+                let page = db.search(&siftwake::Query {
+                    count: siftwake::Count::Exact,
+                    ..query.clone()
+                })?;
                 assert_eq!(page.sequence, 20);
-                Ok((page.total, page.hits))
+                Ok((page.total.count(), page.hits))
             },
         )?;
         assert_eq!(db.pending_source_checks()?, 0);

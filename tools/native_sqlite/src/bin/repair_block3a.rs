@@ -6,7 +6,7 @@ mod churn;
 mod repair;
 use churn::Result;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
-use siftwake::{FirstPage, Key, MatchTotal, Query, StoredDocument, ValidationStatus};
+use siftwake::{Page, Key, MatchTotal, Query, StoredDocument, ValidationStatus};
 struct Engine(Connection);
 impl repair::Store for Engine {
     fn sequence(&mut self) -> Result<u64> {
@@ -28,7 +28,7 @@ impl repair::Store for Engine {
             .optional()?;
         Ok(raw.map(|s| serde_json::from_str(&s)).transpose()?)
     }
-    fn first(&mut self, q: &Query) -> Result<FirstPage> {
+    fn first(&mut self, q: &Query) -> Result<Page> {
         let mut args = vec![q.scope.clone(), q.collection.clone().unwrap()];
         args.extend(
             q.text
@@ -45,7 +45,7 @@ impl repair::Store for Engine {
             .query_map(params_from_iter(&args), |r| r.get::<_, String>(0))?
             .map(|row| Ok(serde_json::from_str(&row?)?))
             .collect::<Result<_>>()?;
-        Ok(FirstPage {
+        Ok(Page {
             sequence: self.sequence()?,
             total: if hits.len() == 50 {
                 MatchTotal::AtLeast(50)

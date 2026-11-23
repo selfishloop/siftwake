@@ -1,4 +1,6 @@
 use serde_json::{Value, json};
+#[allow(unused_imports)]
+use siftwake::diag::{DiagnosticSearch, DiagnosticSnapshot};
 use siftwake::{Database, Document, Error, Guard, Key, Mutation, Options, Query, Range};
 use std::collections::BTreeMap;
 use std::fs;
@@ -78,8 +80,8 @@ fn streaming_open_preserves_large_exact_fields_on_rebuild_and_reopen() {
         }
         db = Database::open(&temp.0).unwrap();
         assert_eq!(db.get(&document.key).unwrap().unwrap().document, document);
-        let page = db.search(&query).unwrap();
-        assert_eq!(page.total, 1);
+        let page = db.search(&exact_count(&query)).unwrap();
+        assert_eq!(page.total.count(), 1);
         assert_eq!(page.hits[0].document, document);
     }
 }
@@ -119,8 +121,8 @@ fn paged_metadata_deep_offsets_interleaved_runs_and_delta_match_model() {
             let mut q = Query::new("shared");
             q.offset = offset;
             q.limit = 50;
-            let page = db.search(&q).unwrap();
-            assert_eq!(page.total, model.len());
+            let page = db.search(&exact_count(&q)).unwrap();
+            assert_eq!(page.total.count(), model.len());
             let expected: Vec<_> = model
                 .values()
                 .skip(offset)
@@ -259,8 +261,8 @@ fn bounded_first_page_merges_numeric_unions_and_newer_visibility_in_key_order() 
         }
         for offset in [0, 7, wanted.len() - 3, wanted.len() + 1] {
             q.offset = offset;
-            let page = db.search(&q).unwrap();
-            assert_eq!(page.total, wanted.len());
+            let page = db.search(&exact_count(&q)).unwrap();
+            assert_eq!(page.total.count(), wanted.len());
             #[cfg(feature = "grouped-read")]
             assert_eq!(
                 serde_json::to_value(db.search_grouped_slots(&q).unwrap()).unwrap(),
@@ -327,8 +329,8 @@ fn full_filter_prefix_preserves_complete_hits_and_falls_back_for_hidden_slots() 
                 query.limit = limit;
                 for offset in [0, 1, 10, 12, 5000] {
                     query.offset = offset;
-                    let page = db.search(&query).unwrap();
-                    assert_eq!(page.total, wanted.len(), "{text}/{offset}/{limit}");
+                    let page = db.search(&exact_count(&query)).unwrap();
+                    assert_eq!(page.total.count(), wanted.len(), "{text}/{offset}/{limit}");
                     assert_eq!(
                         page.hits,
                         wanted
@@ -345,8 +347,8 @@ fn full_filter_prefix_preserves_complete_hits_and_falls_back_for_hidden_slots() 
         for collection in ["missing", "reports"] {
             query.collection = Some(collection.into());
             query.text = "absent".into();
-            let page = db.search(&query).unwrap();
-            assert_eq!(page.total, 0);
+            let page = db.search(&exact_count(&query)).unwrap();
+            assert_eq!(page.total.count(), 0);
             assert!(page.hits.is_empty());
         }
     }
@@ -411,12 +413,12 @@ fn full_filter_count_excludes_hidden_tombstones_and_unflushed_deletes() {
             db = Database::open(&t.0).unwrap();
         }
         q.offset = 0;
-        let first = db.search(&q).unwrap();
-        assert_eq!(first.total, 2);
+        let first = db.search(&exact_count(&q)).unwrap();
+        assert_eq!(first.total.count(), 2);
         assert_eq!(first.hits[0].document.key.id, "a");
         assert_eq!(first.hits[0].document.text, "yeni teknoloji");
         q.offset = 1;
-        let second = db.search(&q).unwrap();
+        let second = db.search(&exact_count(&q)).unwrap();
         assert_eq!(second.total, first.total);
         assert_eq!(second.hits[0].document.key.id, "d");
     }
@@ -437,8 +439,8 @@ fn bounded_prefix_boundary_and_offset_overflow_preserve_exact_pages() {
     q.limit = 50;
     for offset in [0, 4046, 4047, 4096, 5000, 5005, usize::MAX] {
         q.offset = offset;
-        let page = db.search(&q).unwrap();
-        assert_eq!(page.total, 5005);
+        let page = db.search(&exact_count(&q)).unwrap();
+        assert_eq!(page.total.count(), 5005);
         #[cfg(feature = "grouped-read")]
         assert_eq!(
             serde_json::to_value(db.search_grouped_slots(&q).unwrap()).unwrap(),
@@ -501,13 +503,13 @@ fn grouped_hydration_preserves_large_pages_delta_versions_and_oversized_document
         }
         for offset in [0, 7, 1099, 4096, usize::MAX] {
             q.offset = offset;
-            let expected = db.search(&q).unwrap();
+            let expected = db.search(&exact_count(&q)).unwrap();
             let grouped = db.search_grouped_slots(&q).unwrap();
             assert_eq!(
                 serde_json::to_value(&grouped).unwrap(),
                 serde_json::to_value(&expected).unwrap()
             );
-            assert_eq!(grouped.total, 1102);
+            assert_eq!(grouped.total.count(), 1102);
             for hit in &grouped.hits {
                 assert_eq!(db.get(&hit.document.key).unwrap().as_ref(), Some(hit));
             }
@@ -520,7 +522,7 @@ fn grouped_hydration_preserves_large_pages_delta_versions_and_oversized_document
         }];
         assert_eq!(
             serde_json::to_value(db.search_grouped_slots(&q).unwrap()).unwrap(),
-            serde_json::to_value(db.search(&q).unwrap()).unwrap()
+            serde_json::to_value(db.search(&exact_count(&q)).unwrap()).unwrap()
         );
         q.ranges.clear();
     }
@@ -533,7 +535,7 @@ fn grouped_hydration_preserves_large_pages_delta_versions_and_oversized_document
         let q = Query::new(scope);
         assert_eq!(
             serde_json::to_value(db.search_grouped_slots(&q).unwrap()).unwrap(),
-            serde_json::to_value(db.search(&q).unwrap()).unwrap()
+            serde_json::to_value(db.search(&exact_count(&q)).unwrap()).unwrap()
         );
     }
 }
@@ -555,7 +557,13 @@ fn flush_writes_only_delta_and_does_not_rewrite_existing_sources() {
     assert_eq!(db.stats().unwrap().documents, 2);
     drop(db);
     let db = Database::open(&t.0).unwrap();
-    assert_eq!(db.search(&Query::new("shared")).unwrap().total, 2);
+    assert_eq!(
+        db.search(&exact_count(&Query::new("shared")))
+            .unwrap()
+            .total
+            .count(),
+        2
+    );
 }
 
 #[test]
@@ -626,7 +634,7 @@ fn writes_during_background_merge_and_unflushed_wal_survive_publication() {
     assert_eq!(db.stats().unwrap().documents, 4);
     let mut q = Query::new("shared");
     q.text = "latest".into();
-    assert_eq!(db.search(&q).unwrap().total, 1);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 1);
 }
 
 #[test]
@@ -686,7 +694,11 @@ fn whitespace_and_short_terms_preserve_substring_and_semantics() {
         ] {
             let mut q = Query::new("shared");
             q.text = text.into();
-            assert_eq!(db.search(&q).unwrap().total, total, "{disk}: {text}");
+            assert_eq!(
+                db.search(&exact_count(&q)).unwrap().total.count(),
+                total,
+                "{disk}: {text}"
+            );
         }
     }
 }
@@ -709,13 +721,13 @@ fn repeated_content_cache_keeps_titles_and_large_uncached_text_independent() {
     for _ in 0..2 {
         let mut q = Query::new("shared");
         q.text = "gold technology".into();
-        let page = db.search(&q).unwrap();
-        assert_eq!(page.total, 1);
+        let page = db.search(&exact_count(&q)).unwrap();
+        assert_eq!(page.total.count(), 1);
         assert_eq!(page.hits[0].document.key.id, "東京🦀");
         q.text = "unique".into();
-        assert_eq!(db.search(&q).unwrap().total, 1);
+        assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 1);
         q.text = "belgetech".into();
-        assert_eq!(db.search(&q).unwrap().total, 0);
+        assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 0);
         drop(db);
         db = Database::open(&t.0).unwrap();
     }
@@ -779,7 +791,7 @@ fn random_multi_segment_operations_match_reference_with_fields_and_links() {
             });
             q.linked_to = Some(Key::new("shared", "funds", "ABC"));
             let actual: Vec<_> = db
-                .search(&q)
+                .search(&exact_count(&q))
                 .unwrap()
                 .hits
                 .into_iter()
@@ -857,4 +869,11 @@ fn process_kill_after_scheduling_merge_recovers_acknowledged_sources() {
             100_000
         );
     }
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
 }

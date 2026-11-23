@@ -207,21 +207,21 @@ fn answers(db: &Database) -> Answers {
         .iter()
         .map(|q| {
             let exact: Vec<String> = db
-                .search(&query(q, 200))
+                .search(&exact_count(&query(q, 200)))
                 .unwrap()
                 .hits
                 .into_iter()
                 .map(|d| d.document.key.id)
                 .collect();
             let first: Vec<String> = db
-                .search_first(&query(q, 7))
+                .search(&query(q, 7))
                 .unwrap()
                 .hits
                 .into_iter()
                 .map(|d| d.document.key.id)
                 .collect();
             let hybrid: Vec<String> = db
-                .search_first_hybrid(&query(q, 9), 2)
+                .search(&query(q, 9))
                 .unwrap()
                 .hits
                 .into_iter()
@@ -283,7 +283,9 @@ fn dictionary_results_equal_trigram_path_and_brute_force() {
             "kendisine çıkacağını ışık".into(),
         )])
         .unwrap();
-        let page = db.search(&query("kendisine çıkacağını", 200)).unwrap();
+        let page = db
+            .search(&exact_count(&query("kendisine çıkacağını", 200)))
+            .unwrap();
         assert!(page.hits.iter().any(|d| d.document.key.id == "9999"));
         let again = db.prepare_word_indexes().unwrap();
         assert_eq!(again.attached, again.runs);
@@ -335,20 +337,20 @@ fn damaged_stale_or_truncated_dictionary_never_changes_results() {
     }
     let db = Database::open(&t.0).unwrap();
     assert!(matches!(
-        db.search(&query("kendisine", 200)),
+        db.search(&exact_count(&query("kendisine", 200))),
         Err(Error::Corrupt(_))
     ));
     assert!(matches!(
-        db.search_first(&query("kendisine", 7)),
+        db.search(&query("kendisine", 7)),
         Err(Error::Corrupt(_))
     ));
     assert!(matches!(
-        db.search_first_hybrid(&query("kendisine", 9), 2),
+        db.search(&query("kendisine", 9)),
         Err(Error::Corrupt(_))
     ));
     // Short terms never use the dictionary.
     assert_eq!(
-        db.search(&query("ve", 200))
+        db.search(&exact_count(&query("ve", 200)))
             .unwrap()
             .hits
             .into_iter()
@@ -417,8 +419,8 @@ fn cost_rule_uses_dictionary_for_exact_and_trigram_for_cheap_first_pages() {
         .collect();
     db.commit(docs).unwrap();
     db.flush().unwrap();
-    let exact = ids(db.search(&query("zqx", 500)).unwrap().hits);
-    let first = ids(db.search_first(&query("zqx", 3)).unwrap().hits);
+    let exact = ids(db.search(&exact_count(&query("zqx", 500))).unwrap().hits);
+    let first = ids(db.search(&query("zqx", 3)).unwrap().hits);
     assert_eq!(exact.len(), 300);
     db.prepare_word_indexes().unwrap();
     drop(db);
@@ -441,15 +443,12 @@ fn cost_rule_uses_dictionary_for_exact_and_trigram_for_cheap_first_pages() {
     assert!(db.word_index_bytes() > 0);
     // Counting every match reads token records: dictionary chosen.
     assert!(matches!(
-        db.search(&query("zqx", 500)),
+        db.search(&exact_count(&query("zqx", 500))),
         Err(Error::Corrupt(_))
     ));
     // A three-hit first page of a 300-document term stays on early exit.
-    assert_eq!(ids(db.search_first(&query("zqx", 3)).unwrap().hits), first);
-    assert_eq!(
-        ids(db.search_first_hybrid(&query("zqx", 3), 2).unwrap().hits),
-        first
-    );
+    assert_eq!(ids(db.search(&query("zqx", 3)).unwrap().hits), first);
+    assert_eq!(ids(db.search(&query("zqx", 3)).unwrap().hits), first);
 }
 
 #[test]
@@ -489,4 +488,11 @@ fn unknown_dictionary_version_is_ignored() {
     let db = Database::open(&t.0).unwrap();
     assert!(db.word_index_bytes() > 0);
     assert_eq!(answers(&db), baseline);
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
 }

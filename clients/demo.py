@@ -11,8 +11,8 @@ with SiftwakeClient(sys.argv[1], sys.argv[2]) as db:
             "links": [{"scope": "shared", "collection": "funds", "id": "ABC"}],
         },
     }]))
-    result = db.request("search", query={"scope": "shared", "text": "sirketin", "exact": {"fund_code": "ABC"}})
-    assert result["total"] == 1
+    result = db.request("search", query={"scope": "shared", "text": "sirketin", "exact": {"fund_code": "ABC"}, "count": "exact"})
+    assert result["total"] == {"exact": 1}
     print(result)
     db.request("compact")
     db.request("wait_compaction")

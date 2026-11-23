@@ -1,7 +1,7 @@
-//! A build without `mtime-order` meets SWSRT001 field caches written by a
+//! A build without `sorted-fields` meets SWSRT001 field caches written by a
 //! build with it: it opens, writes, merges and reclaims without errors,
 //! never reads them, and leaves the caches of live runs in place.
-#![cfg(all(feature = "bounded-engine", not(feature = "mtime-order")))]
+#![cfg(all(feature = "bounded-engine", not(feature = "sorted-fields")))]
 use siftwake::{Database, Document, Guard, Key, Mutation, Query};
 use std::collections::BTreeMap;
 use std::fs;
@@ -40,7 +40,7 @@ fn total(db: &Database, text: &str) -> usize {
     q.collection = Some("files".into());
     q.text = text.into();
     q.limit = 1000;
-    db.search(&q).unwrap().total
+    db.search(&exact_count(&q)).unwrap().total.count()
 }
 
 fn runs(dir: &std::path::Path) -> Vec<String> {
@@ -96,4 +96,11 @@ fn field_caches_from_a_newer_build_are_left_alone_and_reclaimed_with_their_runs(
     for (stem, path) in live.iter().zip(&caches) {
         assert_eq!(path.exists(), now.contains(stem), "{stem}");
     }
+}
+
+/// Key order with an exact count: the checked full path.
+fn exact_count(q: &siftwake::Query) -> siftwake::Query {
+    let mut q = q.clone();
+    q.count = siftwake::Count::Exact;
+    q
 }

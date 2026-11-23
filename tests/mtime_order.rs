@@ -1,7 +1,7 @@
 //! Experimental ranked first page: `mtime DESC, key ASC` equals a brute-force
 //! model with and without caches, and a damaged or stale cache never returns
 //! a wrong order.
-#![cfg(feature = "mtime-order")]
+#![cfg(feature = "sorted-fields")]
 use serde_json::json;
 use siftwake::{Database, Document, Error, Guard, Key, MatchTotal, Mutation, Query};
 use std::collections::BTreeMap;
@@ -206,11 +206,7 @@ fn expected(model: &Model, q: &str, limit: usize) -> (Vec<String>, MatchTotal) {
     )
 }
 
-fn check(
-    search: impl Fn(&Query) -> siftwake::Result<siftwake::FirstPage>,
-    model: &Model,
-    label: &str,
-) {
+fn check(search: impl Fn(&Query) -> siftwake::Result<siftwake::Page>, model: &Model, label: &str) {
     for q in QUERIES {
         for &limit in LIMITS {
             let page = search(&query(q, limit)).unwrap();
@@ -239,25 +235,52 @@ fn ranked_pages_equal_brute_force_with_and_without_caches() {
         let model = populate(&t.0, seed);
         let mut db = Database::open(&t.0).unwrap();
         assert_eq!(db.order_index_bytes(), 0);
-        check(|q| db.search_recent(q), &model, "no caches");
+        check(
+            |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+            &model,
+            "no caches",
+        );
 
-        let report = db.prepare_order_indexes().unwrap();
-        assert!(report.runs > 0 && report.built == report.runs);
+        db.wait_for_derived_indexes().unwrap();
+        assert!(!files(&t.0, ".order.idx").is_empty());
         drop(db);
+        // Order caches without word dictionaries.
+        for words in files(&t.0, ".words.idx") {
+            fs::remove_file(words).unwrap();
+        }
         let mut db = Database::open(&t.0).unwrap();
         assert!(db.order_index_bytes() > 0);
         assert_eq!(db.word_index_bytes(), 0);
-        check(|q| db.search_recent(q), &model, "order only");
+        check(
+            |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+            &model,
+            "order only",
+        );
 
         db.prepare_word_indexes().unwrap();
         drop(db);
         let mut db = Database::open(&t.0).unwrap();
         assert!(db.word_index_bytes() > 0);
-        check(|q| db.search_recent(q), &model, "order and words");
+        check(
+            |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+            &model,
+            "order and words",
+        );
         let reader = db.snapshot_reader().unwrap();
         let snapshot = reader.acquire().unwrap();
-        check(|q| snapshot.search_recent(q), &model, "snapshot");
-        assert!(db.search_recent(&query("", 201)).is_err());
+        check(
+            |q| snapshot.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+            &model,
+            "snapshot",
+        );
+        assert!(
+            db.search(&sorted_by(
+                &query("", 201),
+                "mtime",
+                siftwake::SortOrder::Desc
+            ))
+            .is_err()
+        );
     }
 }
 
@@ -266,7 +289,7 @@ fn snapshot_keeps_its_order_while_the_writer_changes_mtime() {
     let t = Temp::new();
     let model = populate(&t.0, 5);
     let mut db = Database::open(&t.0).unwrap();
-    db.prepare_order_indexes().unwrap();
+    db.wait_for_derived_indexes().unwrap();
     drop(db);
     let mut db = Database::open(&t.0).unwrap();
     let reader = db.snapshot_reader().unwrap();
@@ -283,9 +306,23 @@ fn snapshot_keeps_its_order_while_the_writer_changes_mtime() {
     db.commit(vec![doc(&id, &newer, false)]).unwrap();
     let mut changed = model.clone();
     changed.insert(id.clone(), newer);
-    check(|q| snapshot.search_recent(q), &model, "old snapshot");
-    check(|q| db.search_recent(q), &changed, "writer");
-    let first = db.search_recent(&query("", 1)).unwrap();
+    check(
+        |q| snapshot.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+        &model,
+        "old snapshot",
+    );
+    check(
+        |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+        &changed,
+        "writer",
+    );
+    let first = db
+        .search(&sorted_by(
+            &query("", 1),
+            "mtime",
+            siftwake::SortOrder::Desc,
+        ))
+        .unwrap();
     assert_eq!(first.hits[0].document.key.id, id);
 }
 
@@ -294,7 +331,7 @@ fn damaged_stale_or_partial_order_cache_never_returns_a_wrong_order() {
     let t = Temp::new();
     let model = populate(&t.0, 9);
     let mut db = Database::open(&t.0).unwrap();
-    db.prepare_order_indexes().unwrap();
+    db.wait_for_derived_indexes().unwrap();
     drop(db);
     let caches = files(&t.0, ".order.idx");
     assert!(caches.len() >= 2);
@@ -311,7 +348,11 @@ fn damaged_stale_or_partial_order_cache_never_returns_a_wrong_order() {
         fs::write(&caches[0], &bytes).unwrap();
         let db = Database::open(&t.0).unwrap();
         assert!(db.order_index_bytes() < original.iter().map(|b| b.len() as u64).sum());
-        check(|q| db.search_recent(q), &model, "ignored cache");
+        check(
+            |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+            &model,
+            "ignored cache",
+        );
     }
 
     // Column damage behind a valid header is reported, never used.
@@ -322,7 +363,11 @@ fn damaged_stale_or_partial_order_cache_never_returns_a_wrong_order() {
     fs::write(&caches[0], &damaged).unwrap();
     let db = Database::open(&t.0).unwrap();
     assert!(matches!(
-        db.search_recent(&query("", 50)),
+        db.search(&sorted_by(
+            &query("", 50),
+            "mtime",
+            siftwake::SortOrder::Desc
+        )),
         Err(Error::Corrupt(_))
     ));
     drop(db);
@@ -330,14 +375,18 @@ fn damaged_stale_or_partial_order_cache_never_returns_a_wrong_order() {
     // Rebuild after removal restores the cached path.
     fs::remove_file(&caches[0]).unwrap();
     let mut db = Database::open(&t.0).unwrap();
-    db.prepare_order_indexes().unwrap();
+    db.wait_for_derived_indexes().unwrap();
     drop(db);
     let db = Database::open(&t.0).unwrap();
     assert_eq!(
         db.order_index_bytes(),
         original.iter().map(|b| b.len() as u64).sum::<u64>()
     );
-    check(|q| db.search_recent(q), &model, "rebuilt");
+    check(
+        |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+        &model,
+        "rebuilt",
+    );
 }
 
 #[test]
@@ -345,15 +394,33 @@ fn compaction_keeps_ranked_results_and_drops_retired_caches() {
     let t = Temp::new();
     let model = populate(&t.0, 21);
     let mut db = Database::open(&t.0).unwrap();
-    db.prepare_order_indexes().unwrap();
+    db.wait_for_derived_indexes().unwrap();
     drop(db);
     let mut db = Database::open(&t.0).unwrap();
     db.compact().unwrap();
     db.maintain_idle().unwrap();
-    check(|q| db.search_recent(q), &model, "after compaction");
-    let report = db.prepare_order_indexes().unwrap();
+    check(
+        |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+        &model,
+        "after compaction",
+    );
+    db.wait_for_derived_indexes().unwrap();
     drop(db);
     let db = Database::open(&t.0).unwrap();
-    check(|q| db.search_recent(q), &model, "reopened");
-    assert!(files(&t.0, ".order.idx").len() as u64 <= report.runs);
+    check(
+        |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+        &model,
+        "reopened",
+    );
+    // One order cache per live run: merged runs left none behind.
+    assert_eq!(
+        files(&t.0, ".order.idx").len(),
+        files(&t.0, ".words.idx").len()
+    );
+}
+
+fn sorted_by(q: &siftwake::Query, field: &str, order: siftwake::SortOrder) -> siftwake::Query {
+    let mut q = q.clone();
+    q.sort = siftwake::Sort::field(field, order);
+    q
 }

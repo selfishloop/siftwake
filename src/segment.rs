@@ -33,7 +33,7 @@ mod short_ascii;
 pub(crate) use checked_page::CheckedPage;
 #[cfg(feature = "bounded-engine")]
 pub(crate) use covering::SourceLease;
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 pub(crate) mod order;
 #[cfg(feature = "bounded-engine")]
 mod posting_spool;
@@ -196,7 +196,7 @@ impl DiskIndex {
         }))
     }
 }
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 impl DiskIndex {
     /// Must run before the index is placed in an `Arc`. A cache that does
     /// not list exactly this run's live slots is ignored.
@@ -1351,11 +1351,11 @@ pub(crate) struct DiskIndex {
     /// sees one fixed choice for candidate generation and verification.
     #[cfg(feature = "word-dictionary")]
     words: Option<words::WordIndex>,
-    #[cfg(feature = "mtime-order")]
+    #[cfg(feature = "sorted-fields")]
     order: Option<order::OrderIndex>,
     /// SWSRT001 caches by field, loaded on first use: None when absent or
     /// unusable. The index is immutable, so a loaded cache stays valid.
-    #[cfg(feature = "mtime-order")]
+    #[cfg(feature = "sorted-fields")]
     sorted: std::sync::Mutex<
         std::collections::BTreeMap<String, Option<std::sync::Arc<order::OrderIndex>>>,
     >,
@@ -1695,9 +1695,9 @@ impl DiskIndex {
             return Ok(Self {
                 #[cfg(feature = "word-dictionary")]
                 words: None,
-                #[cfg(feature = "mtime-order")]
+                #[cfg(feature = "sorted-fields")]
                 order: None,
-                #[cfg(feature = "mtime-order")]
+                #[cfg(feature = "sorted-fields")]
                 sorted: Default::default(),
                 #[cfg(feature = "bounded-engine")]
                 compact_directory,
@@ -1739,9 +1739,9 @@ impl DiskIndex {
             Ok(Self {
                 #[cfg(feature = "word-dictionary")]
                 words: None,
-                #[cfg(feature = "mtime-order")]
+                #[cfg(feature = "sorted-fields")]
                 order: None,
-                #[cfg(feature = "mtime-order")]
+                #[cfg(feature = "sorted-fields")]
                 sorted: Default::default(),
                 #[cfg(feature = "bounded-engine")]
                 compact_directory,
@@ -1852,9 +1852,9 @@ impl DiskIndex {
             Ok(Self {
                 #[cfg(feature = "word-dictionary")]
                 words: None,
-                #[cfg(feature = "mtime-order")]
+                #[cfg(feature = "sorted-fields")]
                 order: None,
-                #[cfg(feature = "mtime-order")]
+                #[cfg(feature = "sorted-fields")]
                 sorted: Default::default(),
                 file,
                 verification,

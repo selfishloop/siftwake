@@ -3,8 +3,8 @@ use crate::index::Index;
 use crate::manifest::{self, Active, Kind, Manifest, Publication, Source};
 use crate::segment::{Builder, DiskIndex};
 use crate::{
-    Error, Guard, Key, Mutation, Options, Query, Result, SearchPage, Stats, StoredDocument,
-    validate_doc, validate_key,
+    Error, Guard, Key, Mutation, Options, Page, Query, Result, Stats, StoredDocument, validate_doc,
+    validate_key,
 };
 mod background_revision;
 mod content_support;
@@ -460,10 +460,10 @@ pub struct Database {
     write_profile: Option<profile::CaptureHandle>,
     #[cfg(feature = "word-dictionary")]
     derived: derived::State,
-    /// Fields whose SWSRT001 caches maintenance builds; shared with snapshot
-    /// views so a field first used by a reader is built by the writer.
-    #[cfg(feature = "mtime-order")]
-    sorted_fields: Arc<std::sync::Mutex<BTreeSet<String>>>,
+    /// `Options::sorted_fields`, taken out of `options` at open so snapshot
+    /// views share it without copying.
+    #[cfg(feature = "sorted-fields")]
+    sorted_fields: Arc<[String]>,
 }
 
 fn open_source(dir: &Path, source: Source, legacy_unknown: bool) -> Result<Run> {
@@ -536,7 +536,7 @@ fn sealed_run(dir: &Path, source: &Source, seal_path: &Path) -> Result<Option<Ru
     index.bind_text_source(source.path(dir, "fdb"), file)?;
     #[cfg(feature = "word-dictionary")]
     attach_words(dir, source, &mut index);
-    #[cfg(feature = "mtime-order")]
+    #[cfg(feature = "sorted-fields")]
     attach_order(dir, source, &mut index);
     #[cfg(test)]
     sealed_tests::SEALED_RUNS.with(|n| n.set(n.get() + 1));
@@ -753,7 +753,7 @@ fn open_source_with(
     let index = {
         let mut index = index;
         attach_words(dir, &source, &mut index);
-        #[cfg(feature = "mtime-order")]
+        #[cfg(feature = "sorted-fields")]
         attach_order(dir, &source, &mut index);
         index
     };
@@ -791,7 +791,7 @@ fn attach_words(dir: &Path, source: &Source, index: &mut DiskIndex) {
 
 /// Derived cache: a missing, stale or unreadable order leaves the run on the
 /// exhaustive ranked path and never fails the open.
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 fn attach_order(dir: &Path, source: &Source, index: &mut DiskIndex) {
     if source.kind != Kind::Run {
         return;
@@ -802,46 +802,8 @@ fn attach_order(dir: &Path, source: &Source, index: &mut DiskIndex) {
     }
 }
 
-#[cfg(feature = "mtime-order")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct OrderIndexReport {
-    pub runs: u64,
-    pub attached: u64,
-    pub ready_after_reopen: u64,
-    pub built: u64,
-    pub bytes: u64,
-}
-
-#[cfg(feature = "mtime-order")]
+#[cfg(feature = "sorted-fields")]
 impl Database {
-    /// Experimental: write missing mtime order caches for current runs. They
-    /// are used after the next open.
-    pub fn prepare_order_indexes(&mut self) -> Result<OrderIndexReport> {
-        self.healthy()?;
-        let _reader = self.maintenance_activity.read();
-        let mut report = OrderIndexReport::default();
-        for run in &self.runs {
-            if run.source.kind != Kind::Run {
-                continue;
-            }
-            report.runs += 1;
-            if run.index.order_bytes().is_some() {
-                report.attached += 1;
-                continue;
-            }
-            let path = run.source.path(&self.dir, crate::segment::order::SUFFIX);
-            let binding = word_binding(&run.source, &run.index);
-            if crate::segment::order::OrderIndex::load(&path, binding).is_ok() {
-                report.ready_after_reopen += 1;
-                continue;
-            }
-            report.bytes += run.index.build_order(&path, binding)?;
-            crate::segment::order::OrderIndex::load(&path, binding)?;
-            report.built += 1;
-            report.ready_after_reopen += 1;
-        }
-        Ok(report)
-    }
     /// Bytes of attached mtime order caches in this handle.
     pub fn order_index_bytes(&self) -> u64 {
         self.runs.iter().filter_map(|r| r.index.order_bytes()).sum()
@@ -866,22 +828,9 @@ impl Database {
         )
     }
 
-    /// Register a field for background cache builds; ignored past the limit.
-    fn register_sorted_field(&self, field: &str) {
-        if let Ok(mut fields) = self.sorted_fields.lock()
-            && (fields.len() < MAX_SORTED_FIELDS || fields.contains(field))
-        {
-            fields.insert(field.to_owned());
-        }
-    }
-
-    /// Fields whose order caches maintenance builds (not `mtime`, which
-    /// `Options::mtime_order` controls).
-    pub fn sorted_fields(&self) -> Vec<String> {
-        self.sorted_fields
-            .lock()
-            .map(|f| f.iter().cloned().collect())
-            .unwrap_or_default()
+    /// `Options::sorted_fields` of this open.
+    pub fn sorted_fields(&self) -> &[String] {
+        &self.sorted_fields
     }
 
     /// Bytes of field order caches loaded in this handle by earlier queries.
@@ -889,43 +838,57 @@ impl Database {
         self.runs.iter().map(|r| r.index.sorted_bytes()).sum()
     }
 
-    /// Stop maintaining a field's order caches and remove them. Queries by
-    /// the field still work, ranked exhaustively, and register it again.
-    /// Returns the number of cache files removed.
-    pub fn drop_sorted_field(&mut self, field: &str) -> Result<usize> {
-        self.healthy()?;
-        self.collect_finished_derived()?;
-        if let Ok(mut fields) = self.sorted_fields.lock() {
-            fields.remove(field);
-        }
-        let suffix = crate::segment::order::field_suffix(field);
+    /// Remove order caches of fields not in `Options::sorted_fields`:
+    /// SWORD001 when `mtime` is not listed, and SWSRT001 files whose field
+    /// name is not listed or cannot be read. Caches are derived, so a file
+    /// left by an interrupted removal is never used for an unlisted field
+    /// and is removed by the next maintenance.
+    pub(crate) fn remove_unlisted_order_caches(&self) -> Result<usize> {
+        let mtime = self.sorted_fields.iter().any(|f| f == "mtime");
         let mut removed = 0;
-        for entry in std::fs::read_dir(&self.dir)? {
+        let mut forgotten = BTreeSet::new();
+        for entry in fs::read_dir(&self.dir)? {
             let path = entry?.path();
             let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
                 continue;
             };
-            let Some((_, _, found)) = crate::reclaim::owned(name) else {
+            let Some((_, _, suffix)) = crate::reclaim::owned(name) else {
                 continue;
             };
-            // Only this field's caches: the name hash can collide.
-            if found == suffix
-                && crate::segment::order::read_field_name(&path).as_deref() == Some(field)
-            {
-                std::fs::remove_file(&path)?;
-                removed += 1;
+            let unlisted = if suffix == crate::segment::order::SUFFIX {
+                !mtime
+            } else if suffix.starts_with("sort-") {
+                match crate::segment::order::read_field_name(&path) {
+                    Some(field) if self.sorted_fields.contains(&field) => false,
+                    Some(field) => {
+                        forgotten.insert(field);
+                        true
+                    }
+                    None => true,
+                }
+            } else {
+                false
+            };
+            if unlisted {
+                match fs::remove_file(&path) {
+                    Ok(()) => {
+                        removed += 1;
+                        #[cfg(test)]
+                        crate::reclaim::after_cache_removal();
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(e.into()),
+                }
             }
         }
-        for run in &self.runs {
-            run.index.forget_sorted(field);
+        for field in &forgotten {
+            for run in &self.runs {
+                run.index.forget_sorted(field);
+            }
         }
         Ok(removed)
     }
 }
-
-/// Fields with background order caches per database.
-#[cfg(feature = "mtime-order")]
-pub(crate) const MAX_SORTED_FIELDS: usize = 8;
 
 #[cfg(feature = "word-dictionary")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1501,7 +1464,7 @@ impl Database {
     }
     fn open_policy(
         dir: impl AsRef<Path>,
-        options: Options,
+        #[cfg_attr(not(feature = "sorted-fields"), allow(unused_mut))] mut options: Options,
         deferred: bool,
         record_reads: bool,
         sealed: bool,
@@ -1514,6 +1477,7 @@ impl Database {
         if options.max_delta_keys == 0 || options.max_delta_bytes == 0 {
             return Err(Error::Invalid("delta watermarks must be positive".into()));
         }
+        crate::validate_sorted_fields(&options.sorted_fields)?;
         let dir = dir.as_ref().to_path_buf();
         fs::create_dir_all(&dir)?;
         // Keep all publication/reclamation paths under the same resolved root
@@ -1804,11 +1768,8 @@ impl Database {
             index.change_shared(&stored, true, key.clone())?;
             delta_bytes += row.serialized_len;
         }
-        // Fields with SWSRT001 caches on disk stay registered across opens.
-        #[cfg(feature = "mtime-order")]
-        let sorted_fields = Arc::new(std::sync::Mutex::new(
-            crate::segment::order::discover_fields(&dir, MAX_SORTED_FIELDS),
-        ));
+        #[cfg(feature = "sorted-fields")]
+        let sorted_fields: Arc<[String]> = std::mem::take(&mut options.sorted_fields).into();
         let mut db = Self {
             dir,
             _lock: lock,
@@ -1854,7 +1815,7 @@ impl Database {
             write_profile: None,
             #[cfg(feature = "word-dictionary")]
             derived: derived::State::default(),
-            #[cfg(feature = "mtime-order")]
+            #[cfg(feature = "sorted-fields")]
             sorted_fields,
         };
         if !deferred {
@@ -2434,10 +2395,30 @@ impl Database {
     pub fn set_query_visibility_pruning(&mut self, enabled: bool) {
         self.query_visibility_pruning = enabled;
     }
-    pub fn search(&self, query: &Query) -> Result<SearchPage> {
+    /// One page of `query`: matches in `query.sort` order, counted as
+    /// `query.count` asks. The engine chooses the execution path; every path
+    /// returns the same page.
+    pub fn search(&self, query: &Query) -> Result<Page> {
+        #[cfg(feature = "bounded-engine")]
+        {
+            self.search_routed(query, None)
+        }
+        #[cfg(not(feature = "bounded-engine"))]
+        {
+            match query.sort {
+                crate::Sort::Key => self.search_exact(query),
+                crate::Sort::Field { .. } => Err(Error::Invalid(
+                    "Sort::Field needs the sorted-fields feature".into(),
+                )),
+            }
+        }
+    }
+
+    /// Key order, exact count, any offset: the checked full path.
+    pub(crate) fn search_exact(&self, query: &Query) -> Result<Page> {
         #[cfg(feature = "paged-metadata")]
         {
-            self.search_grouped_slots(query)
+            self.grouped_slots_page(query)
         }
         #[cfg(not(feature = "paged-metadata"))]
         {
@@ -2452,10 +2433,9 @@ impl Database {
     /// hits and checked-payload capture queries use ordinary search; text
     /// reuse requires an exact capacity match, retaining no text slack.
     #[cfg(feature = "bounded-engine")]
-    pub fn search_into(&self, query: &Query, page: &mut SearchPage) -> Result<()> {
+    pub(crate) fn search_into_page(&self, query: &Query, page: &mut Page) -> Result<()> {
         let mut previous = std::mem::take(&mut page.hits);
-        page.total = 0;
-        page.sequence = 0;
+        *page = Page::default();
         let hydration = if query
             .offset
             .checked_add(query.limit)
@@ -2471,7 +2451,7 @@ impl Database {
             || Self::captures_checked_page(query, hydration)
         {
             previous.clear();
-            *page = self.search(query)?;
+            *page = self.search_exact(query)?;
             return Ok(());
         }
         previous.truncate(query.limit.min(1000));
@@ -2488,13 +2468,13 @@ impl Database {
 
     /// Opt-in run/slot hydration with identical query semantics.
     #[cfg(feature = "direct-slot")]
-    pub fn search_direct_slots(&self, query: &Query) -> Result<SearchPage> {
+    pub(crate) fn direct_slots_page(&self, query: &Query) -> Result<Page> {
         self.search_impl(query, 1)
     }
 
     /// Opt-in bounded, grouped payload reads from visible run/slot selections.
     #[cfg(feature = "grouped-read")]
-    pub fn search_grouped_slots(&self, query: &Query) -> Result<SearchPage> {
+    pub(crate) fn grouped_slots_page(&self, query: &Query) -> Result<Page> {
         // Keep the measured deep-offset regression out of the grouped path.
         // Ranked cursors will replace the full-ID fallback in a later stage.
         if query
@@ -2504,11 +2484,11 @@ impl Database {
         {
             self.search_impl(query, 2)
         } else {
-            self.search_direct_slots(query)
+            self.direct_slots_page(query)
         }
     }
 
-    fn search_impl(&self, query: &Query, hydration: u8) -> Result<SearchPage> {
+    fn search_impl(&self, query: &Query, hydration: u8) -> Result<Page> {
         self.search_with_pool::<false>(query, hydration, &mut Vec::new().into_iter())
     }
 
@@ -2517,7 +2497,7 @@ impl Database {
         query: &Query,
         hydration: u8,
         pool: &mut std::vec::IntoIter<String>,
-    ) -> Result<SearchPage> {
+    ) -> Result<Page> {
         #[cfg(feature = "bounded-engine")]
         if !REUSE && Self::captures_checked_page(query, hydration) {
             return self.search_impl_mode::<true, REUSE>(query, hydration, pool);
@@ -2542,7 +2522,7 @@ impl Database {
         query: &Query,
         _hydration: u8,
         pool: &mut std::vec::IntoIter<String>,
-    ) -> Result<SearchPage> {
+    ) -> Result<Page> {
         let _reader = self.maintenance_activity.read();
         #[cfg(feature = "diagnostic-timing")]
         let _search = crate::timing::span("search.total");
@@ -2846,11 +2826,7 @@ impl Database {
         }
         // Non-grouped feature profiles do not consume the previous page.
         let _ = pool;
-        Ok(SearchPage {
-            total,
-            sequence: self.sequence,
-            hits,
-        })
+        Ok(Page::exact(total, self.sequence, hits))
     }
 
     fn descriptors(&self) -> Vec<Source> {
@@ -3432,6 +3408,8 @@ impl Database {
         }
         crate::reclaim::collect_open_temporaries(&self.dir)?;
         self.collect_obsolete()?;
+        #[cfg(feature = "sorted-fields")]
+        self.remove_unlisted_order_caches()?;
         // Derived caches are built after this call returns; the runs are
         // sealed by now, so their reopen is cheap. Results install on later
         // commits or polls, or wait with wait_for_derived_indexes.

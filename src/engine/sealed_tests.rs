@@ -53,7 +53,7 @@ fn query(text: &str) -> Query {
 
 fn ids(db: &Database, text: &str) -> crate::Result<Vec<String>> {
     Ok(db
-        .search(&query(text))?
+        .search(&crate::model::exact_count(&query(text)))?
         .hits
         .into_iter()
         .map(|d| d.document.key.id)

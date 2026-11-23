@@ -8,7 +8,7 @@ mod churn;
 mod key_pool;
 use key_pool::{Client, Factory, Result, Store, View};
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
-use siftwake::{FirstPage, Key, MatchTotal, Mutation, Query, StoredDocument, ValidationStatus};
+use siftwake::{Page, Key, MatchTotal, Mutation, Query, StoredDocument, ValidationStatus};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -103,7 +103,7 @@ impl View for SqlView {
             .optional()?;
         Ok(raw.map(|p| serde_json::from_str(&p)).transpose()?)
     }
-    fn first(&self, q: &Query) -> Result<FirstPage> {
+    fn first(&self, q: &Query) -> Result<Page> {
         let trace = self.diagnostic.get();
         let start = trace.then(Instant::now);
         let mut args = vec![q.scope.clone(), q.collection.clone().unwrap()];
@@ -142,7 +142,7 @@ impl View for SqlView {
         if let Some(t) = start {
             *self.profile.borrow_mut() = serde_json::json!({"sql_build_ns":built_ns.unwrap(),"statement_prepare_ns":prepared_ns.unwrap()-built_ns.unwrap(),"step_and_payload_copy_ns":step_ns,"json_decode_ns":decode_ns,"total_ns":t.elapsed().as_nanos() as u64,"returned":hits.len(),"sql":sql,"args":args});
         }
-        Ok(FirstPage {
+        Ok(Page {
             total: if hits.len() == 50 {
                 MatchTotal::AtLeast(50)
             } else {

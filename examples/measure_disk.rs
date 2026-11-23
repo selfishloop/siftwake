@@ -13,9 +13,12 @@ fn timing(
     let mut samples = vec![];
     for _ in 0..repeats {
         let start = Instant::now();
-        let page = db.search(query)?;
+        let page = db.search(&siftwake::Query {
+            count: siftwake::Count::Exact,
+            ..query.clone()
+        })?;
         samples.push(start.elapsed().as_secs_f64() * 1000.0);
-        assert_eq!(page.total, expected);
+        assert_eq!(page.total.count(), expected);
     }
     samples.sort_by(f64::total_cmp);
     Ok(

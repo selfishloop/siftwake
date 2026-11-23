@@ -5,7 +5,7 @@ use super::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use siftwake::{Document, FirstPage, Guard, Key, MatchTotal, Mutation, Query, StoredDocument};
+use siftwake::{Document, Guard, Key, MatchTotal, Mutation, Page, Query, StoredDocument};
 use std::{
     collections::BTreeMap,
     io::{BufRead, Read, Seek, SeekFrom},
@@ -40,7 +40,7 @@ fn changed(template: &Document, slot: usize, revision: usize) -> Document {
     doc.text.push_str(&marker(slot, revision));
     doc
 }
-fn check(page: &FirstPage, expected: &[StoredDocument], sequence: u64) {
+fn check(page: &Page, expected: &[StoredDocument], sequence: u64) {
     assert_eq!(page.sequence, sequence);
     assert_eq!(page.hits, expected);
     assert_eq!(

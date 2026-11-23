@@ -1,9 +1,8 @@
 //! Common fixed-corpus load/oracle for native FDB and the isolated SQLite reference.
 use super::churn::{self, Backend, Change, Corpus, Model, Result, Row};
+use crate::churn::SearchPage;
 use serde_json::{Value, json};
-use siftwake::{
-    Query, SearchPage, SnapshotAdmission, SnapshotReadWait, SnapshotRelease, StoredDocument,
-};
+use siftwake::{Query, SnapshotAdmission, SnapshotReadWait, SnapshotRelease, StoredDocument};
 use std::{
     collections::BTreeMap,
     sync::{
@@ -58,10 +57,10 @@ pub trait View {
     fn sequence(&self) -> u64;
     fn get(&self, id: usize) -> Result<Option<StoredDocument>>;
     fn search(&self, q: &Query) -> Result<(SearchPage, SnapshotReadWait)>;
-    fn first(&self, _q: &Query) -> Result<siftwake::FirstPage> {
+    fn first(&self, _q: &Query) -> Result<siftwake::Page> {
         Err("first-page benchmark adapter unsupported".into())
     }
-    fn first_profiled(&self, q: &Query) -> Result<(siftwake::FirstPage, Value)> {
+    fn first_profiled(&self, q: &Query) -> Result<(siftwake::Page, Value)> {
         Ok((self.first(q)?, Value::Null))
     }
     fn release(self) -> Result<SnapshotRelease>;
@@ -98,7 +97,8 @@ impl View for siftwake::Snapshot {
         Ok(self.get(&churn::key(id))?)
     }
     fn search(&self, q: &Query) -> Result<(SearchPage, SnapshotReadWait)> {
-        Ok(self.search_with_waits(q)?)
+        let (page, waits) = siftwake::diag::DiagnosticSnapshot::search_with_waits(self, q)?;
+        Ok((page.into(), waits))
     }
     fn release(self) -> Result<SnapshotRelease> {
         Ok(self.release())

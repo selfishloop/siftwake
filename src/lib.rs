@@ -18,6 +18,7 @@ mod bounded;
 mod cancel;
 #[cfg(feature = "bounded-engine")]
 pub use cancel::CancelToken;
+pub mod diag;
 mod engine;
 mod format;
 mod index;
@@ -51,8 +52,6 @@ pub mod timing;
 mod wal_delta;
 #[cfg(feature = "write-buffer-budget")]
 pub mod write_budget;
-#[cfg(feature = "mtime-order")]
-pub use engine::OrderIndexReport;
 #[cfg(feature = "word-dictionary")]
 pub use engine::WordIndexReport;
 #[cfg(feature = "bounded-engine")]
@@ -177,29 +176,21 @@ pub struct IndexMemoryLayout {
     pub term_page_root_capacity_bytes: usize,
 }
 
-/// Direction of `search_sorted`. Ties are in key order; documents without an
-/// integer value for the field come last in both directions.
-#[cfg(feature = "mtime-order")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SortOrder {
-    Asc,
-    Desc,
-}
-
 #[derive(Debug, Clone)]
 pub struct Options {
     /// Maintenance happens before the next validated write after this watermark.
     pub max_delta_keys: usize,
     /// Serialized live delta size, excluding the caller's batch and build memory.
     pub max_delta_bytes: usize,
-    /// Build the mtime order cache (SWORD001, newest-first `search_recent`
-    /// pages) for runs during maintenance. On by default: at 50k it is about
-    /// 0.6 MB and half a second to build, and makes `search_recent` 8x
-    /// faster. Off, `search_recent` returns the same pages by ranking every
-    /// match. Order caches already on disk are used either way;
-    /// `prepare_order_indexes` builds them on request.
-    #[cfg(feature = "mtime-order")]
-    pub mtime_order: bool,
+    /// Integer fields that `Sort::Field` may sort by, at most 8, each name
+    /// 1..256 bytes, no duplicates; `open` rejects anything else.
+    ///
+    /// Maintenance builds an order cache per run for each listed field in
+    /// the background (`mtime`: SWORD001, others: SWSRT001) and removes the
+    /// caches of fields no longer listed. A query sorting by an unlisted
+    /// field is `Invalid`. Until a run's cache is built, that run is ranked
+    /// exhaustively with the same results. Default: `["mtime"]`.
+    pub sorted_fields: Vec<String>,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -213,10 +204,35 @@ impl Options {
         Self {
             max_delta_keys,
             max_delta_bytes,
-            #[cfg(feature = "mtime-order")]
-            mtime_order: true,
+            sorted_fields: vec!["mtime".into()],
         }
     }
+}
+
+/// Fields with order caches per database.
+pub(crate) const MAX_SORTED_FIELDS: usize = 8;
+
+/// `open` rejects lists `Options::sorted_fields` does not allow.
+pub(crate) fn validate_sorted_fields(fields: &[String]) -> Result<()> {
+    if fields.len() > MAX_SORTED_FIELDS {
+        return Err(Error::Invalid(format!(
+            "sorted_fields: at most {MAX_SORTED_FIELDS} fields, got {}",
+            fields.len()
+        )));
+    }
+    for (n, f) in fields.iter().enumerate() {
+        if f.is_empty() || f.len() > 256 {
+            return Err(Error::Invalid(format!(
+                "sorted_fields: field names must be 1..256 bytes: {f:?}"
+            )));
+        }
+        if fields[..n].contains(f) {
+            return Err(Error::Invalid(format!(
+                "sorted_fields: duplicate field {f:?}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn validate_key(key: &Key) -> Result<()> {
