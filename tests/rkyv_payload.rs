@@ -1,4 +1,6 @@
 #![cfg(feature = "experimental-rkyv-payload")]
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{
     Document, Key, StoredDocument,
     rkyv_payload::{

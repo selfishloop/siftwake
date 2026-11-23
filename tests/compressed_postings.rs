@@ -4,6 +4,8 @@
 #![cfg(feature = "bounded-engine")]
 #[cfg(feature = "compressed-postings")]
 use siftwake::Error;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Document, Guard, Key, Mutation, Query};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -178,20 +180,43 @@ fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
     let t = Temp::new();
     let mut model = Model::new();
     {
-        let mut db = Database::open_strict(&t.0).unwrap();
+        let mut db = Database::open_with_options(
+            &t.0,
+            siftwake::Options {
+                check: siftwake::Check::Strict,
+                ..siftwake::Options::default()
+            },
+        )
+        .unwrap();
         commit_round(&mut db, &mut model, 0, 0..300);
         commit_round(&mut db, &mut model, 1, 150..400);
     }
     assert!(run_indexes(&t.0).iter().all(|p| &magic(p) == b"FDBSEG06"));
     // Turn every run into SEG05, as a database written without the feature.
-    Database::open_strict(&t.0)
-        .unwrap()
-        .repack_index_cache(siftwake::IndexCacheLayout::BinarySourceReferences)
-        .unwrap();
+    Database::open_with_options(
+        &t.0,
+        siftwake::Options {
+            check: siftwake::Check::Strict,
+            ..siftwake::Options::default()
+        },
+    )
+    .unwrap()
+    .repack_index_cache(siftwake::IndexCacheLayout::BinarySourceReferences)
+    .unwrap();
     let old = run_indexes(&t.0);
     assert!(old.len() >= 2);
     assert!(old.iter().all(|p| &magic(p) == b"FDBSEG05"));
-    assert_model(&Database::open_strict(&t.0).unwrap(), &model);
+    assert_model(
+        &Database::open_with_options(
+            &t.0,
+            siftwake::Options {
+                check: siftwake::Check::Strict,
+                ..siftwake::Options::default()
+            },
+        )
+        .unwrap(),
+        &model,
+    );
     assert_model(&Database::open(&t.0).unwrap(), &model);
 
     // New writes: overwrites, deletes and new documents land in SEG06 runs.
@@ -228,7 +253,14 @@ fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
         }
     }
     // Strict open reclaims merged inputs; what is left was written now.
-    let db = Database::open_strict(&t.0).unwrap();
+    let db = Database::open_with_options(
+        &t.0,
+        siftwake::Options {
+            check: siftwake::Check::Strict,
+            ..siftwake::Options::default()
+        },
+    )
+    .unwrap();
     assert_model(&db, &model);
     db.check_integrity().unwrap();
     drop(db);
@@ -245,7 +277,14 @@ fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
 #[cfg(feature = "compressed-postings")]
 fn single_seg06_run(t: &Temp) -> (Model, PathBuf, Vec<u8>) {
     let mut model = Model::new();
-    let mut db = Database::open_strict(&t.0).unwrap();
+    let mut db = Database::open_with_options(
+        &t.0,
+        siftwake::Options {
+            check: siftwake::Check::Strict,
+            ..siftwake::Options::default()
+        },
+    )
+    .unwrap();
     commit_round(&mut db, &mut model, 0, 0..200);
     drop(db);
     let index = run_indexes(&t.0);
@@ -307,7 +346,14 @@ fn torn_or_flipped_seg06_cache_is_rebuilt_or_reported_never_wrong() {
             Err(e) => panic!("{what}: {e}"),
         }
         std::fs::write(&path, damaged).unwrap();
-        let db = Database::open_strict(&t.0).unwrap();
+        let db = Database::open_with_options(
+            &t.0,
+            siftwake::Options {
+                check: siftwake::Check::Strict,
+                ..siftwake::Options::default()
+            },
+        )
+        .unwrap();
         for (word, want) in &probes {
             assert_eq!(&hits(&db, word).unwrap(), want, "{what}: strict {word}");
         }
@@ -353,7 +399,13 @@ fn crc_valid_packed_posting_damage_fails_closed() {
             bytes[at] ^= change;
             refresh_crcs(&mut bytes);
             std::fs::write(&path, &bytes).unwrap();
-            let db = match Database::open_strict(&t.0) {
+            let db = match Database::open_with_options(
+                &t.0,
+                siftwake::Options {
+                    check: siftwake::Check::Strict,
+                    ..siftwake::Options::default()
+                },
+            ) {
                 Ok(db) => db,
                 Err(Error::Corrupt(_)) => {
                     reported += 1;
@@ -372,7 +424,14 @@ fn crc_valid_packed_posting_damage_fails_closed() {
     }
     assert!(reported > 0, "malformed postings are reported");
     std::fs::remove_file(&path).unwrap();
-    let db = Database::open_strict(&t.0).unwrap();
+    let db = Database::open_with_options(
+        &t.0,
+        siftwake::Options {
+            check: siftwake::Check::Strict,
+            ..siftwake::Options::default()
+        },
+    )
+    .unwrap();
     assert_model(&db, &model);
     drop(db);
     assert_eq!(
@@ -393,7 +452,14 @@ fn build_without_the_feature_rebuilds_a_seg06_cache_from_source() {
     let t = Temp::new();
     let mut model = Model::new();
     {
-        let mut db = Database::open_strict(&t.0).unwrap();
+        let mut db = Database::open_with_options(
+            &t.0,
+            siftwake::Options {
+                check: siftwake::Check::Strict,
+                ..siftwake::Options::default()
+            },
+        )
+        .unwrap();
         commit_round(&mut db, &mut model, 0, 0..200);
     }
     drop(Database::open(&t.0).unwrap());
@@ -401,7 +467,16 @@ fn build_without_the_feature_rebuilds_a_seg06_cache_from_source() {
     let original = std::fs::read(&path).unwrap();
     assert_eq!(&original[..8], b"FDBSEG05");
     let source = sources(&t.0);
-    for open in [Database::open, Database::open_strict] {
+    fn open_strict(dir: &Path) -> siftwake::Result<Database> {
+        Database::open_with_options(
+            dir,
+            siftwake::Options {
+                check: siftwake::Check::Strict,
+                ..siftwake::Options::default()
+            },
+        )
+    }
+    for open in [Database::open, open_strict] {
         let mut bytes = original.clone();
         bytes[..8].copy_from_slice(b"FDBSEG06");
         let footer = bytes.len() - 32;

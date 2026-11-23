@@ -61,8 +61,6 @@ pub use engine::{
     Database, Snapshot, SnapshotAdmission, SnapshotPublication, SnapshotReader, SnapshotRelease,
 };
 #[cfg(feature = "bounded-engine")]
-pub use engine::{OpeningDatabase, OpeningFailure};
-#[cfg(feature = "bounded-engine")]
 pub use engine::{WriteFrame, WritePhase, WriteTrace};
 pub use model::*;
 #[cfg(feature = "word-dictionary")]
@@ -138,6 +136,12 @@ pub struct Stats {
     pub segments: usize,
     pub compaction_running: bool,
     pub source_bytes: u64,
+    /// Word dictionaries attached to this handle (derived caches).
+    pub word_index_bytes: u64,
+    /// mtime order caches attached to this handle.
+    pub order_index_bytes: u64,
+    /// Field order caches loaded by earlier field-sorted queries.
+    pub sorted_index_bytes: u64,
 }
 
 /// Immutable-segment liveness at the current published source boundary.
@@ -191,6 +195,52 @@ pub struct Options {
     /// field is `Invalid`. Until a run's cache is built, that run is ranked
     /// exhaustively with the same results. Default: `["mtime"]`.
     pub sorted_fields: Vec<String>,
+    /// How much `open` checks before it returns; see [`Check`].
+    pub check: Check,
+    /// Checked source-record reads through REF01 address maps. Search,
+    /// negative lookups and writes keep complete source verification;
+    /// missing or stale maps fall back. Needs `Check::Deferred`.
+    pub record_reads: bool,
+    /// Maintenance builds the derived caches (word dictionary, order caches)
+    /// of new runs in the background. Default `true`.
+    pub derived_indexes: bool,
+    /// Automatic stale-revision reclamation. Default `true`.
+    pub revision_reclamation: bool,
+    /// Small synced-WAL commits (opt-in while its visibility and concurrent
+    /// search gates are open). Default `false`.
+    pub streamed_wal_layer: bool,
+    /// Sync every commit to disk. With `false`, acknowledged writes can be
+    /// lost on system or power failure; checkpoint and manifest publication
+    /// are always synced. Default `true`.
+    #[cfg(feature = "experimental-wal-sync-control")]
+    pub wal_sync: bool,
+}
+
+/// How much `Database::open` verifies before it returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Check {
+    /// Runs open from their seals: source length and manifest identity are
+    /// checked at open; index blocks, term pages and documents when they are
+    /// read. A missing, stale or damaged seal falls back to `Strict`, which
+    /// writes a fresh seal. Default with the `sealed-open` feature.
+    Sealed,
+    /// Full source CRC/native check, full index CRC, directory and MET04
+    /// comparison for every run before `open` returns. Default without
+    /// `sealed-open`.
+    Strict,
+    /// Indexes and the active WAL are checked at open; immutable sources
+    /// before their first use. A successful open does not mean a full
+    /// integrity check has completed.
+    Deferred,
+}
+impl Default for Check {
+    fn default() -> Self {
+        if cfg!(feature = "sealed-open") {
+            Self::Sealed
+        } else {
+            Self::Strict
+        }
+    }
 }
 impl Default for Options {
     fn default() -> Self {
@@ -205,6 +255,13 @@ impl Options {
             max_delta_keys,
             max_delta_bytes,
             sorted_fields: vec!["mtime".into()],
+            check: Check::default(),
+            record_reads: false,
+            derived_indexes: true,
+            revision_reclamation: true,
+            streamed_wal_layer: false,
+            #[cfg(feature = "experimental-wal-sync-control")]
+            wal_sync: true,
         }
     }
 }

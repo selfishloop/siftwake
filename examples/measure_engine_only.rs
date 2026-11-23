@@ -1,4 +1,6 @@
 //! Isolated engine process: bounded stdin document, no corpus/model/oracle/history.
+#[allow(unused_imports)]
+use siftwake::diag::*;
 #[cfg(all(windows, feature = "bounded-engine"))]
 use siftwake::{Database, Guard, Mutation};
 #[cfg(all(windows, feature = "bounded-engine"))]
@@ -61,7 +63,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(db.stats()?.documents, 0);
         let mut input = BufReader::with_capacity(8192, std::io::stdin().lock());
         for _ in 0..100 {
-            db.commit_streamed((0..500).map(|_| read_mutation(&mut input)))?;
+            db.commit((0..500).map(|_| read_mutation(&mut input)))?;
         }
         db.maintain_idle()?;
     } else if mode == "loaded" {
@@ -115,7 +117,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let result = (|| -> siftwake::Result<()> {
                 let mut input = BufReader::with_capacity(8192, std::io::stdin().lock());
                 for n in 0..16384 {
-                    db.commit_streamed(std::iter::once_with(|| read_mutation(&mut input)))?;
+                    db.commit(std::iter::once_with(|| read_mutation(&mut input)))?;
                     if n == 8191 {
                         db.maintain_idle()?;
                     }

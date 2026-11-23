@@ -29,7 +29,7 @@ fn concurrent_databases_stream_sources_and_release_shared_buffer_reservations() 
                         },
                         guard: Guard::Missing,
                     })
-                    .collect();
+                    .collect::<Vec<_>>();
                 db.commit(changes).unwrap();
                 barrier.wait();
                 db.flush().unwrap();

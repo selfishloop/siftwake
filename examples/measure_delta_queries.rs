@@ -25,7 +25,7 @@ fn commit(db: &mut Database, changes: Vec<Mutation>, streamed: bool) -> siftwake
     if streamed {
         #[cfg(feature = "bounded-engine")]
         {
-            return db.commit_streamed(changes.into_iter().map(Ok));
+            return db.commit(changes.into_iter().map(Ok));
         }
         #[cfg(not(feature = "bounded-engine"))]
         {

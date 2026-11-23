@@ -2,6 +2,8 @@
 use super::churn::{self, Backend, Change, Corpus, Model, Result, Row};
 use crate::churn::SearchPage;
 use serde_json::{Value, json};
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Query, SnapshotAdmission, SnapshotReadWait, SnapshotRelease, StoredDocument};
 use std::{
     collections::BTreeMap,

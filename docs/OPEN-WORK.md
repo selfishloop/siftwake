@@ -1,8 +1,43 @@
 # Siftwake açık işler
 
-23 Kasım — **Sonraya bırakıldı (kullanıcı kararı):** arama dışındaki API
-yüzeyinin sadeleştirilmesi. Arama işi ölçülüp commit'lendikten sonra ayrı bir
-plan belgesiyle ele alınacak.
+23 Kasım — **ZORUNLU, öncelikli (kullanıcı kararı): büyük belge desteği.**
+Tek `commit` akış yolunu kullanıyor ve akış yolu belge başına en çok
+**256 KiB** kabul ediyor (`INPUT_ENTRY_LIMIT`, `src/engine/streamed.rs`).
+Motorun genel belge sınırı 2 MiB; eski sahipli yol bunu kabul ediyordu.
+- 256 KiB yaklaşık 230 bin Türkçe karakter. Uzun PDF raporlar, fon
+  izahnameleri ve kitaplar sığmıyor.
+- Bu sınır geçici olarak kabul edildi; sonraki işlerde mutlaka kalkacak.
+- Yalnız sayıyı artırmak yetmez: akış yolunun yaklaşık 4 MiB tahmini indeks
+  kabulü büyük bir belgeyi yine reddeder. Gereken tasarım: büyük belgenin
+  bekletilmeden kendi run'ına yazılması gibi ayrı bir yol.
+- Doğrulama: 2 MiB'a kadar belgelerle yazma, kesilme ve süreç sonlandırma
+  testleri; RAM ve yazma ölçümü.
+
+23 Kasım — **Yapılacak: kod tabanı temizliği (kullanıcı gözlemi).** Önceki
+çalışmalardan kalan prototip fonksiyonları, deney özellikleri ve yalnız
+ölçüm için yazılmış yollar kodda duruyor.
+- Envanter: deney ve teşhis feature'ları, ölçüm dışında kullanılmayan iç
+  yollar, eski karşılaştırma script'leri.
+- Her biri için karar: sil, `diag`'a taşı ya da tut.
+- Kural: ölçüm ve kanıt olmadan silinmez; varsayılan yolların davranışı
+  değişmez.
+
+23 Kasım — **Uygulandı ve ölçüldü:** arama dışındaki API yüzeyinin
+sadeleştirilmesi.
+- **50k, 8 kol, 4 kol medyanı:**
+  - açılış, arama ve okuma RAM'i değişmedi;
+  - `commit(Vec)` akış yoluna geçti: ingest RAM 79 → 19 MiB, commit p95
+    446 → 197 ms;
+  - 100 commit toplamı **+%5,2**, %5 kabul sınırını 0,2 puan aşıyor; ingest
+    toplamı +%4,1.
+- **Testler:** varsayılan 294, sıralamasız 258, SEG06 + sözlük 275,
+  bayraksız 121, C ABI 8; hepsinde kalan 0.
+- **Açık:**
+  - 256 KiB belge sınırı (yukarıdaki zorunlu madde);
+  - akış yolunun toplam yazma hızı.
+- [Rapor](RUNTIME-API-50K-20261123.md) · [Plan](RUNTIME-API-PLAN-20261123.md)
+
+Plan özeti:
 - **Açılış:** 8 fonksiyon (`open`, `open_with_options`, `open_strict`,
   `open_strict_with_options`, `open_deferred`, `open_record_reads`,
   `open_sealed`, `open_for_search`). Hedef: tek `open(dir, options)`,

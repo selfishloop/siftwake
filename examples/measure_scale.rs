@@ -5,6 +5,8 @@ mod corpus;
 mod verify;
 use corpus::{key, samples};
 use serde_json::{Value, json};
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Guard, Mutation, Options, Query, Range};
 use std::time::Instant;
 
@@ -104,7 +106,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 document: corpus::document(id, &body),
                 guard: Guard::Missing,
             })
-            .collect();
+            .collect::<Vec<_>>();
         let batch = Instant::now();
         db.commit(changes)?;
         batches.push(batch.elapsed().as_secs_f64() * 1000.0);
@@ -215,7 +217,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         })
-        .collect();
+        .collect::<Vec<_>>();
     db.commit(changes)?;
     db.flush()?;
     db.wait_for_compaction()?;

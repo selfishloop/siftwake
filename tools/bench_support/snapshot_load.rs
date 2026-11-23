@@ -2,6 +2,8 @@
 use super::{Engine, churn};
 use churn::{Backend, Result};
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use std::time::Instant;
 pub fn pilot(engine: &mut Engine, state: &str) -> Result<()> {
     let mut corpus = churn::Corpus::open()?;

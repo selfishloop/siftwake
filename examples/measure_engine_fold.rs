@@ -1,6 +1,8 @@
 //! Actual Database::search on the long-passage corpus; no payload-only shortcut.
 use serde::Deserialize;
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Document, Key, Query, StoredDocument};
 use std::{collections::BTreeMap, fs, path::Path, time::Instant};
 #[derive(Deserialize)]

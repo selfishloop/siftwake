@@ -7,6 +7,8 @@ mod churn;
 #[path = "../tools/bench_support/key_pool.rs"]
 mod key_pool;
 use key_pool::{Client, Factory, Result, Store, View};
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Key, Mutation, Query, Snapshot, SnapshotReader, StoredDocument};
 struct Engine(Database);
 #[derive(Clone)]
@@ -54,7 +56,7 @@ impl View for Snapshot {
 impl Store for Engine {
     type Factory = Readers;
     fn commit(&mut self, m: Vec<Mutation>) -> Result<u64> {
-        Ok(self.0.commit_streamed(m.into_iter().map(Ok))?)
+        Ok(self.0.commit(m.into_iter().map(Ok))?)
     }
     fn factory(&mut self) -> Result<Readers> {
         Ok(Readers(self.0.snapshot_reader()?))

@@ -1,5 +1,6 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
+use siftwake::diag::DiagnosticMaintenance;
 use siftwake::{Database, Key, Mutation, Query};
 use std::io::{self, BufRead, Read, Write};
 
@@ -44,7 +45,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Err("too many arguments".into());
     }
     let mut db = if strict {
-        Database::open_strict(dir)?
+        Database::open_with_options(
+            dir,
+            siftwake::Options {
+                check: siftwake::Check::Strict,
+                ..siftwake::Options::default()
+            },
+        )?
     } else {
         Database::open(dir)?
     };

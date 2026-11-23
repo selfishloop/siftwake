@@ -208,7 +208,7 @@ impl Drop for Data {
     }
 }
 impl SnapshotReader {
-    pub fn publication_stats(&self) -> SnapshotPublication {
+    pub(crate) fn publication_stats(&self) -> SnapshotPublication {
         let c = &self.context.counters;
         SnapshotPublication {
             publications: c.publications.load(Ordering::Relaxed),
@@ -228,7 +228,7 @@ impl SnapshotReader {
         self.acquire_timed().map(|(s, _)| s)
     }
     /// Includes pointer-lock contention only; query/release timing is separate.
-    pub fn acquire_timed(&self) -> Result<(Snapshot, SnapshotAdmission)> {
+    pub(crate) fn acquire_timed(&self) -> Result<(Snapshot, SnapshotAdmission)> {
         let start = Instant::now();
         let mut admission = SnapshotAdmission::default();
         let guard = match self.context.current.try_read() {
@@ -349,7 +349,7 @@ impl Database {
         }
         Ok(())
     }
-    pub fn snapshot_publication_stats(&self) -> Option<SnapshotPublication> {
+    pub(crate) fn snapshot_publication_stats(&self) -> Option<SnapshotPublication> {
         self.snapshot_context
             .as_ref()
             .map(|c| SnapshotReader { context: c.clone() }.publication_stats())

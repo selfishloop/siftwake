@@ -6,6 +6,8 @@ mod churn;
 mod repair;
 use churn::Result;
 use serde_json::{Value, json};
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Guard, Key, Mutation, Page, Query, StoredDocument};
 use std::{
     io::{BufRead, BufReader, Write},
@@ -27,17 +29,15 @@ impl repair::Store for Engine {
     }
     fn delete_expected(&mut self, rows: &[StoredDocument]) -> Result<u64> {
         assert_eq!(rows.len(), 16);
-        Ok(self
-            .0
-            .commit_streamed(rows.iter().enumerate().map(|(slot, row)| {
-                assert_eq!(row.document.key, repair::key(slot));
-                Ok(Mutation::Delete {
-                    key: row.document.key.clone(),
-                    guard: Guard::Version {
-                        version: row.version,
-                    },
-                })
-            }))?)
+        Ok(self.0.commit(rows.iter().enumerate().map(|(slot, row)| {
+            assert_eq!(row.document.key, repair::key(slot));
+            Ok(Mutation::Delete {
+                key: row.document.key.clone(),
+                guard: Guard::Version {
+                    version: row.version,
+                },
+            })
+        }))?)
     }
 }
 struct Legacy {

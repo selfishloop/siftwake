@@ -215,7 +215,7 @@ impl Database {
     ///64MiB WAL and Options watermarks bound backpressure. Larger calls drain
     /// the prefix worker and flush/build a run.
     /// These workspace allowances do not cap caller allocations or process RSS.
-    pub fn commit_streamed(
+    pub(crate) fn commit_streamed(
         &mut self,
         mutations: impl IntoIterator<Item = Result<Mutation>>,
     ) -> Result<u64> {

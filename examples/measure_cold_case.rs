@@ -4,6 +4,8 @@ mod churn;
 #[path = "../tools/bench_support/cold_case.rs"]
 mod cold_case;
 use churn::Result;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Key, Page, Query, StoredDocument};
 
 impl cold_case::Reader for Database {

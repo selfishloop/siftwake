@@ -1,6 +1,6 @@
 use super::*;
+use crate::MatchTotal;
 use crate::reclaim::tests::{Temp, doc};
-use crate::{MatchTotal, ValidationStatus};
 
 const KEYS: usize = 64;
 const BASE_KEYS: usize = 48;
@@ -67,7 +67,7 @@ impl Model {
             })
         });
         let actual = db
-            .commit_streamed(mutations)
+            .commit(mutations)
             .unwrap_or_else(|error| panic!("commit {sequence}, history {history:?}: {error:?}"));
         assert_eq!(actual, sequence, "{history:?}");
         self.sequence = sequence;
@@ -131,11 +131,6 @@ impl Model {
                     assert_eq!(
                         page.sequence, self.sequence,
                         "{context}: capped sequence {text}"
-                    );
-                    assert_eq!(
-                        page.validation,
-                        ValidationStatus::Verified,
-                        "{context}: capped validation {text}"
                     );
                     assert_eq!(
                         page.hits.iter().collect::<Vec<_>>(),

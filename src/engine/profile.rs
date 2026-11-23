@@ -108,7 +108,7 @@ impl Database {
     /// to the enclosing commit's prospective sequence, including publications
     /// of an earlier sequence during prefix install. No data format changes.
     /// Capacity bounds frames, not total process memory; nested phases overlap.
-    pub fn start_write_profile(&mut self, capacity: usize) -> Result<()> {
+    pub(crate) fn start_write_profile(&mut self, capacity: usize) -> Result<()> {
         self.healthy()?;
         if !(1..=65536).contains(&capacity) {
             return Err(Error::Invalid(
@@ -124,7 +124,7 @@ impl Database {
     }
     /// Take all captured frames and disable tracing. This handle does not pin
     /// a snapshot, source, worker or WAL; reader lifetime/GC is unaffected.
-    pub fn take_write_profile(&mut self) -> Option<WriteTrace> {
+    pub(crate) fn take_write_profile(&mut self) -> Option<WriteTrace> {
         self.write_profile.take().map(|handle| {
             let mut capture = handle.lock().unwrap_or_else(|e| e.into_inner());
             WriteTrace {
@@ -155,18 +155,18 @@ mod tests {
         db.set_streamed_wal_layer(true).unwrap();
         let reader = db.snapshot_reader().unwrap();
         db.start_write_profile(2).unwrap();
-        db.commit_streamed([Ok(put("a"))]).unwrap();
+        db.commit([Ok(put("a"))]).unwrap();
         let block = test_jobs::pause(&t.0);
         assert!(db.start_light_flush().unwrap());
         block.wait_entered();
-        db.commit_streamed([Ok(put("a"))]).unwrap();
+        db.commit([Ok(put("a"))]).unwrap();
         drop(block);
         let began = Instant::now();
         while !db.light_flush.as_ref().unwrap().ready() {
             assert!(began.elapsed().as_secs() < 10);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        assert_eq!(db.commit_streamed([Ok(put("b"))]).unwrap(), 3);
+        assert_eq!(db.commit([Ok(put("b"))]).unwrap(), 3);
         let trace = db.take_write_profile().unwrap();
         assert_eq!(trace.dropped_frames, 1);
         assert_eq!(trace.frames.len(), 2);

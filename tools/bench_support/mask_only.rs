@@ -3,6 +3,8 @@ use super::churn::{self, Corpus, Result, Row};
 use siftwake::Database;
 #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
 use siftwake::Key;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 
 pub fn run(mode: &str, path: &str) -> Result<()> {
     if std::env::var("FDB_SCALE_DOCUMENTS")? != "100000" {
@@ -13,7 +15,7 @@ pub fn run(mode: &str, path: &str) -> Result<()> {
         let mut db = Database::open(path)?;
         db.set_streamed_wal_layer(true)?;
         for first in (0..100000).step_by(500) {
-            db.commit_streamed((first..first + 500).map(|id| {
+            db.commit((first..first + 500).map(|id| {
                 let row = Row {
                     body: id,
                     revision: 0,

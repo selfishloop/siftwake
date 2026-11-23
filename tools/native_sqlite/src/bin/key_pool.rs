@@ -8,7 +8,7 @@ mod churn;
 mod key_pool;
 use key_pool::{Client, Factory, Result, Store, View};
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
-use siftwake::{Page, Key, MatchTotal, Mutation, Query, StoredDocument, ValidationStatus};
+use siftwake::{Page, Key, MatchTotal, Mutation, Query, StoredDocument};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -150,7 +150,6 @@ impl View for SqlView {
             },
             hits,
             sequence: self.seq,
-            validation: ValidationStatus::Verified,
         })
     }
 }

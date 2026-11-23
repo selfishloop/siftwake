@@ -6,18 +6,43 @@ from [Getting started](GETTING-STARTED.md). Public types are exported from
 
 ## Opening
 
-| Call | Checks at open | Checks on read |
-| --- | --- | --- |
-| `Database::open(dir)` | source length and manifest identity, index header/footer, seal | index blocks, term pages, document checksum and identity |
-| `Database::open_strict(dir)` | full source CRC/native check, full index CRC, directory and record metadata | document checksum and identity |
+```rust
+use siftwake::{Check, Database, Options};
 
-`open` uses a per-run seal written by an earlier verified open. A missing,
+let db = Database::open("data/db")?;               // default options
+let db = Database::open_with_options("data/db", Options {
+    check: Check::Strict,                          // verify everything first
+    ..Options::default()
+})?;
+```
+
+`Options::check` chooses how much `open` verifies:
+
+| `Check` | Checks at open | Checks on read |
+| --- | --- | --- |
+| `Sealed` (default) | source length and manifest identity, index header/footer, seal | index blocks, term pages, document checksum and identity |
+| `Strict` | full source CRC/native check, full index CRC, directory and record metadata | document checksum and identity |
+| `Deferred` | indexes and the active WAL | immutable sources before their first use |
+
+`Sealed` uses a per-run seal written by an earlier verified open. A missing,
 stale or damaged seal makes that run open strictly and writes a new seal.
-With `open`, damage in an area that is never read is not reported, and a
-damaged source is reported by the read that reaches it. `open` does not
-reclaim old generations; the next publication or `open_strict` does.
-Use `open_strict` when the whole database must be verified before use.
-The CLI takes `--strict` before the request argument.
+With `Sealed`, damage in an area that is never read is not reported, and a
+damaged source is reported by the read that reaches it. It does not reclaim
+old generations; the next publication or a `Strict` open does. Use `Strict`
+when the whole database must be verified before use; the CLI takes
+`--strict` before the request argument. Without the `sealed-open` feature
+the default is `Strict` and `Sealed` is `Invalid`.
+
+Other open-time settings:
+
+| `Options` field | Default | Meaning |
+| --- | --- | --- |
+| `sorted_fields` | `["mtime"]` | Fields `Sort::Field` may use; see [Sorted fields](#sorted-fields) |
+| `record_reads` | `false` | Checked source-record reads through address maps; needs `Check::Deferred` |
+| `derived_indexes` | `true` | Maintenance builds word dictionaries and order caches for new runs |
+| `revision_reclamation` | `true` | Automatic stale-revision reclamation |
+| `streamed_wal_layer` | `false` | Opt-in small synced-WAL commits |
+| `max_delta_keys`, `max_delta_bytes` | 10,000, 16 MiB | Delta watermarks before a flush |
 
 ## Documents and keys
 
@@ -30,10 +55,12 @@ Scope is supplied by the host, which also handles authentication and access.
 
 ## Updates and atomic batches
 
-`commit_streamed` accepts an iterator of `Result<Mutation>`. A `Put` replaces
-the complete document at its key. A `Delete` removes its visible value.
-All mutations in one successful batch share the returned sequence.
-Each new stored document receives that sequence as its version.
+`commit` takes a `Vec<Mutation>` or any iterator of `Mutation` or
+`Result<Mutation>`; an `Err` item aborts the commit before anything is
+written. A `Put` replaces the complete document at its key. A `Delete`
+removes its visible value. All mutations in one successful batch share the
+returned sequence. Each new stored document receives that sequence as its
+version.
 
 | Guard | Condition |
 | --- | --- |
@@ -49,30 +76,30 @@ are rejected.
 use siftwake::{Database, Document, Guard, Mutation};
 
 fn replace(db: &mut Database, document: Document, version: u64) -> siftwake::Result<u64> {
-    db.commit_streamed(std::iter::once(Ok(Mutation::Put {
+    db.commit([Mutation::Put {
         document,
         guard: Guard::Version { version },
-    })))
+    }])
 }
 ```
 
 For a changed ID, submit `Delete { key: old_key, guard: old_guard }` and
 `Put { document: new_document, guard: new_guard }` in the same batch.
 
-The streamed path allows 1–10,000 mutations, subject to encoded entry, frame
-and memory admission limits. Each encoded input entry is at most 256 KiB.
-The WAL frame limit is 64 MiB. Key and builder allowances can reject a batch
-before that frame limit. These constraints should be handled as input errors.
+A commit streams into the WAL: 1–10,000 mutations, subject to encoded entry,
+frame and memory admission limits. **Each encoded document is at most
+256 KiB** (about 230,000 characters of Turkish text); a larger one is
+`Invalid`. This limit is temporary: support for documents up to the
+engine-wide 2 MiB is planned. The WAL frame limit is 64 MiB. Key and builder allowances can reject
+a batch before that frame limit. These constraints should be handled as input
+errors. (Without the `bounded-engine` feature the batch is collected and
+committed as one owned batch.)
 
-`commit_streamed_chunks` is an explicitly non-atomic helper. It targets at
-most 32 mutations and 512 KiB of encoded entries per chunk. Each entry still
-passes the streamed entry limit. The success report includes acknowledged
-sequences and chunk sizes. On a later error, earlier chunks remain committed
-and the error contains their report.
-
-`commit(Vec<Mutation>)` is the owned API. Caller batches and resulting delta
-state contribute to its memory usage. The recommended content-ingest path is
-streamed input.
+`commit_chunked` is an explicitly non-atomic helper. It targets at most 32
+mutations and 512 KiB of encoded entries per chunk. Each entry still passes
+the entry limit. The success report includes acknowledged sequences and chunk
+sizes. On a later error, earlier chunks remain committed and the error
+contains their report.
 
 ## Search
 
@@ -174,15 +201,17 @@ uses a new token. Cancellation timing depends on the current work unit.
 
 ## Maintenance and errors
 
-`poll_maintenance()` performs a foreground maintenance tick and returns a
-boolean. Call it during host idle opportunities.
-`maintain_idle()` flushes, waits for eligible compaction, publishes and checks
-the resulting state, and retries obsolete-file collection. Its duration can
-be substantially longer than a poll.
+| Call | Use |
+| --- | --- |
+| `poll_maintenance(budget)` | One maintenance step between writes; returns `Idle`, `Progressed` or `Pending`. A zero budget only probes for work. |
+| `maintain_idle()` | While idle: flush, merge, publish, check, collect obsolete files, start derived cache builds. Can take much longer than a poll. |
+| `wait_for_derived_indexes()` | Wait until every run has its derived caches (tests, comparisons). |
+| `flush()` | Write the resident delta as a run now. |
+| `check_integrity()` | Full integrity pass; source bytes are never repaired. |
+| `stats()` | Counters, including derived cache bytes. |
 
-`set_revision_reclamation(false)` disables automatic revision reclamation
-for a writer session. `set_streamed_wal_layer(true)` enables the opt-in small
-WAL layer. These are runtime choices.
+Merges, revision reclamation, cache preparation and per-session switches of
+the open-time settings are in `siftwake::diag` for tests and measurements.
 
 | Error | Application response |
 | --- | --- |

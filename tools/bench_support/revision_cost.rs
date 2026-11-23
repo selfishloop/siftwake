@@ -2,6 +2,8 @@
 use super::{Engine, churn};
 use churn::{Backend, Result};
 use serde_json::{Value, json};
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use std::{
     collections::BTreeSet,
     fs,
@@ -223,7 +225,7 @@ pub fn kill(engine: &mut Engine, mode: &str, state: &str, path: &str) -> Result<
     let changes = churn::plan(&mut model, "mixed", 100, 991);
     fs::write(format!("{state}.pending"), serde_json::to_vec(&changes)?)?;
     let mut at = 0;
-    engine.0.commit_streamed(changes.iter().map(|c| {
+    engine.0.commit(changes.iter().map(|c| {
         if at==50 {churn::emit(json!({"phase":"cancel_iterator_barrier","old_sequence":model.sequence,"prior_worker":observation}));loop{std::thread::park();}}
         at+=1;churn::mutation(&mut corpus,c)
     }))?;

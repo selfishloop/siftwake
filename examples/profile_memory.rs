@@ -3,6 +3,8 @@
 #[path = "../tools/bench_support/allocation.rs"]
 mod allocation;
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Query, Range};
 
 #[global_allocator]

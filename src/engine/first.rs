@@ -2,7 +2,7 @@
 use super::*;
 use crate::CancelToken;
 use crate::segment::first::{Candidates, Verifier};
-use crate::{Count, MatchTotal, Page, SearchExecution, Sort, ValidationStatus};
+use crate::{Count, MatchTotal, Page, SearchExecution, Sort};
 use std::sync::{Condvar, Mutex, TryLockError};
 
 thread_local! {static REFERENCE_WAIT:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
@@ -39,6 +39,7 @@ impl Permits {
         crate::timing::count("first.permits_granted", n);
         Ok(Some(Self(n)))
     }
+    #[cfg(test)]
     pub(super) fn acquire(requested: usize) -> Result<Self> {
         Self::acquire_cancel(requested, None)
     }
@@ -298,7 +299,6 @@ impl Database {
             },
             sequence: self.sequence,
             hits,
-            validation: ValidationStatus::Verified,
         })
     }
     fn first_delta(
@@ -621,7 +621,6 @@ impl Database {
                         total: MatchTotal::AtLeast(q.limit),
                         sequence: self.sequence,
                         hits,
-                        validation: ValidationStatus::Verified,
                     });
                 }
             }
@@ -638,7 +637,6 @@ impl Database {
             total: MatchTotal::Exact(hits.len()),
             sequence: self.sequence,
             hits,
-            validation: ValidationStatus::Verified,
         })
     }
 
@@ -668,7 +666,6 @@ impl Database {
             },
             sequence: self.sequence,
             hits,
-            validation: ValidationStatus::Verified,
         })
     }
     // Parallel alternative uses bounded per-source prefixes. It stops local
@@ -1052,7 +1049,6 @@ impl Database {
                     total: MatchTotal::AtLeast(q.limit),
                     sequence: self.sequence,
                     hits,
-                    validation: ValidationStatus::Verified,
                 });
             }
             if let Some(item) = streams[n].next(token)? {
@@ -1063,7 +1059,6 @@ impl Database {
             total: MatchTotal::Exact(hits.len()),
             sequence: self.sequence,
             hits,
-            validation: ValidationStatus::Verified,
         })
     }
 }
@@ -1238,11 +1233,11 @@ mod tests {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
         for bucket in 0..3 {
-            db.commit(
+            db.commit_owned(
                 (0..60)
                     .filter(|n| n % 3 == bucket)
                     .map(|n| put(n, "needle fox tail"))
-                    .collect(),
+                    .collect::<Vec<_>>(),
             )
             .unwrap();
             db.flush().unwrap();
@@ -1250,7 +1245,7 @@ mod tests {
         let reader = db.snapshot_reader().unwrap();
         let old = reader.acquire().unwrap();
         db.set_streamed_wal_layer(true).unwrap();
-        db.commit_streamed([
+        db.commit([
             Ok(Mutation::Delete {
                 key: Key::new("shared", "texts", "00000"),
                 guard: Guard::Any,
@@ -1293,7 +1288,7 @@ mod tests {
     fn first_page_lower_bound_is_honest_at_exact_limit_and_rejects_pagination() {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
-        db.commit(vec![put(1, "needle")]).unwrap();
+        db.commit_owned(vec![put(1, "needle")]).unwrap();
         db.flush().unwrap();
         let mut q = Query::new("shared");
         q.text = "needle".into();
@@ -1321,7 +1316,7 @@ mod tests {
         let _exclusive = EXCLUSIVE_PERMIT_TEST.lock().unwrap();
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
-        db.commit(vec![put(1, "needle")]).unwrap();
+        db.commit_owned(vec![put(1, "needle")]).unwrap();
         db.flush().unwrap();
         let mut q = Query::new("shared");
         q.text = "needle".into();
@@ -1388,9 +1383,9 @@ mod tests {
             }
             if light {
                 db.set_streamed_wal_layer(true).unwrap();
-                db.commit_streamed([Ok(m)]).unwrap();
+                db.commit([Ok(m)]).unwrap();
             } else {
-                db.commit(vec![m]).unwrap();
+                db.commit_owned(vec![m]).unwrap();
             }
             for value in [serde_json::json!(0.0), serde_json::json!(-0.0)] {
                 let mut q = Query::new("shared");
@@ -1435,7 +1430,7 @@ mod tests {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
         let text = "abcdefghijklmnop";
-        db.commit(
+        db.commit_owned(
             (0..700)
                 .map(|id| {
                     put(
@@ -1447,7 +1442,7 @@ mod tests {
                         },
                     )
                 })
-                .collect(),
+                .collect::<Vec<_>>(),
         )
         .unwrap();
         db.flush().unwrap();
@@ -1523,17 +1518,17 @@ mod tests {
         let mut db = Database::open(&t.0).unwrap();
         let word = "abcdefghijklmnop";
         let false_positive = "abc bcd cde def efg fgh ghi hij ijk jkl klm lmn mno nop";
-        db.commit(
+        db.commit_owned(
             (0..700)
                 .map(|n| put(n, if n < 620 { false_positive } else { word }))
-                .collect(),
+                .collect::<Vec<_>>(),
         )
         .unwrap();
         db.flush().unwrap();
         let reader = db.snapshot_reader().unwrap();
         let old = reader.acquire().unwrap();
         db.set_streamed_wal_layer(true).unwrap();
-        db.commit_streamed([
+        db.commit([
             Ok(put(7, word)),
             Ok(Mutation::Delete {
                 key: Key::new("shared", "texts", "00650"),
@@ -1592,8 +1587,12 @@ mod tests {
         for light in [false, true] {
             let t = Temp::new();
             let mut db = Database::open(&t.0).unwrap();
-            db.commit((0..160).map(|id| put(id, "needle oldonly")).collect())
-                .unwrap();
+            db.commit_owned(
+                (0..160)
+                    .map(|id| put(id, "needle oldonly"))
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap();
             db.flush().unwrap();
             let reader = db.snapshot_reader().unwrap();
             let old = reader.acquire().unwrap();
@@ -1607,9 +1606,9 @@ mod tests {
             }));
             if light {
                 db.set_streamed_wal_layer(true).unwrap();
-                db.commit_streamed(changes.into_iter().map(Ok)).unwrap();
+                db.commit(changes.into_iter().map(Ok)).unwrap();
             } else {
-                db.commit(changes).unwrap();
+                db.commit_owned(changes).unwrap();
             }
             for text in ["needle", "oldonly", "freshonly", "absent"] {
                 let mut q = Query::new("shared");
@@ -1648,8 +1647,7 @@ mod tests {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
         db.set_streamed_wal_layer(true).unwrap();
-        db.commit_streamed((0..80).map(|n| Ok(put(n, "needle"))))
-            .unwrap();
+        db.commit((0..80).map(|n| Ok(put(n, "needle")))).unwrap();
         let location = db.light.values().next().unwrap().location;
         let mut file = std::fs::OpenOptions::new()
             .read(true)

@@ -167,6 +167,22 @@ impl Query {
     }
 }
 
+/// What `Database::commit` accepts per item: a `Mutation`, or a
+/// `Result<Mutation>` whose `Err` aborts the commit.
+pub trait IntoMutation {
+    fn into_mutation(self) -> crate::Result<Mutation>;
+}
+impl IntoMutation for Mutation {
+    fn into_mutation(self) -> crate::Result<Mutation> {
+        Ok(self)
+    }
+}
+impl IntoMutation for crate::Result<Mutation> {
+    fn into_mutation(self) -> crate::Result<Mutation> {
+        self
+    }
+}
+
 /// Exact when exhausted; otherwise a proved lower bound, never an estimate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -185,20 +201,12 @@ impl MatchTotal {
         matches!(self, Self::Exact(_))
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ValidationStatus {
-    Verified,
-    Pending,
-    RebuildRequired,
-}
 /// One page of results.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Page {
     pub total: MatchTotal,
     pub sequence: u64,
     pub hits: Vec<StoredDocument>,
-    pub validation: ValidationStatus,
 }
 impl Default for Page {
     fn default() -> Self {
@@ -211,7 +219,6 @@ impl Page {
             total: MatchTotal::Exact(total),
             sequence,
             hits,
-            validation: ValidationStatus::Verified,
         }
     }
 }

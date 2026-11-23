@@ -10,7 +10,7 @@ fn put(id: &str, text: &str) -> Mutation {
     }
 }
 fn tail(db: &mut Database) {
-    db.commit_streamed([
+    db.commit([
         Ok(put("a", "newmarker東京")),
         Ok(Mutation::Delete {
             key: doc("b").key,
@@ -43,7 +43,7 @@ fn oracle(db: &Database) {
 fn seed(t: &Temp) -> Database {
     let mut db = Database::open(&t.0).unwrap();
     db.set_streamed_wal_layer(true).unwrap();
-    db.commit_streamed([Ok(put("a", "oldmarker")), Ok(put("b", "oldmarker"))])
+    db.commit([Ok(put("a", "oldmarker")), Ok(put("b", "oldmarker"))])
         .unwrap();
     db
 }
@@ -56,7 +56,7 @@ fn hundred_entry_streamed_epochs_use_wal_proofs_without_resident_payloads() {
     let reader = db.snapshot_reader().unwrap();
     for revision in ["oldmarker", "newmarker東京"] {
         let seq = db
-            .commit_streamed((0..100).map(|n| Ok(put(&format!("{n:04}"), revision))))
+            .commit((0..100).map(|n| Ok(put(&format!("{n:04}"), revision))))
             .unwrap();
         let view = reader.acquire().unwrap();
         assert_eq!(view.sequence(), seq);
@@ -152,7 +152,7 @@ fn wal_prefix_install_invalidates_writer_visibility_masks() {
     check(&db, &query, 1, 2, "oldmarker");
     let reader = db.snapshot_reader().unwrap();
     let old = reader.acquire().unwrap();
-    db.commit_streamed([
+    db.commit([
         Ok(put("a", "oldmarker revised")),
         Ok(Mutation::Delete {
             key: doc("b").key,
@@ -198,7 +198,7 @@ fn global_source_pause_and_streamed_budget_cycle_witness() {
     );
     let (other_tx, other_rx) = std::sync::mpsc::channel();
     let builder = std::thread::spawn(move || {
-        let result = fallback.commit_streamed([Ok(put("other", "othermarker"))]);
+        let result = fallback.commit([Ok(put("other", "othermarker"))]);
         other_tx.send(result).unwrap();
         fallback
     });
@@ -216,7 +216,7 @@ fn global_source_pause_and_streamed_budget_cycle_witness() {
             "witness writer {:?} requests streamed budget",
             std::thread::current().id()
         );
-        let result = db.commit_streamed([Ok(put("cycle", "cyclemarker"))]);
+        let result = db.commit([Ok(put("cycle", "cyclemarker"))]);
         tx.send(result).unwrap();
         db
     });
@@ -254,7 +254,7 @@ fn local_worker_pause_does_not_block_another_database_streamed_builder() {
     pause.wait_entered();
     let (tx, rx) = std::sync::mpsc::channel();
     let builder = std::thread::spawn(move || {
-        let result = fallback.commit_streamed([Ok(put("other", "othermarker"))]);
+        let result = fallback.commit([Ok(put("other", "othermarker"))]);
         tx.send(result).unwrap();
         fallback
     });

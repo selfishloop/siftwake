@@ -117,7 +117,7 @@ fn verify_window(start: usize, end: usize, base: usize, shadow: bool) {
     if shadow {
         let mut document = doc("0001");
         document.text = "active latest".into();
-        db.commit(vec![
+        db.commit_owned(vec![
             Mutation::Put {
                 document,
                 guard: Guard::Any,

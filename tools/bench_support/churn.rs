@@ -328,7 +328,6 @@ pub trait Backend: Send {
             total: siftwake::MatchTotal::Exact(p.total),
             sequence: p.sequence,
             hits: p.hits,
-            validation: siftwake::ValidationStatus::Verified,
         })
     }
     fn query_profile_reset(&self) {}

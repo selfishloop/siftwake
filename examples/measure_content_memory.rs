@@ -8,6 +8,8 @@ mod input;
 #[global_allocator]
 static ALLOCATOR: allocation::Tracking = allocation::Tracking;
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Guard, Mutation, Query};
 use std::{
     path::Path,
@@ -91,9 +93,7 @@ fn main() -> input::Result<()> {
         let sequence = if streamed {
             #[cfg(feature = "bounded-engine")]
             {
-                db.commit_streamed(
-                    changes.map(|r| r.map_err(|e| siftwake::Error::Invalid(e.to_string()))),
-                )?
+                db.commit(changes.map(|r| r.map_err(|e| siftwake::Error::Invalid(e.to_string()))))?
             }
             #[cfg(not(feature = "bounded-engine"))]
             {

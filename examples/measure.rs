@@ -1,4 +1,6 @@
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Guard, Mutation, Query, adapters};
 use std::time::Instant;
 

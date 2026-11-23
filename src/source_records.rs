@@ -277,7 +277,7 @@ mod tests {
             fields: Default::default(),
             links: vec![],
         };
-        db.commit(vec![crate::Mutation::Put {
+        db.commit_owned(vec![crate::Mutation::Put {
             document: doc.clone(),
             guard: crate::Guard::Any,
         }])
@@ -319,7 +319,15 @@ mod tests {
         assert!(reached);
         assert_eq!(std::fs::read(map).unwrap(), prior);
         assert_eq!(std::fs::read(source).unwrap(), original);
-        let db = crate::Database::open_record_reads(&temp.0).unwrap();
+        let db = crate::Database::open_with_options(
+            &temp.0,
+            crate::Options {
+                check: crate::Check::Deferred,
+                record_reads: true,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
         assert_eq!(db.get(&key).unwrap().unwrap().document, doc);
         assert_eq!(db.pending_source_checks().unwrap(), 1);
     }

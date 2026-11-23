@@ -1,7 +1,7 @@
 #![cfg(feature = "bounded-engine")]
 use serde_json::json;
 #[allow(unused_imports)]
-use siftwake::diag::{DiagnosticSearch, DiagnosticSnapshot};
+use siftwake::diag::*;
 use siftwake::{Database, Document, Error, Guard, Key, Mutation, Query, Range};
 use std::{collections::BTreeMap, path::PathBuf};
 struct Temp(PathBuf);
@@ -63,7 +63,7 @@ fn covered_grams_preserve_unicode_mixed_terms_visibility_and_numbered_pages() {
         })
         .collect();
     let mut db = Database::open(&temp.0).unwrap();
-    db.commit_streamed(expected.iter().rev().map(|s| {
+    db.commit(expected.iter().rev().map(|s| {
         Ok(Mutation::Put {
             document: s.document.clone(),
             guard: Guard::Missing,
@@ -117,14 +117,14 @@ fn covered_grams_preserve_unicode_mixed_terms_visibility_and_numbered_pages() {
         }
     }
     check(&db, &expected);
-    db.commit_streamed([Ok(Mutation::Delete {
+    db.commit([Ok(Mutation::Delete {
         key: expected[0].document.key.clone(),
         guard: Guard::Version { version: 1 },
     })])
     .unwrap();
     expected.remove(0);
     expected[0].document.text = "the man 東京🦀".into();
-    db.commit_streamed([Ok(Mutation::Put {
+    db.commit([Ok(Mutation::Put {
         document: expected[0].document.clone(),
         guard: Guard::Version { version: 1 },
     })])
@@ -132,7 +132,17 @@ fn covered_grams_preserve_unicode_mixed_terms_visibility_and_numbered_pages() {
     expected[0].version = 3;
     check(&db, &expected);
     drop(db);
-    check(&Database::open_deferred(&temp.0).unwrap(), &expected);
+    check(
+        &Database::open_with_options(
+            &temp.0,
+            siftwake::Options {
+                check: siftwake::Check::Deferred,
+                ..siftwake::Options::default()
+            },
+        )
+        .unwrap(),
+        &expected,
+    );
 }
 
 #[test]
@@ -160,7 +170,7 @@ fn short_coverage_and_isolated_short_fallback_match_independent_oracle() {
         .collect();
     rows.sort_by(|a, b| a.document.key.cmp(&b.document.key));
     let mut db = Database::open(&temp.0).unwrap();
-    db.commit_streamed(rows.iter().rev().map(|row| {
+    db.commit(rows.iter().rev().map(|row| {
         Ok(Mutation::Put {
             document: row.document.clone(),
             guard: Guard::Missing,
@@ -224,14 +234,14 @@ fn short_coverage_and_isolated_short_fallback_match_independent_oracle() {
     check(&db, &rows);
     // Isolated 'he' still matches, although no containing trigram proves it.
     rows[1].document.text = "he 東京🦀 isolated".into();
-    db.commit_streamed([Ok(Mutation::Put {
+    db.commit([Ok(Mutation::Put {
         document: rows[1].document.clone(),
         guard: Guard::Version { version: 1 },
     })])
     .unwrap();
     rows[1].version = 2;
     check(&db, &rows);
-    db.commit_streamed([Ok(Mutation::Delete {
+    db.commit([Ok(Mutation::Delete {
         key: rows[0].document.key.clone(),
         guard: Guard::Version { version: 1 },
     })])
@@ -239,7 +249,18 @@ fn short_coverage_and_isolated_short_fallback_match_independent_oracle() {
     rows.remove(0);
     check(&db, &rows);
     drop(db);
-    check(&Database::open_record_reads(&temp.0).unwrap(), &rows);
+    check(
+        &Database::open_with_options(
+            &temp.0,
+            siftwake::Options {
+                check: siftwake::Check::Deferred,
+                record_reads: true,
+                ..siftwake::Options::default()
+            },
+        )
+        .unwrap(),
+        &rows,
+    );
 }
 
 #[test]
@@ -249,7 +270,7 @@ fn covered_query_never_accepts_corrupt_source_with_valid_index_and_address_cache
     let mut db = Database::open(&temp.0).unwrap();
     let mut value = doc(0);
     value.text = "the man".into();
-    db.commit_streamed([Ok(Mutation::Put {
+    db.commit([Ok(Mutation::Put {
         document: value,
         guard: Guard::Missing,
     })])
@@ -296,9 +317,22 @@ fn covered_query_never_accepts_corrupt_source_with_valid_index_and_address_cache
     // Each reader owns the DB lock in turn; a lock error is not corruption proof.
     for record_reads in [false, true] {
         let opened = if record_reads {
-            Database::open_record_reads(&temp.0)
+            Database::open_with_options(
+                &temp.0,
+                siftwake::Options {
+                    check: siftwake::Check::Deferred,
+                    record_reads: true,
+                    ..siftwake::Options::default()
+                },
+            )
         } else {
-            Database::open_deferred(&temp.0)
+            Database::open_with_options(
+                &temp.0,
+                siftwake::Options {
+                    check: siftwake::Check::Deferred,
+                    ..siftwake::Options::default()
+                },
+            )
         };
         match opened {
             Ok(db) => {
@@ -338,7 +372,7 @@ fn covered_queries_reject_source_or_index_changed_after_successful_warm_search()
         let mut db = Database::open(&temp.0).unwrap();
         let mut value = doc(0);
         value.text = "the man".into();
-        db.commit_streamed([Ok(Mutation::Put {
+        db.commit([Ok(Mutation::Put {
             document: value,
             guard: Guard::Missing,
         })])
@@ -396,7 +430,7 @@ fn immutable_source_lease_blocks_mutation_and_keeps_wal_writable() {
     let parent = temp.0.join("nested");
     let dir = parent.join("db");
     let mut db = Database::open(&dir).unwrap();
-    db.commit_streamed([Ok(Mutation::Put {
+    db.commit([Ok(Mutation::Put {
         document: doc(0),
         guard: Guard::Missing,
     })])
@@ -452,7 +486,7 @@ fn atomic_streamed_input_filters_delete_update_reopen_and_normal_interop() {
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
     assert_eq!(
-        db.commit_streamed((0..180).rev().map(|id| Ok(Mutation::Put {
+        db.commit((0..180).rev().map(|id| Ok(Mutation::Put {
             document: doc(id),
             guard: Guard::Missing
         })))
@@ -482,7 +516,7 @@ fn atomic_streamed_input_filters_delete_update_reopen_and_normal_interop() {
     q.linked_to = Some(Key::new("şirket", "links", "target"));
     assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 180);
     let wal_before = db.stats().unwrap().log_bytes;
-    let duplicate = db.commit_streamed([
+    let duplicate = db.commit([
         Ok(Mutation::Put {
             document: doc(999),
             guard: Guard::Missing,
@@ -493,7 +527,7 @@ fn atomic_streamed_input_filters_delete_update_reopen_and_normal_interop() {
         }),
     ]);
     assert!(matches!(duplicate, Err(Error::Invalid(_))));
-    let rejected = db.commit_streamed([
+    let rejected = db.commit([
         Ok(Mutation::Put {
             document: doc(999),
             guard: Guard::Missing,
@@ -501,7 +535,7 @@ fn atomic_streamed_input_filters_delete_update_reopen_and_normal_interop() {
         Err(Error::Invalid("input failed".into())),
     ]);
     assert!(rejected.is_err());
-    let conflict = db.commit_streamed([Ok(Mutation::Delete {
+    let conflict = db.commit([Ok(Mutation::Delete {
         key: doc(0).key,
         guard: Guard::Version { version: 77 },
     })]);
@@ -516,7 +550,7 @@ fn atomic_streamed_input_filters_delete_update_reopen_and_normal_interop() {
     let mut changed = doc(1);
     changed.text = "değişmiş İstanbul".into();
     assert_eq!(
-        db.commit_streamed([
+        db.commit([
             Ok(Mutation::Delete {
                 key: doc(0).key,
                 guard: Guard::Version { version: 1 }
@@ -555,7 +589,7 @@ fn streamed_child() {
     };
     let mode = std::env::var("FDB_STREAMED_CHILD_MODE").unwrap();
     let mut db = Database::open(path).unwrap();
-    db.commit_streamed((0..500).map(|id| {
+    db.commit((0..500).map(|id| {
         if id == 499 {
             println!("INTAKE_COMPLETE");
             std::io::stdout().flush().unwrap();
@@ -707,10 +741,10 @@ fn concurrent_streamed_child() {
                         guard: Guard::Any,
                     });
                     if worker == 0 {
-                        db.commit(changes.collect()).unwrap();
+                        db.commit(changes.collect::<Vec<_>>()).unwrap();
                         db.flush().unwrap();
                     } else {
-                        db.commit_streamed(changes.map(Ok)).unwrap();
+                        db.commit(changes.map(Ok)).unwrap();
                     }
                 }
                 db.wait_for_compaction().unwrap();

@@ -1,4 +1,6 @@
 #![cfg(feature = "bounded-engine")]
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Document, IndexCacheLayout as Layout, Key, Mutation, Query};
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -37,7 +39,7 @@ impl Temp {
             ("b", "other 東京"),
             ("c", "quixote whale"),
         ] {
-            db.commit(vec![Mutation::Put {
+            db.commit_owned(vec![Mutation::Put {
                 document: Document {
                     key: Key::new("shared", "texts", id),
                     title: "quote\" slash\\".into(),
@@ -202,9 +204,24 @@ fn native_layout_roundtrip_query_get_maintenance_and_source_bytes() {
         // opt-in APIs; strict open above uses the independently checked pages.
         for record_reads in [false, true] {
             let db = if record_reads {
-                Database::open_record_reads(&t.0).unwrap()
+                Database::open_with_options(
+                    &t.0,
+                    siftwake::Options {
+                        check: siftwake::Check::Deferred,
+                        record_reads: true,
+                        ..siftwake::Options::default()
+                    },
+                )
+                .unwrap()
             } else {
-                Database::open_deferred(&t.0).unwrap()
+                Database::open_with_options(
+                    &t.0,
+                    siftwake::Options {
+                        check: siftwake::Check::Deferred,
+                        ..siftwake::Options::default()
+                    },
+                )
+                .unwrap()
             };
             assert_eq!(
                 db.get(&Key::new("shared", "texts", "a"))
@@ -227,7 +244,7 @@ fn native_layout_roundtrip_query_get_maintenance_and_source_bytes() {
         .repack_index_cache(Layout::BinarySourceReferences)
         .unwrap();
     let mut db = Database::open(&t.0).unwrap();
-    db.commit(vec![Mutation::Delete {
+    db.commit_owned(vec![Mutation::Delete {
         key: Key::new("shared", "texts", "b"),
         guard: siftwake::Guard::Any,
     }])
@@ -281,7 +298,16 @@ fn intact_seg05_cannot_hide_corrupt_authoritative_source() {
     let mut bytes = std::fs::read(&path).unwrap();
     bytes[55] ^= 1;
     std::fs::write(&path, bytes).unwrap();
-    assert!(Database::open_strict(&t.0).is_err());
+    assert!(
+        Database::open_with_options(
+            &t.0,
+            siftwake::Options {
+                check: siftwake::Check::Strict,
+                ..siftwake::Options::default()
+            }
+        )
+        .is_err()
+    );
 }
 
 #[test]

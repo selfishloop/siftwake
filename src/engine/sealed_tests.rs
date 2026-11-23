@@ -75,7 +75,14 @@ fn snapshot(db: &Database, model: &Model) -> Vec<Vec<String>> {
 
 /// Three runs with overwrites and deletes across runs.
 fn build(dir: &Path) -> Model {
-    let mut db = Database::open_strict(dir).unwrap();
+    let mut db = Database::open_with_options(
+        dir,
+        crate::Options {
+            check: crate::Check::Strict,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
     let mut model = Model::new();
     for round in 0..3u64 {
         let mut batch = Vec::new();
@@ -97,10 +104,10 @@ fn build(dir: &Path) -> Model {
                 guard: Guard::Any,
             });
         }
-        db.commit(batch).unwrap();
+        db.commit_owned(batch).unwrap();
         db.flush().unwrap();
     }
-    db.commit(vec![Mutation::Delete {
+    db.commit_owned(vec![Mutation::Delete {
         key: Key::new("shared", "files", "deleted-2"),
         guard: Guard::Any,
     }])
@@ -133,29 +140,86 @@ fn flip(path: &Path, at: u64) {
 fn sealed_open_returns_strict_results_and_reuses_seals() {
     let dir = temp("equal");
     let model = build(&dir);
-    let strict = snapshot(&Database::open_strict(&dir).unwrap(), &model);
+    let strict = snapshot(
+        &Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+        &model,
+    );
     assert!(
         files(&dir, ".seal.idx").is_empty(),
         "strict open writes no seal"
     );
     sealed_runs();
-    let first = snapshot(&Database::open_sealed(&dir).unwrap(), &model);
+    let first = snapshot(
+        &Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Sealed,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+        &model,
+    );
     assert_eq!(first, strict);
     assert_eq!(sealed_runs(), 0, "first sealed open falls back");
     let seals = files(&dir, ".seal.idx").len();
     assert!(seals > 0, "fallback writes seals");
-    let second = snapshot(&Database::open_sealed(&dir).unwrap(), &model);
+    let second = snapshot(
+        &Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Sealed,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+        &model,
+    );
     assert_eq!(second, strict);
     assert_eq!(sealed_runs(), seals, "every sealed run opens from its seal");
     // Writes after a sealed open; strict and sealed reopen agree.
     {
-        let mut db = Database::open_sealed(&dir).unwrap();
-        db.commit(vec![put("new", "orman ışık")]).unwrap();
+        let mut db = Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Sealed,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
+        db.commit_owned(vec![put("new", "orman ışık")]).unwrap();
         db.flush().unwrap();
     }
-    let strict = snapshot(&Database::open_strict(&dir).unwrap(), &model);
+    let strict = snapshot(
+        &Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+        &model,
+    );
     sealed_runs();
-    let sealed = snapshot(&Database::open_sealed(&dir).unwrap(), &model);
+    let sealed = snapshot(
+        &Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Sealed,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+        &model,
+    );
     assert_eq!(sealed, strict);
     assert!(strict[4].contains(&"new".to_string()));
     fs::remove_dir_all(&dir).unwrap();
@@ -166,17 +230,42 @@ fn source_damage_is_found_by_the_read_not_by_the_sealed_open() {
     let dir = temp("source");
     let mut model = build(&dir);
     {
-        let mut db = Database::open_strict(&dir).unwrap();
-        db.commit(vec![put("target", "benzersizkelimeqx zafer")])
+        let mut db = Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
+        db.commit_owned(vec![put("target", "benzersizkelimeqx zafer")])
             .unwrap();
         db.flush().unwrap();
         db.compact().unwrap();
         db.wait_for_compaction().unwrap();
     }
     // Strict open reclaims the merged inputs.
-    drop(Database::open_strict(&dir).unwrap());
+    drop(
+        Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+    );
     model.insert("target".into(), "benzersizkelimeqx zafer".into());
-    drop(Database::open_sealed(&dir).unwrap());
+    drop(
+        Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Sealed,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+    );
     assert!(!files(&dir, ".seal.idx").is_empty());
     let needle = b"benzersizkelimeqx";
     let source = files(&dir, ".fdb")
@@ -196,7 +285,14 @@ fn source_damage_is_found_by_the_read_not_by_the_sealed_open() {
     flip(&source, at as u64);
 
     sealed_runs();
-    let db = Database::open_sealed(&dir).unwrap();
+    let db = Database::open_with_options(
+        &dir,
+        crate::Options {
+            check: crate::Check::Sealed,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
     assert!(sealed_runs() > 0, "sealed open does not read the source");
     let target = db.get(&Key::new("shared", "files", "target"));
     assert!(matches!(target, Err(Error::Corrupt(_))), "{target:?}");
@@ -212,7 +308,13 @@ fn source_damage_is_found_by_the_read_not_by_the_sealed_open() {
     }
     drop(db);
     assert!(matches!(
-        Database::open_strict(&dir),
+        Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            }
+        ),
         Err(Error::Corrupt(_))
     ));
     fs::remove_dir_all(&dir).unwrap();
@@ -224,7 +326,14 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
     let mut model = Model::new();
     {
         // An index of several 256 KiB check blocks.
-        let mut db = Database::open_strict(&dir).unwrap();
+        let mut db = Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
         let mut state = 0x9e37_79b9_7f4a_7c15u64;
         let mut batch = Vec::new();
         for n in 0..9000 {
@@ -243,10 +352,19 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
             model.insert(id.clone(), text.clone());
             batch.push(put(&id, &text));
         }
-        db.commit(batch).unwrap();
+        db.commit_owned(batch).unwrap();
         db.flush().unwrap();
     }
-    drop(Database::open_sealed(&dir).unwrap());
+    drop(
+        Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Sealed,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+    );
     let seals = files(&dir, ".seal.idx").len();
     let index = files(&dir, ".idx")
         .into_iter()
@@ -270,7 +388,14 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
     flip(&index, at);
 
     sealed_runs();
-    let db = Database::open_sealed(&dir).unwrap();
+    let db = Database::open_with_options(
+        &dir,
+        crate::Options {
+            check: crate::Check::Sealed,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
     assert_eq!(sealed_runs(), seals, "block damage is not read at open");
     let mut corrupt = 0;
     for (id, text) in model.iter().step_by(7) {
@@ -284,7 +409,14 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
     assert!(corrupt > 0, "a query reached the damaged block");
     drop(db);
     // Strict open rebuilds the derived index; the stale seal is replaced.
-    let strict = Database::open_strict(&dir).unwrap();
+    let strict = Database::open_with_options(
+        &dir,
+        crate::Options {
+            check: crate::Check::Strict,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
     for (id, text) in model.iter().step_by(97) {
         let word = text.split(' ').next().unwrap();
         assert!(ids(&strict, word).unwrap().contains(id));
@@ -292,7 +424,14 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
     drop(strict);
     // The rebuilt index is byte-identical, so its seal still binds it.
     sealed_runs();
-    let db = Database::open_sealed(&dir).unwrap();
+    let db = Database::open_with_options(
+        &dir,
+        crate::Options {
+            check: crate::Check::Sealed,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
     assert_eq!(sealed_runs(), seals);
     for (id, text) in model.iter().step_by(7) {
         let word = text.split(' ').next().unwrap();
@@ -306,8 +445,27 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
 fn damaged_stale_or_unknown_seals_fall_back_to_strict_open() {
     let dir = temp("fallback");
     let model = build(&dir);
-    let strict = snapshot(&Database::open_strict(&dir).unwrap(), &model);
-    drop(Database::open_sealed(&dir).unwrap());
+    let strict = snapshot(
+        &Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+        &model,
+    );
+    drop(
+        Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Sealed,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+    );
     let seals = files(&dir, ".seal.idx");
     assert!(seals.len() >= 2);
     let original: Vec<Vec<u8>> = seals.iter().map(|p| fs::read(p).unwrap()).collect();
@@ -344,7 +502,14 @@ fn damaged_stale_or_unknown_seals_fall_back_to_strict_open() {
     for (label, damage) in &cases {
         damage(&seals[0], &original[0]);
         sealed_runs();
-        let db = Database::open_sealed(&dir).unwrap();
+        let db = Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Sealed,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
         assert_eq!(snapshot(&db, &model), strict, "{label}");
         assert_eq!(
             sealed_runs(),
@@ -365,13 +530,33 @@ fn damaged_stale_or_unknown_seals_fall_back_to_strict_open() {
     }
     sealed_runs();
     assert_eq!(
-        snapshot(&Database::open_sealed(&dir).unwrap(), &model),
+        snapshot(
+            &Database::open_with_options(
+                &dir,
+                crate::Options {
+                    check: crate::Check::Sealed,
+                    ..crate::Options::default()
+                }
+            )
+            .unwrap(),
+            &model
+        ),
         strict
     );
     assert_eq!(sealed_runs(), 0, "no run opens sealed without VFY01");
     sealed_runs();
     assert_eq!(
-        snapshot(&Database::open_sealed(&dir).unwrap(), &model),
+        snapshot(
+            &Database::open_with_options(
+                &dir,
+                crate::Options {
+                    check: crate::Check::Sealed,
+                    ..crate::Options::default()
+                }
+            )
+            .unwrap(),
+            &model
+        ),
         strict
     );
     assert_eq!(sealed_runs(), seals.len());
@@ -382,7 +567,14 @@ fn damaged_stale_or_unknown_seals_fall_back_to_strict_open() {
 #[ignore = "subprocess helper, started by process_kill_during_seal_write"]
 fn seal_child() {
     let path = std::env::var_os("FDB_TEST_SEAL_ROOT").unwrap();
-    let _db = Database::open_sealed(path).unwrap();
+    let _db = Database::open_with_options(
+        path,
+        crate::Options {
+            check: crate::Check::Sealed,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
     unreachable!("the parent kills this process during the seal write");
 }
 
@@ -427,12 +619,41 @@ fn process_kill_during_seal_write_leaves_no_seal_and_a_collected_temporary() {
         files(&dir, ".seal.idx").is_empty(),
         "no seal before the rename"
     );
-    let strict = snapshot(&Database::open_strict(&dir).unwrap(), &model);
+    let strict = snapshot(
+        &Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+        &model,
+    );
     assert_eq!(temporaries(), 0, "strict open collects the temporary");
-    drop(Database::open_sealed(&dir).unwrap());
+    drop(
+        Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Sealed,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+    );
     sealed_runs();
     assert_eq!(
-        snapshot(&Database::open_sealed(&dir).unwrap(), &model),
+        snapshot(
+            &Database::open_with_options(
+                &dir,
+                crate::Options {
+                    check: crate::Check::Sealed,
+                    ..crate::Options::default()
+                }
+            )
+            .unwrap(),
+            &model
+        ),
         strict
     );
     assert!(sealed_runs() > 0);
@@ -443,7 +664,16 @@ fn process_kill_during_seal_write_leaves_no_seal_and_a_collected_temporary() {
 fn seals_of_merged_runs_are_reclaimed() {
     let dir = temp("reclaim");
     let model = build(&dir);
-    drop(Database::open_sealed(&dir).unwrap());
+    drop(
+        Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Sealed,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+    );
     let before = files(&dir, ".seal.idx");
     assert!(before.len() >= 2);
     {
@@ -453,14 +683,35 @@ fn seals_of_merged_runs_are_reclaimed() {
         // more run of the merged run's size gives an eligible group either
         // way; the texts are unchanged. maintain_idle merges it and reports
         // reclaim errors, unlike the best-effort cleanup after a publication.
-        let mut db = Database::open_strict(&dir).unwrap();
-        db.commit(model.iter().map(|(id, text)| put(id, text)).collect())
-            .unwrap();
+        let mut db = Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
+        db.commit(
+            model
+                .iter()
+                .map(|(id, text)| put(id, text))
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
         db.flush().unwrap();
         db.wait_for_compaction().unwrap();
         db.maintain_idle().unwrap();
     }
-    drop(Database::open_strict(&dir).unwrap());
+    drop(
+        Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+    );
     assert!(
         before.iter().any(|p| !p.exists()),
         "merged inputs' seals go"
@@ -470,9 +721,25 @@ fn seals_of_merged_runs_are_reclaimed() {
         .filter(|p| !p.with_extension("").with_extension("fdb").exists())
         .collect();
     assert!(orphans.is_empty(), "{orphans:?}");
-    drop(Database::open_sealed(&dir).unwrap());
+    drop(
+        Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Sealed,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+    );
     sealed_runs();
-    let db = Database::open_sealed(&dir).unwrap();
+    let db = Database::open_with_options(
+        &dir,
+        crate::Options {
+            check: crate::Check::Sealed,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
     snapshot(&db, &model);
     assert_eq!(sealed_runs(), files(&dir, ".seal.idx").len());
     drop(db);
@@ -484,7 +751,14 @@ fn maintain_idle_seals_every_live_run_and_check_integrity_writes_none() {
     let dir = temp("maintain");
     let model = build(&dir);
     {
-        let db = Database::open_strict(&dir).unwrap();
+        let db = Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
         db.check_integrity().unwrap();
     }
     assert!(
@@ -492,7 +766,14 @@ fn maintain_idle_seals_every_live_run_and_check_integrity_writes_none() {
         "check_integrity writes no seal"
     );
     let runs = {
-        let mut db = Database::open_strict(&dir).unwrap();
+        let mut db = Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
         let stats = db.maintain_idle().unwrap();
         stats.segments
     };
@@ -517,7 +798,17 @@ fn maintain_idle_seals_every_live_run_and_check_integrity_writes_none() {
     let sealed = snapshot(&db, &model);
     drop(db);
     assert_eq!(
-        snapshot(&Database::open_strict(&dir).unwrap(), &model),
+        snapshot(
+            &Database::open_with_options(
+                &dir,
+                crate::Options {
+                    check: crate::Check::Strict,
+                    ..crate::Options::default()
+                }
+            )
+            .unwrap(),
+            &model
+        ),
         sealed
     );
     fs::remove_dir_all(&dir).unwrap();

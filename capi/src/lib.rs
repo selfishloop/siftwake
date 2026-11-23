@@ -3,6 +3,8 @@
 mod batch;
 mod session;
 
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{ContentStats, Error, Key, MatchTotal, Query};
 use std::{mem, path::Path, ptr, slice, str, time::Duration};
 
@@ -263,7 +265,7 @@ pub unsafe extern "C" fn sw_content_upsert_batch(
         let mut packet = batch::Packet::parse(unsafe { input(bytes, len)? })?;
         let mut parse_error = None;
         session.write(resources, |db| {
-            let commit = db.commit_streamed(packet.by_ref().map(|row| {
+            let commit = db.commit(packet.by_ref().map(|row| {
                 row.map_err(|error| {
                     parse_error = Some(error);
                     Error::Invalid("invalid ABI batch".into())
@@ -296,7 +298,7 @@ pub unsafe extern "C" fn sw_content_upsert(
         utf8(unsafe { input(title, title_len)? })?;
         let text = utf8(unsafe { input(text, text_len)? })?;
         session.write(resources, |db| {
-            db.commit_streamed(std::iter::once(Ok(batch::put(id, mtime, size, text))))
+            db.commit(std::iter::once(Ok(batch::put(id, mtime, size, text))))
                 .map_err(|error| Failure::from(error).at(0))?;
             Ok(())
         })
@@ -314,7 +316,7 @@ pub unsafe extern "C" fn sw_content_remove_batch(handle: u64, ids: *const u64, c
         batch::count(count)?;
         let ids = unsafe { input(ids, count)? };
         session.write(resources, |db| {
-            db.commit_streamed(ids.iter().copied().map(|id| Ok(batch::delete(id))))?;
+            db.commit(ids.iter().copied().map(|id| Ok(batch::delete(id))))?;
             Ok(())
         })
     })
@@ -502,7 +504,7 @@ pub unsafe extern "C" fn sw_content_tick(handle: u64, budget_ms: u32, out: *mut 
     session::call(handle, |session, resources| {
         unsafe { reset(out)? };
         let step = session.write(resources, |db| {
-            Ok(db.maintenance_step(Duration::from_millis(budget_ms.into()))?)
+            Ok(db.poll_maintenance(Duration::from_millis(budget_ms.into()))?)
         })?;
         unsafe { out.write(step as u32) };
         Ok(())

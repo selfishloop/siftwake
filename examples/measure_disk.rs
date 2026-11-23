@@ -1,5 +1,7 @@
 //! Synthetic content benchmark; does not read either application project.
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Document, Guard, Key, Mutation, Query, Range};
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -71,7 +73,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     guard: Guard::Any,
                 }
             })
-            .collect();
+            .collect::<Vec<_>>();
         db.commit(mutations)?;
     }
     let ingest_ms = started.elapsed().as_secs_f64() * 1000.0;

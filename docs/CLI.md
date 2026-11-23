@@ -32,7 +32,8 @@ The query takes the same `sort` and `count` fields as the Rust `Query`
 for newest first). The CLI opens with default options, so `mtime` is the
 sortable field.
 
-The CLI uses the owned batch API. Streamed intake, cancellation,
+The CLI commits each request through `commit`: 1–10,000 mutations, each
+document at most 256 KiB encoded (a temporary limit). Cancellation,
 snapshot handles and the combined maintenance tick are exposed by the Rust API.
 The request enum in [main.rs](../src/main.rs) defines accepted operations.
 

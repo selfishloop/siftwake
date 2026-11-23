@@ -39,10 +39,10 @@ fn main() -> siftwake::Result<()> {
         links: Vec::new(),
     };
 
-    db.commit_streamed(std::iter::once(Ok(Mutation::Put {
+    db.commit([Mutation::Put {
         document,
         guard: Guard::Any,
-    })))?;
+    }])?;
 
     let mut query = Query::new("shared");
     query.collection = Some("documents".into());
@@ -84,13 +84,14 @@ after the return observe that commit or a later committed sequence.
 
 ## Keep maintenance progressing
 
-When an application event loop is idle, call `poll_maintenance()`. It publishes
-ready work and advances background maintenance. Use `maintain_idle()` when a
+When an application event loop is idle, call
+`poll_maintenance(Duration::from_millis(5))`. It publishes ready work and
+advances background maintenance by one step within roughly that budget. Use `maintain_idle()` when a
 synchronous drain is appropriate, such as an explicitly idle indexing phase.
 
 Background revision reclamation is enabled by default. The optional small
-streamed WAL layer is enabled with `set_streamed_wal_layer(true)` for an
-individual writer session. Review its write and maintenance tradeoffs before
+streamed WAL layer is enabled at open with
+`Options { streamed_wal_layer: true, ..Options::default() }`. Review its write and maintenance tradeoffs before
 selecting it for an application. [Engine contracts](ENGINE.md)
 
 ## CLI

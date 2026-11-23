@@ -10,6 +10,8 @@ mod matrix;
 mod reads;
 use serde::Deserialize;
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Query};
 use std::{
     io::{BufRead, Write},

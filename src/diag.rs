@@ -159,3 +159,206 @@ impl DiagnosticSnapshot for Snapshot {
         self.search_with_waits_page(q)
     }
 }
+
+/// Maintenance steps that `poll_maintenance` and `maintain_idle` combine.
+/// For tests and measurements; applications do not need them.
+pub trait DiagnosticMaintenance {
+    /// Flush, then schedule at most one bounded merge; does not wait.
+    fn compact(&mut self) -> Result<crate::Stats>;
+    fn start_compaction(&mut self) -> Result<bool>;
+    fn poll_compaction(&mut self) -> Result<bool>;
+    fn wait_for_compaction(&mut self) -> Result<bool>;
+    /// Full integrity check, then removal of obsolete engine-owned files.
+    fn reclaim_obsolete(&mut self) -> Result<crate::ReclaimStats>;
+    fn start_revision_reclamation(&mut self) -> Result<bool>;
+    fn revision_reclamation_running(&self) -> bool;
+    /// Write missing word dictionaries now; used after the next open.
+    #[cfg(feature = "word-dictionary")]
+    fn prepare_word_indexes(&mut self) -> Result<crate::WordIndexReport>;
+    fn prepare_open_checks(&self) -> Result<()>;
+    fn prepare_record_reads(&self) -> Result<()>;
+    #[cfg(feature = "bounded-engine")]
+    fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()>
+    where
+        Self: Sized;
+    /// One maintenance step without a budget; true when it made progress.
+    fn maintenance_tick(&mut self) -> Result<bool>;
+}
+
+impl DiagnosticMaintenance for Database {
+    fn compact(&mut self) -> Result<crate::Stats> {
+        Database::compact(self)
+    }
+    fn start_compaction(&mut self) -> Result<bool> {
+        Database::start_compaction(self)
+    }
+    fn poll_compaction(&mut self) -> Result<bool> {
+        Database::poll_compaction(self)
+    }
+    fn wait_for_compaction(&mut self) -> Result<bool> {
+        Database::wait_for_compaction(self)
+    }
+    fn reclaim_obsolete(&mut self) -> Result<crate::ReclaimStats> {
+        Database::reclaim_obsolete(self)
+    }
+    fn start_revision_reclamation(&mut self) -> Result<bool> {
+        Database::start_revision_reclamation(self)
+    }
+    fn revision_reclamation_running(&self) -> bool {
+        Database::revision_reclamation_running(self)
+    }
+    #[cfg(feature = "word-dictionary")]
+    fn prepare_word_indexes(&mut self) -> Result<crate::WordIndexReport> {
+        Database::prepare_word_indexes(self)
+    }
+    fn prepare_open_checks(&self) -> Result<()> {
+        Database::prepare_open_checks(self)
+    }
+    fn prepare_record_reads(&self) -> Result<()> {
+        Database::prepare_record_reads(self)
+    }
+    #[cfg(feature = "bounded-engine")]
+    fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()> {
+        Database::repack_index_cache(self, layout)
+    }
+    fn maintenance_tick(&mut self) -> Result<bool> {
+        Database::maintenance_tick(self)
+    }
+}
+
+/// Settings changed during a session. Applications set them once in
+/// `Options`; tests and measurements switch them on an open handle.
+pub trait DiagnosticSettings {
+    #[cfg(feature = "word-dictionary")]
+    fn set_derived_indexes(&mut self, enabled: bool);
+    fn set_revision_reclamation(&mut self, enabled: bool);
+    #[cfg(feature = "bounded-engine")]
+    fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()>;
+    #[cfg(feature = "experimental-wal-sync-control")]
+    fn set_wal_sync(&mut self, enabled: bool) -> Result<()>;
+    fn set_query_visibility_pruning(&mut self, enabled: bool);
+    fn set_revision_maintenance_responsive(&mut self, responsive: bool);
+}
+
+impl DiagnosticSettings for Database {
+    #[cfg(feature = "word-dictionary")]
+    fn set_derived_indexes(&mut self, enabled: bool) {
+        Database::set_derived_indexes(self, enabled)
+    }
+    fn set_revision_reclamation(&mut self, enabled: bool) {
+        Database::set_revision_reclamation(self, enabled)
+    }
+    #[cfg(feature = "bounded-engine")]
+    fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()> {
+        Database::set_streamed_wal_layer(self, enabled)
+    }
+    #[cfg(feature = "experimental-wal-sync-control")]
+    fn set_wal_sync(&mut self, enabled: bool) -> Result<()> {
+        Database::set_wal_sync(self, enabled)
+    }
+    fn set_query_visibility_pruning(&mut self, enabled: bool) {
+        Database::set_query_visibility_pruning(self, enabled)
+    }
+    fn set_revision_maintenance_responsive(&mut self, responsive: bool) {
+        Database::set_revision_maintenance_responsive(self, responsive)
+    }
+}
+
+/// Internal state for measurements: layouts, liveness, profiles, counters.
+pub trait DiagnosticInfo {
+    fn segment_liveness(&self) -> Result<Vec<crate::SegmentLiveness>>;
+    fn index_memory_layout(&self) -> Result<Vec<crate::IndexMemoryLayout>>;
+    fn pending_source_checks(&self) -> Result<usize>;
+    /// Cheap publication counters (the C ABI stats).
+    fn content_stats(&self) -> Result<crate::ContentStats>;
+    /// Publication counters with logical disk totals (scans the folder).
+    fn content_stats_detailed(&self) -> Result<crate::ContentStats>;
+    fn snapshot_publication_stats(&self) -> Option<crate::SnapshotPublication>;
+    #[cfg(feature = "bounded-engine")]
+    fn start_write_profile(&mut self, capacity: usize) -> Result<()>;
+    #[cfg(feature = "bounded-engine")]
+    fn take_write_profile(&mut self) -> Option<crate::WriteTrace>;
+    #[cfg(feature = "diagnostic-timing")]
+    fn diagnostic_run_owners(&self) -> Vec<(u64, Option<u64>)>;
+    #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+    fn diagnostic_mask_pair(&mut self, keys: &[crate::Key]) -> Result<crate::timing::mask::Sample>;
+    #[cfg(feature = "experimental-rkyv-payload")]
+    fn attach_payload_benchmark(
+        &mut self,
+        path: impl AsRef<std::path::Path>,
+        codec: crate::rkyv_payload::bench::Codec,
+    ) -> Result<u64>;
+}
+
+impl DiagnosticInfo for Database {
+    fn segment_liveness(&self) -> Result<Vec<crate::SegmentLiveness>> {
+        Database::segment_liveness(self)
+    }
+    fn index_memory_layout(&self) -> Result<Vec<crate::IndexMemoryLayout>> {
+        Database::index_memory_layout(self)
+    }
+    fn pending_source_checks(&self) -> Result<usize> {
+        Database::pending_source_checks(self)
+    }
+    fn content_stats(&self) -> Result<crate::ContentStats> {
+        Database::content_stats(self)
+    }
+    fn content_stats_detailed(&self) -> Result<crate::ContentStats> {
+        Database::content_stats_detailed(self)
+    }
+    fn snapshot_publication_stats(&self) -> Option<crate::SnapshotPublication> {
+        Database::snapshot_publication_stats(self)
+    }
+    #[cfg(feature = "bounded-engine")]
+    fn start_write_profile(&mut self, capacity: usize) -> Result<()> {
+        Database::start_write_profile(self, capacity)
+    }
+    #[cfg(feature = "bounded-engine")]
+    fn take_write_profile(&mut self) -> Option<crate::WriteTrace> {
+        Database::take_write_profile(self)
+    }
+    #[cfg(feature = "diagnostic-timing")]
+    fn diagnostic_run_owners(&self) -> Vec<(u64, Option<u64>)> {
+        Database::diagnostic_run_owners(self)
+    }
+    #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+    fn diagnostic_mask_pair(&mut self, keys: &[crate::Key]) -> Result<crate::timing::mask::Sample> {
+        Database::diagnostic_mask_pair(self, keys)
+    }
+    #[cfg(feature = "experimental-rkyv-payload")]
+    fn attach_payload_benchmark(
+        &mut self,
+        path: impl AsRef<std::path::Path>,
+        codec: crate::rkyv_payload::bench::Codec,
+    ) -> Result<u64> {
+        Database::attach_payload_benchmark(self, path, codec)
+    }
+}
+
+/// Snapshot reader counters for measurements.
+pub trait DiagnosticReader {
+    fn publication_stats(&self) -> crate::SnapshotPublication;
+    /// `acquire` with its admission wait.
+    fn acquire_timed(&self) -> Result<(Snapshot, crate::SnapshotAdmission)>;
+}
+
+impl DiagnosticReader for crate::SnapshotReader {
+    fn publication_stats(&self) -> crate::SnapshotPublication {
+        crate::SnapshotReader::publication_stats(self)
+    }
+    fn acquire_timed(&self) -> Result<(Snapshot, crate::SnapshotAdmission)> {
+        crate::SnapshotReader::acquire_timed(self)
+    }
+}
+
+/// The owned batch commit path, for measurements comparing it with the
+/// default streamed path of `Database::commit`.
+pub trait DiagnosticWrite {
+    fn commit_owned(&mut self, mutations: Vec<crate::Mutation>) -> Result<u64>;
+}
+
+impl DiagnosticWrite for Database {
+    fn commit_owned(&mut self, mutations: Vec<crate::Mutation>) -> Result<u64> {
+        Database::commit_owned(self, mutations)
+    }
+}

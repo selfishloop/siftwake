@@ -395,7 +395,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         {
             let mut db = Database::open(&dir).unwrap();
-            db.commit(vec![put("a", 5), put("b", 9), put("c", 5)])
+            db.commit_owned(vec![put("a", 5), put("b", 9), put("c", 5)])
                 .unwrap();
             db.flush().unwrap();
         }
@@ -514,7 +514,7 @@ mod field_kill_tests {
         {
             // No listed field: the child builds the field cache.
             let mut db = open_with(&dir, &[]);
-            db.commit(vec![put("a", 5), put("b", 9), put("c", 5), put("d", -1)])
+            db.commit_owned(vec![put("a", 5), put("b", 9), put("c", 5), put("d", -1)])
                 .unwrap();
             db.flush().unwrap();
             db.maintain_idle().unwrap();
@@ -622,9 +622,11 @@ mod field_kill_tests {
         {
             // Two runs, no maintenance: caches built per run, no merge.
             let mut db = open_with(&dir, &["size", "rank"]);
-            db.commit(vec![put2("a", 5, 1), put2("b", 9, 3)]).unwrap();
+            db.commit_owned(vec![put2("a", 5, 1), put2("b", 9, 3)])
+                .unwrap();
             db.flush().unwrap();
-            db.commit(vec![put2("c", 7, 2), put2("d", -1, 4)]).unwrap();
+            db.commit_owned(vec![put2("c", 7, 2), put2("d", -1, 4)])
+                .unwrap();
             db.flush().unwrap();
             db.wait_for_derived_indexes().unwrap();
             assert_eq!(by(&db, "size").unwrap(), vec!["b", "c", "a", "d"]);

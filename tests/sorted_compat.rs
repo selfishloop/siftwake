@@ -2,6 +2,8 @@
 //! build with it: it opens, writes, merges and reclaims without errors,
 //! never reads them, and leaves the caches of live runs in place.
 #![cfg(all(feature = "bounded-engine", not(feature = "sorted-fields")))]
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Document, Guard, Key, Mutation, Query};
 use std::collections::BTreeMap;
 use std::fs;
@@ -63,7 +65,7 @@ fn field_caches_from_a_newer_build_are_left_alone_and_reclaimed_with_their_runs(
             db.commit(
                 (0..40)
                     .map(|n| put(&format!("{round}-{n:03}"), "kartal zeytin"))
-                    .collect(),
+                    .collect::<Vec<_>>(),
             )
             .unwrap();
             db.flush().unwrap();
@@ -81,14 +83,25 @@ fn field_caches_from_a_newer_build_are_left_alone_and_reclaimed_with_their_runs(
     }
     let mut db = Database::open(&t.0).unwrap();
     assert_eq!(total(&db, "kartal"), 120);
-    db.commit((0..10).map(|n| put(&format!("x-{n}"), "kartal")).collect())
-        .unwrap();
+    db.commit(
+        (0..10)
+            .map(|n| put(&format!("x-{n}"), "kartal"))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
     db.flush().unwrap();
     db.compact().unwrap();
     db.wait_for_compaction().unwrap();
     db.maintain_idle().unwrap();
     drop(db);
-    let db = Database::open_strict(&t.0).unwrap();
+    let db = Database::open_with_options(
+        &t.0,
+        siftwake::Options {
+            check: siftwake::Check::Strict,
+            ..siftwake::Options::default()
+        },
+    )
+    .unwrap();
     assert_eq!(total(&db, "kartal"), 130);
     db.check_integrity().unwrap();
     // A cache stays while its run is live and goes with the run.

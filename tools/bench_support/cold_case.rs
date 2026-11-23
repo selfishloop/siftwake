@@ -2,7 +2,7 @@
 use super::churn::{self, Corpus, Model, Result};
 use serde::Deserialize;
 use serde_json::json;
-use siftwake::{Key, MatchTotal, Page, Query, StoredDocument, ValidationStatus};
+use siftwake::{Key, MatchTotal, Page, Query, StoredDocument};
 use std::{
     fs,
     time::{Instant, SystemTime, UNIX_EPOCH},
@@ -24,7 +24,6 @@ struct Expected {
 
 fn check(page: &Page, expected: &Expected, sequence: u64) -> Result<()> {
     assert_eq!(page.sequence, sequence);
-    assert_eq!(page.validation, ValidationStatus::Verified);
     assert_eq!(page.hits.len(), expected.returned);
     match page.total {
         MatchTotal::Exact(n) => assert_eq!(n, expected.oracle_df),

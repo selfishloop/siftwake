@@ -102,7 +102,7 @@ impl Database {
 
     /// Run at most one maintenance step. Zero budget only probes for work.
     /// The budget is soft once an I/O or publication step starts.
-    pub fn maintenance_step(&mut self, budget: Duration) -> Result<MaintenanceStep> {
+    pub fn poll_maintenance(&mut self, budget: Duration) -> Result<MaintenanceStep> {
         self.healthy()?;
         let start = Instant::now();
         if budget.is_zero() {
@@ -112,7 +112,7 @@ impl Database {
                 MaintenanceStep::Idle
             });
         }
-        let progressed = self.poll_maintenance()?;
+        let progressed = self.maintenance_tick()?;
         let pending = if progressed && start.elapsed() < budget {
             return Ok(MaintenanceStep::Progressed);
         } else {
@@ -128,7 +128,7 @@ impl Database {
     }
 
     /// Cheap publication counters. Disk totals are absent until explicitly scanned.
-    pub fn content_stats(&self) -> Result<ContentStats> {
+    pub(crate) fn content_stats(&self) -> Result<ContentStats> {
         self.healthy()?;
         let pending = self.background_revision.pending();
         let cleanup = self.background_revision.cleanup_pending();
@@ -165,7 +165,7 @@ impl Database {
 
     /// Scan payload lengths and owned file metadata. Disk byte fields become
     /// unknown when concurrent maintenance changes the sampled inventory.
-    pub fn content_stats_detailed(&self) -> Result<ContentStats> {
+    pub(crate) fn content_stats_detailed(&self) -> Result<ContentStats> {
         let mut stats = self.content_stats()?;
         let mut live_payload = self.delta_bytes as u64;
         self.scan_visible(|_, bytes| {

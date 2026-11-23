@@ -1,6 +1,6 @@
 use serde_json::json;
 #[allow(unused_imports)]
-use siftwake::diag::{DiagnosticSearch, DiagnosticSnapshot};
+use siftwake::diag::*;
 use siftwake::{Database, Document, Error, Guard, Key, Mutation, Options, Query, Range};
 use std::collections::BTreeMap;
 use std::fs;
@@ -65,7 +65,7 @@ fn put(d: Document) -> Mutation {
 fn checkpoint_evicts_content_and_postings_from_resident_state() {
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
-    db.commit(vec![put(doc("a", &"teknoloji ".repeat(100_000)))])
+    db.commit_owned(vec![put(doc("a", &"teknoloji ".repeat(100_000)))])
         .unwrap();
     assert!(db.stats().unwrap().resident_text_bytes > 1_000_000);
     db.compact().unwrap();
@@ -201,11 +201,11 @@ fn automatic_maintenance_preserves_guards_and_does_not_run_for_rejected_batch() 
     let temp = Temp::new();
     let options = Options::with_delta_limits(2, 16 * 1024 * 1024);
     let mut db = Database::open_with_options(&temp.0, options).unwrap();
-    db.commit(vec![put(doc("a", "a")), put(doc("b", "b"))])
+    db.commit_owned(vec![put(doc("a", "a")), put(doc("b", "b"))])
         .unwrap();
     let generation = db.stats().unwrap().generation;
     assert!(matches!(
-        db.commit(vec![Mutation::Delete {
+        db.commit_owned(vec![Mutation::Delete {
             key: doc("a", "").key,
             guard: Guard::Version { version: 9 }
         }]),
@@ -213,7 +213,7 @@ fn automatic_maintenance_preserves_guards_and_does_not_run_for_rejected_batch() 
     ));
     assert_eq!(db.stats().unwrap().generation, generation);
     assert_eq!(
-        db.commit(vec![Mutation::Put {
+        db.commit_owned(vec![Mutation::Put {
             document: doc("a", "updated"),
             guard: Guard::Version { version: 1 }
         }])
@@ -228,7 +228,7 @@ fn automatic_maintenance_preserves_guards_and_does_not_run_for_rejected_batch() 
     assert_eq!(db.get(&doc("b", "").key).unwrap().unwrap().version, 1);
     let before = db.stats().unwrap().log_bytes;
     assert!(matches!(
-        db.commit(vec![Mutation::Put {
+        db.commit_owned(vec![Mutation::Put {
             document: doc("b", "bad"),
             guard: Guard::Missing
         }]),
@@ -319,13 +319,13 @@ fn delta_byte_watermark_bounds_resident_long_content_after_next_write() {
     let temp = Temp::new();
     let mut db =
         Database::open_with_options(&temp.0, Options::with_delta_limits(1000, 4096)).unwrap();
-    db.commit(vec![put(doc("a", &"metin ".repeat(1000)))])
+    db.commit_owned(vec![put(doc("a", &"metin ".repeat(1000)))])
         .unwrap();
     assert_eq!(
         db.stats().unwrap().resident_documents,
         usize::from(!cfg!(feature = "experimental-wal-delta"))
     );
-    db.commit(vec![put(doc("b", "next"))]).unwrap();
+    db.commit_owned(vec![put(doc("b", "next"))]).unwrap();
     assert_eq!(
         db.stats().unwrap().resident_documents,
         usize::from(!cfg!(feature = "experimental-wal-delta"))
@@ -346,10 +346,10 @@ fn delta_byte_watermark_bounds_resident_long_content_after_next_write() {
 fn postings_cross_block_boundaries_without_losing_page_entries() {
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
-    db.commit(
+    db.commit_owned(
         (0..2500)
             .map(|n| put(doc(&format!("{n:05}"), "ortak teknoloji")))
-            .collect(),
+            .collect::<Vec<_>>(),
     )
     .unwrap();
     db.compact().unwrap();
@@ -427,8 +427,102 @@ fn v01_checkpoint_fixture_opens_without_rewriting_authoritative_bytes() {
     assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
 }
 
+/// Streamed commits: each large commit is its own published run.
+#[cfg(feature = "bounded-engine")]
 #[test]
 fn killing_compaction_before_publication_preserves_acknowledged_data() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    let temp = Temp::new();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_siftwake"))
+        .arg(&temp.0)
+        .arg("--stdio")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input = child.stdin.as_mut().unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    // Two large commits: each becomes its own published run, under the
+    // 256 KiB per-document limit, so the merge has real work to do.
+    for round in 0..2 {
+        let mutations: Vec<_> = (0..8)
+            .map(|n| put(doc(&(round * 8 + n).to_string(), &"x".repeat(200_000))))
+            .collect();
+        writeln!(input, "{}", json!({"op":"commit", "mutations":mutations})).unwrap();
+        input.flush().unwrap();
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&line).unwrap()["ok"],
+            true
+        );
+    }
+    let files = |suffix: &str| -> std::collections::BTreeMap<String, Vec<u8>> {
+        fs::read_dir(&temp.0)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.to_str().unwrap().ends_with(suffix))
+            .map(|p| {
+                (
+                    p.file_name().unwrap().to_str().unwrap().to_owned(),
+                    fs::read(&p).unwrap(),
+                )
+            })
+            .collect()
+    };
+    let published = files(".fdb");
+    let ready = files(".ready");
+    assert_eq!(
+        published.keys().filter(|n| n.starts_with("run-")).count(),
+        2
+    );
+    writeln!(input, "{{\"op\":\"compact\"}}").unwrap();
+    input.flush().unwrap();
+    // Kill as soon as the merge output appears, before it is published.
+    let started = Instant::now();
+    while files(".fdb").keys().all(|n| published.contains_key(n)) {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "compaction did not start"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(
+        files(".ready").keys().collect::<Vec<_>>(),
+        ready.keys().collect::<Vec<_>>()
+    );
+    for (name, bytes) in &published {
+        assert_eq!(
+            &fs::read(temp.0.join(name)).unwrap(),
+            bytes,
+            "{name} changed"
+        );
+    }
+    let db = Database::open(&temp.0).unwrap();
+    assert_eq!(db.stats().unwrap().documents, 16);
+    assert_eq!(db.stats().unwrap().sequence, 2);
+    for id in 0..16 {
+        assert_eq!(
+            db.get(&doc(&id.to_string(), "").key)
+                .unwrap()
+                .unwrap()
+                .document
+                .text
+                .len(),
+            200_000
+        );
+    }
+}
+
+/// The owned commit of builds without `bounded-engine` keeps the batch in
+/// the WAL until compaction flushes it.
+#[cfg(not(feature = "bounded-engine"))]
+#[test]
+fn killing_owned_compaction_before_publication_preserves_acknowledged_data() {
     use std::io::{BufRead, BufReader, Write};
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};

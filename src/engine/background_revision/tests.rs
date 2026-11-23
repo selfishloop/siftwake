@@ -13,7 +13,7 @@ fn put(id: usize, marker: &str) -> Mutation {
 
 fn prepared(t: &Temp) -> Database {
     let mut db = Database::open(&t.0).unwrap();
-    db.commit((0..160).map(|n| put(n, "before")).collect())
+    db.commit_owned((0..160).map(|n| put(n, "before")).collect::<Vec<_>>())
         .unwrap();
     db.flush().unwrap();
     let mut changes: Vec<_> = (0..80).map(|n| put(n, "after")).collect();
@@ -21,7 +21,7 @@ fn prepared(t: &Temp) -> Database {
         key: doc("0080").key,
         guard: Guard::Any,
     });
-    db.commit(changes).unwrap();
+    db.commit_owned(changes).unwrap();
     db.flush().unwrap();
     db
 }
@@ -43,15 +43,15 @@ fn default_write_schedules_revision_and_never_joins_a_paused_worker() {
     let old = reader.acquire().unwrap();
     let old_path = db.runs[0].source.path(&t.0, "fdb");
     let pause = test_jobs::pause_revision(&t.0);
-    let sequence = db.commit(vec![put(0, "newest")]).unwrap();
+    let sequence = db.commit_owned(vec![put(0, "newest")]).unwrap();
     pause.wait_entered();
     assert!(db.revision_reclamation_running());
     let (send, receive) = std::sync::mpsc::channel();
     let writer = std::thread::spawn(move || {
         #[cfg(feature = "bounded-engine")]
-        let result = db.commit_streamed((200..329).map(|id| Ok(put(id, "appended"))));
+        let result = db.commit((200..329).map(|id| Ok(put(id, "appended"))));
         #[cfg(not(feature = "bounded-engine"))]
-        let result = db.commit(vec![put(200, "appended")]);
+        let result = db.commit_owned(vec![put(200, "appended")]);
         send.send(result).unwrap();
         db
     });
@@ -84,7 +84,7 @@ fn finished_revision_is_published_only_for_the_captured_prefix() {
     for replace in [false, true] {
         let t = Temp::new();
         let mut db = prepared(&t);
-        assert!(db.poll_maintenance().unwrap());
+        assert!(db.maintenance_tick().unwrap());
         wait_ready(&db);
         if replace {
             assert!(db.start_normal_compaction(false).unwrap());
@@ -93,7 +93,7 @@ fn finished_revision_is_published_only_for_the_captured_prefix() {
         let before = db.descriptors();
         assert_eq!(db.finish_background_revision(false).unwrap(), !replace);
         assert_eq!(db.descriptors() == before, replace);
-        assert!(db.poll_maintenance().unwrap());
+        assert!(db.maintenance_tick().unwrap());
         db.check_integrity().unwrap();
     }
 }
@@ -102,17 +102,17 @@ fn finished_revision_is_published_only_for_the_captured_prefix() {
 fn disabling_default_reclaim_discards_even_a_finished_rewrite() {
     let t = Temp::new();
     let mut db = prepared(&t);
-    assert!(db.poll_maintenance().unwrap());
+    assert!(db.maintenance_tick().unwrap());
     wait_ready(&db);
     let before = db.descriptors();
     db.set_revision_reclamation(false);
     assert!(!db.wait_for_compaction().unwrap());
     assert_eq!(db.descriptors(), before);
-    db.commit(vec![put(200, "disabled")]).unwrap();
+    db.commit_owned(vec![put(200, "disabled")]).unwrap();
     assert!(!db.background_revision.pending());
     db.set_revision_reclamation(true);
-    assert!(db.poll_maintenance().unwrap()); // deferred file collection
-    assert!(db.poll_maintenance().unwrap()); // new plan
+    assert!(db.maintenance_tick().unwrap()); // deferred file collection
+    assert!(db.maintenance_tick().unwrap()); // new plan
     assert!(db.wait_for_compaction().unwrap());
 }
 
@@ -121,7 +121,7 @@ fn disabling_default_reclaim_discards_even_a_finished_rewrite() {
 fn unpublished_output_child() {
     let dir = PathBuf::from(std::env::var_os("FDB_BG_CRASH_TEST_DIR").unwrap());
     let mut db = Database::open(&dir).unwrap();
-    assert!(db.poll_maintenance().unwrap());
+    assert!(db.maintenance_tick().unwrap());
     wait_ready(&db);
     let pending = db.background_revision.job.as_ref().unwrap();
     let name = format!("run-{:016x}.fdb", pending.id);

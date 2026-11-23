@@ -155,7 +155,7 @@ fn seed(arm: Arm, path: &Path) -> Result<()> {
             let mut db = Database::open(path)?;
             for first in (0..N).step_by(BATCH) {
                 let at = Instant::now();
-                db.commit_streamed((first..first + BATCH).map(|id| {
+                db.commit((first..first + BATCH).map(|id| {
                     original(&mut corpus, id)
                         .map(|document| Mutation::Put {
                             document,
@@ -397,7 +397,7 @@ impl Writer {
     fn replace(&mut self, id: usize, document: Document, version: u64) -> Result<()> {
         match self {
             Self::Fdb(db, _) => {
-                db.commit_streamed(std::iter::once(Ok(Mutation::Put {
+                db.commit(std::iter::once(Ok(Mutation::Put {
                     document,
                     guard: Guard::Version { version },
                 })))?;

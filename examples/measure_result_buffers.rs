@@ -17,6 +17,8 @@ use serde::Deserialize;
 use serde_json::json;
 #[cfg(feature = "bounded-engine")]
 use siftwake::diag::DiagnosticSearch;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Page, Query};
 use std::{
     io::{BufRead, Write},

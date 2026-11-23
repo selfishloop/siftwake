@@ -1,6 +1,8 @@
 //! Experimental word dictionary: same results as the trigram path and a
 //! brute-force model, and a damaged or stale cache never changes results.
 #![cfg(feature = "word-dictionary")]
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Document, Error, Guard, Key, Mutation, Query};
 use std::collections::BTreeMap;
 use std::fs;
@@ -172,7 +174,7 @@ fn populate(dir: &Path, seed: u64) -> Model {
             };
             last.insert(k, m);
         }
-        db.commit(last.into_values().collect()).unwrap();
+        db.commit(last.into_values().collect::<Vec<_>>()).unwrap();
         db.flush().unwrap();
     }
     model
@@ -248,7 +250,7 @@ fn dictionary_results_equal_trigram_path_and_brute_force() {
         let t = Temp::new();
         let model = populate(&t.0, seed);
         let mut db = Database::open(&t.0).unwrap();
-        assert_eq!(db.word_index_bytes(), 0);
+        assert_eq!(db.stats().unwrap().word_index_bytes, 0);
         let baseline = answers(&db);
         for (n, q) in QUERIES.iter().enumerate() {
             let want = expected(&model, q);
@@ -269,15 +271,15 @@ fn dictionary_results_equal_trigram_path_and_brute_force() {
         assert_eq!(report.ready_after_reopen, report.runs);
         assert_eq!(report.attached, 0);
         // This handle keeps its trigram choice.
-        assert_eq!(db.word_index_bytes(), 0);
+        assert_eq!(db.stats().unwrap().word_index_bytes, 0);
         assert_eq!(answers(&db), baseline);
         drop(db);
 
         let mut db = Database::open(&t.0).unwrap();
-        assert!(db.word_index_bytes() > 0);
+        assert!(db.stats().unwrap().word_index_bytes > 0);
         assert_eq!(answers(&db), baseline, "seed {seed}");
         // Unflushed delta rows still go through normal verification.
-        db.commit(vec![put(
+        db.commit_owned(vec![put(
             "9999",
             "yeni".into(),
             "kendisine çıkacağını ışık".into(),
@@ -365,12 +367,12 @@ fn damaged_stale_or_truncated_dictionary_never_changes_results() {
         fs::remove_file(path).unwrap();
     }
     let mut db = Database::open(&t.0).unwrap();
-    assert_eq!(db.word_index_bytes(), 0);
+    assert_eq!(db.stats().unwrap().word_index_bytes, 0);
     assert_eq!(answers(&db), baseline);
     db.prepare_word_indexes().unwrap();
     drop(db);
     let db = Database::open(&t.0).unwrap();
-    assert!(db.word_index_bytes() > 0);
+    assert!(db.stats().unwrap().word_index_bytes > 0);
     assert_eq!(answers(&db), baseline);
 }
 
@@ -383,7 +385,7 @@ fn compaction_drops_dictionaries_of_retired_runs_and_results_stay_equal() {
     db.prepare_word_indexes().unwrap();
     drop(db);
     let mut db = Database::open(&t.0).unwrap();
-    assert!(db.word_index_bytes() > 0);
+    assert!(db.stats().unwrap().word_index_bytes > 0);
     db.compact().unwrap();
     db.maintain_idle().unwrap();
     assert_eq!(answers(&db), baseline);
@@ -440,7 +442,7 @@ fn cost_rule_uses_dictionary_for_exact_and_trigram_for_cheap_first_pages() {
     assert!(damaged >= 2, "test layout needs several record blocks");
     fs::write(&files[0], bytes).unwrap();
     let db = Database::open(&t.0).unwrap();
-    assert!(db.word_index_bytes() > 0);
+    assert!(db.stats().unwrap().word_index_bytes > 0);
     // Counting every match reads token records: dictionary chosen.
     assert!(matches!(
         db.search(&exact_count(&query("zqx", 500))),
@@ -476,7 +478,7 @@ fn unknown_dictionary_version_is_ignored() {
         fs::write(path, bytes).unwrap();
     }
     let mut db = Database::open(&t.0).unwrap();
-    assert_eq!(db.word_index_bytes(), 0);
+    assert_eq!(db.stats().unwrap().word_index_bytes, 0);
     assert_eq!(answers(&db), baseline);
     // Rebuilding replaces each stale file with the current version.
     let report = db.prepare_word_indexes().unwrap();
@@ -486,7 +488,7 @@ fn unknown_dictionary_version_is_ignored() {
         assert_eq!(&fs::read(path).unwrap()[..8], b"SWWRD002");
     }
     let db = Database::open(&t.0).unwrap();
-    assert!(db.word_index_bytes() > 0);
+    assert!(db.stats().unwrap().word_index_bytes > 0);
     assert_eq!(answers(&db), baseline);
 }
 

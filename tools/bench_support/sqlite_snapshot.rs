@@ -81,7 +81,6 @@ impl View for SqlView {
             },
             sequence: self.seq,
             hits: p.hits,
-            validation: siftwake::ValidationStatus::Verified,
         })
     }
     fn sequence(&self) -> u64 {

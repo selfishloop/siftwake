@@ -2,6 +2,8 @@
 use super::{Engine, churn};
 use churn::{Backend, Result};
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use std::time::{Duration, Instant};
 pub fn run(engine: &mut Engine, state: &str) -> Result<()> {
     let mut corpus = churn::Corpus::open()?;
@@ -67,7 +69,7 @@ pub fn chunks(engine: &mut Engine, state: &str) -> Result<()> {
     let error = atomic.unwrap_err().to_string();
     churn::verify_all(engine, &mut corpus, &model)?;
     let at = Instant::now();
-    let report = engine.0.commit_streamed_chunks(
+    let report = engine.0.commit_chunked(
         changes
             .iter()
             .map(|change| churn::mutation(&mut corpus, change)),

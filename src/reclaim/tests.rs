@@ -64,7 +64,7 @@ fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 fn seed(t: &Temp) -> Database {
     let mut db = Database::open(&t.0).unwrap();
     for id in ["a", "b"] {
-        db.commit(vec![put(id)]).unwrap();
+        db.commit_owned(vec![put(id)]).unwrap();
         db.flush().unwrap();
     }
     db
@@ -119,19 +119,19 @@ fn dirty_open_scavenges_before_recovery_flush_can_start_a_live_merge() {
     let mut db = Database::open(&t.0).unwrap();
     let mut next = 0;
     for count in [1, 2, 4] {
-        db.commit(
+        db.commit_owned(
             (0..count)
                 .map(|_| {
                     let mutation = put(&format!("{next:03}"));
                     next += 1;
                     mutation
                 })
-                .collect(),
+                .collect::<Vec<_>>(),
         )
         .unwrap();
         db.flush().unwrap();
     }
-    db.commit(vec![put("last")]).unwrap();
+    db.commit_owned(vec![put("last")]).unwrap();
     drop(db);
     let scratch = t.0.join("run-0000000000000001.build-999-123-0-records");
     fs::write(&scratch, b"abandoned prior builder").unwrap();
@@ -239,7 +239,14 @@ fn interruption_after_each_unlink_is_safe_and_retryable() {
         );
         // The strict open retries reclaim; the default sealed open leaves it
         // to the next publication.
-        db = Database::open_strict(&t.0).unwrap();
+        db = Database::open_with_options(
+            &t.0,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
         assert_eq!(db.get(&doc("a").key).unwrap().unwrap().document, doc("a"));
         db.check_integrity().unwrap();
         drop(db);
@@ -267,7 +274,16 @@ fn corrupt_latest_marker_or_source_prevents_any_reclamation() {
         }] {
             fs::write(&path, broken).unwrap();
             let before = snapshot(&t.0);
-            assert!(Database::open_strict(&t.0).is_err());
+            assert!(
+                Database::open_with_options(
+                    &t.0,
+                    crate::Options {
+                        check: crate::Check::Strict,
+                        ..crate::Options::default()
+                    }
+                )
+                .is_err()
+            );
             assert_eq!(snapshot(&t.0), before);
         }
         fs::write(&path, &good).unwrap();
@@ -314,7 +330,14 @@ fn deferred_open_preserves_old_files_until_explicit_full_check() {
     let db = seed(&t);
     drop(db);
     garbage(&t.0);
-    let mut db = Database::open_deferred(&t.0).unwrap();
+    let mut db = Database::open_with_options(
+        &t.0,
+        crate::Options {
+            check: crate::Check::Deferred,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
     assert!(t.0.join("generation-0000000000000001.fdb").exists());
     let stats = db.reclaim_obsolete().unwrap();
     assert_eq!(stats.removed_files, 6);
@@ -325,10 +348,17 @@ fn deferred_open_preserves_old_files_until_explicit_full_check() {
 #[ignore = "subprocess helper for reclaim process kill"]
 fn reclaim_child() {
     let path = std::env::var_os("FDB_TEST_RECLAIM_ROOT").unwrap();
-    let mut db = Database::open_deferred(path).unwrap();
+    let mut db = Database::open_with_options(
+        path,
+        crate::Options {
+            check: crate::Check::Deferred,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
     db.set_revision_reclamation(false); // Isolate cleanup after normal publication.
     if std::env::var_os("FDB_TEST_RECLAIM_FLUSH").is_some() {
-        db.commit(vec![put("c")]).unwrap();
+        db.commit_owned(vec![put("c")]).unwrap();
         db.flush().unwrap();
     } else {
         db.reclaim_obsolete().unwrap();
@@ -366,7 +396,14 @@ fn kill_during_marker_and_data_phases_keeps_current_sources_byte_equal() {
         child.wait().unwrap();
         assert!(reached, "{stage}");
         fs::remove_file(marker).unwrap();
-        let db = Database::open_strict(&t.0).unwrap();
+        let db = Database::open_with_options(
+            &t.0,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
         db.check_integrity().unwrap();
         assert_eq!(db.stats().unwrap().documents, 2);
         drop(db);

@@ -15,7 +15,7 @@ fn q(text: &str) -> Query {
 }
 fn seeded(t: &Temp) -> Database {
     let mut db = Database::open(&t.0).unwrap();
-    db.commit((0..80).map(|id| put(id, "old")).collect())
+    db.commit_owned((0..80).map(|id| put(id, "old")).collect::<Vec<_>>())
         .unwrap();
     db.flush().unwrap();
     db
@@ -29,7 +29,7 @@ fn owned_delta_snapshots_are_atomic_and_stay_at_their_commit_boundary() {
     let mut db = seeded(&t);
     let reader = db.snapshot_reader().unwrap();
     let old = reader.acquire().unwrap();
-    db.commit(vec![
+    db.commit_owned(vec![
         put(0, "new"),
         Mutation::Delete {
             key: doc("0001").key,
@@ -89,7 +89,7 @@ fn lazy_sparse_mask_after_budget_miss_does_not_claim_wal_shadow_coverage() {
     let t = Temp::new();
     let mut db = seeded(&t);
     let reader = db.snapshot_reader().unwrap();
-    db.commit(vec![put(0, "new")]).unwrap();
+    db.commit_owned(vec![put(0, "new")]).unwrap();
     let view = reader.acquire().unwrap();
     {
         // Simulate a snapshot run omitted by the bounded dense-mask cache.
@@ -111,7 +111,7 @@ fn lazy_sparse_mask_after_budget_miss_does_not_claim_wal_shadow_coverage() {
             .count(),
         79
     );
-    db.commit(vec![put(1, "new")]).unwrap();
+    db.commit_owned(vec![put(1, "new")]).unwrap();
     assert_eq!(
         reader
             .acquire()
@@ -152,8 +152,12 @@ fn four_readers_observe_whole_update_insert_delete_epochs() {
     }
     let t = Temp::new();
     let mut db = Database::open(&t.0).unwrap();
-    db.commit((0..8).map(|id| put(id, "epoch0000000001")).collect())
-        .unwrap();
+    db.commit(
+        (0..8)
+            .map(|id| put(id, "epoch0000000001"))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
     let reader = db.snapshot_reader().unwrap();
     let barrier = Arc::new(std::sync::Barrier::new(5));
     let readers: Vec<_> = (0..4)
@@ -188,8 +192,8 @@ fn four_readers_observe_whole_update_insert_delete_epochs() {
                     put(id, &format!("epoch{sequence:010}"))
                 }
             })
-            .collect();
-        assert_eq!(db.commit(mutations).unwrap(), sequence);
+            .collect::<Vec<_>>();
+        assert_eq!(db.commit_owned(mutations).unwrap(), sequence);
         barrier.wait();
     }
     for reader in readers {
@@ -204,7 +208,7 @@ fn last_reader_unpins_old_segment_and_active_wal_without_another_write() {
     let wal = manifest::path(&t.0, db.active.id, "fdb");
     let reader = db.snapshot_reader().unwrap();
     let old = reader.acquire().unwrap();
-    db.commit((0..80).map(|id| put(id, "new")).collect())
+    db.commit_owned((0..80).map(|id| put(id, "new")).collect::<Vec<_>>())
         .unwrap();
     db.flush().unwrap();
     assert!(db.start_revision_reclamation().unwrap());
@@ -240,7 +244,7 @@ fn simultaneous_final_releases_report_cleanup_exactly_once() {
     let reader = db.snapshot_reader().unwrap();
     let first = reader.acquire().unwrap();
     let second = first.clone();
-    db.commit((0..80).map(|id| put(id, "new")).collect())
+    db.commit_owned((0..80).map(|id| put(id, "new")).collect::<Vec<_>>())
         .unwrap();
     db.flush().unwrap();
     assert!(db.start_revision_reclamation().unwrap());
@@ -290,7 +294,7 @@ fn last_reader_cleanup_rejects_a_changed_authoritative_root() {
     let path = db.runs[0].source.path(&t.0, "fdb");
     let reader = db.snapshot_reader().unwrap();
     let old = reader.acquire().unwrap();
-    db.commit((0..80).map(|id| put(id, "new")).collect())
+    db.commit_owned((0..80).map(|id| put(id, "new")).collect::<Vec<_>>())
         .unwrap();
     db.flush().unwrap();
     assert!(db.start_revision_reclamation().unwrap());
@@ -314,7 +318,7 @@ fn rejected_stream_does_not_publish_a_partial_view() {
     let mut db = seeded(&t);
     let reader = db.snapshot_reader().unwrap();
     let before = reader.acquire().unwrap().sequence();
-    let result = db.commit_streamed((0..80).map(|id| {
+    let result = db.commit((0..80).map(|id| {
         if id == 40 {
             Err(Error::Invalid("rejected input".into()))
         } else {
@@ -340,8 +344,7 @@ fn rejected_stream_does_not_publish_a_partial_view() {
             .count(),
         0
     );
-    db.commit_streamed((0..80).map(|id| Ok(put(id, "new"))))
-        .unwrap();
+    db.commit((0..80).map(|id| Ok(put(id, "new")))).unwrap();
     assert_eq!(
         snapshot
             .search(&crate::model::exact_count(&q("old")))
@@ -371,7 +374,7 @@ fn paused_stream_never_publishes_half_of_a_group() {
     let (go_tx, go_rx) = std::sync::mpsc::channel();
     let writer = std::thread::spawn(move || {
         let seq = db
-            .commit_streamed((0..80).map(|id| {
+            .commit((0..80).map(|id| {
                 if id == 40 {
                     ready_tx.send(()).unwrap();
                     go_rx.recv().unwrap();
@@ -429,7 +432,7 @@ fn writer_cancels_rewrite_while_snapshot_keeps_old_source_pinned() {
     let path = db.runs[0].source.path(&t.0, "fdb");
     let reader = db.snapshot_reader().unwrap();
     let old = reader.acquire().unwrap();
-    db.commit((0..40).map(|id| put(id, "new")).collect())
+    db.commit_owned((0..40).map(|id| put(id, "new")).collect::<Vec<_>>())
         .unwrap();
     db.flush().unwrap();
     let block = test_jobs::pause(&t.0);
@@ -437,7 +440,7 @@ fn writer_cancels_rewrite_while_snapshot_keeps_old_source_pinned() {
     block.wait_entered();
     let cancel = db.job.as_ref().unwrap().cancel.as_ref().unwrap().clone();
     let writer = std::thread::spawn(move || {
-        db.commit(vec![put(79, "latest")]).unwrap();
+        db.commit_owned(vec![put(79, "latest")]).unwrap();
         db
     });
     while !cancel.is_cancelled() {

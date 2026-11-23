@@ -2,6 +2,8 @@
 //! mtime caches for new runs without a reopen, and results never change.
 #![cfg(feature = "sorted-fields")]
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Document, Guard, Key, Mutation, Query};
 use std::collections::BTreeMap;
 use std::fs;
@@ -216,8 +218,9 @@ fn maintenance_attaches_caches_to_new_runs_without_reopen() {
         // The host polls between writes; the worker finishes in the background.
         let start = std::time::Instant::now();
         loop {
-            let progressed = db.poll_maintenance().unwrap();
-            let pending = db.word_index_bytes() == 0 || db.order_index_bytes() == 0;
+            let progressed = db.maintenance_tick().unwrap();
+            let pending = db.stats().unwrap().word_index_bytes == 0
+                || db.stats().unwrap().order_index_bytes == 0;
             if !progressed && !pending && start.elapsed() > std::time::Duration::from_millis(50) {
                 break;
             }
@@ -228,7 +231,7 @@ fn maintenance_attaches_caches_to_new_runs_without_reopen() {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         assert!(
-            db.word_index_bytes() > 0 && db.order_index_bytes() > 0,
+            db.stats().unwrap().word_index_bytes > 0 && db.stats().unwrap().order_index_bytes > 0,
             "caches attach without reopen"
         );
         check(&db, &model, &format!("round {round}"));
@@ -250,7 +253,7 @@ fn maintenance_attaches_caches_to_new_runs_without_reopen() {
     }
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
-    assert!(db.word_index_bytes() > 0 && db.order_index_bytes() > 0);
+    assert!(db.stats().unwrap().word_index_bytes > 0 && db.stats().unwrap().order_index_bytes > 0);
     let words = fs::read_dir(&t.0)
         .unwrap()
         .filter(|e| {
@@ -282,7 +285,7 @@ fn maintenance_attaches_caches_to_new_runs_without_reopen() {
     drop(reader);
     drop(db);
     let db = Database::open(&t.0).unwrap();
-    assert!(db.word_index_bytes() > 0 && db.order_index_bytes() > 0);
+    assert!(db.stats().unwrap().word_index_bytes > 0 && db.stats().unwrap().order_index_bytes > 0);
     check(&db, &model, "reopened");
 }
 
@@ -297,14 +300,21 @@ fn unlisted_mtime_builds_only_the_word_dictionary() {
     }
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
-    assert!(db.word_index_bytes() > 0, "the dictionary is built");
-    assert_eq!(db.order_index_bytes(), 0, "no order cache when unlisted");
+    assert!(
+        db.stats().unwrap().word_index_bytes > 0,
+        "the dictionary is built"
+    );
+    assert_eq!(
+        db.stats().unwrap().order_index_bytes,
+        0,
+        "no order cache when unlisted"
+    );
     assert!(cache_files(&t.0, ".order.idx").is_empty());
     assert!(!cache_files(&t.0, ".words.idx").is_empty());
     check_unlisted(&db, &model, "order off");
     drop(db);
     let db = open_order(&t.0, false);
-    assert_eq!(db.order_index_bytes(), 0);
+    assert_eq!(db.stats().unwrap().order_index_bytes, 0);
     check_unlisted(&db, &model, "order off reopen");
 }
 
@@ -329,7 +339,10 @@ fn the_sorted_fields_list_can_change_between_opens() {
         check(&db, &model, "listed, not built");
         db.maintain_idle().unwrap();
         db.wait_for_derived_indexes().unwrap();
-        assert!(db.order_index_bytes() > 0, "order built for existing runs");
+        assert!(
+            db.stats().unwrap().order_index_bytes > 0,
+            "order built for existing runs"
+        );
         check(&db, &model, "default open");
         assert!(!cache_files(&t.0, ".order.idx").is_empty());
     }
@@ -353,7 +366,7 @@ fn the_sorted_fields_list_can_change_between_opens() {
     check(&db, &model, "relisted");
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
-    assert!(db.order_index_bytes() > 0);
+    assert!(db.stats().unwrap().order_index_bytes > 0);
     check(&db, &model, "relisted and built");
 }
 
@@ -368,7 +381,10 @@ fn disabled_maintenance_writes_no_derived_caches() {
         db.flush().unwrap();
     }
     db.maintain_idle().unwrap();
-    assert_eq!(db.word_index_bytes() + db.order_index_bytes(), 0);
+    assert_eq!(
+        db.stats().unwrap().word_index_bytes + db.stats().unwrap().order_index_bytes,
+        0
+    );
     assert!(!fs::read_dir(&t.0).unwrap().any(|e| {
         e.unwrap()
             .file_name()

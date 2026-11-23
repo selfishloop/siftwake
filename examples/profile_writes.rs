@@ -6,6 +6,8 @@ mod allocation;
 #[allow(dead_code)] // This diagnostic uses the generator, not timing quantiles.
 mod corpus;
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Guard, Mutation};
 
 #[global_allocator]
@@ -46,7 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 document: corpus::document(id, &body),
                 guard: Guard::Missing,
             })
-            .collect();
+            .collect::<Vec<_>>();
         db.commit(changes)?;
         report("committed", (first + 500).min(count), &db)?;
     }

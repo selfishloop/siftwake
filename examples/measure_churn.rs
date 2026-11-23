@@ -26,7 +26,7 @@ use churn::SearchPage;
 use churn::{Backend, Change, Corpus, Result};
 use serde_json::{Value, json};
 #[allow(unused_imports)]
-use siftwake::diag::{DiagnosticSearch, DiagnosticSnapshot};
+use siftwake::diag::*;
 use siftwake::{Database, Query, StoredDocument};
 use std::{path::Path, time::Instant};
 struct Engine(Database);
@@ -389,7 +389,6 @@ impl Backend for Engine {
                 total: siftwake::MatchTotal::Exact(p.total.count()),
                 sequence: p.sequence,
                 hits: p.hits,
-                validation: siftwake::ValidationStatus::Verified,
             });
         }
         let mut e = siftwake::SearchExecution::default();
@@ -418,7 +417,6 @@ impl Backend for Engine {
                 total: siftwake::MatchTotal::Exact(p.total.count()),
                 sequence: p.sequence,
                 hits: p.hits,
-                validation: siftwake::ValidationStatus::Verified,
             })
         }
     }
@@ -436,7 +434,7 @@ impl Backend for Engine {
         Ok(json!(self.0.maintain_idle()?))
     }
     fn poll_idle(&mut self) -> Result<bool> {
-        Ok(self.0.poll_maintenance()?)
+        Ok(self.0.maintenance_tick()?)
     }
     fn get(&self, id: usize) -> Result<Option<StoredDocument>> {
         Ok(self.0.get(&churn::key(id))?)
@@ -458,7 +456,7 @@ impl Backend for Engine {
     fn commit(&mut self, corpus: &mut Corpus, changes: &[Change], streamed: bool) -> Result<u64> {
         let mutations = changes.iter().map(|c| churn::mutation(corpus, c));
         Ok(if streamed {
-            self.0.commit_streamed(mutations)?
+            self.0.commit(mutations)?
         } else {
             self.0
                 .commit(mutations.collect::<siftwake::Result<Vec<_>>>()?)?
@@ -535,22 +533,16 @@ fn run() -> Result<()> {
     if (mode == "seed" || mode == "scale-seed") && Path::new(path).exists() {
         return Err("seed requires ownership-checked reset".into());
     }
-    if mode == "first-background" || mode == "first-strict" {
+    if mode == "first-background" {
+        return Err("first-background: the background opening session was removed".into());
+    }
+    if mode == "first-strict" {
         let mut q = Query::new("shared");
         q.collection = Some("texts".into());
         q.text = std::env::var("FDB_FIRST_QUERY")?;
         let started = Instant::now();
         let cpu = churn::cpu_ms();
-        let (page, db, full_ms, session_ms) = if mode == "first-background" {
-            let mut session = siftwake::OpeningDatabase::open_for_search(path)?;
-            let session_ms = started.elapsed().as_secs_f64() * 1000.;
-            churn::emit(
-                json!({"phase":"session_return","session_ms":session_ms,"status":session.validation_status()}),
-            );
-            let page = session.search(&q)?;
-            let full = session.validation_elapsed_ms().unwrap();
-            (page, session.try_finish()?.unwrap(), full, session_ms)
-        } else {
+        let (page, db, full_ms, session_ms) = {
             let engine = Engine(Database::open(path)?);
             let session_ms = started.elapsed().as_secs_f64() * 1000.;
             churn::emit(
@@ -563,7 +555,7 @@ fn run() -> Result<()> {
         let first_ms = started.elapsed().as_secs_f64() * 1000.;
         let cpu_ms = cpu.zip(churn::cpu_ms()).map(|(a, b)| b - a);
         churn::emit(
-            json!({"phase":"first_result","mode":mode,"variant":if mode=="first-background" {"cap-four".to_owned()} else {std::env::var("FDB_FIRST_VARIANT").unwrap_or_else(|_|"cap-four".into())},"text":q.text,"session_ms":session_ms,"first_ms":first_ms,"full_validation_ms":full_ms,"after_session_wait_and_search_ms":first_ms-session_ms,"cpu_ms":cpu_ms,"returned":page.hits.len(),"total":page.total,"validation":page.validation,"memory":churn::memory()}),
+            json!({"phase":"first_result","mode":mode,"variant":std::env::var("FDB_FIRST_VARIANT").unwrap_or_else(|_|"cap-four".into()),"text":q.text,"session_ms":session_ms,"first_ms":first_ms,"full_validation_ms":full_ms,"after_session_wait_and_search_ms":first_ms-session_ms,"cpu_ms":cpu_ms,"returned":page.hits.len(),"total":page.total,"memory":churn::memory()}),
         );
         #[cfg(feature = "diagnostic-timing")]
         churn::emit(json!({"phase":"background_open_profile","counters":siftwake::timing::take()}));
@@ -818,7 +810,7 @@ fn run() -> Result<()> {
         std::fs::write(format!("{state}.pending"), serde_json::to_vec(&changes)?)?;
         if mode == "kill-iterator" {
             let mut at = 0;
-            engine.0.commit_streamed(changes.iter().map(|c|{if at==50{churn::emit(json!({"phase":"kill_iterator_barrier","yielded":50,"old_sequence":model.sequence}));loop{std::thread::park();}}at+=1;churn::mutation(&mut corpus,c)}))?;
+            engine.0.commit(changes.iter().map(|c|{if at==50{churn::emit(json!({"phase":"kill_iterator_barrier","yielded":50,"old_sequence":model.sequence}));loop{std::thread::park();}}at+=1;churn::mutation(&mut corpus,c)}))?;
             return Err("kill child unexpectedly continued".into());
         }
         let sequence = engine.commit(&mut corpus, &changes, false)?;

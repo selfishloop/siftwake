@@ -9,6 +9,8 @@ static ALLOCATOR: allocation::Tracking = allocation::Tracking;
 #[cfg(feature = "diagnostic-memory")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use serde_json::json;
+    #[allow(unused_imports)]
+    use siftwake::diag::*;
     use siftwake::{Database, Guard, Mutation};
     siftwake::memory::install(allocation::origin);
     let path = std::env::args().nth(1).ok_or("new directory required")?;

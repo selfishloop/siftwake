@@ -1,4 +1,6 @@
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Document, Guard, Key, Mutation, Query, Range, adapters};
 use std::collections::BTreeMap;
 
@@ -51,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 document,
                 guard: Guard::Any,
             })
-            .collect(),
+            .collect::<Vec<_>>(),
     )?;
     let mut query = Query::new("shared");
     query.text = "TEKNOLOJİ yatırımları".into();

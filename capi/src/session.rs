@@ -1,4 +1,6 @@
 use crate::{Failure, Result, code};
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{CancelToken, Database, SnapshotReader};
 use std::{
     cell::RefCell,

@@ -119,14 +119,14 @@ mod tests {
     fn small_wal_writes_require_explicit_opt_in_and_can_be_disabled_safely() {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
-        db.commit_streamed([Ok(put(0))]).unwrap();
+        db.commit([Ok(put(0))]).unwrap();
         assert_eq!(db.stats().unwrap().delta_keys, 0);
         db.set_streamed_wal_layer(true).unwrap();
-        db.commit_streamed([Ok(put(1))]).unwrap();
+        db.commit([Ok(put(1))]).unwrap();
         assert_eq!(db.light.len(), 1);
         db.set_streamed_wal_layer(false).unwrap();
         assert!(db.get(&doc("00001").key).unwrap().is_some());
-        db.commit_streamed([Ok(put(2))]).unwrap();
+        db.commit([Ok(put(2))]).unwrap();
         assert!(db.light.is_empty());
         assert_eq!(db.stats().unwrap().documents, 3);
     }
@@ -170,7 +170,7 @@ mod tests {
         let mut db = Database::open(&t.0).unwrap();
         db.set_streamed_wal_layer(true).unwrap();
         let reader = db.snapshot_reader().unwrap();
-        db.commit_streamed((0..20).map(|id| Ok(put(id)))).unwrap();
+        db.commit((0..20).map(|id| Ok(put(id)))).unwrap();
         assert_eq!(db.stats().unwrap().resident_text_bytes, 0);
         assert_eq!(db.stats().unwrap().resident_documents, 0);
         assert_eq!(db.light.len(), 20);
@@ -197,7 +197,7 @@ mod tests {
                 .count(),
             1
         );
-        db.commit(vec![Mutation::Delete {
+        db.commit_owned(vec![Mutation::Delete {
             key: doc("00007").key,
             guard: Guard::Any,
         }])
@@ -237,7 +237,7 @@ mod tests {
         let mut db = Database::open(&t.0).unwrap();
         db.set_streamed_wal_layer(true).unwrap();
         let result = db
-            .commit_streamed_chunks((0..80).map(|id| {
+            .commit_chunked((0..80).map(|id| {
                 if id == 65 {
                     Err(Error::Invalid("input interrupted".into()))
                 } else {
@@ -250,9 +250,7 @@ mod tests {
         assert_eq!(result.committed.sequences.len(), 2);
         assert_eq!(db.stats().unwrap().documents, 64);
         assert!(db.get(&doc("00064").key).unwrap().is_none());
-        let done = db
-            .commit_streamed_chunks((64..80).map(|id| Ok(put(id))))
-            .unwrap();
+        let done = db.commit_chunked((64..80).map(|id| Ok(put(id)))).unwrap();
         assert!(!done.atomic);
         assert_eq!(done.mutations, 16);
         drop(db);
@@ -267,7 +265,7 @@ mod tests {
         let mut db = Database::open(&t.0).unwrap();
         db.set_streamed_wal_layer(true).unwrap();
         for _ in 0..2 {
-            db.commit(vec![put(0)]).unwrap();
+            db.commit_owned(vec![put(0)]).unwrap();
             db.flush().unwrap();
         }
         let block = test_jobs::pause(&t.0);
@@ -275,7 +273,7 @@ mod tests {
         block.wait_entered();
         let (tx, rx) = std::sync::mpsc::channel();
         let writer = std::thread::spawn(move || {
-            let result = db.commit_streamed([Ok(put(1))]);
+            let result = db.commit([Ok(put(1))]);
             tx.send(result).unwrap();
             db
         });
@@ -298,7 +296,7 @@ mod tests {
         db.set_streamed_wal_layer(true).unwrap();
         let reader = db.snapshot_reader().unwrap();
         let old = reader.acquire().unwrap();
-        db.commit_streamed((0..2).map(|id| {
+        db.commit((0..2).map(|id| {
             if id == 1 && mode == "intake" {
                 std::fs::write(std::env::var_os("FDB_LIGHT_MARKER").unwrap(), b"intake").unwrap();
                 loop {
@@ -398,7 +396,7 @@ impl Database {
     /// Opt-in small synced-WAL commits. Disabled by default while the measured
     /// threshold-flush visibility and concurrent-search gates remain open.
     /// Disabling affects future commits; pending WAL rows stay readable.
-    pub fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()> {
+    pub(crate) fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()> {
         self.healthy()?;
         if !enabled {
             self.light_flush_ready(true)?;
@@ -409,10 +407,14 @@ impl Database {
     /// Non-atomic convenience: <=32 operations and <=512KiB encoded entries
     /// per chunk. Reports every acknowledged sequence on any later failure.
     /// Duplicate keys in different chunks are separate, sequential mutations.
-    pub fn commit_streamed_chunks(
+    pub fn commit_chunked<I>(
         &mut self,
-        input: impl IntoIterator<Item = Result<Mutation>>,
-    ) -> std::result::Result<ChunkedCommit, ChunkedCommitError> {
+        input: I,
+    ) -> std::result::Result<ChunkedCommit, ChunkedCommitError>
+    where
+        I: IntoIterator,
+        I::Item: crate::IntoMutation,
+    {
         let mut report = ChunkedCommit::default();
         let mut pending = Vec::new();
         let mut bytes = 0usize;
@@ -422,7 +424,7 @@ impl Database {
                     return Ok(());
                 }
                 let count = chunk.len();
-                let seq = db.commit_streamed(std::mem::take(chunk).into_iter().map(Ok))?;
+                let seq = db.commit(std::mem::take(chunk).into_iter().map(Ok))?;
                 report.sequences.push(seq);
                 report.chunk_sizes.push(count);
                 report.mutations += count;
@@ -430,7 +432,7 @@ impl Database {
             };
         let work = (|| -> Result<()> {
             for mutation in input {
-                let mutation = mutation?;
+                let mutation = crate::IntoMutation::into_mutation(mutation)?;
                 let len = match &mutation {
                     Mutation::Put { document, .. } => crate::payload::encoded_len(document)? + 5,
                     Mutation::Delete { key, .. } => {

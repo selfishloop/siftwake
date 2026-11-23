@@ -1,4 +1,6 @@
 use super::*;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use std::{
     cell::RefCell,
     collections::BTreeMap,

@@ -5,7 +5,7 @@ mod churn;
 mod cold_case;
 use churn::Result;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params, params_from_iter};
-use siftwake::{Page, Key, MatchTotal, Query, StoredDocument, ValidationStatus};
+use siftwake::{Page, Key, MatchTotal, Query, StoredDocument};
 
 struct Reader {
     db: Connection,
@@ -48,7 +48,6 @@ impl cold_case::Reader for Reader {
             sequence: self.sequence,
             total,
             hits,
-            validation: ValidationStatus::Verified,
         })
     }
 }

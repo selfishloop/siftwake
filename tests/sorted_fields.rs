@@ -3,6 +3,8 @@
 //! to a brute-force order.
 #![cfg(feature = "sorted-fields")]
 use serde_json::{Value, json};
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Document, Guard, Key, Mutation, Query};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -225,7 +227,10 @@ fn sorted_pages_equal_brute_force_with_and_without_caches() {
     db.wait_for_derived_indexes().unwrap();
     assert!(!sort_files(&t.0).is_empty(), "field caches built");
     check(&db, &model, &["size", "mtime"], "cached");
-    assert!(db.sorted_index_bytes() > 0, "queries used the caches");
+    assert!(
+        db.stats().unwrap().sorted_index_bytes > 0,
+        "queries used the caches"
+    );
     // New writes on top: cached runs and a fresh delta together.
     write(&mut db, &mut model, &mut rng, 60, &["size", "mtime"]);
     check(&db, &model, &["size", "mtime"], "cached + delta");
@@ -239,11 +244,14 @@ fn sorted_pages_equal_brute_force_with_and_without_caches() {
     let db = open(&t.0, &["size", "mtime"]).unwrap();
     check(&db, &model, &["size", "mtime"], "reopened");
     drop(db);
-    let db = Database::open_strict_with_options(
+    let db = Database::open_with_options(
         &t.0,
         siftwake::Options {
-            sorted_fields: vec!["size".into()],
-            ..Default::default()
+            check: siftwake::Check::Strict,
+            ..siftwake::Options {
+                sorted_fields: vec!["size".into()],
+                ..Default::default()
+            }
         },
     )
     .unwrap();
@@ -263,11 +271,14 @@ fn merged_runs_leave_no_field_caches_behind() {
     db.wait_for_derived_indexes().unwrap();
     drop(db);
     // Strict open reclaims merged inputs, their field caches included.
-    let db = Database::open_strict_with_options(
+    let db = Database::open_with_options(
         &t.0,
         siftwake::Options {
-            sorted_fields: vec!["size".into()],
-            ..Default::default()
+            check: siftwake::Check::Strict,
+            ..siftwake::Options {
+                sorted_fields: vec!["size".into()],
+                ..Default::default()
+            }
         },
     )
     .unwrap();

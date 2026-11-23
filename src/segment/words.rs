@@ -760,7 +760,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         {
             let mut db = Database::open(&dir).unwrap();
-            db.commit(vec![
+            db.commit_owned(vec![
                 put("a", "kendisine çıkacağını"),
                 put("b", "kendisi gelmedi"),
             ])

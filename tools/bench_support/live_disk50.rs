@@ -4,7 +4,7 @@ use super::{
     snapshot_common::{Client, Factory, View, Writer},
 };
 use serde_json::json;
-use siftwake::{Query, ValidationStatus};
+use siftwake::Query;
 use std::{
     sync::atomic::{AtomicBool, AtomicUsize, Ordering},
     time::{Duration, Instant},
@@ -29,7 +29,6 @@ pub fn first(db: &impl Backend, start: Instant, open_ms: f64) -> Result<()> {
     let stats = db.stats()?;
     assert_eq!(stats["documents"], DOCUMENTS);
     assert_eq!(stats["sequence"], page.sequence);
-    assert_eq!(page.validation, ValidationStatus::Verified);
     assert_eq!(page.hits.len(), 50);
     churn::emit(
         json!({"phase":"live_disk50_first","open_ms":open_ms,"first_ms":first_ms,
@@ -217,7 +216,6 @@ fn read_loop<F: Factory>(
         let sequence = view.sequence();
         assert!(sequence >= previous);
         assert_eq!(page.sequence, sequence);
-        assert_eq!(page.validation, ValidationStatus::Verified);
         assert!(page.hits.len() <= q.limit);
         assert!(
             page.hits

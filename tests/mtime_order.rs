@@ -3,6 +3,8 @@
 //! a wrong order.
 #![cfg(feature = "sorted-fields")]
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Document, Error, Guard, Key, MatchTotal, Mutation, Query};
 use std::collections::BTreeMap;
 use std::fs;
@@ -165,7 +167,7 @@ fn populate(dir: &Path, seed: u64) -> Model {
             batch.insert(id.clone(), doc(&id, &row, odd));
             model.insert(id, row);
         }
-        db.commit(batch.into_values().collect()).unwrap();
+        db.commit(batch.into_values().collect::<Vec<_>>()).unwrap();
         if round < 4 {
             db.flush().unwrap();
         }
@@ -234,7 +236,7 @@ fn ranked_pages_equal_brute_force_with_and_without_caches() {
         let t = Temp::new();
         let model = populate(&t.0, seed);
         let mut db = Database::open(&t.0).unwrap();
-        assert_eq!(db.order_index_bytes(), 0);
+        assert_eq!(db.stats().unwrap().order_index_bytes, 0);
         check(
             |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
             &model,
@@ -249,8 +251,8 @@ fn ranked_pages_equal_brute_force_with_and_without_caches() {
             fs::remove_file(words).unwrap();
         }
         let mut db = Database::open(&t.0).unwrap();
-        assert!(db.order_index_bytes() > 0);
-        assert_eq!(db.word_index_bytes(), 0);
+        assert!(db.stats().unwrap().order_index_bytes > 0);
+        assert_eq!(db.stats().unwrap().word_index_bytes, 0);
         check(
             |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
             &model,
@@ -260,7 +262,7 @@ fn ranked_pages_equal_brute_force_with_and_without_caches() {
         db.prepare_word_indexes().unwrap();
         drop(db);
         let mut db = Database::open(&t.0).unwrap();
-        assert!(db.word_index_bytes() > 0);
+        assert!(db.stats().unwrap().word_index_bytes > 0);
         check(
             |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
             &model,
@@ -347,7 +349,9 @@ fn damaged_stale_or_partial_order_cache_never_returns_a_wrong_order() {
     ] {
         fs::write(&caches[0], &bytes).unwrap();
         let db = Database::open(&t.0).unwrap();
-        assert!(db.order_index_bytes() < original.iter().map(|b| b.len() as u64).sum());
+        assert!(
+            db.stats().unwrap().order_index_bytes < original.iter().map(|b| b.len() as u64).sum()
+        );
         check(
             |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
             &model,
@@ -379,7 +383,7 @@ fn damaged_stale_or_partial_order_cache_never_returns_a_wrong_order() {
     drop(db);
     let db = Database::open(&t.0).unwrap();
     assert_eq!(
-        db.order_index_bytes(),
+        db.stats().unwrap().order_index_bytes,
         original.iter().map(|b| b.len() as u64).sum::<u64>()
     );
     check(

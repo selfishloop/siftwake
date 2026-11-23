@@ -88,7 +88,6 @@ impl Backend for Engine {
             },
             sequence: p.sequence,
             hits: p.hits,
-            validation: siftwake::ValidationStatus::Verified,
         })
     }
     fn get(&self, id: usize) -> Result<Option<StoredDocument>> {

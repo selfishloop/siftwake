@@ -12,21 +12,21 @@ impl Database {
     /// Enable or disable automatic stale-revision reclamation (enabled by default).
     /// Disabling cancels unpublished automatic work. Existing snapshots retain
     /// their view, and this setting is local to the open writer.
-    pub fn set_revision_reclamation(&mut self, enabled: bool) {
+    pub(crate) fn set_revision_reclamation(&mut self, enabled: bool) {
         self.revision_reclamation = enabled;
         if !enabled {
             self.background_revision.cancel();
         }
     }
     /// Reference/candidate control for the measured prototype; no disk effect.
-    pub fn set_revision_maintenance_responsive(&mut self, responsive: bool) {
+    pub(crate) fn set_revision_maintenance_responsive(&mut self, responsive: bool) {
         self.revision_responsive = responsive;
         if !responsive {
             self.background_revision.cancel();
         }
     }
     /// True only while a revision worker is still executing, not awaiting install.
-    pub fn revision_reclamation_running(&self) -> bool {
+    pub(crate) fn revision_reclamation_running(&self) -> bool {
         self.background_revision.running()
             || self
                 .job
@@ -46,7 +46,7 @@ impl Database {
 
     /// Diagnostic scan of paged key/record metadata; no body decoding, no writes.
     /// A latest tombstone is retained even if an older source still contains a put.
-    pub fn segment_liveness(&self) -> Result<Vec<crate::SegmentLiveness>> {
+    pub(crate) fn segment_liveness(&self) -> Result<Vec<crate::SegmentLiveness>> {
         self.healthy()?;
         self.ensure_sources()?;
         let masks = self.revision_masks()?;
@@ -61,7 +61,7 @@ impl Database {
     /// is foreground work. A writer cooperatively cancels unpublished work.
     /// Automatic reclamation instead plans off-thread. In both paths the old
     /// source stays readable and pinned until normal manifest publication.
-    pub fn start_revision_reclamation(&mut self) -> Result<bool> {
+    pub(crate) fn start_revision_reclamation(&mut self) -> Result<bool> {
         let _writer = crate::access::WriterScope::enter();
         #[cfg(feature = "diagnostic-timing")]
         let _plan = crate::timing::maintenance::span("planning_metadata");

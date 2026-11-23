@@ -6,7 +6,7 @@ use std::time::Duration;
 fn seed(t: &Temp) -> Database {
     let mut db = Database::open(&t.0).unwrap();
     for id in ["a", "b"] {
-        db.commit(vec![put(id)]).unwrap();
+        db.commit_owned(vec![put(id)]).unwrap();
         db.flush().unwrap();
     }
     db
@@ -64,7 +64,7 @@ fn unpublished_worker_output_below_a_newer_root_is_pinned_until_install() {
         revision: false,
     });
     ready_rx.recv_timeout(Duration::from_secs(20)).unwrap();
-    db.commit(vec![put("c")]).unwrap();
+    db.commit_owned(vec![put("c")]).unwrap();
     db.flush().unwrap();
     assert!(db.generation > id);
     let output = t.0.join(format!("run-{id:016x}.fdb"));
@@ -127,7 +127,7 @@ fn future_orphan_id_is_not_reused_and_is_collected_after_next_publication() {
     let mut db = Database::open(&t.0).unwrap();
     assert!(orphan.exists());
     assert!(db.next_id > generation + 4);
-    db.commit(vec![put("c")]).unwrap();
+    db.commit_owned(vec![put("c")]).unwrap();
     db.flush().unwrap();
     assert!(!orphan.exists());
     assert!(db.generation > generation + 4);
@@ -138,7 +138,7 @@ fn future_orphan_id_is_not_reused_and_is_collected_after_next_publication() {
 fn active_wal_tail_updates_and_deletes_survive_reclamation() {
     let t = Temp::new();
     let mut db = seed(&t);
-    db.commit(vec![
+    db.commit_owned(vec![
         put("c"),
         Mutation::Delete {
             key: doc("b").key,
@@ -171,7 +171,7 @@ fn locked_obsolete_file_can_be_retried_without_poisoning_writes() {
         .open(&old)
         .unwrap();
     assert!(matches!(db.reclaim_obsolete(), Err(Error::Io(_))));
-    db.commit(vec![put("c")]).unwrap();
+    db.commit_owned(vec![put("c")]).unwrap();
     assert!(db.get(&doc("c").key).unwrap().is_some());
     drop(locked);
     assert!(db.reclaim_obsolete().unwrap().removed_files >= 1);

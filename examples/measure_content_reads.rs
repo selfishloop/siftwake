@@ -16,6 +16,8 @@ mod read_probe;
 #[path = "../tools/bench_support/content_reads.rs"]
 mod reads;
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Query};
 use std::{path::Path, time::Instant};
 fn main() -> input::Result<()> {
@@ -25,9 +27,22 @@ fn main() -> input::Result<()> {
     }
     let start = Instant::now();
     let db = if std::env::args().any(|arg| arg == "--record-reads") {
-        Database::open_record_reads(path)?
+        Database::open_with_options(
+            path,
+            siftwake::Options {
+                check: siftwake::Check::Deferred,
+                record_reads: true,
+                ..siftwake::Options::default()
+            },
+        )?
     } else if std::env::args().any(|arg| arg == "--deferred") {
-        Database::open_deferred(path)?
+        Database::open_with_options(
+            path,
+            siftwake::Options {
+                check: siftwake::Check::Deferred,
+                ..siftwake::Options::default()
+            },
+        )?
     } else {
         Database::open(path)?
     };

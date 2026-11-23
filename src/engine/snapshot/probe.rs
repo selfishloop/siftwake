@@ -1,7 +1,10 @@
 //! Untimed setup and exactly one explicit full-vs-incremental mask sample.
 use super::*;
 impl Database {
-    pub fn diagnostic_mask_pair(&mut self, keys: &[Key]) -> Result<crate::timing::mask::Sample> {
+    pub(crate) fn diagnostic_mask_pair(
+        &mut self,
+        keys: &[Key],
+    ) -> Result<crate::timing::mask::Sample> {
         if self.count != 100000 || keys.len() != 100 || self.snapshot_context.is_some() {
             return Err(Error::Invalid(
                 "mask-only probe requires prepared100k and100 existing keys".into(),

@@ -3,6 +3,8 @@
 //! into a new directory, never into the database. Timings exclude source loading.
 use serde::Deserialize;
 use serde_json::json;
+#[allow(unused_imports)]
+use siftwake::diag::*;
 use siftwake::{Database, Key};
 use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};

@@ -6,7 +6,7 @@ mod churn;
 mod repair;
 use churn::Result;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
-use siftwake::{Page, Key, MatchTotal, Query, StoredDocument, ValidationStatus};
+use siftwake::{Page, Key, MatchTotal, Query, StoredDocument};
 struct Engine(Connection);
 impl repair::Store for Engine {
     fn sequence(&mut self) -> Result<u64> {
@@ -53,7 +53,6 @@ impl repair::Store for Engine {
                 MatchTotal::Exact(hits.len())
             },
             hits,
-            validation: ValidationStatus::Verified,
         })
     }
     fn delete_expected(&mut self, rows: &[StoredDocument]) -> Result<u64> {

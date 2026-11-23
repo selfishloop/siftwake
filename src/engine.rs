@@ -34,10 +34,6 @@ pub use profile::{WriteFrame, WritePhase, WriteTrace};
 #[cfg(feature = "bounded-engine")]
 mod first;
 #[cfg(feature = "bounded-engine")]
-mod opening;
-#[cfg(feature = "bounded-engine")]
-pub use opening::{OpeningDatabase, OpeningFailure};
-#[cfg(feature = "bounded-engine")]
 mod streamed;
 use std::cmp::Reverse;
 #[cfg(any(
@@ -805,7 +801,7 @@ fn attach_order(dir: &Path, source: &Source, index: &mut DiskIndex) {
 #[cfg(feature = "sorted-fields")]
 impl Database {
     /// Bytes of attached mtime order caches in this handle.
-    pub fn order_index_bytes(&self) -> u64 {
+    pub(crate) fn order_index_bytes(&self) -> u64 {
         self.runs.iter().filter_map(|r| r.index.order_bytes()).sum()
     }
 
@@ -834,7 +830,7 @@ impl Database {
     }
 
     /// Bytes of field order caches loaded in this handle by earlier queries.
-    pub fn sorted_index_bytes(&self) -> u64 {
+    pub(crate) fn sorted_index_bytes(&self) -> u64 {
         self.runs.iter().map(|r| r.index.sorted_bytes()).sum()
     }
 
@@ -906,7 +902,7 @@ pub struct WordIndexReport {
 impl Database {
     /// Experimental: write missing word dictionaries for current runs. They
     /// are used after the next open; this handle keeps its trigram choice.
-    pub fn prepare_word_indexes(&mut self) -> Result<WordIndexReport> {
+    pub(crate) fn prepare_word_indexes(&mut self) -> Result<WordIndexReport> {
         self.healthy()?;
         let _reader = self.maintenance_activity.read();
         let mut report = WordIndexReport::default();
@@ -942,7 +938,7 @@ impl Database {
         Ok(report)
     }
     /// Bytes of attached word dictionaries in this handle.
-    pub fn word_index_bytes(&self) -> u64 {
+    pub(crate) fn word_index_bytes(&self) -> u64 {
         self.runs.iter().filter_map(|r| r.index.word_bytes()).sum()
     }
 }
@@ -1376,7 +1372,7 @@ impl Iterator for MergeKeys<'_> {
 
 impl Database {
     /// Diagnostic capacities only; does not include total process memory.
-    pub fn index_memory_layout(&self) -> Result<Vec<crate::IndexMemoryLayout>> {
+    pub(crate) fn index_memory_layout(&self) -> Result<Vec<crate::IndexMemoryLayout>> {
         self.healthy()?;
         Ok(self
             .runs
@@ -1386,7 +1382,7 @@ impl Database {
     }
     /// Explicit, disposable single-segment benchmark overlay; never enabled by open.
     #[cfg(feature = "experimental-rkyv-payload")]
-    pub fn attach_payload_benchmark(
+    pub(crate) fn attach_payload_benchmark(
         &mut self,
         path: impl AsRef<Path>,
         codec: crate::rkyv_payload::bench::Codec,
@@ -1406,61 +1402,33 @@ impl Database {
         })?;
         index.attach_payload_benchmark(path.as_ref(), codec)
     }
-    /// Default open. With the default `experimental-sealed-open` feature,
-    /// runs open from their seals: source length and manifest identity are
-    /// checked at open, index blocks, term pages and documents when they are
-    /// read, and old generations are left to the next publication. Use
-    /// [`Database::open_strict`] to verify everything at open.
+    /// Open with default options: `Check::Sealed` with the default
+    /// `sealed-open` feature (runs open from their seals; index blocks, term
+    /// pages and documents are checked when they are read), `Check::Strict`
+    /// without it. Use [`Database::open_with_options`] for any other choice.
     pub fn open(dir: impl AsRef<Path>) -> Result<Self> {
         Self::open_with_options(dir, Options::default())
     }
-    /// Strict open: full source CRC/native check, full index CRC, directory
-    /// and MET04 comparison for every run before the handle is returned.
-    pub fn open_strict(dir: impl AsRef<Path>) -> Result<Self> {
-        Self::open_strict_with_options(dir, Options::default())
-    }
-    pub fn open_strict_with_options(dir: impl AsRef<Path>, options: Options) -> Result<Self> {
-        Self::open_mode(dir, options, false, false)
-    }
-    /// Opt-in segment-level deferred source validation. Indexes and active WAL
-    /// are checked at open; immutable sources are checked before their first use.
-    /// Opening successfully does not imply a full integrity check has completed.
-    pub fn open_deferred(dir: impl AsRef<Path>) -> Result<Self> {
-        Self::open_mode(dir, Options::default(), true, false)
-    }
+    /// Open with `options`; see [`Options`] and [`crate::Check`].
     pub fn open_with_options(dir: impl AsRef<Path>, options: Options) -> Result<Self> {
-        Self::open_policy(
-            dir,
-            options,
-            false,
-            false,
-            cfg!(feature = "sealed-open"),
-            1,
-            None,
-        )
-    }
-    /// Opt-in checked source-record reads. Search, negative lookups and writes
-    /// retain complete source verification. Missing/stale address caches fall back.
-    pub fn open_record_reads(dir: impl AsRef<Path>) -> Result<Self> {
-        Self::open_mode(dir, Options::default(), true, true)
-    }
-    fn open_mode(
-        dir: impl AsRef<Path>,
-        options: Options,
-        deferred: bool,
-        record_reads: bool,
-    ) -> Result<Self> {
-        Self::open_policy(dir, options, deferred, record_reads, false, 1, None)
-    }
-    /// Experimental: open runs from their seals (written by an earlier strict
-    /// open). Source length and manifest identity are checked at open; index
-    /// blocks, term pages and document payloads are checked when they are read,
-    /// so damage in an unread area is reported by the read that reaches it.
-    /// A missing, stale or damaged seal falls back to the strict open, which
-    /// then writes a fresh seal. Old generations are not reclaimed by this open.
-    #[cfg(feature = "sealed-open")]
-    pub fn open_sealed(dir: impl AsRef<Path>) -> Result<Self> {
-        Self::open_policy(dir, Options::default(), false, false, true, 1, None)
+        use crate::Check;
+        if options.record_reads && options.check != Check::Deferred {
+            return Err(Error::Invalid("record_reads needs Check::Deferred".into()));
+        }
+        let (deferred, sealed) = match options.check {
+            Check::Strict => (false, false),
+            Check::Deferred => (true, false),
+            #[cfg(feature = "sealed-open")]
+            Check::Sealed => (false, true),
+            #[cfg(not(feature = "sealed-open"))]
+            Check::Sealed => {
+                return Err(Error::Invalid(
+                    "Check::Sealed needs the sealed-open feature".into(),
+                ));
+            }
+        };
+        let record_reads = options.record_reads;
+        Self::open_policy(dir, options, deferred, record_reads, sealed)
     }
     fn open_policy(
         dir: impl AsRef<Path>,
@@ -1468,10 +1436,7 @@ impl Database {
         deferred: bool,
         record_reads: bool,
         sealed: bool,
-        workers: usize,
-        held_lock: Option<File>,
     ) -> Result<Self> {
-        let cache_only = held_lock.is_some();
         #[cfg(feature = "diagnostic-timing")]
         let _open = crate::timing::span("open.total");
         if options.max_delta_keys == 0 || options.max_delta_bytes == 0 {
@@ -1483,21 +1448,16 @@ impl Database {
         // Keep all publication/reclamation paths under the same resolved root
         // for which the database lock is acquired.
         let dir = dir.canonicalize()?;
-        let lock = if let Some(lock) = held_lock {
-            lock
-        } else {
-            let lock = OpenOptions::new()
-                .read(true)
-                .write(true)
-                .create(true)
-                .truncate(false)
-                .open(dir.join("LOCK"))?;
-            lock.try_lock().map_err(|e| match e {
-                std::fs::TryLockError::WouldBlock => Error::Locked,
-                std::fs::TryLockError::Error(e) => Error::Io(e),
-            })?;
-            lock
-        };
+        let lock = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.join("LOCK"))?;
+        lock.try_lock().map_err(|e| match e {
+            std::fs::TryLockError::WouldBlock => Error::Locked,
+            std::fs::TryLockError::Error(e) => Error::Io(e),
+        })?;
         let (latest, maximum) = manifest::inventory(&dir)?;
         let mut next_id = maximum
             .checked_add(1)
@@ -1558,22 +1518,17 @@ impl Database {
                         if sealed {
                             return open_source_sealed(&dir, s);
                         }
-                        open_source_policy(&dir, s, false, !cache_only)
+                        open_source_policy(&dir, s, false, true)
                     }
                 };
-                let runs = if workers == 1 {
-                    #[cfg(feature = "bounded-engine")]
-                    let runs = if !deferred && !cache_only && !sealed {
-                        load_strict_runs(&dir, m.runs)?
-                    } else {
-                        m.runs.into_iter().map(load).collect::<Result<Vec<_>>>()?
-                    };
-                    #[cfg(not(feature = "bounded-engine"))]
-                    let runs = m.runs.into_iter().map(load).collect::<Result<Vec<_>>>()?;
-                    runs
+                #[cfg(feature = "bounded-engine")]
+                let runs = if !deferred && !sealed {
+                    load_strict_runs(&dir, m.runs)?
                 } else {
-                    load_runs_parallel(&m.runs, workers, load)?
+                    m.runs.into_iter().map(load).collect::<Result<Vec<_>>>()?
                 };
+                #[cfg(not(feature = "bounded-engine"))]
+                let runs = m.runs.into_iter().map(load).collect::<Result<Vec<_>>>()?;
                 (runs, m.active, false)
             }
         };
@@ -1770,6 +1725,13 @@ impl Database {
         }
         #[cfg(feature = "sorted-fields")]
         let sorted_fields: Arc<[String]> = std::mem::take(&mut options.sorted_fields).into();
+        let revision_reclamation = options.revision_reclamation;
+        #[cfg(feature = "bounded-engine")]
+        let streamed_wal_layer = options.streamed_wal_layer;
+        #[cfg(feature = "word-dictionary")]
+        let derived_disabled = !options.derived_indexes;
+        #[cfg(feature = "experimental-wal-sync-control")]
+        let sync_wal = options.wal_sync;
         let mut db = Self {
             dir,
             _lock: lock,
@@ -1795,26 +1757,29 @@ impl Database {
             // The measured prototype retains its disk win, but its read-p95
             // acceptance gate is still open. Explicit opt-in until resolved.
             background_revision: background_revision::State::default(),
-            revision_reclamation: true,
+            revision_reclamation,
             revision_responsive: true,
             query_visibility_pruning: false,
             maintenance_activity: Arc::default(),
             poisoned: false,
             #[cfg(feature = "experimental-wal-sync-control")]
-            sync_wal: true,
+            sync_wal,
             #[cfg(feature = "paged-metadata")]
             mask_cache: std::sync::Mutex::new(mask_cache),
             snapshot_context: None,
             #[cfg(feature = "bounded-engine")]
             light,
             #[cfg(feature = "bounded-engine")]
-            streamed_wal_layer: false,
+            streamed_wal_layer,
             #[cfg(feature = "bounded-engine")]
             light_flush: None,
             #[cfg(feature = "bounded-engine")]
             write_profile: None,
             #[cfg(feature = "word-dictionary")]
-            derived: derived::State::default(),
+            derived: derived::State {
+                disabled: derived_disabled,
+                ..Default::default()
+            },
             #[cfg(feature = "sorted-fields")]
             sorted_fields,
         };
@@ -1855,7 +1820,7 @@ impl Database {
     }
     /// Explicitly prepare disposable VFY01 index block checks after full integrity verification.
     /// No source/index payloads or publication markers are changed.
-    pub fn prepare_open_checks(&self) -> Result<()> {
+    pub(crate) fn prepare_open_checks(&self) -> Result<()> {
         self.check_integrity()?;
         for run in &self.runs {
             run.index
@@ -1864,7 +1829,7 @@ impl Database {
         Ok(())
     }
     /// Explicitly prepare REF01 address maps and VFY01 source block checks.
-    pub fn prepare_record_reads(&self) -> Result<()> {
+    pub(crate) fn prepare_record_reads(&self) -> Result<()> {
         self.check_integrity()?;
         for run in &self.runs {
             crate::source_records::Records::prepare(&self.dir, &run.source, &run.index)?;
@@ -1874,7 +1839,7 @@ impl Database {
     /// Explicit SEG05 cache experiment, consuming this handle before callers
     /// reopen it. Normal source writes and index builders still emit SEG04.
     #[cfg(feature = "bounded-engine")]
-    pub fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()> {
+    pub(crate) fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()> {
         self.healthy()?;
         if self.job.is_some()
             || !self.shadow.is_empty()
@@ -1893,7 +1858,7 @@ impl Database {
     }
     /// Number of immutable sources still awaiting their first full verification.
     /// Stats/count are provisional until these sources have been verified.
-    pub fn pending_source_checks(&self) -> Result<usize> {
+    pub(crate) fn pending_source_checks(&self) -> Result<usize> {
         self.healthy()?;
         let mut count = 0;
         for run in &self.runs {
@@ -1983,7 +1948,7 @@ impl Database {
     /// Reopening restores synced mode. Re-enabling sync first syncs pending WAL
     /// bytes; checkpoint and manifest publication are always synced.
     #[cfg(feature = "experimental-wal-sync-control")]
-    pub fn set_wal_sync(&mut self, enabled: bool) -> Result<()> {
+    pub(crate) fn set_wal_sync(&mut self, enabled: bool) -> Result<()> {
         self.healthy()?;
         if enabled
             && !self.sync_wal
@@ -2059,7 +2024,36 @@ impl Database {
         self.shadow.len() >= self.options.max_delta_keys
             || self.delta_bytes >= self.options.max_delta_bytes
     }
-    pub fn commit(&mut self, mutations: Vec<Mutation>) -> Result<u64> {
+    /// Commit `mutations` atomically: one sequence, all or nothing. Takes a
+    /// `Vec<Mutation>` or any iterator of `Mutation` or `Result<Mutation>`;
+    /// an `Err` item aborts the commit before anything is written.
+    ///
+    /// With `bounded-engine` the mutations stream into the WAL: 1..10,000
+    /// mutations, encoded entries up to 256 KiB, a 64 MiB frame, and
+    /// key/builder allowances that can reject a batch before the frame
+    /// limit. Without it they are collected and committed as one batch.
+    pub fn commit<I>(&mut self, mutations: I) -> Result<u64>
+    where
+        I: IntoIterator,
+        I::Item: crate::IntoMutation,
+    {
+        use crate::IntoMutation;
+        #[cfg(feature = "bounded-engine")]
+        {
+            self.commit_streamed(mutations.into_iter().map(IntoMutation::into_mutation))
+        }
+        #[cfg(not(feature = "bounded-engine"))]
+        {
+            let batch = mutations
+                .into_iter()
+                .map(IntoMutation::into_mutation)
+                .collect::<Result<Vec<_>>>()?;
+            self.commit_owned(batch)
+        }
+    }
+    /// The owned batch path: the caller batch and the delta state it builds
+    /// stay in memory until the commit ends.
+    pub(crate) fn commit_owned(&mut self, mutations: Vec<Mutation>) -> Result<u64> {
         let _writer = crate::access::WriterScope::enter();
         #[cfg(feature = "word-dictionary")]
         self.collect_finished_derived()?;
@@ -2392,7 +2386,7 @@ impl Database {
     }
 
     /// Opt-in query-only experiment. No source/index mutation or format change.
-    pub fn set_query_visibility_pruning(&mut self, enabled: bool) {
+    pub(crate) fn set_query_visibility_pruning(&mut self, enabled: bool) {
         self.query_visibility_pruning = enabled;
     }
     /// One page of `query`: matches in `query.sort` order, counted as
@@ -2835,7 +2829,7 @@ impl Database {
     /// Reclaim obsolete engine-owned files after full integrity validation.
     /// Current sources/WAL, pinned readers, and in-flight merge files survive.
     /// An I/O error can leave a partially completed, safely retryable cleanup.
-    pub fn reclaim_obsolete(&mut self) -> Result<crate::ReclaimStats> {
+    pub(crate) fn reclaim_obsolete(&mut self) -> Result<crate::ReclaimStats> {
         self.check_integrity()?;
         self.collect_obsolete()
     }
@@ -3030,13 +3024,13 @@ impl Database {
         self.stats()
     }
     /// Flush, then schedule at most one bounded merge; does not wait for it.
-    pub fn compact(&mut self) -> Result<Stats> {
+    pub(crate) fn compact(&mut self) -> Result<Stats> {
         self.flush()?;
         self.start_compaction()?;
         self.stats()
     }
 
-    pub fn start_compaction(&mut self) -> Result<bool> {
+    pub(crate) fn start_compaction(&mut self) -> Result<bool> {
         self.start_compaction_mode(false)
     }
     fn start_compaction_mode(&mut self, automatic: bool) -> Result<bool> {
@@ -3295,7 +3289,7 @@ impl Database {
         }
         Ok(true)
     }
-    pub fn poll_compaction(&mut self) -> Result<bool> {
+    pub(crate) fn poll_compaction(&mut self) -> Result<bool> {
         Ok(self.poll_normal_compaction()? || self.finish_background_revision(false)?)
     }
     fn poll_normal_compaction(&mut self) -> Result<bool> {
@@ -3307,7 +3301,7 @@ impl Database {
         }
         Ok(false)
     }
-    pub fn wait_for_compaction(&mut self) -> Result<bool> {
+    pub(crate) fn wait_for_compaction(&mut self) -> Result<bool> {
         let merged = self.wait_for_merge()?;
         Ok(self.finish_background_revision(true)? || merged)
     }
@@ -3341,7 +3335,7 @@ impl Database {
     /// Advance maintenance by one step between writes or while the writer is
     /// idle. Finished work can publish or collect files. An unfinished revision
     /// worker is never joined here. Returns whether this call made progress.
-    pub fn poll_maintenance(&mut self) -> Result<bool> {
+    pub(crate) fn maintenance_tick(&mut self) -> Result<bool> {
         self.healthy()?;
         self.ensure_sources()?;
         #[cfg(feature = "bounded-engine")]
@@ -3419,7 +3413,7 @@ impl Database {
     }
     /// Diagnostic owner identities only; no cache mutation or payload access.
     #[cfg(feature = "diagnostic-timing")]
-    pub fn diagnostic_run_owners(&self) -> Vec<(u64, Option<u64>)> {
+    pub(crate) fn diagnostic_run_owners(&self) -> Vec<(u64, Option<u64>)> {
         self.runs
             .iter()
             .map(|run| (run.source.id, run.index.diagnostic_term_owner()))
@@ -3466,6 +3460,18 @@ impl Database {
             compaction_running: self.job.is_some() || self.background_revision.pending(),
             source_bytes: self.runs.iter().map(|r| r.source.end).sum::<u64>()
                 + self.log.metadata()?.len(),
+            #[cfg(feature = "word-dictionary")]
+            word_index_bytes: self.word_index_bytes(),
+            #[cfg(not(feature = "word-dictionary"))]
+            word_index_bytes: 0,
+            #[cfg(feature = "sorted-fields")]
+            order_index_bytes: self.order_index_bytes(),
+            #[cfg(not(feature = "sorted-fields"))]
+            order_index_bytes: 0,
+            #[cfg(feature = "sorted-fields")]
+            sorted_index_bytes: self.sorted_index_bytes(),
+            #[cfg(not(feature = "sorted-fields"))]
+            sorted_index_bytes: 0,
         })
     }
 }
@@ -3485,6 +3491,8 @@ impl Drop for Database {
     }
 }
 
+#[cfg(test)]
+mod options_tests;
 #[cfg(test)]
 mod reclaim_tests;
 

@@ -555,6 +555,36 @@ byte-eşit, eski/yeni okuyucu ve10k oracle geçti. Yazma+bakım2 çiftte+%1,34,
 open serileri tutarsız; genel performans/RAM kapısı kapanmaz.
 [Davranış, güvenlik ve ölçüm](RECLAIM-10K-20261017.md).
 
+2026-11-23 kullanıcı kararıyla açılış, yazma, bakım ve ayar API'si
+sadeleşti.
+- **Açılış:** `open(dir)` ve `open_with_options(dir, options)`.
+  - Doğrulama biçimi `Options::check` ile seçilir: `Sealed` (varsayılan),
+    `Strict` ya da `Deferred`.
+  - Ayrıca `Options::record_reads`.
+  - `open_strict`, `open_deferred`, `open_record_reads`, `open_sealed` ve
+    `OpeningDatabase::open_for_search` kalktı; `Page::validation` de
+    onlarla birlikte gitti.
+- **Yazma:** tek `commit`.
+  - `Vec`, `Mutation` ya da `Result<Mutation>` iterator'ı alır.
+  - `bounded-engine` derlemesinde akış yolunu kullanır; belge başına geçici
+    olarak en çok 256 KiB.
+  - Sahipli yol `diag::DiagnosticWrite::commit_owned` olarak kaldı.
+  - `commit_streamed_chunks` → `commit_chunked`.
+- **Ayarlar:** `Options` içinde: `derived_indexes`, `revision_reclamation`,
+  `streamed_wal_layer`, `wal_sync`.
+- **Bakım:** uygulamada kalanlar:
+  - `poll_maintenance(budget) -> MaintenanceStep`;
+  - `maintain_idle`, `wait_for_derived_indexes`, `flush`,
+    `check_integrity`.
+- **`diag`'a inenler:** birleştirme, eski sürüm temizliği, önbellek
+  hazırlığı, oturum içi setter'lar ve teşhis sayaçları
+  (`DiagnosticMaintenance`, `DiagnosticSettings`, `DiagnosticInfo`,
+  `DiagnosticReader`, `DiagnosticWrite`).
+- **`Stats`:** önbellek boyutları artık burada.
+- **Disk biçimi değişmedi.**
+
+[Plan](RUNTIME-API-PLAN-20261123.md) · [Ölçüm](RUNTIME-API-50K-20261123.md).
+
 2026-11-23 kullanıcı kararıyla arama API'si tek giriş noktasına indi:
 `search(&q)` ve `search_cancellable(&q, &token)`; `Database`,
 `Snapshot` ve `OpeningDatabase` aynı imzayı taşır.
