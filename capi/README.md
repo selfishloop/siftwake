@@ -48,7 +48,10 @@ The supplied title is checked as UTF-8.
 `upsert_batch` is a single streamed atomic commit. The little-endian packet
 starts with a `u32 count`. For each of its 1–10,000 entries write
 `[u64 doc_id][i64 mtime][u64 size][u32 title_len][u32 text_len][title][text]`.
-Lengths are UTF-8 bytes. The encoded engine entry limit is 256 KiB.
+Lengths are UTF-8 bytes. Title and text of one document together are at
+most 32 MiB minus 4 KiB (the engine limit with room for the key and
+fields); a larger one returns `SW_LIMIT_EXCEEDED` and nothing of the batch
+is written.
 Frame, key and index workspace budgets also apply. Duplicate IDs, count
 mismatches and trailing bytes fail the batch. An error raised while a record
 is being parsed includes the zero-based record index in the error message.

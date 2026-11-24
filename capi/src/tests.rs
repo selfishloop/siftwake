@@ -258,7 +258,7 @@ fn atomic_batches_capped_search_and_stats() {
     let mut trailing = packet(&[(7, 0, b"valid")]);
     trailing.push(0);
     assert_eq!(upsert_batch(h.0, &trailing), (code::INVALID_ARG, 0));
-    let oversized = vec![b'x'; batch::MAX_ENTRY_BYTES];
+    let oversized = vec![b'x'; batch::MAX_ENTRY_BYTES + 1];
     assert_eq!(
         upsert_batch(h.0, &packet(&[(7, 0, b"valid"), (8, 0, &oversized)])),
         (code::LIMIT_EXCEEDED, 0)

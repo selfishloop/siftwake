@@ -1785,7 +1785,7 @@ impl DiskIndex {
                 crate::validate_key(&record.key).map_err(|e| Error::Corrupt(e.to_string()))?;
                 if record.offset != cursor
                     || (record.deleted != (record.len == 0))
-                    || record.len > 4 * 1024 * 1024 + 128
+                    || record.len as u64 > crate::MAX_RECORD_BYTES as u64
                     || record.version == 0
                     || record.version > sequence
                     || previous_key.is_some_and(|key: &Key| key >= &record.key)

@@ -751,6 +751,7 @@ impl Database {
             },
             #[cfg(feature = "sorted-fields")]
             sorted_fields: self.sorted_fields.clone(),
+            large_documents: self.large_documents,
         };
         #[cfg(feature = "bounded-engine")]
         if self.write_profile.is_some() {

@@ -3,7 +3,9 @@ use siftwake::{Document, Guard, Mutation};
 use std::collections::BTreeMap;
 
 pub(crate) const MAX_RECORDS: u32 = 10_000;
-pub(crate) const MAX_ENTRY_BYTES: usize = 256 * 1024;
+/// Title and text of one document: the engine limit with room for its key
+/// and fields.
+pub(crate) const MAX_ENTRY_BYTES: usize = siftwake::MAX_DOCUMENT_BYTES - 4096;
 
 pub(crate) fn count(n: u32) -> Result<()> {
     match n {
@@ -89,7 +91,10 @@ pub(crate) fn check_entry(title_len: usize, text_len: usize) -> Result<()> {
     if title_len.saturating_add(text_len) > MAX_ENTRY_BYTES {
         return Err(Failure::new(
             code::LIMIT_EXCEEDED,
-            "title and text exceed 256 KiB",
+            format!(
+                "title and text are {} bytes; the limit is {MAX_ENTRY_BYTES}",
+                title_len.saturating_add(text_len)
+            ),
         ));
     }
     Ok(())

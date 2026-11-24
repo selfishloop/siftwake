@@ -460,6 +460,9 @@ pub struct Database {
     /// views share it without copying.
     #[cfg(feature = "sorted-fields")]
     sorted_fields: Arc<[String]>,
+    /// The database holds a document above `LEGACY_DOCUMENT_BYTES`; every
+    /// publication uses manifest version 4.
+    large_documents: bool,
 }
 
 fn open_source(dir: &Path, source: Source, legacy_unknown: bool) -> Result<Run> {
@@ -1481,6 +1484,10 @@ impl Database {
             manifest::publish(&dir, id, &m)?;
             (id, Publication::Current(m))
         };
+        let large_documents = matches!(
+            &publication,
+            Publication::Current(m) if m.version == manifest::LARGE_DOCUMENTS_VERSION
+        );
         let (runs, active, legacy) = match publication {
             Publication::Legacy { end } => {
                 let run = open_source(
@@ -1782,6 +1789,7 @@ impl Database {
             },
             #[cfg(feature = "sorted-fields")]
             sorted_fields,
+            large_documents,
         };
         if !deferred {
             crate::reclaim::collect_open_temporaries(&db.dir)?;
@@ -2029,7 +2037,7 @@ impl Database {
     /// an `Err` item aborts the commit before anything is written.
     ///
     /// With `bounded-engine` the mutations stream into the WAL: 1..10,000
-    /// mutations, encoded entries up to 256 KiB, a 64 MiB frame, and
+    /// mutations, documents up to `MAX_DOCUMENT_BYTES` encoded, a 64 MiB frame, and
     /// key/builder allowances that can reject a batch before the frame
     /// limit. Without it they are collected and committed as one batch.
     pub fn commit<I>(&mut self, mutations: I) -> Result<u64>
@@ -2082,10 +2090,11 @@ impl Database {
         let mut seen = BTreeSet::new();
         let mut changes = vec![];
         let mut count = self.count;
+        let mut large = false;
         for mutation in mutations {
             let (key, guard) = match &mutation {
                 Mutation::Put { document, guard } => {
-                    validate_doc(document)?;
+                    large |= validate_doc(document)? > crate::LEGACY_DOCUMENT_BYTES;
                     (&document.key, guard)
                 }
                 Mutation::Delete { key, guard } => {
@@ -2127,6 +2136,9 @@ impl Database {
         crate::memory::observe("commit.validated", seq);
         #[cfg(feature = "diagnostic-timing")]
         drop(validation);
+        if large {
+            self.mark_large_documents()?;
+        }
         #[cfg(not(feature = "experimental-wal-delta"))]
         let bytes = if self.needs_flush() {
             // Validate the frame limit before maintenance, but do not keep a
@@ -2886,6 +2898,26 @@ impl Database {
         // Explicit reclaim reports errors; later publication/open retries.
         let _ = self.collect_obsolete();
     }
+    /// Publish manifest version 4 before the first document above
+    /// `LEGACY_DOCUMENT_BYTES` reaches the WAL, so earlier releases refuse
+    /// the database at open instead of failing on the reads that reach it.
+    pub(crate) fn mark_large_documents(&mut self) -> Result<()> {
+        if self.large_documents {
+            return Ok(());
+        }
+        self.large_documents = true;
+        let id = self.allocate()?;
+        let manifest = Manifest {
+            version: manifest::LARGE_DOCUMENTS_VERSION,
+            runs: self.descriptors(),
+            active: self.active.clone(),
+        };
+        if let Err(e) = self.publish(id, &manifest) {
+            self.large_documents = false;
+            return Err(e);
+        }
+        self.refresh_snapshots()
+    }
     fn publish(&mut self, id: u64, m: &Manifest) -> Result<()> {
         #[cfg(feature = "bounded-engine")]
         let _phase = profile::phase(
@@ -2894,6 +2926,17 @@ impl Database {
             self.sequence,
             self.active.id,
         );
+        // Once large, always large: version 4 survives later publications.
+        let marked;
+        let m = if self.large_documents && m.version != manifest::LARGE_DOCUMENTS_VERSION {
+            marked = Manifest {
+                version: manifest::LARGE_DOCUMENTS_VERSION,
+                ..m.clone()
+            };
+            &marked
+        } else {
+            m
+        };
         let context = self.snapshot_context.clone();
         let _snapshot_gc = context.as_ref().map(|c| c.gc.writer_guard()).transpose()?;
         if let Err(e) = manifest::publish(&self.dir, id, m) {

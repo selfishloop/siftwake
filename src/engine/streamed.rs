@@ -2,8 +2,16 @@
 use super::*;
 use std::io::{Read, Seek, SeekFrom, Write};
 
-const INPUT_ENTRY_LIMIT: usize = 256 * 1024;
+/// One encoded entry: a document up to `MAX_DOCUMENT_BYTES` and its header.
+const INPUT_ENTRY_LIMIT: usize = crate::MAX_DOCUMENT_BYTES + 64;
 const KEY_ALLOWANCE: usize = 1024 * 1024;
+/// Estimated index-builder bytes ordinary documents of one commit share.
+const INDEX_ALLOWANCE: usize = 4 * 1024 * 1024;
+/// Entries above this are large documents with their own index cost.
+const LARGE_ENTRY: usize = 256 * 1024;
+/// Index-builder ceiling of one commit, large documents included. The
+/// 64 MiB frame holds at most two 32 MiB documents (2 x 6.7 MiB measured).
+const INDEX_CEILING: usize = 24 * 1024 * 1024;
 const HEADER: usize = 24;
 static TEMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -14,6 +22,8 @@ struct Stage {
     key_bytes: usize,
     length: usize,
     index: Index,
+    /// Index-builder bytes of large documents, outside `INDEX_ALLOWANCE`.
+    large_index_bytes: usize,
     filters: BTreeMap<Key, Arc<super::light::LightFilter>>,
     build_filters: bool,
 }
@@ -37,6 +47,7 @@ impl Stage {
             key_bytes: 0,
             length: 5,
             index: Index::default(),
+            large_index_bytes: 0,
             filters: BTreeMap::new(),
             build_filters: false,
         })
@@ -52,10 +63,18 @@ impl Stage {
             return Err(Error::Invalid("duplicate batch key".into()));
         }
         let length = crate::binary_batch::entry_len(&change)?;
-        if length > INPUT_ENTRY_LIMIT || self.length + length > format::MAX_FRAME {
-            return Err(Error::Invalid(
-                "streamed transaction exceeds entry/frame allowance".into(),
-            ));
+        if length > INPUT_ENTRY_LIMIT {
+            return Err(crate::document_too_large(key, length - 5));
+        }
+        if self.length + length > format::MAX_FRAME {
+            return Err(Error::Invalid(format!(
+                "commit is over {} MiB encoded at {}/{}/{}; the limit per commit is {} MiB",
+                (self.length + length) / (1024 * 1024),
+                key.scope,
+                key.collection,
+                key.id,
+                format::MAX_FRAME / (1024 * 1024)
+            )));
         }
         // Key strings and a conservative map-node allowance. This is admission,
         // not an allocator/RSS measurement; caller-created input is outside it.
@@ -82,22 +101,41 @@ impl Stage {
         // When the small allowance is exceeded, build its earlier entries once.
         if self.rows.len() == deferred {
             let mut index = std::mem::take(&mut self.index);
+            let mut large = 0;
             for previous in self.changes()? {
                 if let Change::Put { stored } = previous? {
+                    let before = index.builder_memory_bytes();
                     index.add_builder(&stored)?;
+                    if crate::payload::encoded_len(&stored.document)? + 5 > LARGE_ENTRY {
+                        large += index.builder_memory_bytes().saturating_sub(before);
+                    }
                 }
             }
             self.index = index;
+            self.large_index_bytes += large;
         }
         if self.rows.len() >= deferred
             && let Change::Put { stored } = &change
         {
+            let before = self.index.builder_memory_bytes();
             self.index.add_builder(stored)?;
+            // A large document brings its own index cost (measured: 6.7 MiB
+            // at 32 MiB of Turkish text); only the rest shares the allowance.
+            if length > LARGE_ENTRY {
+                self.large_index_bytes += self.index.builder_memory_bytes().saturating_sub(before);
+            }
         }
-        if self.index.builder_memory_bytes() > 4 * 1024 * 1024 {
-            return Err(Error::Invalid(
-                "streamed transaction index allowance".into(),
-            ));
+        let index = self.index.builder_memory_bytes();
+        if index.saturating_sub(self.large_index_bytes) > INDEX_ALLOWANCE || index > INDEX_CEILING {
+            return Err(Error::Invalid(format!(
+                "commit index estimate is {:.1} MiB at {}/{}/{}; the limits are {} MiB for ordinary documents and {} MiB in total",
+                index as f64 / (1024.0 * 1024.0),
+                key.scope,
+                key.collection,
+                key.id,
+                INDEX_ALLOWANCE / (1024 * 1024),
+                INDEX_CEILING / (1024 * 1024)
+            )));
         }
         let start = (HEADER + self.length) as u64;
         // Windows seek_read on a cloned staging handle may move its shared
@@ -261,6 +299,7 @@ impl Database {
         let mut stage = Stage::new(&self.dir)?;
         stage.build_filters = self.streamed_wal_layer;
         let mut count = self.count;
+        let mut large = false;
         for mutation in mutations {
             if stage.rows.len() == 10_000 {
                 return Err(Error::Invalid(
@@ -270,7 +309,7 @@ impl Database {
             let mutation = mutation?;
             let (key, guard) = match &mutation {
                 Mutation::Put { document, guard } => {
-                    validate_doc(document)?;
+                    large |= validate_doc(document)? > crate::LEGACY_DOCUMENT_BYTES;
                     (&document.key, guard)
                 }
                 Mutation::Delete { key, guard } => {
@@ -309,6 +348,9 @@ impl Database {
             return Err(Error::Invalid(
                 "batch must contain 1..10000 mutations".into(),
             ));
+        }
+        if large {
+            self.mark_large_documents()?;
         }
         stage.finish(sequence)?;
         drop(stage_profile);

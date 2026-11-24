@@ -1,12 +1,53 @@
 # Siftwake açık işler
 
-23 Kasım — **ZORUNLU, öncelikli (kullanıcı kararı): büyük belge desteği.**
+24 Kasım — **Uygulandı ve ölçüldü: büyük belge desteği (32 MiB).**
+- Belge sınırı 256 KiB → **32 MiB** ve her yolda aynı. Sınır aşılınca
+  `Invalid` döner; mesaj anahtarı, boyutu ve sınırı söyler; hiçbir şey
+  yazılmaz.
+- 2 MiB'tan büyük bir belge alan veritabanı manifest sürüm 4 olur; eski
+  sürümler onu açılışta reddeder.
+- **Normal belgeler, 50k:** bütün kalemler `14a8b5a`'ya göre %5 içinde.
+- **32 MiB'lık tek belge:**
+  - commit 723 ms, tepe RAM 73 MiB (37 MiB'ı çağıranın belgesi);
+  - önbellek kurulumu 2,45 s, tepe 95 MiB.
+- **Testler:** beş profilde temiz. Eski sürüm uyumluluğu iki CLI ile
+  denendi.
+- [Rapor](LARGE-DOCUMENTS-50K-20261124.md)
+- **Bu işten açık kalan:**
+  - **Büyük belgeler aramayı yavaşlatıyor.** Aday bir belge doğrulanırken
+    tamamı okunuyor. En kötü durumda (2, 8 ve 32 MiB'lık belgeler anahtar
+    sırasında önde):
+    - 41 ilk sayfanın p95 toplamı 156 → 1.330 ms;
+    - okuma RAM'i 18 → 116 MiB.
+
+    Yapılacak: büyük belgede doğrulamanın tüm belgeyi okumaması; örneğin
+    sözlükte tam kelimesi bulunan terimlerde doğrulamayı atlamak ya da metni
+    bloklar halinde akıtarak aramak.
+  - **Sonuç sayfası belgelerin tam metnini döndürüyor.** Yapılacak: metni
+    dönmeyen ya da kısaltılmış sonuç seçeneği.
+  - Büyük belgelerle churn, eşzamanlı yazma ve soğuk açılış ölçülmedi.
+
+23 Kasım — **(24 Kasım'da kapandı) ZORUNLU, öncelikli (kullanıcı kararı): büyük belge desteği.**
 Tek `commit` akış yolunu kullanıyor ve akış yolu belge başına en çok
 **256 KiB** kabul ediyor (`INPUT_ENTRY_LIMIT`, `src/engine/streamed.rs`).
 Motorun genel belge sınırı 2 MiB; eski sahipli yol bunu kabul ediyordu.
 - 256 KiB yaklaşık 230 bin Türkçe karakter. Uzun PDF raporlar, fon
   izahnameleri ve kitaplar sığmıyor.
 - Bu sınır geçici olarak kabul edildi; sonraki işlerde mutlaka kalkacak.
+- **Hedef (24 Kasım, kullanıcı kararı): belge başına 32 MiB.**
+  - 32 MiB, 64 MiB'lık WAL çerçevesine sığdığı için disk biçimi değişmiyor.
+  - Motorun genel 2 MiB metin sınırı da 32 MiB'a çıkacak.
+- **Sınır aşılınca:** `Error::Invalid` döner ve commit'in hiçbir parçası
+  yazılmaz. Mesaj sınırı ve belgenin boyutunu söyler, örneğin "document
+  0042 is 40.1 MiB; the limit is 32 MiB". `commit_chunked`'ta önceki
+  parçalar yazılmış kalır, hata onları raporlar.
+- Sistem sınırları [ENGINE.md → Limits](ENGINE.md#limits) tablosunda;
+  32 MiB gelince orası güncellenecek.
+- **Plan, onay bekliyor:** [LARGE-DOCUMENTS-PLAN-20261124.md](LARGE-DOCUMENTS-PLAN-20261124.md).
+  Bulgu: dört ayrı sınır var (2 MiB metin, 4 MiB kodlanmış belge — okuma
+  tarafında da —, 256 KiB akış girdisi, 4 MiB indeks kabulü). Okuma
+  tarafındaki 4 MiB kontrolü yüzünden eski sürümler büyük belgeyi
+  okuyamıyor; uyumluluk işareti gerekiyor.
 - Yalnız sayıyı artırmak yetmez: akış yolunun yaklaşık 4 MiB tahmini indeks
   kabulü büyük bir belgeyi yine reddeder. Gereken tasarım: büyük belgenin
   bekletilmeden kendi run'ına yazılması gibi ayrı bir yol.

@@ -159,6 +159,7 @@ in the [roadmap](docs/OPEN-WORK.md).
 ## Documentation
 
 [Documentation index](docs/README.md) · [Engine contracts](docs/ENGINE.md) ·
+[Limits](docs/ENGINE.md#limits) ·
 [Brand guide](docs/BRAND.md) · [Historical engineering notes](docs/ARCHITECTURE.md) ·
 [Archived development README](docs/README-FDB-HISTORY.md)
 

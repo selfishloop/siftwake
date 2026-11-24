@@ -305,15 +305,47 @@ fn validate_key_parts(parts: [&str; 3]) -> Result<()> {
     }
     Ok(())
 }
-fn validate_doc(doc: &Document) -> Result<()> {
+/// Largest encoded document (key, title, text, fields and links) that any
+/// path writes or reads.
+pub const MAX_DOCUMENT_BYTES: usize = 32 * 1024 * 1024;
+/// Earlier releases read title + text up to 2 MiB and encoded documents up
+/// to 4 MiB. A database that holds a document encoded above 2 MiB (which
+/// covers both) is published with manifest version 4; they refuse to open
+/// it instead of failing on the reads that reach the document.
+pub(crate) const LEGACY_DOCUMENT_BYTES: usize = 2 * 1024 * 1024;
+/// Largest source record an index may describe: one document and its
+/// record header.
+pub(crate) const MAX_RECORD_BYTES: usize = MAX_DOCUMENT_BYTES + 128;
+
+pub(crate) fn document_too_large(key: &Key, bytes: usize) -> Error {
+    Error::Invalid(format!(
+        "document {}/{}/{} is {:.1} MiB encoded; the limit is {} MiB",
+        key.scope,
+        key.collection,
+        key.id,
+        bytes as f64 / (1024.0 * 1024.0),
+        MAX_DOCUMENT_BYTES / (1024 * 1024)
+    ))
+}
+
+/// Checks one document and returns its encoded length.
+fn validate_doc(doc: &Document) -> Result<usize> {
     validate_key(&doc.key)?;
-    if doc.title.len() + doc.text.len() > 2 * 1024 * 1024
-        || doc.fields.len() > 256
-        || doc.links.len() > 1024
-    {
-        return Err(Error::Invalid(
-            "document exceeds text/field/link limits".into(),
+    if doc.title.len() + doc.text.len() > MAX_DOCUMENT_BYTES {
+        return Err(document_too_large(
+            &doc.key,
+            doc.title.len() + doc.text.len(),
         ));
+    }
+    if doc.fields.len() > 256 || doc.links.len() > 1024 {
+        return Err(Error::Invalid(format!(
+            "document {}/{}/{} has {} fields and {} links; the limits are 256 and 1024",
+            doc.key.scope,
+            doc.key.collection,
+            doc.key.id,
+            doc.fields.len(),
+            doc.links.len()
+        )));
     }
     if doc.fields.keys().any(|s| s.is_empty() || s.len() > 256) {
         return Err(Error::Invalid("invalid field name".into()));
@@ -326,8 +358,9 @@ fn validate_doc(doc: &Document) -> Result<()> {
             ));
         }
     }
-    if payload::encoded_len(doc)? > 4 * 1024 * 1024 {
-        return Err(Error::Invalid("binary document exceeds 4 MiB".into()));
+    let encoded = payload::encoded_len(doc)?;
+    if encoded > MAX_DOCUMENT_BYTES {
+        return Err(document_too_large(&doc.key, encoded));
     }
-    Ok(())
+    Ok(encoded)
 }

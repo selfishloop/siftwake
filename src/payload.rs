@@ -345,7 +345,7 @@ impl View<'_> {
             pos: 0,
         };
         let link_count = links.count()?;
-        if self.title().len() + self.text().len() > 2 * 1024 * 1024
+        if self.title().len() + self.text().len() > crate::MAX_DOCUMENT_BYTES
             || field_count > 256
             || link_count > 1024
         {
@@ -371,10 +371,11 @@ impl View<'_> {
             }
         }
         links.end()?;
-        if encoded_len > 4 * 1024 * 1024 {
-            return Err(crate::Error::Invalid(
-                "binary document exceeds 4 MiB".into(),
-            ));
+        if encoded_len > crate::MAX_DOCUMENT_BYTES {
+            return Err(crate::Error::Invalid(format!(
+                "binary document is {encoded_len} bytes; the limit is {}",
+                crate::MAX_DOCUMENT_BYTES
+            )));
         }
         Ok(())
     }
@@ -587,7 +588,15 @@ mod document_limit_tests {
                 cases.push(doc);
             }
         }
-        for length in [2 * 1024 * 1024 - valid.title.len(), 2 * 1024 * 1024] {
+        // Around the old 2 MiB text limit and the 32 MiB document limit.
+        let max = crate::MAX_DOCUMENT_BYTES;
+        for length in [
+            2 * 1024 * 1024 - valid.title.len(),
+            2 * 1024 * 1024 + 1,
+            max - 4096,
+            max - valid.title.len(),
+            max + 1,
+        ] {
             let mut doc = valid.clone();
             doc.text = "x".repeat(length);
             cases.push(doc);
@@ -617,10 +626,12 @@ mod document_limit_tests {
             doc.links = vec![key];
             cases.push(doc);
         }
-        let mut doc = valid;
-        doc.fields
-            .insert("large".into(), Value::String("x".repeat(4 * 1024 * 1024)));
-        cases.push(doc);
+        for size in [4 * 1024 * 1024, crate::MAX_DOCUMENT_BYTES] {
+            let mut doc = valid.clone();
+            doc.fields
+                .insert("large".into(), Value::String("x".repeat(size)));
+            cases.push(doc);
+        }
         for document in cases {
             let expected = crate::validate_doc(&document).is_ok();
             let bytes = encode(&StoredDocument {

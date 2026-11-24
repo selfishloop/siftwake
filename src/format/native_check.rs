@@ -78,7 +78,7 @@ pub(crate) fn visit_native_prefix(
             remaining -= 5;
             let n = u32::from_le_bytes(entry[1..5].try_into().unwrap()) as usize;
             let limit = match entry[0] {
-                0 => 4 * 1024 * 1024,
+                0 => crate::MAX_DOCUMENT_BYTES,
                 1 => 3 * (4 + 1024),
                 _ => return Err(Error::Corrupt("binary checkpoint entry tag".into())),
             };
@@ -256,9 +256,15 @@ mod tests {
             .links
             .push(crate::Key::new("other", "東京", "target"));
         cases.push(doc);
-        let mut doc = valid;
-        doc.document.text = "x".repeat(2 * 1024 * 1024 + 1);
-        cases.push(doc);
+        for length in [
+            2 * 1024 * 1024 + 1,
+            8 * 1024 * 1024,
+            crate::MAX_DOCUMENT_BYTES + 1,
+        ] {
+            let mut doc = valid.clone();
+            doc.document.text = "x".repeat(length);
+            cases.push(doc);
+        }
         for doc in cases {
             let expected =
                 crate::validate_doc(&doc.document).is_ok() && doc.version > 0 && doc.version <= 7;

@@ -1,0 +1,16 @@
+pages equal in all 8 old/new arms: true
+addlarge: commits 92 / 230 / 739 ms (2, 8, 32 MiB), maintain 3843 ms, segments 4, peak private 98.2 MiB
+addlarge: commits 94 / 237 / 740 ms (2, 8, 32 MiB), maintain 3879 ms, segments 4, peak private 98.1 MiB
+
+metric | old (median) | new (median) | new/old | within 5% | new+large (median)
+ingest total (ms) | 22309.82 | 22072.27 | 0.989 | true | 21805.92
+100 commits (ms) | 14066.60 | 14263.04 | 1.014 | true | 14115.00
+commit p95 (ms) | 153.42 | 156.84 | 1.022 | true | 156.37
+maintain + caches (ms) | 7831.15 | 7772.30 | 0.992 | true | 7689.89
+ingest peak private (MiB) | 18.42 | 18.39 | 0.999 | true | 19.36
+idx bytes | 129583598.00 | 129583598.00 | 1.000 | true | 129583598.00
+sealed open (ms) | 6.57 | 6.34 | 0.965 | true | 8.42
+strict open (ms) | 166.22 | 165.55 | 0.996 | true | 169.69
+read peak private (MiB) | 17.80 | 17.76 | 0.998 | true | 116.03
+first-page p95 sum (ms) | 155.99 | 156.54 | 1.004 | true | 1330.30
+first-page p95 max case (ms) | 83.56 | 84.03 | 1.006 | true | 156.11

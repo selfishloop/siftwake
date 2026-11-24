@@ -27,6 +27,10 @@ fn prefix(key: &[u8]) -> u64 {
 
 /// Default bytes of pairs held before a spill, per sorter.
 pub(crate) const SORT_BUDGET: usize = 2 * 1024 * 1024;
+/// Tokens collected before a deduplication round inside one document.
+const TOKEN_ROUND: usize = 64 * 1024;
+/// Folded-text capacity kept between documents.
+const FOLD_KEEP: usize = 4 * 1024 * 1024;
 const READ_BUFFER: usize = 16 * 1024;
 /// Per spill reader during a merge; many readers are open at once.
 const MERGE_READ_BUFFER: usize = 4 * 1024;
@@ -434,15 +438,28 @@ pub(crate) fn build(
         crate::index::fold_into(&stored.document.title, &mut title);
         crate::index::fold_into(&stored.document.text, &mut text);
         on_document(id, &stored);
-        let mut tokens: Vec<&str> = title
-            .split_whitespace()
-            .chain(text.split_whitespace())
-            .collect();
+        // Deduplicate in rounds that double with the distinct words, so a
+        // large document holds about twice its distinct words, not every
+        // occurrence, at the cost of one more sort.
+        let mut tokens: Vec<&str> = Vec::new();
+        let mut unique = 0;
+        for token in title.split_whitespace().chain(text.split_whitespace()) {
+            tokens.push(token);
+            if tokens.len() >= 2 * unique + TOKEN_ROUND {
+                tokens.sort_unstable();
+                tokens.dedup();
+                unique = tokens.len();
+            }
+        }
         tokens.sort_unstable();
         tokens.dedup();
         for token in tokens {
             words.push(&mut scratch, token.as_bytes(), id)?;
             stats.word_postings += 1;
+        }
+        // A large document must not leave its folded copy for the rest.
+        if text.capacity() > FOLD_KEEP {
+            text = String::new();
         }
         stats.phase_us[1] += fold.elapsed().as_micros() as u64;
     }

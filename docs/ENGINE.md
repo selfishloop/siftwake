@@ -46,22 +46,68 @@ application access path.
 
 | Choice | Current preview |
 | --- | --- |
-| Build feature profile | `bounded-engine` |
-| Normal search | Exact total, serial verification |
-| First-page hybrid search | Explicit API call, budget supplied by caller |
-| Hybrid worker admission | Try once, then caller-thread serial continuation |
+| Build feature profile | `bounded-engine`, `sealed-open`, `compressed-postings`, `sorted-fields` |
+| Search | One `search`; `Sort::Key` and `Count::Fast` by default (first page, then at most 4 workers) |
+| Open | `Check::Sealed` (`Strict` without `sealed-open`) |
+| Commit | Streamed path, atomic |
+| Sorted fields | `["mtime"]` |
+| Derived caches | Built by maintenance in the background |
 | WAL sync | Enabled in ordinary builds |
-| Small streamed WAL layer | Opt-in per writer session |
+| Small streamed WAL layer | Opt-in at open (`Options::streamed_wal_layer`) |
 | Revision reclamation | Enabled with background planning and rewrite |
 | Maintenance publication | Owner commits or explicit maintenance polling |
-| Normal open | Strict |
+
+## Limits
+
+Every limit below is checked before anything is written. A request beyond a
+limit returns `Error::Invalid` and nothing of it is stored: a commit is all
+or nothing. Some messages are still generic (for example "first/experimental
+query limits"). `commit_chunked` is not atomic;
+chunks committed before the failing one stay committed and the error reports
+them.
+
+| What | Limit |
+| --- | --- |
+| **Document (encoded key, title, text, fields, links)** | **32 MiB** (`MAX_DOCUMENT_BYTES`), every path |
+| C ABI title + text | 32 MiB minus 4 KiB (room for key and fields) |
+| Fields per document | 256; names 1–256 bytes |
+| Links per document | 1,024, same scope |
+| Key components (`scope`, `collection`, `id`) | 1–1,024 bytes, no control characters |
+| Mutations per commit | 1–10,000, one per key |
+| Commit (WAL frame) | 64 MiB, plus key and index admission allowances |
+| Query text | 4,096 bytes |
+| Query `limit` | Key order: 1–1,000. First page (`Count::Fast`, offset 0) and `Sort::Field`: 1–200 |
+| `offset + limit` | 4,096 (cancellable and first-page paths) |
+| Exact filters / ranges per query | 256 / 32 |
+| `Sort::Field` | Fields listed in `Options::sorted_fields`: at most 8, names 1–256 bytes; integer values only; offset 0, `Count::Fast` |
+| Text matching | Substring AND over title and text; terms shorter than 3 characters are verified document by document (slower) |
+
+**Large documents (above a few MiB).** They are accepted up to the limit,
+with these costs (measured at 50k; see
+[LARGE-DOCUMENTS-50K-20261124.md](LARGE-DOCUMENTS-50K-20261124.md)):
+
+- Committing one costs about its own size in extra process memory (a
+  32 MiB document: 36 MiB beside the caller copy). Building its derived
+  caches (word dictionary) costs about three times its size, for the
+  duration of that build.
+- A search that has to check a large document reads all of it. With 2, 8
+  and 32 MiB documents that many queries match first, the 41-query first-page
+  p95 sum rose from 156 to 1,330 ms and read memory from 18 to 116 MiB.
+- A result page returns whole documents: a page of large documents is as
+  large as they are.
+
+**Compatibility.** Earlier releases read documents up to 2 MiB of title and
+text (4 MiB encoded). A database that holds a document encoded above 2 MiB
+is published with manifest version 4. Earlier releases refuse to open it;
+their message is "corrupt database: invalid manifest active source". The
+marker stays once set. Databases without such a document stay at version 3
+and remain readable by earlier releases.
 
 ## Bounds and lifecycle
 
-Streamed intake limits each encoded entry to 256 KiB. Atomic batches are subject
-to 10,000 mutations, 64 MiB frame capacity, key allowance and builder admission.
-Total process RAM also includes caller data, readers, returned documents,
-allocator capacity and background work.
+Atomic batches are subject to 10,000 mutations, 64 MiB frame capacity, key
+allowance and builder admission. Total process RAM also includes caller data,
+readers, returned documents, allocator capacity and background work.
 
 Snapshots retain old source files until their pins are released. Retained disk
 therefore depends on update history, maintenance progress and reader lifetimes.

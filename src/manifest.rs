@@ -44,6 +44,14 @@ pub(crate) struct Manifest {
     pub active: Active,
 }
 
+/// Manifest version of databases without documents above
+/// `LEGACY_DOCUMENT_BYTES`; earlier releases read these.
+pub(crate) const VERSION: u32 = 3;
+/// Manifest version once a database holds a document above
+/// `LEGACY_DOCUMENT_BYTES`. Earlier releases accept only version 3 and so
+/// refuse to open it instead of failing on the reads that reach it.
+pub(crate) const LARGE_DOCUMENTS_VERSION: u32 = 4;
+
 pub(crate) enum Publication {
     Legacy { end: u64 },
     Current(Manifest),
@@ -106,7 +114,13 @@ pub(crate) fn read(dir: &Path, id: u64) -> Result<Publication> {
     }
     let m: Manifest =
         serde_json::from_slice(&bytes[20..20 + len]).map_err(|e| Error::Corrupt(e.to_string()))?;
-    if m.version != 3 || m.active.id == 0 || m.active.end < 40 || m.active.id > id {
+    if m.version != VERSION && m.version != LARGE_DOCUMENTS_VERSION {
+        return Err(Error::Corrupt(format!(
+            "manifest version {} is not supported by this release (3 or 4)",
+            m.version
+        )));
+    }
+    if m.active.id == 0 || m.active.end < 40 || m.active.id > id {
         return Err(Error::Corrupt("invalid manifest active source".into()));
     }
     let mut seen = std::collections::BTreeSet::new();

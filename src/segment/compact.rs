@@ -306,7 +306,7 @@ pub(super) fn read(
         let r = input.record()?;
         crate::validate_key(&r.key).map_err(|_| bad())?;
         if r.deleted != (r.len == 0)
-            || r.len > 4 * 1024 * 1024 + 128
+            || r.len as u64 > crate::MAX_RECORD_BYTES as u64
             || r.version == 0
             || r.version > sequence
             || previous.as_ref().is_some_and(|key| key >= &r.key)

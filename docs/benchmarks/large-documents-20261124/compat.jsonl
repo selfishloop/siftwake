@@ -1,0 +1,10 @@
+{"name":"new writes 3 MiB","ok":true,"expected_ok":true,"pass":true,"out":"{\"ok\":true,\"result\":{\"sequence\":1}}"}
+{"name":"old opens it (must refuse)","ok":false,"expected_ok":false,"pass":true,"out":"corrupt database: invalid manifest active source"}
+{"name":"new still reads it","ok":true,"expected_ok":true,"pass":true,"out":"{\"ok\":true,\"result\":{\"document\":{\"fields\":{},\"key\":{\"collection\":\"c\",\"id\":\"big\",\"scope\":\"shared\"},\"links\":[],\"text\":\"kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime kelime k"}
+{"name":"new writes small","ok":true,"expected_ok":true,"pass":true,"out":"{\"ok\":true,\"result\":{\"sequence\":1}}"}
+{"name":"old reads small","ok":true,"expected_ok":true,"pass":true,"out":"{\"ok\":true,\"result\":{\"hits\":[{\"document\":{\"fields\":{},\"key\":{\"collection\":\"c\",\"id\":\"s\",\"scope\":\"shared\"},\"links\":[],\"text\":\"kucuk belge\",\"title\":\"\"},\"version\":1}],\"sequence\":1,\"total\":{\"exact\":1}}}"}
+{"name":"old writes small","ok":true,"expected_ok":true,"pass":true,"out":"{\"ok\":true,\"result\":{\"sequence\":1}}"}
+{"name":"new reads old","ok":true,"expected_ok":true,"pass":true,"out":"{\"ok\":true,\"result\":{\"hits\":[{\"document\":{\"fields\":{},\"key\":{\"collection\":\"c\",\"id\":\"s\",\"scope\":\"shared\"},\"links\":[],\"text\":\"eski belge\",\"title\":\"\"},\"version\":1}],\"sequence\":1,\"total\":{\"exact\":1}}}"}
+{"name":"new adds 3 MiB","ok":true,"expected_ok":true,"pass":true,"out":"{\"ok\":true,\"result\":{\"sequence\":2}}"}
+{"name":"old opens it (must refuse)","ok":false,"expected_ok":false,"pass":true,"out":"corrupt database: invalid manifest active source"}
+all pass: true

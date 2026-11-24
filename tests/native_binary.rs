@@ -678,8 +678,12 @@ fn binary_size_limit_and_depth_fail_before_append() {
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
     let initial = db.stats().unwrap().log_bytes;
+    // One byte over the 32 MiB document limit, in a field.
     let mut d = document("a");
-    d.fields.insert("large".into(), json!(vec![0; 600_000]));
+    d.fields.insert(
+        "large".into(),
+        json!("x".repeat(siftwake::MAX_DOCUMENT_BYTES + 1)),
+    );
     assert!(matches!(db.commit(vec![put(d)]), Err(Error::Invalid(_))));
     let mut d = document("a");
     let mut v = json!(null);

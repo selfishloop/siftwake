@@ -33,7 +33,7 @@ for newest first). The CLI opens with default options, so `mtime` is the
 sortable field.
 
 The CLI commits each request through `commit`: 1–10,000 mutations, each
-document at most 256 KiB encoded (a temporary limit). Cancellation,
+document at most 32 MiB encoded, 64 MiB per request. Cancellation,
 snapshot handles and the combined maintenance tick are exposed by the Rust API.
 The request enum in [main.rs](../src/main.rs) defines accepted operations.
 

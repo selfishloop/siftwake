@@ -362,3 +362,15 @@ impl DiagnosticWrite for Database {
         Database::commit_owned(self, mutations)
     }
 }
+
+/// Estimated index-builder bytes for one document, as the streamed commit
+/// admission counts them (the large-document measurement uses it).
+#[cfg(feature = "bounded-engine")]
+pub fn builder_cost(document: &crate::Document) -> Result<usize> {
+    let mut index = crate::index::Index::default();
+    index.add_builder(&crate::StoredDocument {
+        document: document.clone(),
+        version: 1,
+    })?;
+    Ok(index.builder_memory_bytes())
+}

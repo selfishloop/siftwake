@@ -730,7 +730,7 @@ fn numeric_metadata(bytes: &[u8], local: usize) -> Result<PackedRecord> {
         id_len: 0,
     };
     if cursor.position != end
-        || record.len > 4 * 1024 * 1024 + 128
+        || record.len as u64 > crate::MAX_RECORD_BYTES as u64
         || record.deleted != (record.len == 0)
         || record.version == 0
     {

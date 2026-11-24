@@ -86,13 +86,14 @@ fn replace(db: &mut Database, document: Document, version: u64) -> siftwake::Res
 For a changed ID, submit `Delete { key: old_key, guard: old_guard }` and
 `Put { document: new_document, guard: new_guard }` in the same batch.
 
-A commit streams into the WAL: 1–10,000 mutations, subject to encoded entry,
+A commit streams into the WAL: 1–10,000 mutations, subject to document,
 frame and memory admission limits. **Each encoded document is at most
-256 KiB** (about 230,000 characters of Turkish text); a larger one is
-`Invalid`. This limit is temporary: support for documents up to the
-engine-wide 2 MiB is planned. The WAL frame limit is 64 MiB. Key and builder allowances can reject
+32 MiB** (`MAX_DOCUMENT_BYTES`, about 15,000 pages of Turkish text); a larger
+one is `Invalid` with its key and size in the message, and nothing of the
+commit is written. The WAL frame limit is 64 MiB per commit, so at most two
+near-limit documents fit in one. Key and index-builder allowances can reject
 a batch before that frame limit. These constraints should be handled as input
-errors. (Without the `bounded-engine` feature the batch is collected and
+errors. See [Limits](ENGINE.md#limits). (Without the `bounded-engine` feature the batch is collected and
 committed as one owned batch.)
 
 `commit_chunked` is an explicitly non-atomic helper. It targets at most 32
