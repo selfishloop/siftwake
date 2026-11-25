@@ -61,7 +61,7 @@ pub(crate) struct WordFilter {
 
 #[cfg(feature = "word-dictionary")]
 /// Per query term: candidate dictionary tokens, or `None` for the trigram path.
-type WordPlans = Vec<Option<Vec<u32>>>;
+type WordPlans = Vec<Option<words::Plan>>;
 
 #[cfg(feature = "word-dictionary")]
 impl DiskIndex {
@@ -87,20 +87,25 @@ impl DiskIndex {
     /// eligible terms always use it: trigram false positives multiply there.
     /// A first page for one eligible term uses it only when few candidate
     /// tokens remain; a broad term keeps the trigram path's early exit.
-    fn word_plans(&self, terms: &[String], limit: Option<usize>) -> Result<Option<WordPlans>> {
+    fn word_plans(
+        &self,
+        terms: &[String],
+        limit: Option<usize>,
+        mode: crate::Match,
+    ) -> Result<Option<WordPlans>> {
         let Some(w) = &self.words else {
             return Ok(None);
         };
         let plans = terms
             .iter()
-            .map(|t| w.plan(t))
+            .map(|t| w.plan_for(t, mode))
             .collect::<Result<WordPlans>>()?;
-        let eligible: Vec<&Vec<u32>> = plans.iter().flatten().collect();
+        let eligible: Vec<&words::Plan> = plans.iter().flatten().collect();
         let use_words = match eligible.as_slice() {
             [] => false,
             // An absent gram proves an empty result without reading any list.
             many if many.iter().any(|p| p.is_empty()) => true,
-            [single] if limit.is_some() => single.len() <= words::FIRST_PAGE_SINGLE_TOKENS as usize,
+            [single] if limit.is_some() => single.fits_first_page(),
             _ => true,
         };
         Ok(use_words.then_some(plans))
@@ -115,11 +120,11 @@ impl DiskIndex {
             return Ok(Vec::new());
         };
         let terms = Self::query_terms(q);
-        let covered = match w.cached_decision(&terms, limit) {
+        let covered = match w.cached_decision(&terms, limit, q.matching) {
             Some(covered) => covered,
             None => {
-                let covered = self.word_covered(&terms, limit)?;
-                w.remember_decision(&terms, limit, &covered);
+                let covered = self.word_covered(&terms, limit, q.matching)?;
+                w.remember_decision(&terms, limit, q.matching, &covered);
                 covered
             }
         };
@@ -130,8 +135,13 @@ impl DiskIndex {
             .map(|(t, _)| t)
             .collect())
     }
-    fn word_covered(&self, terms: &[String], limit: Option<usize>) -> Result<Vec<bool>> {
-        Ok(match self.word_plans(terms, limit)? {
+    fn word_covered(
+        &self,
+        terms: &[String],
+        limit: Option<usize>,
+        mode: crate::Match,
+    ) -> Result<Vec<bool>> {
+        Ok(match self.word_plans(terms, limit, mode)? {
             Some(plans) => plans.iter().map(Option::is_some).collect(),
             None => vec![false; terms.len()],
         })
@@ -146,12 +156,12 @@ impl DiskIndex {
         let Some(w) = &self.words else {
             return Ok(None);
         };
-        let Some(plans) = self.word_plans(terms, limit)? else {
-            w.remember_decision(terms, limit, &vec![false; terms.len()]);
+        let Some(plans) = self.word_plans(terms, limit, mode)? else {
+            w.remember_decision(terms, limit, mode, &vec![false; terms.len()]);
             return Ok(None);
         };
         let covered: Vec<bool> = plans.iter().map(Option::is_some).collect();
-        w.remember_decision(terms, limit, &covered);
+        w.remember_decision(terms, limit, mode, &covered);
         let covered_terms = terms
             .iter()
             .zip(&covered)
@@ -159,7 +169,7 @@ impl DiskIndex {
             .map(|(t, _)| t.clone())
             .collect();
         let mut order: Vec<usize> = (0..terms.len()).filter(|&n| covered[n]).collect();
-        order.sort_by_key(|&n| plans[n].as_ref().map_or(0, Vec::len));
+        order.sort_by_key(|&n| plans[n].as_ref().map_or(0, words::Plan::cost));
         let mut slots: Option<Vec<u32>> = None;
         for n in order {
             if slots.as_ref().is_some_and(Vec::is_empty) {

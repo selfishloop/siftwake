@@ -80,7 +80,7 @@ them.
 | `offset + limit` | 4,096 (cancellable and first-page paths) |
 | Exact filters / ranges per query | 256 / 32 |
 | `Sort::Field` | Fields listed in `Options::sorted_fields`: at most 8, names 1–256 bytes; integer values only; offset 0, `Count::Fast` |
-| Text matching | Terms combined with AND over title and text; `Prefix` (default), `Word` or `Substring`. Terms shorter than 3 characters are verified document by document (slower) |
+| Text matching | Terms combined with AND over title and text; `Prefix` (default), `Word` or `Substring`. `Prefix` and `Word` terms of two or more characters come from the word dictionary; one-character terms, and `Substring` terms shorter than 3 characters, are verified document by document (slower) |
 
 **Large documents (above a few MiB).** They are accepted up to the limit,
 with these costs (measured at 50k; see

@@ -1,5 +1,21 @@
 # Siftwake açık işler
 
+25 Kasım — **Uygulandı ve ölçüldü: `Prefix` ve `Word` terimleri sözlükten.**
+- Disk biçimi aynı. İki harfli terimler ve noktalamadan sonra başlayan
+  kelimeler artık sözlükten kesin bulunuyor.
+- **50k, normal:**
+  - Varsayılan `Prefix` + `Full` p95 toplamı 183,2 → 82,7 ms.
+  - `Substring` 165,1 ms, değişmedi.
+  - `Word` 570,7 → 78,6 ms.
+  - Sayfalar aynı.
+- **En kötü durum:** `Prefix` + `Keys` 440 → 71 ms, RAM 49 → 36 MiB.
+- [Rapor](PREFIX-BOUNDARY-50K-20261125.md)
+- **Açık kalan:**
+  - önek olarak yaygın, kelime olarak nadir terimlerde `Word` (örnek "ol")
+    ölçülmedi;
+  - tek harfli `Prefix` / `Word` terimleri belge doğrulamasında;
+  - sözlük planının sabit maliyeti yaklaşık 0,5 ms ("ve" 1,1 → 1,8 ms).
+
 24 Kasım — **Uygulandı ve ölçüldü: eşleşme biçimi ve metinsiz sonuç.**
 - **Yeni sorgu alanları:**
   - `q.matching`: `Prefix` varsayılan, `Word`, `Substring`;
@@ -14,10 +30,8 @@
   - **Akıtarak doğrulama (plan adım 3, yapılmadı):** kalan yaklaşık 270 ms
     ve 31 MiB, sözlüğün kapsamadığı terimlerde büyük belgelerin tamamen
     okunmasından geliyor.
-  - **İki harfli `Prefix` / `Word` terimlerinde sözlük önek aralığı:**
-    sözlük kelimeleri noktalamayla bölmüyor. Kesin sonuç için sözlük biçimi
-    (SWWRD003) ya da ek doğrulama gerekiyor.
-  - **64 kelime eşiği:** `Prefix` / `Word` için yeniden ölçülmedi.
+  - ~~İki harfli `Prefix` / `Word` terimleri ve 64 kelime eşiği~~: 25 Kasım
+    yapıldı (yukarıda).
   - **Kısaltılmış alıntı (snippet):** ayrı iş.
 
 24 Kasım — **Uygulandı ve ölçüldü: büyük belge desteği (32 MiB).**

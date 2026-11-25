@@ -457,6 +457,121 @@ mod bounded_builder_tests {
         }
     }
 
+    /// Every word and prefix plan, two-character terms included, gives the
+    /// same slots as a scan of the run's documents.
+    #[test]
+    fn word_and_prefix_plans_match_a_scan_of_the_run() {
+        let dir = std::env::temp_dir().join(format!("siftwake-plans-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut db = Database::open(&dir).unwrap();
+        db.set_derived_indexes(false);
+        let words = [
+            "ve",
+            "veri",
+            "(ve",
+            "x-ve",
+            "“ve”",
+            "deve",
+            "ve,",
+            "if",
+            "ifade",
+            "tarif",
+            "(if",
+            "Ankara'nın",
+            "kartal",
+            "(kartal)",
+            "kar'tal",
+            "2024",
+            "rapor2024",
+            "a1b",
+            "id",
+            "idare",
+            "fikir",
+            "[id]",
+            "İstanbul",
+            "Iğdır",
+            "ışık",
+            "x",
+            "ö",
+        ];
+        let mut state = 11u64;
+        let mut next = || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 33) as usize
+        };
+        for round in 0..2 {
+            let mut batch = Vec::new();
+            for n in 0..120 {
+                let id = format!("{:04}", (n * 7 + round * 5) % 150);
+                let text: Vec<&str> = (0..next() % 9)
+                    .map(|_| words[next() % words.len()])
+                    .collect();
+                let title = if n % 5 == 0 {
+                    words[next() % words.len()]
+                } else {
+                    ""
+                };
+                batch.push((id, title, text.join(if n % 2 == 0 { " " } else { "\n" })));
+            }
+            batch.sort();
+            batch.dedup_by(|a, b| a.0 == b.0);
+            db.commit_owned(batch.iter().map(|(i, t, x)| put(i, t, x)).collect())
+                .unwrap();
+            db.flush().unwrap();
+        }
+        let terms = [
+            "ve", "if", "id", "ka", "ar", "20", "ri", "ka'", "kartal", "ankara", "ifa", "ver",
+            "zz", "a1", "x", "ist", "igdir", "isik", "o",
+        ];
+        for run in &db.runs {
+            if run.source.kind != Kind::Run {
+                continue;
+            }
+            let binding = word_binding(&run.source, &run.index);
+            let path = dir.join("check.words.idx");
+            crate::segment::words::build_in_memory(&run.index, &path, binding).unwrap();
+            let w = crate::segment::words::WordIndex::load(&path, binding).unwrap();
+            for mode in [
+                crate::Match::Word,
+                crate::Match::Prefix,
+                crate::Match::Substring,
+            ] {
+                for term in terms {
+                    let mut want = Vec::new();
+                    for id in 0..run.index.len() as u32 {
+                        if run.index.deleted(id) {
+                            continue;
+                        }
+                        let d = run.index.read_document(id).unwrap().document;
+                        if [&d.title, &d.text]
+                            .iter()
+                            .any(|f| crate::index::term_in(&crate::index::fold(f), term, mode))
+                        {
+                            want.push(id);
+                        }
+                    }
+                    let plan = w.plan_for(term, mode).unwrap();
+                    let two = term.chars().count() == 2;
+                    if mode != crate::Match::Substring && two {
+                        let plan = plan.as_ref().expect("two-character terms are planned");
+                        assert!(plan.fits_first_page(), "{mode:?} {term}");
+                    }
+                    if let Some(plan) = plan {
+                        let got = w.term_slots(term, &plan, None, mode).unwrap();
+                        assert_eq!(got, want, "{mode:?} {term:?}");
+                    }
+                }
+            }
+            drop(w);
+            std::fs::remove_file(&path).unwrap();
+        }
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn bounded_builder_output_equals_in_memory_builder_byte_for_byte() {
         let dir = std::env::temp_dir().join(format!("siftwake-bounded-{}", std::process::id()));

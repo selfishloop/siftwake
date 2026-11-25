@@ -1,0 +1,99 @@
+label                p95sum   median-sum  peak MiB
+old/substring+full      162.7      151.1     9.34
+old/prefix+full         183.2      169.7     9.93
+old/prefix+keys         161.7      147.8     9.16
+old/word+full           570.7      530.3    10.51
+new/substring+full      165.1      151.0     9.71
+new/prefix+full          82.7       70.6     8.04
+new/prefix+keys          54.1       47.6     6.36
+new/word+full            78.6       68.1     8.20
+large-old/prefix+full   1598.2     1336.4   116.15
+large-old/prefix+keys    440.1      415.4    49.18
+large-old/substring+keys    381.9      362.3    48.04
+large-new/prefix+full   1089.3      979.3    83.10
+large-new/prefix+keys     70.6       62.0    36.37
+large-new/substring+keys    384.3      362.2    48.79
+
+old/prefix+full vs new/prefix+full (median ms, largest changes); pages equal: true
+zx                       83.23    0.64
+if                        8.76    2.00
+protest                   6.19    1.67
+ölümü                     6.82    2.59
+sanat                     3.53    2.55
+ve                        1.11    1.78
+büyük                     2.03    2.69
+ikinci                    3.05    2.43
+güzeli zafer              2.25    1.64
+toplam                    2.85    2.27
+isimli                    1.58    2.14
+kısım dişli               3.08    2.68
+
+old/substring+full vs new/substring+full (median ms, largest changes); pages equal: true
+protest                   5.27    5.41
+sanat                     2.70    2.83
+zx                       82.94   82.83
+demokratik                1.69    1.79
+öldürür                   1.40    1.30
+arasında                  2.47    2.38
+olduğu                    1.85    1.77
+kendisine çıkacağını      2.51    2.43
+ve                        0.77    0.84
+id                        1.07    1.12
+isimli                    1.56    1.51
+ayrıca                    1.84    1.89
+
+old/word+full vs new/word+full (median ms, largest changes); pages equal: true
+id                      185.65    4.48
+if                      125.88    2.05
+zx                       83.00    0.57
+protest                  53.04    1.52
+ölümü                    18.18    2.72
+sanat                     6.69    2.35
+toplam                    4.17    2.23
+ikinci                    3.24    2.38
+ve                        1.07    1.76
+isimli                    1.58    2.15
+güzeli zafer              1.96    1.39
+büyük                     2.09    2.55
+
+old/substring+full vs new/prefix+full (median ms, largest changes); pages equal: false
+zx                       82.94    0.64
+protest                   5.27    1.67
+id                        1.07    4.37
+kısım dişli               4.28    2.68
+büyük                     1.64    2.69
+ve                        0.77    1.78
+yüklük                    1.58    0.89
+ayrıca                    1.84    2.48
+güzeli zafer              2.24    1.64
+isimli                    1.56    2.14
+olduğu                    1.85    2.43
+if                        1.60    2.00
+
+large-old/prefix+full vs large-new/prefix+full (median ms, largest changes); pages equal: true
+zx                      166.43   19.35
+if                       53.25   26.43
+ölümü                    51.15   27.55
+sanat                    48.55   27.62
+toplam                   47.35   26.86
+ikinci                   47.46   27.12
+arasında                 47.52   27.66
+olduğu                   46.67   27.21
+büyük                    46.78   27.54
+id                       48.63   29.84
+ve                       45.37   28.21
+protest                  30.49   26.20
+
+large-old/prefix+keys vs large-new/prefix+keys (median ms, largest changes); pages equal: true
+zx                      137.30    0.42
+if                       27.85    1.54
+ölümü                    26.64    2.40
+sanat                    24.26    2.38
+toplam                   22.83    1.98
+ikinci                   22.55    2.04
+arasında                 22.96    2.59
+olduğu                   22.30    2.16
+büyük                    21.89    2.48
+id                       23.43    4.69
+ve                       20.73    3.16
+protest                   5.32    0.98

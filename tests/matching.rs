@@ -92,6 +92,10 @@ const WORDS: &[&str] = &[
     "pusula",
     "ışık",
     "Işık",
+    "x-ve",
+    "“if”",
+    "tarif",
+    "ifade",
 ];
 const QUERIES: &[&str] = &[
     "kartal",
@@ -106,6 +110,8 @@ const QUERIES: &[&str] = &[
     "tal",
     "istanbul",
     "isik",
+    "if",
+    "ka",
     "kartal ankara",
     "kitap 2024",
     "zeytin limon",

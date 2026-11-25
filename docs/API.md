@@ -122,9 +122,12 @@ is a boundary.
 | `Word` | a whole word | "kartal" finds "(kartal)" and "kartal," but not "kartallar" |
 | `Substring` | anywhere, inside words too | "tal" finds "kartal", "2024" finds "rapor2024" |
 
-`Word` and `Prefix` are answered from the word dictionary without opening
-documents when the run has one; `Substring` checks candidates against the
-document text.
+`Word` and `Prefix` use the word dictionary, without opening
+documents, when the run has one and the term has two or more characters
+(a very common term on a first page may still check documents, which is
+faster there).
+`Substring` checks candidates against the document text, and so does a
+one-character `Word` or `Prefix` term.
 
 `Query::hits` says what each `Hit` carries: `Hits::Full` (default) the whole
 `document`; `Hits::Keys` only `key` and `version`, read from the index, so
