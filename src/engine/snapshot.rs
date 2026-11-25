@@ -715,11 +715,6 @@ impl Database {
             runs: self.runs.clone(),
             retired: Vec::new(),
             docs: self.docs.clone(),
-            #[cfg(all(
-                feature = "experimental-shared-documents",
-                not(feature = "experimental-wal-delta")
-            ))]
-            doc_cache: crate::shared_documents::Cache::default(),
             index: self.index.snapshot_clone(),
             shadow: self.shadow.clone(),
             delta_bytes: self.delta_bytes,
@@ -731,8 +726,6 @@ impl Database {
             query_visibility_pruning: self.query_visibility_pruning,
             maintenance_activity: self.maintenance_activity.clone(),
             poisoned: false,
-            #[cfg(feature = "experimental-wal-sync-control")]
-            sync_wal: true,
             #[cfg(feature = "paged-metadata")]
             mask_cache: Mutex::new(mask_cache),
             snapshot_context: None,

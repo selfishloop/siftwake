@@ -84,9 +84,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !["on", "off"].contains(&wal_sync.as_str()) || args.next().is_some() {
         return Err("wal-sync must be on|off; no extra arguments".into());
     }
-    #[cfg(feature = "experimental-wal-sync-control")]
-    db.set_wal_sync(wal_sync == "on")?;
-    #[cfg(not(feature = "experimental-wal-sync-control"))]
     if wal_sync == "off" {
         return Err("build with experimental-wal-sync-control".into());
     }

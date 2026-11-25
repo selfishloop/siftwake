@@ -78,21 +78,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[allow(unused_mut)]
     let mut attach_ms = 0.;
     let overlay = std::env::var("FDB_BENCH_PAYLOAD").unwrap_or_else(|_| "native".into());
-    #[cfg(feature = "experimental-rkyv-payload")]
-    if overlay != "native" {
-        let codec = match overlay.as_str() {
-            "json" => siftwake::rkyv_payload::bench::Codec::Json,
-            "binary" => siftwake::rkyv_payload::bench::Codec::Binary,
-            _ => return Err("invalid benchmark payload".into()),
-        };
-        let attach = Instant::now();
-        overlay_bytes = db.attach_payload_benchmark(
-            format!("data/rkyv-corpus-20261009/{}.payload-bench", codec.name()),
-            codec,
-        )?;
-        attach_ms = attach.elapsed().as_secs_f64() * 1000.;
-    }
-    #[cfg(not(feature = "experimental-rkyv-payload"))]
     if overlay != "native" {
         return Err("overlay requires experimental-rkyv-payload".into());
     }

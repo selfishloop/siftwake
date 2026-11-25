@@ -318,8 +318,6 @@ impl DiskIndex {
             file,
             verification: Some(checks),
             binary_payload: true,
-            #[cfg(feature = "experimental-rkyv-payload")]
-            payload_benchmark: None,
             paged: Some(paged),
             records: Vec::new(),
             groups: Vec::new(),

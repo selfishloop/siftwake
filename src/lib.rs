@@ -31,24 +31,17 @@ pub mod model;
 mod payload;
 mod query;
 mod reclaim;
-#[cfg(feature = "experimental-rkyv-payload")]
-pub mod rkyv_payload;
 mod segment;
 /// Bounded volatile cache counters for the final K/A/D diagnostic experiment.
 #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
 pub fn term_cache_diagnostics() -> serde_json::Value {
     segment::term_cache_diagnostics()
 }
-#[cfg(all(
-    feature = "experimental-shared-documents",
-    not(feature = "experimental-wal-delta")
-))]
-mod shared_documents;
 mod source_records;
 mod spill;
 #[cfg(feature = "diagnostic-timing")]
 pub mod timing;
-#[cfg(any(feature = "experimental-wal-delta", feature = "bounded-engine"))]
+#[cfg(feature = "bounded-engine")]
 mod wal_delta;
 #[cfg(feature = "write-buffer-budget")]
 pub mod write_budget;
@@ -209,11 +202,6 @@ pub struct Options {
     /// Small synced-WAL commits (opt-in while its visibility and concurrent
     /// search gates are open). Default `false`.
     pub streamed_wal_layer: bool,
-    /// Sync every commit to disk. With `false`, acknowledged writes can be
-    /// lost on system or power failure; checkpoint and manifest publication
-    /// are always synced. Default `true`.
-    #[cfg(feature = "experimental-wal-sync-control")]
-    pub wal_sync: bool,
 }
 
 /// How much `Database::open` verifies before it returns.
@@ -260,8 +248,6 @@ impl Options {
             derived_indexes: true,
             revision_reclamation: true,
             streamed_wal_layer: false,
-            #[cfg(feature = "experimental-wal-sync-control")]
-            wal_sync: true,
         }
     }
 }

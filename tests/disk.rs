@@ -218,10 +218,7 @@ fn automatic_maintenance_preserves_guards_and_does_not_run_for_rejected_batch() 
         2
     );
     assert!(db.stats().unwrap().generation > generation);
-    assert_eq!(
-        db.stats().unwrap().resident_documents,
-        usize::from(!cfg!(feature = "experimental-wal-delta"))
-    );
+    assert_eq!(db.stats().unwrap().resident_documents, usize::from(!false));
     assert_eq!(db.get(&doc("b", "").key).unwrap().unwrap().version, 1);
     let before = db.stats().unwrap().log_bytes;
     assert!(matches!(
@@ -318,24 +315,15 @@ fn delta_byte_watermark_bounds_resident_long_content_after_next_write() {
         Database::open_with_options(&temp.0, Options::with_delta_limits(1000, 4096)).unwrap();
     db.commit_owned(vec![put(doc("a", &"metin ".repeat(1000)))])
         .unwrap();
-    assert_eq!(
-        db.stats().unwrap().resident_documents,
-        usize::from(!cfg!(feature = "experimental-wal-delta"))
-    );
+    assert_eq!(db.stats().unwrap().resident_documents, usize::from(!false));
     db.commit_owned(vec![put(doc("b", "next"))]).unwrap();
-    assert_eq!(
-        db.stats().unwrap().resident_documents,
-        usize::from(!cfg!(feature = "experimental-wal-delta"))
-    );
+    assert_eq!(db.stats().unwrap().resident_documents, usize::from(!false));
     assert_eq!(db.stats().unwrap().documents, 2);
     drop(db);
     let db = Database::open(&temp.0).unwrap();
     assert_eq!(
         db.stats().unwrap().resident_documents,
-        usize::from(!cfg!(any(
-            feature = "experimental-wal-delta",
-            feature = "bounded-engine"
-        )))
+        usize::from(!cfg!(feature = "bounded-engine"))
     );
 }
 

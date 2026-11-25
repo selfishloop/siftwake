@@ -357,16 +357,6 @@ impl<'a> Verifier<'a> {
         }
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("first.candidate_verify");
-        #[cfg(feature = "experimental-rkyv-payload")]
-        if let Some(result) = self.index.benchmark_matches(
-            id,
-            &mut self.scratch,
-            &self.terms,
-            &mut self.folded,
-            &mut self.folded_bytes,
-        )? {
-            return Ok(result);
-        }
         if self.index.binary_payload {
             self.index.binary_matches_with_capture(
                 id,

@@ -18,15 +18,12 @@ serde_json = { version = "1", features = ["raw_value"] }
 # General IEEE checksum implementation; no database/runtime storage engine.
 crc32fast = "=1.5.0"
 simdutf8 = "=0.1.5"
-rkyv = { version = "=0.8.18", optional = true }
 
 [features]
 default = ["bounded-engine", "sealed-open", "compressed-postings", "sorted-fields"]
 # The measured bounded ingest, paged dictionary and checked search profile.
 bounded-engine = ["write-buffer-budget", "write-maintenance-slots", "streaming-metadata", "merge-postings", "delta-bitmaps"]
 
-# Default components (renamed from `experimental-*` on 21 Nov; the old names
-# below stay as aliases for existing scripts and archived commands).
 # Independent component switch; included by the bounded-engine default profile.
 direct-slot = []
 # Grouped page hydration and query-local contiguous payload reads.
@@ -58,36 +55,8 @@ word-dictionary = ["bounded-engine"]
 # others: SWSRT001) and Sort::Field queries.
 sorted-fields = ["word-dictionary"]
 
-# Opt-in experiments, not in the default profile.
-experimental-rkyv-payload = ["dep:rkyv"]
-experimental-wal-delta = ["serde_json/raw_value"]
-experimental-shared-documents = []
-experimental-shared-delta-text = []
-# Opt-in benchmark/API control; enabled builds still default to synced commits.
-experimental-wal-sync-control = []
 diagnostic-timing = []
 diagnostic-memory = []
-
-# Aliases: former names of default components.
-experimental-direct-slot = ["direct-slot"]
-experimental-grouped-read = ["grouped-read"]
-experimental-paged-metadata = ["paged-metadata"]
-experimental-streaming-open = ["streaming-open"]
-experimental-streaming-metadata = ["streaming-metadata"]
-experimental-merge-postings = ["merge-postings"]
-experimental-compact-delta-postings = ["compact-delta-postings"]
-experimental-delta-bitmaps = ["delta-bitmaps"]
-experimental-write-buffer-budget = ["write-buffer-budget"]
-experimental-write-merge-policy = ["write-merge-policy"]
-experimental-write-record-spool = ["write-record-spool"]
-experimental-write-maintenance-slots = ["write-maintenance-slots"]
-experimental-write-merge-slot = ["write-merge-slot"]
-experimental-write-pipeline = ["write-pipeline"]
-experimental-sealed-open = ["sealed-open"]
-experimental-compressed-postings = ["compressed-postings"]
-experimental-word-dictionary = ["word-dictionary"]
-# Older alias for existing callers and archived benchmark commands.
-experimental-builder-budget = ["bounded-engine"]
 
 # Measurement programs that call bounded-only APIs (streamed WAL layer,
 # hybrid first pages, cancellation); skipped by `--no-default-features`.

@@ -290,33 +290,11 @@ pub(crate) fn extend_posting(target: &mut Posting, source: &Posting) {
 type FieldKey = (String, String, String, String);
 type NumericKey = (String, String, String);
 
-#[cfg(feature = "experimental-shared-delta-text")]
-type FoldedBody = Arc<str>;
-#[cfg(not(feature = "experimental-shared-delta-text"))]
 type FoldedBody = String;
 
-#[cfg(feature = "experimental-shared-delta-text")]
-#[derive(Clone)]
-pub(crate) struct FoldedText {
-    title: String,
-    body: Arc<str>,
-}
-#[cfg(feature = "experimental-shared-delta-text")]
-impl FoldedText {
-    pub fn contains(&self, term: &str, mode: crate::Match) -> bool {
-        // Query terms cannot contain whitespace, so none can span the separator.
-        term_in(&self.title, term, mode) || term_in(&self.body, term, mode)
-    }
-}
-#[cfg(not(feature = "experimental-shared-delta-text"))]
 type FoldedText = String;
-#[cfg(not(feature = "experimental-shared-delta-text"))]
 fn text_in(text: &FoldedText, term: &str, mode: crate::Match) -> bool {
     term_in(text, term, mode)
-}
-#[cfg(feature = "experimental-shared-delta-text")]
-fn text_in(text: &FoldedText, term: &str, mode: crate::Match) -> bool {
-    text.contains(term, mode)
 }
 
 #[derive(Clone)]
@@ -404,8 +382,6 @@ impl BodyCache {
             return Cow::Borrowed(self.entries.get(text).unwrap());
         }
         let folded = fold_body(text);
-        #[cfg(feature = "experimental-shared-delta-text")]
-        let folded: FoldedBody = folded.into();
         let body_grams = {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("body.grams");
@@ -649,22 +625,6 @@ impl Index {
         self.change_with_key(stored, add, None)
     }
 
-    #[cfg(all(
-        feature = "experimental-shared-documents",
-        not(feature = "experimental-wal-delta")
-    ))]
-    pub fn change_shared(
-        &mut self,
-        stored: &StoredDocument,
-        add: bool,
-        key: Arc<Key>,
-    ) -> crate::Result<()> {
-        if key.as_ref() != &stored.document.key {
-            return Err(crate::Error::Corrupt("shared delta key mismatch".into()));
-        }
-        self.change_with_key(stored, add, Some(key))
-    }
-
     fn change_with_key(
         &mut self,
         stored: &StoredDocument,
@@ -903,16 +863,6 @@ impl Index {
             self.grams.remove(&key.scope);
         }
         if add {
-            #[cfg(feature = "experimental-shared-delta-text")]
-            let text = FoldedText {
-                title: if retain_text { title } else { String::new() },
-                body: if retain_text {
-                    body.folded.clone()
-                } else {
-                    Arc::from("")
-                },
-            };
-            #[cfg(not(feature = "experimental-shared-delta-text"))]
             let text = if retain_text {
                 format!("{title}\n{}", body.folded)
             } else {
@@ -1021,47 +971,8 @@ impl Index {
             )
         }
     }
-    #[cfg(all(test, feature = "experimental-shared-delta-text"))]
-    fn text_for_key(&self, key: &Key) -> &FoldedText {
-        #[cfg(not(feature = "compact-delta-postings"))]
-        {
-            &self.folded[key]
-        }
-        #[cfg(feature = "compact-delta-postings")]
-        {
-            &self.slots[self.key_ids[key] as usize]
-                .as_ref()
-                .unwrap()
-                .text
-        }
-    }
     pub fn folded_bytes(&self) -> usize {
-        #[cfg(not(feature = "experimental-shared-delta-text"))]
-        {
-            self.texts().map(String::len).sum()
-        }
-        #[cfg(feature = "experimental-shared-delta-text")]
-        {
-            let mut bodies = std::collections::HashSet::new();
-            let mut bytes = self
-                .texts()
-                .map(|text| {
-                    let body_bytes = if bodies.insert(Arc::as_ptr(&text.body) as *const u8) {
-                        text.body.len()
-                    } else {
-                        0
-                    };
-                    text.title.len() + body_bytes
-                })
-                .sum::<usize>();
-            // Cached bodies may outlive the last delta record referencing them.
-            for body in self.body_cache.entries.values() {
-                if bodies.insert(Arc::as_ptr(&body.folded) as *const u8) {
-                    bytes += body.folded.len();
-                }
-            }
-            bytes
-        }
+        self.texts().map(String::len).sum()
     }
 
     pub fn text_postings(&self, scope: &str, text: &str) -> Vec<Option<&Posting>> {
@@ -1069,98 +980,6 @@ impl Index {
             .into_iter()
             .map(|g| self.grams.get(scope).and_then(|grams| grams.get(&g)))
             .collect()
-    }
-}
-
-#[cfg(all(
-    test,
-    feature = "experimental-shared-documents",
-    not(feature = "experimental-wal-delta")
-))]
-mod key_sharing_tests {
-    use super::*;
-    #[test]
-    fn shared_identity_survives_indexing_and_wrong_key_rejects_before_mutation() {
-        let stored = StoredDocument {
-            version: 7,
-            document: crate::Document {
-                key: Key::new("ortak", "belgeler", "ş-ü"),
-                title: "Şirket".into(),
-                text: "teknoloji".into(),
-                fields: [("day".into(), serde_json::json!(5))].into(),
-                links: vec![Key::new("ortak", "belgeler", "other")],
-            },
-        };
-        let key = Arc::new(stored.document.key.clone());
-        let mut index = Index::default();
-        index.change_shared(&stored, true, key.clone()).unwrap();
-        let id = index.scopes["ortak"].iter().next().unwrap();
-        #[cfg(not(feature = "delta-bitmaps"))]
-        let id = id.clone();
-        let retained = index.posting_key(&id);
-        assert!(Arc::ptr_eq(&retained, &key));
-        let wrong = Arc::new(Key::new("ortak", "belgeler", "wrong"));
-        assert!(index.change_shared(&stored, true, wrong.clone()).is_err());
-        assert!(index.change_shared(&stored, false, wrong).is_err());
-        assert_eq!(index.scopes["ortak"].len(), 1);
-        assert!(index.text_contains(&id, "teknoloji", crate::Match::Substring));
-        index.change_shared(&stored, false, key).unwrap();
-        assert!(index.scopes.is_empty() && index.grams.is_empty() && index.links.is_empty());
-    }
-}
-
-#[cfg(all(test, feature = "experimental-shared-delta-text"))]
-mod shared_tests {
-    use super::*;
-    use crate::model::Document;
-    fn record(id: &str, title: &str, text: &str) -> StoredDocument {
-        StoredDocument {
-            version: 1,
-            document: Document {
-                key: Key::new("shared", "reports", id),
-                title: title.into(),
-                text: text.into(),
-                fields: BTreeMap::new(),
-                links: vec![],
-            },
-        }
-    }
-    #[test]
-    fn shared_bodies_preserve_titles_unicode_and_removal() {
-        let mut index = Index::default();
-        let a = record("a", "İLK", "Şirket büyüyor");
-        let b = record("b", "SON", "Şirket büyüyor");
-        index.change(&a, true).unwrap();
-        index.change(&b, true).unwrap();
-        let left = index.text_for_key(&a.document.key);
-        let right = index.text_for_key(&b.document.key);
-        assert!(Arc::ptr_eq(&left.body, &right.body));
-        assert!(left.contains("ilk") && !right.contains("ilk"));
-        assert!(left.contains("sirket") && right.contains("buyuyor"));
-        assert_eq!(
-            index.folded_bytes(),
-            "ilk".len() + "son".len() + fold(&a.document.text).len()
-        );
-        index.change(&a, false).unwrap();
-        assert_eq!(index.scopes["shared"].len(), 1);
-        let changed = record("a", "Yeni", "Farklı metin");
-        index.change(&changed, true).unwrap();
-        assert!(!index.text_for_key(&changed.document.key).contains("sirket"));
-        assert!(index.text_for_key(&b.document.key).contains("sirket"));
-    }
-    #[test]
-    fn uncached_large_distinct_bodies_are_owned_and_searchable() {
-        let mut index = Index::default();
-        let a = record("a", "", &"a".repeat(300_000));
-        let b = record("b", "", &"b".repeat(300_000));
-        index.change(&a, true).unwrap();
-        index.change(&b, true).unwrap();
-        assert!(index.body_cache.entries.is_empty());
-        assert_eq!(index.folded_bytes(), 600_000);
-        assert!(index.text_for_key(&a.document.key).contains("aaa"));
-        assert!(!index.text_for_key(&b.document.key).contains("aaa"));
-        index.change(&a, false).unwrap();
-        assert_eq!(index.folded_bytes(), 300_000);
     }
 }
 

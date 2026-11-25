@@ -10,9 +10,6 @@ use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-#[cfg(feature = "experimental-rkyv-payload")]
-mod payload_bench;
-
 pub(crate) mod block_check;
 #[cfg(feature = "bounded-engine")]
 mod checked_page;
@@ -1481,8 +1478,6 @@ pub(crate) struct DiskIndex {
     file: File,
     verification: Option<block_check::Checks>,
     binary_payload: bool,
-    #[cfg(feature = "experimental-rkyv-payload")]
-    payload_benchmark: Option<payload_bench::Overlay>,
     #[cfg(feature = "paged-metadata")]
     paged: Option<paged::PagedRecords>,
     records: Vec<PackedRecord>,
@@ -1820,8 +1815,6 @@ impl DiskIndex {
                 file,
                 verification,
                 binary_payload,
-                #[cfg(feature = "experimental-rkyv-payload")]
-                payload_benchmark: None,
                 paged: Some(paged),
                 records: Vec::new(),
                 groups: Vec::new(),
@@ -1864,8 +1857,6 @@ impl DiskIndex {
                 file,
                 verification,
                 binary_payload,
-                #[cfg(feature = "experimental-rkyv-payload")]
-                payload_benchmark: None,
                 paged: None,
                 records: parsed.records,
                 groups: parsed.groups,
@@ -1967,8 +1958,6 @@ impl DiskIndex {
                 file,
                 verification,
                 binary_payload,
-                #[cfg(feature = "experimental-rkyv-payload")]
-                payload_benchmark: None,
                 #[cfg(feature = "paged-metadata")]
                 paged: None,
                 records,
@@ -2239,10 +2228,6 @@ impl DiskIndex {
     pub(crate) fn read_document(&self, id: u32) -> Result<StoredDocument> {
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("payload.read_document");
-        #[cfg(feature = "experimental-rkyv-payload")]
-        if let Some(d) = self.benchmark_document(id)? {
-            return Ok(d);
-        }
         #[cfg(feature = "paged-metadata")]
         if let Some(paged) = &self.paged {
             let record = paged.record(id)?;
@@ -2526,10 +2511,6 @@ impl DiskIndex {
 
     #[cfg(feature = "grouped-read")]
     fn broad_payload_seed(&self, group: &[Posting]) -> bool {
-        #[cfg(feature = "experimental-rkyv-payload")]
-        if self.payload_benchmark.is_some() {
-            return false;
-        }
         self.live_records >= 64
             && group.iter().map(|p| p.count as u64).sum::<u64>()
                 >= self.live_records.div_ceil(2) as u64
@@ -2901,10 +2882,6 @@ impl DiskIndex {
                 .any(|t| covering::exact_gram(t) || self.covering.short_covered(&q.scope, t))
             && self.covering.usable(&self.file)?
         {
-            #[cfg(feature = "experimental-rkyv-payload")]
-            if self.payload_benchmark.is_some() {
-                return Ok(std::borrow::Cow::Borrowed(terms));
-            }
             return Ok(std::borrow::Cow::Owned(
                 terms
                     .iter()
@@ -3173,15 +3150,6 @@ impl DiskIndex {
                     {
                         work.candidates += 1;
                     }
-                    #[cfg(feature = "experimental-rkyv-payload")]
-                    let overlay_match = self.benchmark_matches(
-                        id,
-                        &mut text_scratch,
-                        &verification_terms,
-                        &mut folded_content,
-                        &mut folded_bytes,
-                    )?;
-                    #[cfg(not(feature = "experimental-rkyv-payload"))]
                     let overlay_match: Option<bool> = None;
                     if let Some(result) = overlay_match {
                         include = result;
@@ -3512,15 +3480,6 @@ impl DiskIndex {
                     {
                         work.candidates += 1;
                     }
-                    #[cfg(feature = "experimental-rkyv-payload")]
-                    let overlay_match = self.benchmark_matches(
-                        id,
-                        &mut text_scratch,
-                        &verification_terms,
-                        &mut folded_content,
-                        &mut folded_bytes,
-                    )?;
-                    #[cfg(not(feature = "experimental-rkyv-payload"))]
                     let overlay_match: Option<bool> = None;
                     if let Some(result) = overlay_match {
                         include = result;

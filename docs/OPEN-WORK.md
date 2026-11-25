@@ -1,5 +1,9 @@
 # Siftwake açık işler
 
+25 Kasım — **Kod temizliği başladı** ([plan](CLEANUP-PLAN-20261125.md), [ilerleme](CLEANUP-20261125.md)).
+- Adım 1 yapıldı: 5 deney bayrağı, 18 eski bayrak adı ve `rkyv` bağımlılığı silindi (3.005 satır). Varsayılan motorun makine kodu aynı.
+- Sırada: eski örnekler ve betikler; yapı taşı bayrakları; referans motor; tanı bayrakları; `diag` sadeleştirmesi.
+
 25 Kasım — **Uygulandı ve ölçüldü: `Prefix` ve `Word` terimleri sözlükten.**
 - Disk biçimi aynı. İki harfli terimler ve noktalamadan sonra başlayan
   kelimeler artık sözlükten kesin bulunuyor.

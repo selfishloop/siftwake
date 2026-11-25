@@ -234,8 +234,6 @@ pub trait DiagnosticSettings {
     fn set_revision_reclamation(&mut self, enabled: bool);
     #[cfg(feature = "bounded-engine")]
     fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()>;
-    #[cfg(feature = "experimental-wal-sync-control")]
-    fn set_wal_sync(&mut self, enabled: bool) -> Result<()>;
     fn set_query_visibility_pruning(&mut self, enabled: bool);
     fn set_revision_maintenance_responsive(&mut self, responsive: bool);
 }
@@ -251,10 +249,6 @@ impl DiagnosticSettings for Database {
     #[cfg(feature = "bounded-engine")]
     fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()> {
         Database::set_streamed_wal_layer(self, enabled)
-    }
-    #[cfg(feature = "experimental-wal-sync-control")]
-    fn set_wal_sync(&mut self, enabled: bool) -> Result<()> {
-        Database::set_wal_sync(self, enabled)
     }
     fn set_query_visibility_pruning(&mut self, enabled: bool) {
         Database::set_query_visibility_pruning(self, enabled)
@@ -282,12 +276,6 @@ pub trait DiagnosticInfo {
     fn diagnostic_run_owners(&self) -> Vec<(u64, Option<u64>)>;
     #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
     fn diagnostic_mask_pair(&mut self, keys: &[crate::Key]) -> Result<crate::timing::mask::Sample>;
-    #[cfg(feature = "experimental-rkyv-payload")]
-    fn attach_payload_benchmark(
-        &mut self,
-        path: impl AsRef<std::path::Path>,
-        codec: crate::rkyv_payload::bench::Codec,
-    ) -> Result<u64>;
 }
 
 impl DiagnosticInfo for Database {
@@ -324,14 +312,6 @@ impl DiagnosticInfo for Database {
     #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
     fn diagnostic_mask_pair(&mut self, keys: &[crate::Key]) -> Result<crate::timing::mask::Sample> {
         Database::diagnostic_mask_pair(self, keys)
-    }
-    #[cfg(feature = "experimental-rkyv-payload")]
-    fn attach_payload_benchmark(
-        &mut self,
-        path: impl AsRef<std::path::Path>,
-        codec: crate::rkyv_payload::bench::Codec,
-    ) -> Result<u64> {
-        Database::attach_payload_benchmark(self, path, codec)
     }
 }
 

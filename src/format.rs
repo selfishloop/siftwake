@@ -226,10 +226,7 @@ pub(crate) fn append_with_sync(file: &mut File, bytes: &[u8], sync: bool) -> Res
 
 // Used by the WAL delta writer, and by `wal_delta`'s own tests, whose module
 // exists only with one of these features.
-#[cfg(any(
-    feature = "experimental-wal-delta",
-    all(test, feature = "bounded-engine")
-))]
+#[cfg(all(test, feature = "bounded-engine"))]
 pub(crate) fn encode_located(
     sequence: u64,
     batch: &Batch,
@@ -243,7 +240,7 @@ pub(crate) fn encode_located(
     Ok((bytes, locations))
 }
 
-#[cfg(any(feature = "experimental-wal-delta", feature = "bounded-engine"))]
+#[cfg(feature = "bounded-engine")]
 pub(crate) fn replay_located(
     file: &mut File,
     checkpoint_end: u64,
@@ -354,11 +351,7 @@ pub(crate) fn append_checkpoint_changes(
     }
 }
 
-#[cfg(any(not(feature = "experimental-wal-delta"), test))]
-#[cfg(any(
-    test,
-    not(any(feature = "bounded-engine", feature = "experimental-wal-delta"))
-))]
+#[cfg(any(test, not(feature = "bounded-engine")))]
 pub(crate) fn replay(
     file: &mut File,
     checkpoint_end: u64,
@@ -702,12 +695,12 @@ fn replay_impl(
         if native_validation {
             apply(seq, batch, &payload, valid_end + HEADER as u64)?;
         } else {
-            #[cfg(any(feature = "experimental-wal-delta", feature = "bounded-engine"))]
+            #[cfg(feature = "bounded-engine")]
             {
                 apply(seq, batch, &payload, valid_end + HEADER as u64)?;
                 drop(payload);
             }
-            #[cfg(not(any(feature = "experimental-wal-delta", feature = "bounded-engine")))]
+            #[cfg(not(feature = "bounded-engine"))]
             {
                 drop(payload);
                 apply(seq, batch, &[], valid_end + HEADER as u64)?;

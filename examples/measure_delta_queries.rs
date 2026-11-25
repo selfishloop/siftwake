@@ -135,11 +135,7 @@ fn main() -> input::Result<()> {
     assert_eq!(stats.delta_keys, if streamed { 0 } else { 1000 });
     assert_eq!(
         stats.resident_documents,
-        if streamed || cfg!(feature = "experimental-wal-delta") {
-            0
-        } else {
-            1000
-        }
+        if streamed || false { 0 } else { 1000 }
     );
     queries(&db, &docs, "delta")?;
     let mut changes = Vec::new();

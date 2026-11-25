@@ -36,13 +36,6 @@ mod first;
 #[cfg(feature = "bounded-engine")]
 mod streamed;
 use std::cmp::Reverse;
-#[cfg(any(
-    feature = "grouped-read",
-    not(all(
-        feature = "experimental-shared-documents",
-        not(feature = "experimental-wal-delta")
-    ))
-))]
 use std::collections::BTreeMap;
 use std::collections::{BTreeSet, BinaryHeap};
 use std::fs::{self, File, OpenOptions};
@@ -51,55 +44,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
-#[cfg(all(
-    feature = "experimental-shared-documents",
-    not(feature = "experimental-wal-delta")
-))]
-type DeltaKey = Arc<Key>;
-#[cfg(not(all(
-    feature = "experimental-shared-documents",
-    not(feature = "experimental-wal-delta")
-)))]
 type DeltaKey = Key;
 
 fn remember_delta_key(shadow: &mut BTreeSet<DeltaKey>, key: &Key) -> DeltaKey {
-    #[cfg(all(
-        feature = "experimental-shared-documents",
-        not(feature = "experimental-wal-delta")
-    ))]
-    {
-        if let Some(existing) = shadow.get(key) {
-            return existing.clone();
-        }
-        let key = Arc::new(key.clone());
-        shadow.insert(key.clone());
-        key
-    }
-    #[cfg(not(all(
-        feature = "experimental-shared-documents",
-        not(feature = "experimental-wal-delta")
-    )))]
-    {
-        shadow.insert(key.clone());
-        key.clone()
-    }
+    shadow.insert(key.clone());
+    key.clone()
 }
 
 fn own_delta_key(key: &DeltaKey) -> Key {
-    #[cfg(all(
-        feature = "experimental-shared-documents",
-        not(feature = "experimental-wal-delta")
-    ))]
-    {
-        key.as_ref().clone()
-    }
-    #[cfg(not(all(
-        feature = "experimental-shared-documents",
-        not(feature = "experimental-wal-delta")
-    )))]
-    {
-        key.clone()
-    }
+    key.clone()
 }
 
 #[derive(Clone)]
@@ -413,23 +366,7 @@ pub struct Database {
     count: usize,
     runs: Vec<Run>,
     retired: Vec<(Source, std::sync::Weak<DiskIndex>)>,
-    #[cfg(not(any(
-        feature = "experimental-wal-delta",
-        feature = "experimental-shared-documents"
-    )))]
     pub(crate) docs: BTreeMap<Key, StoredDocument>,
-    #[cfg(feature = "experimental-wal-delta")]
-    pub(crate) docs: BTreeMap<Key, crate::wal_delta::Row>,
-    #[cfg(all(
-        feature = "experimental-shared-documents",
-        not(feature = "experimental-wal-delta")
-    ))]
-    pub(crate) docs: std::collections::HashMap<DeltaKey, crate::shared_documents::Row>,
-    #[cfg(all(
-        feature = "experimental-shared-documents",
-        not(feature = "experimental-wal-delta")
-    ))]
-    doc_cache: crate::shared_documents::Cache,
     pub(crate) index: Index,
     shadow: BTreeSet<DeltaKey>,
     delta_bytes: usize,
@@ -441,8 +378,6 @@ pub struct Database {
     query_visibility_pruning: bool,
     maintenance_activity: Arc<maintenance::Activity>,
     poisoned: bool,
-    #[cfg(feature = "experimental-wal-sync-control")]
-    sync_wal: bool,
     #[cfg(feature = "paged-metadata")]
     mask_cache: std::sync::Mutex<MaskCache>,
     snapshot_context: Option<Arc<snapshot::Context>>,
@@ -1383,28 +1318,6 @@ impl Database {
             .map(|run| run.index.memory_layout(run.source.id))
             .collect())
     }
-    /// Explicit, disposable single-segment benchmark overlay; never enabled by open.
-    #[cfg(feature = "experimental-rkyv-payload")]
-    pub(crate) fn attach_payload_benchmark(
-        &mut self,
-        path: impl AsRef<Path>,
-        codec: crate::rkyv_payload::bench::Codec,
-    ) -> Result<u64> {
-        self.healthy()?;
-        if self.runs.len() != 1
-            || !self.docs.is_empty()
-            || !self.shadow.is_empty()
-            || self.job.is_some()
-        {
-            return Err(Error::Invalid(
-                "payload benchmark requires one immutable segment and empty delta".into(),
-            ));
-        }
-        let index = Arc::get_mut(&mut self.runs[0].index).ok_or_else(|| {
-            Error::Invalid("payload benchmark requires exclusive segment ownership".into())
-        })?;
-        index.attach_payload_benchmark(path.as_ref(), codec)
-    }
     /// Open with default options: `Check::Sealed` with the default
     /// `sealed-open` feature (runs open from their seals; index blocks, term
     /// pages and documents are checked when they are read), `Check::Strict`
@@ -1543,28 +1456,13 @@ impl Database {
             .read(true)
             .write(true)
             .open(manifest::path(&dir, active.id, "fdb"))?;
-        #[cfg(not(all(
-            feature = "experimental-shared-documents",
-            not(feature = "experimental-wal-delta")
-        )))]
         #[allow(unused_mut)]
         let mut docs = BTreeMap::new();
-        #[cfg(all(
-            feature = "experimental-shared-documents",
-            not(feature = "experimental-wal-delta")
-        ))]
-        #[allow(unused_mut)]
-        let mut docs = std::collections::HashMap::new();
-        #[cfg(all(
-            feature = "experimental-shared-documents",
-            not(feature = "experimental-wal-delta")
-        ))]
-        let mut doc_cache = crate::shared_documents::Cache::default();
         let mut shadow = BTreeSet::new();
         #[cfg(feature = "bounded-engine")]
         #[allow(unused_mut)]
         let mut light: BTreeMap<Arc<Key>, light::LightRow> = BTreeMap::new();
-        #[cfg(all(feature = "bounded-engine", not(feature = "experimental-wal-delta")))]
+        #[cfg(feature = "bounded-engine")]
         let sequence = format::replay_located(&mut log, active.end, |seq, batch, locations| {
             if batch.checkpoint {
                 if seq != active.sequence || (!legacy && !batch.changes.is_empty()) {
@@ -1603,7 +1501,7 @@ impl Database {
             }
             Ok(())
         })?;
-        #[cfg(not(any(feature = "experimental-wal-delta", feature = "bounded-engine")))]
+        #[cfg(not(feature = "bounded-engine"))]
         let sequence = format::replay(&mut log, active.end, |seq, batch| {
             if batch.checkpoint {
                 if seq != active.sequence || (!legacy && !batch.changes.is_empty()) {
@@ -1620,56 +1518,7 @@ impl Database {
                             return Err(Error::Corrupt("invalid WAL document version".into()));
                         }
                         let shared_key = remember_delta_key(&mut shadow, &stored.document.key);
-                        #[cfg(not(any(
-                            feature = "experimental-wal-delta",
-                            feature = "experimental-shared-documents"
-                        )))]
                         docs.insert(shared_key, stored);
-                        #[cfg(all(
-                            feature = "experimental-shared-documents",
-                            not(feature = "experimental-wal-delta")
-                        ))]
-                        {
-                            let size = crate::payload::encoded_len(&stored.document)?;
-                            let (_, row) = doc_cache.store(stored, size)?;
-                            docs.insert(shared_key, row);
-                        }
-                    }
-                    Change::Delete { key } => {
-                        validate_key(&key).map_err(|e| Error::Corrupt(e.to_string()))?;
-                        remember_delta_key(&mut shadow, &key);
-                        docs.remove(&key);
-                    }
-                }
-            }
-            Ok(())
-        })?;
-        #[cfg(feature = "experimental-wal-delta")]
-        let sequence = format::replay_located(&mut log, active.end, |seq, batch, locations| {
-            if batch.checkpoint {
-                if seq != active.sequence || (!legacy && !batch.changes.is_empty()) {
-                    return Err(Error::Corrupt("invalid active WAL checkpoint".into()));
-                }
-                return Ok(());
-            }
-            for (change, location) in batch.changes.into_iter().zip(locations) {
-                match change {
-                    Change::Put { stored } => {
-                        validate_doc(&stored.document)
-                            .map_err(|e| Error::Corrupt(e.to_string()))?;
-                        if stored.version != seq {
-                            return Err(Error::Corrupt("invalid WAL document version".into()));
-                        }
-                        let shared_key = remember_delta_key(&mut shadow, &stored.document.key);
-                        docs.insert(
-                            shared_key,
-                            crate::wal_delta::Row {
-                                version: stored.version,
-                                location: location.ok_or_else(|| {
-                                    Error::Corrupt("missing delta location".into())
-                                })?,
-                            },
-                        );
                     }
                     Change::Delete { key } => {
                         validate_key(&key).map_err(|e| Error::Corrupt(e.to_string()))?;
@@ -1707,28 +1556,9 @@ impl Database {
                 .sum::<usize>();
             count += light.len();
         }
-        #[cfg(not(any(
-            feature = "experimental-wal-delta",
-            feature = "experimental-shared-documents"
-        )))]
         for stored in docs.values() {
             index.change(stored, true)?;
             delta_bytes += crate::payload::encoded_len(&stored.document)?;
-        }
-        #[cfg(feature = "experimental-wal-delta")]
-        for (key, row) in &docs {
-            let stored = row.read(&log, key)?;
-            index.change(&stored, true)?;
-            delta_bytes += row.location.len as usize;
-        }
-        #[cfg(all(
-            feature = "experimental-shared-documents",
-            not(feature = "experimental-wal-delta")
-        ))]
-        for (key, row) in &docs {
-            let stored = row.to_stored(key);
-            index.change_shared(&stored, true, key.clone())?;
-            delta_bytes += row.serialized_len;
         }
         #[cfg(feature = "sorted-fields")]
         let sorted_fields: Arc<[String]> = std::mem::take(&mut options.sorted_fields).into();
@@ -1737,8 +1567,6 @@ impl Database {
         let streamed_wal_layer = options.streamed_wal_layer;
         #[cfg(feature = "word-dictionary")]
         let derived_disabled = !options.derived_indexes;
-        #[cfg(feature = "experimental-wal-sync-control")]
-        let sync_wal = options.wal_sync;
         let mut db = Self {
             dir,
             _lock: lock,
@@ -1751,11 +1579,6 @@ impl Database {
             runs,
             retired: Vec::new(),
             docs,
-            #[cfg(all(
-                feature = "experimental-shared-documents",
-                not(feature = "experimental-wal-delta")
-            ))]
-            doc_cache,
             index,
             shadow,
             delta_bytes,
@@ -1769,8 +1592,6 @@ impl Database {
             query_visibility_pruning: false,
             maintenance_activity: Arc::default(),
             poisoned: false,
-            #[cfg(feature = "experimental-wal-sync-control")]
-            sync_wal,
             #[cfg(feature = "paged-metadata")]
             mask_cache: std::sync::Mutex::new(mask_cache),
             snapshot_context: None,
@@ -1951,23 +1772,6 @@ impl Database {
             .ok_or_else(|| Error::Invalid("generation overflow".into()))?;
         Ok(id)
     }
-    /// Experimental commit-sync control. WAL bytes and framing remain enabled.
-    /// With sync disabled, acknowledged writes can be lost on system/power failure.
-    /// Reopening restores synced mode. Re-enabling sync first syncs pending WAL
-    /// bytes; checkpoint and manifest publication are always synced.
-    #[cfg(feature = "experimental-wal-sync-control")]
-    pub(crate) fn set_wal_sync(&mut self, enabled: bool) -> Result<()> {
-        self.healthy()?;
-        if enabled
-            && !self.sync_wal
-            && let Err(error) = self.log.sync_all()
-        {
-            self.poisoned = true;
-            return Err(error.into());
-        }
-        self.sync_wal = enabled;
-        Ok(())
-    }
     fn version(&self, key: &Key) -> Result<Option<u64>> {
         #[cfg(feature = "bounded-engine")]
         if let Some(row) = self.light.get(key) {
@@ -1996,18 +1800,7 @@ impl Database {
             return row.read(&self.log, key).map(Some);
         }
         if let Some(s) = self.docs.get(key) {
-            #[cfg(not(any(
-                feature = "experimental-wal-delta",
-                feature = "experimental-shared-documents"
-            )))]
             return Ok(Some(s.clone()));
-            #[cfg(all(
-                feature = "experimental-shared-documents",
-                not(feature = "experimental-wal-delta")
-            ))]
-            return Ok(Some(s.to_stored(key)));
-            #[cfg(feature = "experimental-wal-delta")]
-            return s.read(&self.log, key).map(Some);
         }
         if self.shadow.contains(key) {
             return Ok(None);
@@ -2139,7 +1932,6 @@ impl Database {
         if large {
             self.mark_large_documents()?;
         }
-        #[cfg(not(feature = "experimental-wal-delta"))]
         let bytes = if self.needs_flush() {
             // Validate the frame limit before maintenance, but do not keep a
             // full new WAL frame alive while flushing the previous delta.
@@ -2147,13 +1939,6 @@ impl Database {
             None
         } else {
             Some(format::encode(seq, &batch)?)
-        };
-        #[cfg(feature = "experimental-wal-delta")]
-        let encoded = if self.needs_flush() {
-            crate::binary_batch::encoded_len(&batch)?;
-            None
-        } else {
-            Some(format::encode_located(seq, &batch)?)
         };
         #[cfg(feature = "diagnostic-timing")]
         let maintenance = crate::timing::span("commit.foreground_maintenance");
@@ -2168,15 +1953,9 @@ impl Database {
             #[cfg(feature = "diagnostic-memory")]
             crate::memory::observe("commit.after_flush", seq);
         }
-        #[cfg(not(feature = "experimental-wal-delta"))]
         let bytes = match bytes {
             Some(bytes) => bytes,
             None => format::encode(seq, &batch)?,
-        };
-        #[cfg(feature = "experimental-wal-delta")]
-        let (bytes, mut locations) = match encoded {
-            Some(encoded) => encoded,
-            None => format::encode_located(seq, &batch)?,
         };
         #[cfg(feature = "diagnostic-memory")]
         crate::memory::observe("commit.frame_ready", seq);
@@ -2185,74 +1964,19 @@ impl Database {
         #[cfg(feature = "diagnostic-timing")]
         let accounting = crate::timing::span("commit.delta_size_json");
         let mut delta_bytes = self.delta_bytes;
-        #[cfg(all(
-            feature = "experimental-shared-documents",
-            not(feature = "experimental-wal-delta")
-        ))]
-        let mut row_sizes = Vec::with_capacity(batch.changes.len());
-        #[cfg(feature = "experimental-wal-delta")]
-        let mut accounting_locations = locations.iter();
         for change in &batch.changes {
-            #[cfg(all(
-                feature = "experimental-shared-documents",
-                not(feature = "experimental-wal-delta")
-            ))]
-            let row_size = {
-                let size = match change {
-                    Change::Put { stored } => crate::payload::encoded_len(&stored.document)?,
-                    Change::Delete { .. } => 0,
-                };
-                row_sizes.push(size);
-                size
-            };
-            #[cfg(feature = "experimental-wal-delta")]
-            let location = accounting_locations
-                .next()
-                .expect("encoded change location");
             let key = match change {
                 Change::Put { stored } => &stored.document.key,
                 Change::Delete { key } => key,
             };
             if let Some(old) = self.docs.get(key) {
-                #[cfg(not(any(
-                    feature = "experimental-wal-delta",
-                    feature = "experimental-shared-documents"
-                )))]
                 {
                     delta_bytes -= crate::payload::encoded_len(&old.document)?;
                 }
-                #[cfg(all(
-                    feature = "experimental-shared-documents",
-                    not(feature = "experimental-wal-delta")
-                ))]
-                {
-                    delta_bytes -= old.serialized_len;
-                }
-                #[cfg(feature = "experimental-wal-delta")]
-                {
-                    delta_bytes -= old.location.len as usize;
-                }
             }
             if let Change::Put { stored } = change {
-                #[cfg(not(any(
-                    feature = "experimental-wal-delta",
-                    feature = "experimental-shared-documents"
-                )))]
                 {
                     delta_bytes += crate::payload::encoded_len(&stored.document)?;
-                }
-                #[cfg(all(
-                    feature = "experimental-shared-documents",
-                    not(feature = "experimental-wal-delta")
-                ))]
-                {
-                    let _ = stored;
-                    delta_bytes += row_size;
-                }
-                #[cfg(feature = "experimental-wal-delta")]
-                {
-                    let _ = stored;
-                    delta_bytes += location.expect("encoded put location").len as usize;
                 }
             }
         }
@@ -2260,19 +1984,6 @@ impl Database {
         drop(accounting);
         #[cfg(feature = "compact-delta-postings")]
         self.index.check_capacity(batch.changes.len())?;
-        #[cfg(feature = "experimental-wal-delta")]
-        {
-            let start = self.log.metadata()?.len();
-            for location in locations.iter_mut().flatten() {
-                location.offset = location
-                    .offset
-                    .checked_add(start)
-                    .ok_or_else(|| Error::Invalid("WAL offset overflow".into()))?;
-            }
-        }
-        #[cfg(feature = "experimental-wal-sync-control")]
-        let appended = format::append_with_sync(&mut self.log, &bytes, self.sync_wal);
-        #[cfg(not(feature = "experimental-wal-sync-control"))]
         let appended = format::append(&mut self.log, &bytes);
         if let Err(e) = appended {
             self.poisoned = true;
@@ -2285,21 +1996,7 @@ impl Database {
         crate::memory::observe("commit.frame_dropped", seq);
         #[cfg(feature = "diagnostic-timing")]
         let _apply = crate::timing::span("commit.apply_delta_index");
-        #[cfg(feature = "experimental-wal-delta")]
-        let mut applied_locations = locations.into_iter();
-        #[cfg(all(
-            feature = "experimental-shared-documents",
-            not(feature = "experimental-wal-delta")
-        ))]
-        let mut row_sizes = row_sizes.into_iter();
         for change in batch.changes {
-            #[cfg(all(
-                feature = "experimental-shared-documents",
-                not(feature = "experimental-wal-delta")
-            ))]
-            let row_size = row_sizes.next().expect("encoded change size");
-            #[cfg(feature = "experimental-wal-delta")]
-            let location = applied_locations.next().expect("encoded change location");
             let key = match &change {
                 Change::Put { stored } => &stored.document.key,
                 Change::Delete { key } => key,
@@ -2311,28 +2008,8 @@ impl Database {
                 delta_bytes -= row.location.len as usize;
             }
             let shared_key = remember_delta_key(&mut self.shadow, key);
-            #[cfg(all(
-                feature = "experimental-shared-documents",
-                not(feature = "experimental-wal-delta")
-            ))]
-            let old = self
-                .docs
-                .remove_entry(key)
-                .map(|(key, row)| row.into_stored(Arc::unwrap_or_clone(key)));
-            #[cfg(not(all(
-                feature = "experimental-shared-documents",
-                not(feature = "experimental-wal-delta")
-            )))]
             let old = self.docs.remove(key);
             if let Some(old) = old {
-                #[cfg(feature = "experimental-wal-delta")]
-                let old = match old.read(&self.log, key) {
-                    Ok(old) => old,
-                    Err(error) => {
-                        self.poisoned = true;
-                        return Err(error);
-                    }
-                };
                 #[cfg(feature = "diagnostic-memory")]
                 let _index_origin = crate::memory::Scope::new(2);
                 if let Err(error) = self.index.change(&old, false) {
@@ -2344,48 +2021,13 @@ impl Database {
                 {
                     #[cfg(feature = "diagnostic-memory")]
                     let _index_origin = crate::memory::Scope::new(2);
-                    #[cfg(all(
-                        feature = "experimental-shared-documents",
-                        not(feature = "experimental-wal-delta")
-                    ))]
-                    let indexed = self.index.change_shared(&stored, true, shared_key.clone());
-                    #[cfg(not(all(
-                        feature = "experimental-shared-documents",
-                        not(feature = "experimental-wal-delta")
-                    )))]
                     let indexed = self.index.change(&stored, true);
                     if let Err(error) = indexed {
                         self.poisoned = true;
                         return Err(error);
                     }
                 }
-                #[cfg(not(any(
-                    feature = "experimental-wal-delta",
-                    feature = "experimental-shared-documents"
-                )))]
                 self.docs.insert(shared_key, stored);
-                #[cfg(all(
-                    feature = "experimental-shared-documents",
-                    not(feature = "experimental-wal-delta")
-                ))]
-                {
-                    let (_, row) = match self.doc_cache.store(stored, row_size) {
-                        Ok(row) => row,
-                        Err(error) => {
-                            self.poisoned = true;
-                            return Err(error);
-                        }
-                    };
-                    self.docs.insert(shared_key, row);
-                }
-                #[cfg(feature = "experimental-wal-delta")]
-                self.docs.insert(
-                    shared_key,
-                    crate::wal_delta::Row {
-                        version: stored.version,
-                        location: location.expect("encoded put location"),
-                    },
-                );
             }
         }
         self.count = count;
@@ -3081,25 +2723,7 @@ impl Database {
                 .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))? =
                 MaskCache::default();
         }
-        #[cfg(not(all(
-            feature = "experimental-shared-documents",
-            not(feature = "experimental-wal-delta")
-        )))]
         self.docs.clear();
-        #[cfg(all(
-            feature = "experimental-shared-documents",
-            not(feature = "experimental-wal-delta")
-        ))]
-        {
-            self.docs = std::collections::HashMap::new();
-        }
-        #[cfg(all(
-            feature = "experimental-shared-documents",
-            not(feature = "experimental-wal-delta")
-        ))]
-        {
-            self.doc_cache = crate::shared_documents::Cache::default();
-        }
         #[cfg(feature = "bounded-engine")]
         self.light.clear();
         self.shadow.clear();
@@ -3517,33 +3141,13 @@ impl Database {
             log_bytes: self.log.metadata()?.len(),
             disk_index_bytes: self.runs.iter().map(|r| r.index.bytes).sum(),
             disk_posting_entries: self.runs.iter().map(|r| r.index.posting_entries).sum(),
-            #[cfg(not(feature = "experimental-wal-delta"))]
             resident_documents: self.docs.len(),
-            #[cfg(feature = "experimental-wal-delta")]
-            resident_documents: 0,
-            #[cfg(not(any(
-                feature = "experimental-wal-delta",
-                feature = "experimental-shared-documents"
-            )))]
             resident_text_bytes: self
                 .docs
                 .values()
                 .map(|s| s.document.title.len() + s.document.text.len())
                 .sum::<usize>()
                 + self.index.folded_bytes(),
-            #[cfg(all(
-                feature = "experimental-shared-documents",
-                not(feature = "experimental-wal-delta")
-            ))]
-            resident_text_bytes: self
-                .docs
-                .values()
-                .map(|row| row.exclusive_text_bytes())
-                .sum::<usize>()
-                + self.doc_cache.text_bytes
-                + self.index.folded_bytes(),
-            #[cfg(feature = "experimental-wal-delta")]
-            resident_text_bytes: self.index.folded_bytes(),
             delta_keys: self.shadow.len(),
             segments: self.runs.len(),
             compaction_running: self.job.is_some() || self.background_revision.pending(),
