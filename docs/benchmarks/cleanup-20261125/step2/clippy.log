@@ -1,0 +1,15 @@
+== clippy -p siftwake []
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.38s
+CLIPPY_OK []
+== clippy -p siftwake [--no-default-features --features bounded-engine,sealed-open]
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.30s
+CLIPPY_OK [--no-default-features --features bounded-engine,sealed-open]
+== clippy -p siftwake [--no-default-features --features bounded-engine,sealed-open,compressed-postings,word-dictionary]
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.30s
+CLIPPY_OK [--no-default-features --features bounded-engine,sealed-open,compressed-postings,word-dictionary]
+== clippy -p siftwake [--no-default-features]
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.27s
+CLIPPY_OK [--no-default-features]
+== clippy workspace
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+CLIPPY_OK workspace
