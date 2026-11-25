@@ -141,6 +141,7 @@ impl DiskIndex {
         terms: &[String],
         limit: Option<usize>,
         cancel: Option<&crate::CancelToken>,
+        mode: crate::Match,
     ) -> Result<Option<WordFilter>> {
         let Some(w) = &self.words else {
             return Ok(None);
@@ -164,7 +165,7 @@ impl DiskIndex {
             if slots.as_ref().is_some_and(Vec::is_empty) {
                 break;
             }
-            let found = w.term_slots(&terms[n], plans[n].as_ref().unwrap(), cancel)?;
+            let found = w.term_slots(&terms[n], plans[n].as_ref().unwrap(), cancel, mode)?;
             slots = Some(match slots {
                 None => found,
                 Some(previous) => {
@@ -295,6 +296,8 @@ const FOOTER_SIZE: u64 = 32;
 const MAX_DIRECTORY: u64 = 256 * 1024 * 1024;
 #[derive(Default)]
 struct QueryTextScratch {
+    /// The query's term matching; `None` is `Match::Substring`.
+    matching: Option<crate::Match>,
     #[cfg(feature = "bounded-engine")]
     reuse_crc: bool,
     payload: Vec<u8>,
@@ -363,6 +366,82 @@ impl QueryTextScratch {
                 *buffer = String::new();
             }
         }
+        let mode = self.matching.unwrap_or(crate::Match::Substring);
+        if mode != crate::Match::Substring {
+            // A word match needs a substring match: the substring checks and
+            // their shortcuts reject most candidates without folding the
+            // whole text. Only substring matches get the boundary check,
+            // which needs the folded neighbours of every occurrence.
+            if !self.matches_substring(title, text, terms, cache, cached_bytes) {
+                return false;
+            }
+            crate::index::fold_into(title, &mut self.title);
+            if terms
+                .iter()
+                .all(|t| crate::index::term_in(&self.title, t, mode))
+            {
+                return true;
+            }
+            if text.len() > 1024 {
+                return self.matches_chunks_mode(text, terms, mode);
+            }
+            crate::index::fold_into(text, &mut self.text);
+            return terms.iter().all(|t| {
+                crate::index::term_in(&self.title, t, mode)
+                    || crate::index::term_in(&self.text, t, mode)
+            });
+        }
+        self.matches_substring(title, text, terms, cache, cached_bytes)
+    }
+
+    /// Word or prefix matching over folded blocks with an early exit. The
+    /// window keeps the longest term plus a few characters, so every
+    /// occurrence is judged once with both of its neighbours known.
+    fn matches_chunks_mode(&mut self, text: &str, terms: &[String], mode: crate::Match) -> bool {
+        self.found.clear();
+        self.found.extend(
+            terms
+                .iter()
+                .map(|term| crate::index::term_in(&self.title, term, mode)),
+        );
+        self.window.clear();
+        let keep = terms.iter().map(String::len).max().unwrap_or(0) + 16;
+        let mut first = 0;
+        let mut first_window = true;
+        while first < text.len() {
+            let mut end = (first + 4096).min(text.len());
+            while !text.is_char_boundary(end) {
+                end += 1;
+            }
+            crate::index::fold_into(&text[first..end], &mut self.text);
+            self.window.push_str(&self.text);
+            let last = end == text.len();
+            for (found, term) in self.found.iter_mut().zip(terms) {
+                if !*found {
+                    *found = window_match(&self.window, term, mode, first_window, last);
+                }
+            }
+            if self.found.iter().all(|found| *found) {
+                return true;
+            }
+            let mut discard = self.window.len().saturating_sub(keep);
+            while !self.window.is_char_boundary(discard) {
+                discard -= 1;
+            }
+            self.window.drain(..discard);
+            first_window = false;
+            first = end;
+        }
+        false
+    }
+    fn matches_substring(
+        &mut self,
+        title: &str,
+        text: &str,
+        terms: &[String],
+        cache: &mut BTreeMap<String, String>,
+        cached_bytes: &mut usize,
+    ) -> bool {
         {
             #[cfg(feature = "diagnostic-timing")]
             let _fold = crate::timing::span("query.fold.title");
@@ -492,6 +571,25 @@ impl QueryTextScratch {
         false
     }
 }
+/// An occurrence of `term` in a block window under `mode`, judged only when
+/// both neighbours are known: not at the window start after the first block
+/// (its previous character was dropped), not at the window end before the
+/// last block (its next character is still to come). Such an occurrence is
+/// judged in the neighbouring window instead.
+fn window_match(window: &str, term: &str, mode: crate::Match, first: bool, last: bool) -> bool {
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let check_before = word(term.chars().next());
+    let check_after = mode == crate::Match::Word && word(term.chars().next_back());
+    window.match_indices(term).any(|(at, _)| {
+        let end = at + term.len();
+        if (!first && at == 0) || (!last && end == window.len()) {
+            return false;
+        }
+        (!check_before || !word(window[..at].chars().next_back()))
+            && (!check_after || !word(window[end..].chars().next()))
+    })
+}
+
 // Positive-only, allocation-free ASCII spellings. General mixed-case and
 // Unicode spellings still use the canonical fold verifier. Cap only the
 // speculative stack buffer, never the accepted query/document size.
@@ -1945,6 +2043,10 @@ impl DiskIndex {
             &self.ids[r.id_offset as usize..(r.id_offset + r.id_len) as usize],
         )
     }
+    /// Version of one record, from the index (no payload read).
+    pub(crate) fn record_version(&self, id: u32) -> Result<u64> {
+        Ok(self.metadata(id)?.version)
+    }
     fn metadata(&self, id: u32) -> Result<PackedRecord> {
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("query.record_metadata");
@@ -2124,7 +2226,7 @@ impl DiskIndex {
             self.read_document(id)
         }
     }
-    fn read_document(&self, id: u32) -> Result<StoredDocument> {
+    pub(crate) fn read_document(&self, id: u32) -> Result<StoredDocument> {
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("payload.read_document");
         #[cfg(feature = "experimental-rkyv-payload")]
@@ -2780,8 +2882,10 @@ impl DiskIndex {
     ) -> Result<std::borrow::Cow<'a, [String]>> {
         #[cfg(not(feature = "bounded-engine"))]
         let _ = q;
+        // Gram coverage proves a substring, not a word boundary.
         #[cfg(feature = "bounded-engine")]
-        if self.binary_payload
+        if q.matching == crate::Match::Substring
+            && self.binary_payload
             && terms
                 .iter()
                 .any(|t| covering::exact_gram(t) || self.covering.short_covered(&q.scope, t))
@@ -2822,6 +2926,7 @@ impl DiskIndex {
         groups: &[Vec<Posting>],
         verification_terms: &[String],
         hidden: impl Fn(u32) -> bool,
+        mode: crate::Match,
     ) -> Result<Vec<u32>> {
         if groups.iter().any(Vec::is_empty) {
             return Ok(Vec::new());
@@ -2845,7 +2950,10 @@ impl DiskIndex {
         }
         let mut folded = BTreeMap::<String, String>::new();
         let mut folded_bytes = 0usize;
-        let mut scratch = QueryTextScratch::default();
+        let mut scratch = QueryTextScratch {
+            matching: Some(mode),
+            ..QueryTextScratch::default()
+        };
         let mut matched = Vec::new();
         'slots: for id in word.slots {
             if hidden(id) || self.deleted(id) {
@@ -2924,7 +3032,7 @@ impl DiskIndex {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
         #[cfg(feature = "word-dictionary")]
-        let word = self.word_filter(&terms, None, None)?;
+        let word = self.word_filter(&terms, None, None, q.matching)?;
         #[cfg_attr(
             not(feature = "word-dictionary"),
             allow(clippy::unused_enumerate_index)
@@ -2945,7 +3053,7 @@ impl DiskIndex {
         }
         #[cfg(feature = "word-dictionary")]
         if let Some(word) = word {
-            return self.word_matches(word, &groups, &verification_terms, hidden);
+            return self.word_matches(word, &groups, &verification_terms, hidden, q.matching);
         }
         groups.sort_by_key(|g| g.iter().map(|p| p.count as u64).sum::<u64>());
         if groups[0].is_empty() {
@@ -2989,11 +3097,15 @@ impl DiskIndex {
         let mut folded_bytes = 0usize;
         #[cfg(feature = "grouped-read")]
         let mut text_scratch = QueryTextScratch {
+            matching: Some(q.matching),
             read_window_enabled: self.broad_payload_seed(&groups[0]),
             ..Default::default()
         };
         #[cfg(not(feature = "grouped-read"))]
-        let mut text_scratch = QueryTextScratch::default();
+        let mut text_scratch = QueryTextScratch {
+            matching: Some(q.matching),
+            ..Default::default()
+        };
         #[cfg(feature = "paged-metadata")]
         let mut text_cursor = paged::TextCursor::default();
         // Stream the smallest posting group in blocks; no full list hydration.
@@ -3239,7 +3351,7 @@ impl DiskIndex {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
         #[cfg(feature = "word-dictionary")]
-        let word = self.word_filter(&terms, None, None)?;
+        let word = self.word_filter(&terms, None, None, q.matching)?;
         #[cfg_attr(
             not(feature = "word-dictionary"),
             allow(clippy::unused_enumerate_index)
@@ -3262,7 +3374,7 @@ impl DiskIndex {
         #[cfg(feature = "word-dictionary")]
         if let Some(word) = word {
             let _ = (visible_total, prune, capture_limit, &capture);
-            let ids = self.word_matches(word, &groups, &verification_terms, &hidden)?;
+            let ids = self.word_matches(word, &groups, &verification_terms, &hidden, q.matching)?;
             for &id in &ids {
                 emit(id, 0);
             }
@@ -3324,11 +3436,15 @@ impl DiskIndex {
         let mut folded_bytes = 0usize;
         #[cfg(feature = "grouped-read")]
         let mut text_scratch = QueryTextScratch {
+            matching: Some(q.matching),
             read_window_enabled: self.broad_payload_seed(&groups[0]),
             ..Default::default()
         };
         #[cfg(not(feature = "grouped-read"))]
-        let mut text_scratch = QueryTextScratch::default();
+        let mut text_scratch = QueryTextScratch {
+            matching: Some(q.matching),
+            ..Default::default()
+        };
         #[cfg(feature = "paged-metadata")]
         let mut text_cursor = paged::TextCursor::default();
         // Stream the smallest posting group in blocks; no full list hydration.

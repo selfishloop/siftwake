@@ -4,7 +4,7 @@ mod corpus;
 #[path = "../tools/bench_support/verify.rs"]
 mod verify;
 use serde_json::json;
-use siftwake::{Database, Query, Range};
+use siftwake::{Database, Range};
 use std::time::Instant;
 
 // Independent normalization oracle, rather than the engine's index helpers.
@@ -85,7 +85,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map(|(d, _)| d.clone())
             .collect();
         let expected: Vec<_> = selected.iter().skip(offset).take(50).cloned().collect();
-        let mut q = Query::new("shared");
+        let mut q = siftwake::Query {
+            matching: siftwake::Match::Substring,
+            ..siftwake::Query::new("shared")
+        };
         q.collection = Some("contents".into());
         q.text = text.into();
         q.offset = offset;

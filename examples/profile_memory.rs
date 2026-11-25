@@ -5,7 +5,7 @@ mod allocation;
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Query, Range};
+use siftwake::{Database, Range};
 
 #[global_allocator]
 static ALLOCATOR: allocation::Tracking = allocation::Tracking;
@@ -32,7 +32,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         json!({"phase":"index_layout","not_total_heap_or_rss":true,
         "segments":db.index_memory_layout()?})
     );
-    let mut exact = Query::new("shared");
+    let mut exact = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     exact.count = siftwake::Count::Exact;
     exact.collection = Some("contents".into());
     exact.exact.insert("source".into(), json!("synthetic"));
@@ -42,7 +45,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         min: 2,
         max: 5,
     });
-    let mut text = Query::new("shared");
+    let mut text = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     text.count = siftwake::Count::Exact;
     text.collection = Some("contents".into());
     text.text = "teknoloji".into();

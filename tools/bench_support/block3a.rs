@@ -24,7 +24,10 @@ struct Entry {
     crc: u32,
 }
 fn query(collection: &str, text: &str) -> Query {
-    let mut q = Query::new("shared");
+    let mut q = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     q.collection = Some(collection.into());
     q.text = text.into();
     q.limit = 50;

@@ -2,7 +2,7 @@
 #[path = "../tools/bench_support/memory_corpus.rs"]
 mod input;
 use serde_json::json;
-use siftwake::{Database, Guard, Mutation, Options, Query, StoredDocument};
+use siftwake::{Database, Guard, Mutation, Options, StoredDocument};
 use std::time::Instant;
 
 fn fold(text: &str) -> String {
@@ -58,7 +58,10 @@ fn queries(db: &Database, docs: &[StoredDocument], state: &str) -> input::Result
             .map(|(d, _)| d.clone())
             .collect();
         expected.sort_by(|a, b| a.document.key.cmp(&b.document.key));
-        let mut q = Query::new(&docs[0].document.key.scope);
+        let mut q = siftwake::Query {
+            matching: siftwake::Match::Substring,
+            ..siftwake::Query::new(&docs[0].document.key.scope)
+        };
         q.collection = Some(docs[0].document.key.collection.clone());
         q.text = text.into();
         let mut samples = Vec::new();

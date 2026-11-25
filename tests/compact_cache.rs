@@ -1,7 +1,7 @@
 #![cfg(feature = "bounded-engine")]
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Document, IndexCacheLayout as Layout, Key, Mutation, Query};
+use siftwake::{Database, Document, IndexCacheLayout as Layout, Key, Mutation};
 use std::{collections::BTreeMap, path::PathBuf};
 
 /// Header and footer magic of a default native index: SEG06 with packed
@@ -72,7 +72,7 @@ impl Temp {
             ("istanbul", 1),
             ("missing", 0),
         ] {
-            let mut q = Query::new("shared");
+            let mut q = substring_query("shared");
             q.collection = Some("texts".into());
             q.text = text.into();
             assert_eq!(
@@ -81,7 +81,7 @@ impl Temp {
                 "{text}"
             );
         }
-        let mut q = Query::new("shared");
+        let mut q = substring_query("shared");
         q.collection = Some("texts".into());
         q.exact.insert("n".into(), serde_json::json!(-123));
         q.ranges.push(siftwake::Range {
@@ -231,7 +231,7 @@ fn native_layout_roundtrip_query_get_maintenance_and_source_bytes() {
                     .text,
                 "İSTANBUL 🦀 quixote"
             );
-            let mut q = Query::new("shared");
+            let mut q = substring_query("shared");
             q.collection = Some("texts".into());
             q.text = "quixote".into();
             assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
@@ -352,5 +352,12 @@ fn crc_valid_invalid_binary_flags_counts_and_addresses_cannot_hide_behind_metada
 fn exact_count(q: &siftwake::Query) -> siftwake::Query {
     let mut q = q.clone();
     q.count = siftwake::Count::Exact;
+    q
+}
+
+/// These tests cover substring matching: queries match inside words.
+fn substring_query(scope: &str) -> siftwake::Query {
+    let mut q = siftwake::Query::new(scope);
+    q.matching = siftwake::Match::Substring;
     q
 }

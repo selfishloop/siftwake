@@ -52,7 +52,7 @@ impl repair::Store for Engine {
             } else {
                 MatchTotal::Exact(hits.len())
             },
-            hits,
+            hits: hits.into_iter().map(siftwake::Hit::from).collect(),
         })
     }
     fn delete_expected(&mut self, rows: &[StoredDocument]) -> Result<u64> {

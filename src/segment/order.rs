@@ -375,7 +375,7 @@ mod tests {
             .unwrap()
             .hits
             .into_iter()
-            .map(|d| d.document.key.id)
+            .map(|d| d.key.id)
             .collect()
     }
 
@@ -478,7 +478,7 @@ mod field_kill_tests {
             .unwrap()
             .hits
             .into_iter()
-            .map(|d| d.document.key.id)
+            .map(|d| d.key.id)
             .collect()
     }
     /// Only the field cache is written, so the marker stops in its write.
@@ -585,12 +585,7 @@ mod field_kill_tests {
         q.collection = Some("files".into());
         q.limit = 10;
         q.sort = Sort::field(field, SortOrder::Desc);
-        Ok(db
-            .search(&q)?
-            .hits
-            .into_iter()
-            .map(|d| d.document.key.id)
-            .collect())
+        Ok(db.search(&q)?.hits.into_iter().map(|d| d.key.id).collect())
     }
 
     #[test]

@@ -304,7 +304,7 @@ fn query_visibility_pruning_keeps_updates_deletes_and_empty_segment_totals() {
         assert!(
             page.hits
                 .iter()
-                .all(|d| !(20..40).contains(&d.document.key.id.parse::<usize>().unwrap()))
+                .all(|d| !(20..40).contains(&d.key.id.parse::<usize>().unwrap()))
         );
     }
     // Every prior segment is now masked, including its tombstones. The new

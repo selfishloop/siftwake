@@ -456,6 +456,7 @@ impl WordIndex {
         term: &str,
         tokens: &[u32],
         cancel: Option<&crate::CancelToken>,
+        mode: crate::Match,
     ) -> Result<Vec<u32>> {
         let needle = term.as_bytes();
         let mut slots = Vec::new();
@@ -480,11 +481,15 @@ impl WordIndex {
             let text = record
                 .get(at..at + len)
                 .ok_or_else(|| Error::Corrupt("word dictionary token bounds".into()))?;
-            if std::str::from_utf8(text).is_err() {
+            let Ok(token) = std::str::from_utf8(text) else {
                 return Err(Error::Corrupt("word dictionary token UTF-8".into()));
-            }
+            };
             at += len;
-            if !text.windows(needle.len()).any(|w| w == needle) {
+            // A token is a whitespace-free run of the folded text, so word
+            // boundaries inside it are exact for every mode.
+            if !text.windows(needle.len()).any(|w| w == needle)
+                || !crate::index::term_in(token, term, mode)
+            {
                 continue;
             }
             let df = varint(&record, &mut at)?;
@@ -740,7 +745,7 @@ mod tests {
             .unwrap()
             .hits
             .into_iter()
-            .map(|d| d.document.key.id)
+            .map(|d| d.key.id)
             .collect()
     }
 

@@ -6,6 +6,23 @@ use std::sync::Arc;
 #[cfg(feature = "bounded-engine")]
 mod checkpoint_ids;
 
+/// Whether folded `term` occurs in folded `text` under `mode`: anywhere
+/// (`Substring`), starting a word (`Prefix`) or as a whole word (`Word`). A
+/// word is a run of letters and digits; anything else is a boundary. A term
+/// that starts or ends with a non-word character needs no boundary there.
+pub(crate) fn term_in(text: &str, term: &str, mode: crate::Match) -> bool {
+    if mode == crate::Match::Substring || term.is_empty() {
+        return text.contains(term);
+    }
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let check_before = word(term.chars().next());
+    let check_after = mode == crate::Match::Word && word(term.chars().next_back());
+    text.match_indices(term).any(|(at, _)| {
+        (!check_before || !word(text[..at].chars().next_back()))
+            && (!check_after || !word(text[at + term.len()..].chars().next()))
+    })
+}
+
 pub(crate) fn fold(text: &str) -> String {
     text.chars()
         .flat_map(|c| {
@@ -286,13 +303,21 @@ pub(crate) struct FoldedText {
 }
 #[cfg(feature = "experimental-shared-delta-text")]
 impl FoldedText {
-    pub fn contains(&self, term: &str) -> bool {
+    pub fn contains(&self, term: &str, mode: crate::Match) -> bool {
         // Query terms cannot contain whitespace, so none can span the separator.
-        self.title.contains(term) || self.body.contains(term)
+        term_in(&self.title, term, mode) || term_in(&self.body, term, mode)
     }
 }
 #[cfg(not(feature = "experimental-shared-delta-text"))]
 type FoldedText = String;
+#[cfg(not(feature = "experimental-shared-delta-text"))]
+fn text_in(text: &FoldedText, term: &str, mode: crate::Match) -> bool {
+    term_in(text, term, mode)
+}
+#[cfg(feature = "experimental-shared-delta-text")]
+fn text_in(text: &FoldedText, term: &str, mode: crate::Match) -> bool {
+    text.contains(term, mode)
+}
 
 #[derive(Clone)]
 pub(crate) struct BodyTerms {
@@ -979,18 +1004,21 @@ impl Index {
                 .clone()
         }
     }
-    pub fn text_contains(&self, id: &PostingKey, term: &str) -> bool {
+    pub fn text_contains(&self, id: &PostingKey, term: &str, mode: crate::Match) -> bool {
         #[cfg(not(feature = "compact-delta-postings"))]
         {
-            self.folded[id].contains(term)
+            text_in(&self.folded[id], term, mode)
         }
         #[cfg(feature = "compact-delta-postings")]
         {
-            self.slots[*id as usize]
-                .as_ref()
-                .expect("live posting slot")
-                .text
-                .contains(term)
+            text_in(
+                &self.slots[*id as usize]
+                    .as_ref()
+                    .expect("live posting slot")
+                    .text,
+                term,
+                mode,
+            )
         }
     }
     #[cfg(all(test, feature = "experimental-shared-delta-text"))]
@@ -1075,7 +1103,7 @@ mod key_sharing_tests {
         assert!(index.change_shared(&stored, true, wrong.clone()).is_err());
         assert!(index.change_shared(&stored, false, wrong).is_err());
         assert_eq!(index.scopes["ortak"].len(), 1);
-        assert!(index.text_contains(&id, "teknoloji"));
+        assert!(index.text_contains(&id, "teknoloji", crate::Match::Substring));
         index.change_shared(&stored, false, key).unwrap();
         assert!(index.scopes.is_empty() && index.grams.is_empty() && index.links.is_empty());
     }

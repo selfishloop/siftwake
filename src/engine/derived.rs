@@ -342,7 +342,7 @@ mod tests {
         .unwrap()
         .hits
         .into_iter()
-        .map(|d| d.document.key.id)
+        .map(|d| d.key.id)
         .collect()
     }
     fn temp(name: &str) -> std::path::PathBuf {

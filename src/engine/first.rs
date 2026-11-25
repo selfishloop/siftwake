@@ -82,7 +82,7 @@ struct Frontier<'a> {
     cursors: Vec<Candidates<'a>>,
     heap: BinaryHeap<Reverse<(Key, usize, usize)>>,
     delta: Vec<Arc<Key>>,
-    hits: Vec<StoredDocument>,
+    hits: Vec<crate::Hit>,
     verifier: Option<(usize, Verifier<'a>)>,
 }
 impl Drop for Permits {
@@ -271,12 +271,11 @@ impl Database {
         }
         while let Some(Reverse((key, n, slot))) = next.pop() {
             crate::cancel::check(token)?;
-            hits.push(if n == self.runs.len() {
-                self.get(&key)?
-                    .ok_or_else(|| Error::Corrupt("missing hybrid delta".into()))?
-            } else {
-                self.runs[n].index.read_selected_document(lists[n][slot])?
-            });
+            hits.push(self.hit_at(
+                q.hits,
+                &key,
+                (n < self.runs.len()).then(|| (n, lists[n][slot])),
+            )?);
             if hits.len() == q.limit {
                 break;
             }
@@ -376,7 +375,10 @@ impl Database {
             }
             let title = crate::index::fold(&doc.title);
             let text = crate::index::fold(&doc.text);
-            if terms.iter().all(|t| title.contains(t) || text.contains(t)) {
+            if terms.iter().all(|t| {
+                crate::index::term_in(&title, t, q.matching)
+                    || crate::index::term_in(&text, t, q.matching)
+            }) {
                 out.push(Arc::new(logical));
                 if cap.is_some_and(|n| out.len() == n) {
                     break;
@@ -609,12 +611,11 @@ impl Database {
                 matched
             };
             if matched {
-                hits.push(if n == self.runs.len() {
-                    self.get(&key)?
-                        .ok_or_else(|| Error::Corrupt("missing delta hit".into()))?
-                } else {
-                    self.runs[n].index.read_selected_document(id as u32)?
-                });
+                hits.push(self.hit_at(
+                    q.hits,
+                    &key,
+                    (n < self.runs.len()).then_some((n, id as u32)),
+                )?);
                 if hits.len() == q.limit {
                     crate::cancel::check(token)?;
                     return Ok(Page {
@@ -676,7 +677,7 @@ impl Database {
         e: SearchExecution,
         cap: Option<usize>,
         token: Option<&CancelToken>,
-    ) -> Result<(usize, Vec<StoredDocument>)> {
+    ) -> Result<(usize, Vec<crate::Hit>)> {
         let _reader = self.maintenance_activity.read();
         self.first_ready(token)?;
         let permits = Permits::acquire_cancel(e.verification_workers, token)?;
@@ -763,12 +764,11 @@ impl Database {
         while let Some(Reverse((key, n, slot))) = heap.pop() {
             crate::cancel::check(token)?;
             if position >= q.offset {
-                hits.push(if n == self.runs.len() {
-                    self.get(&key)?
-                        .ok_or_else(|| Error::Corrupt("missing delta hit".into()))?
-                } else {
-                    self.runs[n].index.read_selected_document(lists[n][slot])?
-                });
+                hits.push(self.hit_at(
+                    q.hits,
+                    &key,
+                    (n < self.runs.len()).then(|| (n, lists[n][slot])),
+                )?);
                 if hits.len() == q.limit {
                     break;
                 }
@@ -1038,12 +1038,7 @@ impl Database {
         let mut hits = Vec::with_capacity(q.limit);
         while let Some(Reverse(((_, key, source, id), n))) = heap.pop() {
             crate::cancel::check(token)?;
-            hits.push(if source == delta {
-                self.get(&key)?
-                    .ok_or_else(|| Error::Corrupt("missing delta hit".into()))?
-            } else {
-                self.runs[source].index.read_selected_document(id)?
-            });
+            hits.push(self.hit_at(q.hits, &key, (source != delta).then_some((source, id)))?);
             if hits.len() == q.limit {
                 return Ok(Page {
                     total: MatchTotal::AtLeast(q.limit),

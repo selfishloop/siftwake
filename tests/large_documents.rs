@@ -79,7 +79,7 @@ fn hits(db: &Database, text: &str) -> Vec<String> {
         .unwrap()
         .hits
         .into_iter()
-        .map(|d| d.document.key.id)
+        .map(|d| d.key.id)
         .collect()
 }
 

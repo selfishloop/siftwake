@@ -27,7 +27,11 @@ impl From<siftwake::Page> for SearchPage {
         Self {
             total: p.total.count(),
             sequence: p.sequence,
-            hits: p.hits,
+            hits: p
+                .hits
+                .into_iter()
+                .filter_map(siftwake::Hit::into_stored)
+                .collect(),
         }
     }
 }
@@ -327,7 +331,7 @@ pub trait Backend: Send {
         Ok(siftwake::Page {
             total: siftwake::MatchTotal::Exact(p.total),
             sequence: p.sequence,
-            hits: p.hits,
+            hits: p.hits.into_iter().map(siftwake::Hit::from).collect(),
         })
     }
     fn query_profile_reset(&self) {}

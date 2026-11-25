@@ -102,7 +102,7 @@ impl<'a> Candidates<'a> {
             groups.push(index.one(Term::Link(key.clone()))?);
         }
         #[cfg(feature = "word-dictionary")]
-        let word = index.word_filter(&terms, Some(q.offset + q.limit), cancel)?;
+        let word = index.word_filter(&terms, Some(q.offset + q.limit), cancel, q.matching)?;
         #[cfg_attr(
             not(feature = "word-dictionary"),
             allow(clippy::unused_enumerate_index)
@@ -331,6 +331,7 @@ impl<'a> Verifier<'a> {
             terms.retain(|t| !covered.contains(t));
         }
         let scratch = QueryTextScratch {
+            matching: Some(q.matching),
             reuse_crc: execution.reuse_validated_source_crc
                 && index.source_references
                 && index.covering.permits_crc_reuse(&index.file)?,

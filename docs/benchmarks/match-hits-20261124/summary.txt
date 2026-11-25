@@ -1,0 +1,19 @@
+old ingest: total 19371 ms, 100 commits 12279 ms, peak private 19.29 MiB
+new ingest: total 19897 ms, 100 commits 12539 ms, peak private 18.82 MiB
+
+label | arms | first-page p95 sum (ms) | slowest case p95 (ms) | read peak private (MiB)
+old/substring+full | 4 | 161.2 | 87.2 | 17.77
+new/substring+full | 4 | 157.9 | 84.3 | 17.79
+new/prefix+full | 4 | 176.6 | 85.0 | 17.76
+new/prefix+keys | 4 | 155.7 | 86.6 | 17.79
+large/substring+full | 2 | 1348.8 | 139.0 | 115.91
+large/substring+keys | 2 | 427.1 | 135.3 | 48.61
+large/prefix+full | 2 | 1416.0 | 185.7 | 116.20
+large/prefix+keys | 2 | 457.6 | 165.7 | 49.12
+
+regression new/old substring+full p95 sum: 0.979 (within 5%: true)
+pages: old = new substring+full: true
+pages: new/prefix+full = new/prefix+keys: true
+pages: large/substring+full = large/substring+keys: true
+pages: large/prefix+full = large/prefix+keys: true
+pages stable across arms of each label: true

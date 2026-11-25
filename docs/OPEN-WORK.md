@@ -1,5 +1,25 @@
 # Siftwake açık işler
 
+24 Kasım — **Uygulandı ve ölçüldü: eşleşme biçimi ve metinsiz sonuç.**
+- **Yeni sorgu alanları:**
+  - `q.matching`: `Prefix` varsayılan, `Word`, `Substring`;
+  - `q.hits`: `Full` varsayılan, `Keys`.
+- **Sonuç tipi:** `Hit { key, version, document: Option<Document> }`.
+- **50k, normal belgeler:** `Substring` + `Full` (eski davranış) 0,979,
+  sayfalar aynı. `Prefix` + `Full` +%12, `Prefix` + `Keys` aynı.
+- **En kötü durum (büyük belgeler önde):** `Keys` ile 1.349 → 427–458 ms;
+  RAM 116 → 49 MiB.
+- [Rapor](MATCH-AND-HITS-50K-20261124.md)
+- **Açık kalan:**
+  - **Akıtarak doğrulama (plan adım 3, yapılmadı):** kalan yaklaşık 270 ms
+    ve 31 MiB, sözlüğün kapsamadığı terimlerde büyük belgelerin tamamen
+    okunmasından geliyor.
+  - **İki harfli `Prefix` / `Word` terimlerinde sözlük önek aralığı:**
+    sözlük kelimeleri noktalamayla bölmüyor. Kesin sonuç için sözlük biçimi
+    (SWWRD003) ya da ek doğrulama gerekiyor.
+  - **64 kelime eşiği:** `Prefix` / `Word` için yeniden ölçülmedi.
+  - **Kısaltılmış alıntı (snippet):** ayrı iş.
+
 24 Kasım — **Uygulandı ve ölçüldü: büyük belge desteği (32 MiB).**
 - Belge sınırı 256 KiB → **32 MiB** ve her yolda aynı. Sınır aşılınca
   `Invalid` döner; mesaj anahtarı, boyutu ve sınırı söyler; hiçbir şey
@@ -23,6 +43,9 @@
     Yapılacak: büyük belgede doğrulamanın tüm belgeyi okumaması; örneğin
     sözlükte tam kelimesi bulunan terimlerde doğrulamayı atlamak ya da metni
     bloklar halinde akıtarak aramak.
+    **Plan, onay bekliyor:** [MATCH-AND-HITS-PLAN-20261124.md](MATCH-AND-HITS-PLAN-20261124.md).
+    Bulgu: maliyetin çoğu doğrulamadan değil, sonuç sayfasının tam metni
+    okumasından geliyor (38/41 sorguda sabit +45 ms).
   - **Sonuç sayfası belgelerin tam metnini döndürüyor.** Yapılacak: metni
     dönmeyen ya da kısaltılmış sonuç seçeneği.
   - Büyük belgelerle churn, eşzamanlı yazma ve soğuk açılış ölçülmedi.

@@ -90,11 +90,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = Database::open(&dir)?;
     let reopen_ms = start.elapsed().as_secs_f64() * 1000.0;
     assert_eq!(db.stats()?.resident_documents, 0);
-    let mut narrow = Query::new("shared");
+    let mut narrow = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     narrow.collection = Some("contents".into());
     narrow.text = format!("rapor-{:08}", count / 2);
     let narrow_times = timing(&db, &narrow, 1, 30)?;
-    let mut broad = Query::new("shared");
+    let mut broad = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     broad.collection = Some("contents".into());
     broad.exact.insert("source".into(), json!("synthetic"));
     let broad_times = timing(&db, &broad, count, 5)?;

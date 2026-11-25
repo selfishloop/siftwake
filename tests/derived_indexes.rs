@@ -112,7 +112,7 @@ fn check(db: &Database, model: &Model, label: &str) {
             .unwrap()
             .hits
             .into_iter()
-            .map(|d| d.document.key.id)
+            .map(|d| d.key.id)
             .collect();
         let expect: Vec<String> = want.iter().take(50).map(|(_, k)| k.clone()).collect();
         assert_eq!(ranked, expect, "{label}: ranked {q:?}");
@@ -123,7 +123,7 @@ fn check(db: &Database, model: &Model, label: &str) {
             .unwrap()
             .hits
             .into_iter()
-            .map(|d| d.document.key.id)
+            .map(|d| d.key.id)
             .collect();
         assert_eq!(exact, keys, "{label}: exact {q:?}");
     }
@@ -186,7 +186,7 @@ fn check_unlisted(db: &Database, model: &Model, label: &str) {
             .unwrap()
             .hits
             .into_iter()
-            .map(|d| d.document.key.id)
+            .map(|d| d.key.id)
             .collect();
         assert_eq!(exact, keys, "{label}: exact {q:?}");
     }

@@ -49,7 +49,10 @@ fn run(db: &Database, query: &Query, page: &mut Page, reuse: bool) -> input::Res
     Ok(())
 }
 fn query(text: &str, offset: usize, limit: usize) -> Query {
-    let mut q = Query::new("shared");
+    let mut q = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     q.count = siftwake::Count::Exact;
     q.collection = Some("texts".into());
     q.text = text.into();
@@ -92,11 +95,8 @@ fn memory_probe(db: &Database, reuse: bool) -> input::Result<()> {
             assert_eq!(page.hits.len(), total.saturating_sub(offset).min(limit));
             let mut previous = None;
             for s in &page.hits {
-                let id: usize = s.document.key.id.parse()?;
-                assert_eq!(
-                    (&*s.document.key.scope, &*s.document.key.collection),
-                    ("shared", "texts")
-                );
+                let id: usize = s.key.id.parse()?;
+                assert_eq!((&*s.key.scope, &*s.key.collection), ("shared", "texts"));
                 assert!(previous.is_none_or(|n| n < id));
                 previous = Some(id);
                 assert_eq!(s.version, (id / 500 + 1) as u64);
@@ -159,7 +159,7 @@ fn main() -> input::Result<()> {
             #[cfg(feature = "diagnostic-memory")]
             let (live, peak, calls) = allocation::snapshot();
             #[allow(unused_mut)]
-            let mut row = json!({"phase":"retention","reuse":reuse,"step":step,"case_index":n,"text":c.text,"offset":c.offset,"limit":c.limit,"hits":page.hits.len(),"text_bytes":page.hits.iter().map(|s|s.document.text.len()).sum::<usize>(),"text_capacity":page.hits.iter().map(|s|s.document.text.capacity()).sum::<usize>(),"result_capacity":page.hits.capacity(),"full_document_checks":true});
+            let mut row = json!({"phase":"retention","reuse":reuse,"step":step,"case_index":n,"text":c.text,"offset":c.offset,"limit":c.limit,"hits":page.hits.len(),"text_bytes":page.hits.iter().map(|s|s.document.as_ref().unwrap().text.len()).sum::<usize>(),"text_capacity":page.hits.iter().map(|s|s.document.as_ref().unwrap().text.capacity()).sum::<usize>(),"result_capacity":page.hits.capacity(),"full_document_checks":true});
             #[cfg(feature = "diagnostic-memory")]
             {
                 row["live_requested_delta_bytes"] = json!(live as i64 - before as i64);

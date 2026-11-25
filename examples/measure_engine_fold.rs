@@ -3,7 +3,7 @@ use serde::Deserialize;
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Document, Key, Query, StoredDocument};
+use siftwake::{Database, Document, Key, StoredDocument};
 use std::{collections::BTreeMap, fs, path::Path, time::Instant};
 #[derive(Deserialize)]
 struct Source {
@@ -147,7 +147,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if only.as_deref().is_some_and(|name| name != request.name) {
             continue;
         }
-        let mut q = Query::new("shared");
+        let mut q = siftwake::Query {
+            matching: siftwake::Match::Substring,
+            ..siftwake::Query::new("shared")
+        };
         q.collection = Some("texts".into());
         q.text = request.text.clone();
         let mut offsets = vec![0, 50];

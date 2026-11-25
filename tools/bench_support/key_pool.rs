@@ -185,7 +185,10 @@ fn document(templates: &[Document], variant: &str, row: &Row) -> Document {
     d
 }
 fn query(variant: &str, text: &str) -> Query {
-    let mut q = Query::new("shared");
+    let mut q = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     q.collection = Some(collection(variant).into());
     q.text = text.into();
     q

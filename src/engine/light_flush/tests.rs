@@ -173,7 +173,7 @@ fn wal_prefix_install_invalidates_writer_visibility_masks() {
         let exact = view.search(&crate::model::exact_count(&query)).unwrap();
         assert_eq!((exact.sequence, exact.total.count()), (sequence, total));
         assert_eq!(view.search(&query).unwrap().hits, exact.hits);
-        assert_eq!(exact.hits[0].document.text, text);
+        assert_eq!(exact.hits[0].document.as_ref().unwrap().text, text);
         assert_eq!(exact.hits[0].version, sequence);
     }
     drop((reader, db));

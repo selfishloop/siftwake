@@ -103,6 +103,12 @@ pub struct Query {
     /// How exactly `Page::total` is counted; `Fast` by default.
     #[serde(default)]
     pub count: Count,
+    /// How text terms match; `Prefix` by default.
+    #[serde(default)]
+    pub matching: Match,
+    /// What each hit carries; `Full` by default.
+    #[serde(default)]
+    pub hits: Hits,
 }
 
 fn default_limit() -> usize {
@@ -163,6 +169,8 @@ impl Query {
             limit: 50,
             sort: Sort::Key,
             count: Count::Fast,
+            matching: Match::Prefix,
+            hits: Hits::Full,
         }
     }
 }
@@ -201,12 +209,68 @@ impl MatchTotal {
         matches!(self, Self::Exact(_))
     }
 }
+/// What a hit carries.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hits {
+    /// Key, version and the whole document.
+    #[default]
+    Full,
+    /// Key and version only: no document is read for the page.
+    Keys,
+}
+
+/// How a query term matches text. A word is a run of letters and digits in
+/// the folded text; anything else is a boundary.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Match {
+    /// The term is a whole word.
+    Word,
+    /// The term starts a word: "kitap" finds "kitaplarımızdan".
+    #[default]
+    Prefix,
+    /// The term occurs anywhere, inside words too: "tal" finds "kartal".
+    Substring,
+}
+
+/// One search result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Hit {
+    pub key: Key,
+    pub version: u64,
+    /// The whole document with `Hits::Full`; `None` with `Hits::Keys`.
+    pub document: Option<Document>,
+}
+impl From<StoredDocument> for Hit {
+    fn from(stored: StoredDocument) -> Self {
+        Self {
+            key: stored.document.key.clone(),
+            version: stored.version,
+            document: Some(stored.document),
+        }
+    }
+}
+impl PartialEq<StoredDocument> for Hit {
+    fn eq(&self, other: &StoredDocument) -> bool {
+        self.version == other.version && self.document.as_ref() == Some(&other.document)
+    }
+}
+impl Hit {
+    /// The stored document of a `Hits::Full` hit.
+    pub fn into_stored(self) -> Option<StoredDocument> {
+        let version = self.version;
+        self.document
+            .map(|document| StoredDocument { document, version })
+    }
+}
+
 /// One page of results.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Page {
     pub total: MatchTotal,
     pub sequence: u64,
-    pub hits: Vec<StoredDocument>,
+    pub hits: Vec<Hit>,
 }
 impl Default for Page {
     fn default() -> Self {
@@ -214,7 +278,7 @@ impl Default for Page {
     }
 }
 impl Page {
-    pub(crate) fn exact(total: usize, sequence: u64, hits: Vec<StoredDocument>) -> Self {
+    pub(crate) fn exact(total: usize, sequence: u64, hits: Vec<Hit>) -> Self {
         Self {
             total: MatchTotal::Exact(total),
             sequence,

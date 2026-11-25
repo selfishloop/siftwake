@@ -42,7 +42,10 @@ fn document(template: &Document, slot: usize, revision: usize) -> Document {
     out
 }
 fn query(collection: &str, text: &str) -> Query {
-    let mut q = Query::new("shared");
+    let mut q = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     q.collection = Some(collection.into());
     q.text = text.into();
     q.limit = 50;
@@ -190,7 +193,7 @@ fn verify(db: &mut impl Store, cfg: &Config) -> Result<()> {
         let actual_crc = crc(&page.hits)?;
         assert_eq!(actual_crc, wanted_crc);
         churn::emit(
-            json!({"phase":"case_digest","case":i,"text":text,"offset":0,"limit":50,"oracle_df":df[i],"returned":page.hits.len(),"actual_crc32":actual_crc,"expected_crc32":wanted_crc,"hit_keys_versions":page.hits.iter().map(|d|json!([d.document.key.id,d.version])).collect::<Vec<Value>>(),"oracle":true}),
+            json!({"phase":"case_digest","case":i,"text":text,"offset":0,"limit":50,"oracle_df":df[i],"returned":page.hits.len(),"actual_crc32":actual_crc,"expected_crc32":wanted_crc,"hit_keys_versions":page.hits.iter().map(|d|json!([d.key.id,d.version])).collect::<Vec<Value>>(),"oracle":true}),
         );
     }
     assert_eq!(db.sequence()?, sequence);

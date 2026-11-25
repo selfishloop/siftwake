@@ -203,13 +203,16 @@ fn readers<F: Factory>(
             let mut round=0;
             while round<rounds || (continuous&&active.load(Ordering::Acquire)) {for position in 0..case_ids.len(){
                 let case_id=case_ids[(position+thread*9+round*7)%case_ids.len()];let case=&cases[case_id];let in_write=active.load(Ordering::Acquire);
-                let held=Instant::now();let started_ms=phase_at.elapsed().as_secs_f64()*1000.;let (view,admission)=client.acquire()?;let seq=view.sequence();let mut q=Query::new("shared");q.collection=Some("texts".into());q.text=case.text.clone();q.offset=case.offset;q.limit=case.limit;
+                let held=Instant::now();let started_ms=phase_at.elapsed().as_secs_f64()*1000.;let (view,admission)=client.acquire()?;let seq=view.sequence();let mut q=siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };q.collection=Some("texts".into());q.text=case.text.clone();q.offset=case.offset;q.limit=case.limit;
                 let first_mode=std::env::var_os("FDB_SNAPSHOT_FIRST_HYBRID").is_some();
                 let start=Instant::now();
                 let (page,waits,total_kind,query_profile)=if first_mode {
                     let (p,profile)=view.first_profiled(&q)?;let total=p.total;let numeric=match total {siftwake::MatchTotal::Exact(n)|siftwake::MatchTotal::AtLeast(n)=>n};
                     let mut waits=SnapshotReadWait::default();if let Some(counter)=profile.get("counters").and_then(|v|v.get("lock.cache_wait")){waits.cache_wait_ns=counter["elapsed_ns"].as_u64().unwrap_or(0);waits.cache_contentions=counter["calls"].as_u64().unwrap_or(0);}
-                    (SearchPage{total:numeric,sequence:p.sequence,hits:p.hits},waits,total,profile)
+                    (SearchPage{total:numeric,sequence:p.sequence,hits:p.hits.into_iter().filter_map(siftwake::Hit::into_stored).collect()},waits,total,profile)
                 }else{let(p,w)=view.search(&q)?;let total=siftwake::MatchTotal::Exact(p.total);(p,w,total,Value::Null)};
                 let search_ns=start.elapsed().as_nanos() as u64;assert_eq!(page.sequence,seq);
                 let oracle=Instant::now();let waiting=Instant::now();let locked=history.read().unwrap();let oracle_lock_ns=waiting.elapsed().as_nanos() as u64;
@@ -218,7 +221,10 @@ fn readers<F: Factory>(
                 match total_kind {siftwake::MatchTotal::Exact(n)=>assert_eq!(n,expected_ids.len()),siftwake::MatchTotal::AtLeast(n)=>assert!(n==case.limit && expected_ids.len()>=n)};assert_eq!(page.hits.len(),expected_page.len());
                 for (actual,(id,row)) in page.hits.iter().zip(&expected_page){assert_eq!(*actual,StoredDocument{document:corpus.document(*id,row)?,version:row.version});}
                 for (id,row) in &group {assert_eq!(view.get(*id)?,Some(StoredDocument{document:corpus.document(*id,row)?,version:row.version}));}
-                if position==0 && let Some((id,row))=group.first() && row.revision!=0 {let mut old=Query::new("shared");old.collection=Some("texts".into());old.text=churn::marker(*id,row.revision-1);assert_eq!(view.search(&old)?.0.total,0);}
+                if position==0 && let Some((id,row))=group.first() && row.revision!=0 {let mut old=siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };old.collection=Some("texts".into());old.text=churn::marker(*id,row.revision-1);assert_eq!(view.search(&old)?.0.total,0);}
                 checked_seq=Some(seq);let oracle_ns=oracle.elapsed().as_nanos() as u64;let release_at=Instant::now();let release=view.release()?;let release_ns=release_at.elapsed().as_nanos() as u64;assert!(release.cleanup_error.is_none(),"{release:?}");
                 let writer_wait_ns=admission.wait_ns+waits.writer_wait_ns+release.writer_wait_ns;let max_writer_wait_ns=admission.wait_ns.max(waits.max_writer_wait_ns).max(release.max_writer_wait_ns);
                 records.push(json!({"variant":if first_mode{"first_N50"}else{"exact_serial"},"query_profile":query_profile,"internal_wait_measured":!first_mode || query_profile.get("counters").is_some(),"internal_wait_scope":if query_profile.get("counters").is_some(){"request-local wall counters include term/metadata mutex acquisition + permit acquisition, including uncontended overhead; child counters merged; nested stages overlap"}else{"unavailable for first-page"},"match_total":total_kind,"thread":thread,"round":round,"case_id":case_id,"started_ms":started_ms,"finished_ms":phase_at.elapsed().as_secs_f64()*1000.,"max_writer_wait_ns":max_writer_wait_ns,"sequence":seq,"writer_active":in_write,"admission":admission,"search_ms":search_ns as f64/1e6,"cache_wait":waits,"cache_wait_scope":if first_mode{"diagnostic request lock.cache_wait measures actual blocking parent+workers; unprofiled first-page unavailable; writer ownership attribution unavailable"}else{"ReadScope"},"release":release,"release_ms":release_ns as f64/1e6,"engine_ms":(admission.elapsed_ns+search_ns+release_ns) as f64/1e6,"held_including_oracle_ms":held.elapsed().as_secs_f64()*1000.,"oracle_ms":oracle_ns as f64/1e6,"oracle_ledger_wait_ns":oracle_lock_ns,"writer_wait_ns":writer_wait_ns,"writer_waited":admission.contended||waits.writer_contentions!=0||release.writer_wait_ns!=0,"checked_group_records":group.len(),"oracle":true}));

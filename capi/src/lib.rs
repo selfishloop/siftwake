@@ -461,6 +461,10 @@ pub unsafe extern "C" fn sw_content_search(
         q.collection = Some(COLLECTION.into());
         q.text = text.into();
         q.limit = max as usize;
+        // The ABI keeps substring matching and returns ids only: no document
+        // is read for the page.
+        q.matching = siftwake::Match::Substring;
+        q.hits = siftwake::Hits::Keys;
         let page = resources.reader.acquire()?.search_cancellable(&q, &token)?;
         let (total, kind) = match page.total {
             MatchTotal::Exact(n) => (n as u32, 0),
@@ -469,7 +473,7 @@ pub unsafe extern "C" fn sw_content_search(
         let mut hits = [SearchHitV1::default(); MAX_LIMIT as usize];
         for (dst, hit) in hits.iter_mut().zip(&page.hits) {
             *dst = SearchHitV1 {
-                doc_id: parse_id(&hit.document.key)?,
+                doc_id: parse_id(&hit.key)?,
                 score: 0,
                 position: u32::MAX,
             };

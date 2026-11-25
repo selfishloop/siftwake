@@ -20,16 +20,18 @@ A request file can contain formatted JSON.
 | --- | --- | --- |
 | `commit` | `mutations` array | Object containing `sequence` |
 | `get` | `key` | Stored document and version, or `null` |
-| `search` | `query` | Total (`{"exact":n}` or `{"at_least":n}`), sequence, versioned hits |
+| `search` | `query` | Total (`{"exact":n}` or `{"at_least":n}`), sequence, hits (`key`, `version`, `document` or `null`) |
 | `stats` | Operation only | Engine statistics |
 | `flush` | Operation only | Statistics after delta flush |
 | `compact` | Operation only | Statistics after flush and scheduling |
 | `poll_compaction` | Operation only | `{"published":true/false}` |
 | `wait_compaction` | Operation only | `{"published":true/false}` |
 
-The query takes the same `sort` and `count` fields as the Rust `Query`
-(`"count":"exact"` for an exact total; `"sort":{"field":{"name":"mtime","order":"desc"}}`
-for newest first). The CLI opens with default options, so `mtime` is the
+The query takes the same `sort`, `count`, `matching` and `hits` fields as
+the Rust `Query` (`"count":"exact"` for an exact total;
+`"sort":{"field":{"name":"mtime","order":"desc"}}` for newest first;
+`"matching":"substring"` to match inside words; `"hits":"keys"` for keys
+and versions only). The CLI opens with default options, so `mtime` is the
 sortable field.
 
 The CLI commits each request through `commit`: 1–10,000 mutations, each

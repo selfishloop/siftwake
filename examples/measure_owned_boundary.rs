@@ -3,7 +3,7 @@
 #[allow(dead_code)]
 mod input;
 use serde_json::json;
-use siftwake::{Database, Guard, Mutation, Query};
+use siftwake::{Database, Guard, Mutation};
 use std::{hint::black_box, path::Path, time::Instant};
 
 fn main() -> input::Result<()> {
@@ -39,7 +39,10 @@ fn main() -> input::Result<()> {
         "transubstantiation",
     ];
     let queries = texts.map(|text| {
-        let mut query = Query::new("shared");
+        let mut query = siftwake::Query {
+            matching: siftwake::Match::Substring,
+            ..siftwake::Query::new("shared")
+        };
         query.count = siftwake::Count::Exact;
         query.collection = Some("texts".into());
         query.text = text.into();

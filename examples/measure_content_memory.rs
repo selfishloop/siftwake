@@ -10,7 +10,7 @@ static ALLOCATOR: allocation::Tracking = allocation::Tracking;
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Guard, Mutation, Query};
+use siftwake::{Database, Guard, Mutation};
 use std::{
     path::Path,
     thread,
@@ -230,7 +230,10 @@ fn verify(db: &Database, count: usize) -> input::Result<()> {
         }
     }
     for (n, text) in queries.iter().enumerate() {
-        let mut query = Query::new("shared");
+        let mut query = siftwake::Query {
+            matching: siftwake::Match::Substring,
+            ..siftwake::Query::new("shared")
+        };
         query.count = siftwake::Count::Exact;
         query.collection = Some("texts".into());
         query.text = (*text).into();

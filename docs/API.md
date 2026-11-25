@@ -112,6 +112,25 @@ Text matching uses Unicode lowercase and Turkish normalization, including
 `I/İ/ı → i`, `ş → s`, `ğ → g`, `ç → c`, `ö → o`, `ü → u`.
 Exact metadata equality has its own typed matching rules.
 
+`Query::matching` says how a term matches. A word is a run of letters and
+digits in the folded text; anything else (space, punctuation, apostrophe)
+is a boundary.
+
+| `Match` | A term matches | Example |
+| --- | --- | --- |
+| `Prefix` (default) | at the start of a word | "kitap" finds "kitaplarımızdan", "ankara" finds "Ankara'nın" |
+| `Word` | a whole word | "kartal" finds "(kartal)" and "kartal," but not "kartallar" |
+| `Substring` | anywhere, inside words too | "tal" finds "kartal", "2024" finds "rapor2024" |
+
+`Word` and `Prefix` are answered from the word dictionary without opening
+documents when the run has one; `Substring` checks candidates against the
+document text.
+
+`Query::hits` says what each `Hit` carries: `Hits::Full` (default) the whole
+`document`; `Hits::Keys` only `key` and `version`, read from the index, so
+no document is opened for the page. Fetch a document with `get` when it is
+needed.
+
 There is one search entry point. The query says the order and how exactly
 matches are counted; the engine chooses the execution path, and every path
 returns the same page.

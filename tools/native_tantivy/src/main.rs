@@ -53,6 +53,8 @@ fn query(text: &str, offset: usize, limit: usize) -> Query {
     query.text = text.to_owned();
     query.offset = offset;
     query.limit = limit;
+    // Earlier comparisons used substring matching; keep it.
+    query.matching = siftwake::Match::Substring;
     query
 }
 
@@ -88,7 +90,7 @@ impl ReadView {
                 };
                 Ok(Page {
                     total,
-                    hits: hits.into_iter().map(|doc| doc.document).collect(),
+                    hits: hits.into_iter().filter_map(|hit| hit.document).collect(),
                 })
             }
             Self::Tantivy(fields, searcher) => {

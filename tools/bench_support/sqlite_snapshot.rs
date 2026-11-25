@@ -80,7 +80,7 @@ impl View for SqlView {
                 siftwake::MatchTotal::Exact(p.hits.len())
             },
             sequence: self.seq,
-            hits: p.hits,
+            hits: p.hits.into_iter().map(siftwake::Hit::from).collect(),
         })
     }
     fn sequence(&self) -> u64 {

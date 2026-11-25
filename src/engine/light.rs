@@ -488,7 +488,9 @@ impl Database {
             // Exact volatile membership was built from this synced immutable
             // frame's input. Like the owned RAM index, it needs no payload read
             // for a count. Any selected payload still passes Row::read CRC/ID.
-            if query.exact.is_empty()
+            // The membership filter proves substrings, not word boundaries.
+            if query.matching == crate::Match::Substring
+                && query.exact.is_empty()
                 && query.ranges.is_empty()
                 && query.linked_to.is_none()
                 && terms
@@ -521,7 +523,10 @@ impl Database {
                 continue;
             }
             crate::index::fold_into(&format!("{}\n{}", doc.title, doc.text), &mut folded);
-            if terms.iter().all(|term| folded.contains(term)) {
+            if terms
+                .iter()
+                .all(|term| crate::index::term_in(&folded, term, query.matching))
+            {
                 out.push(key.clone());
                 if cap.is_some_and(|n| out.len() == n) {
                     break;

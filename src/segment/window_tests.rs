@@ -87,7 +87,7 @@ fn window_matches_exact_reads_across_boundaries_and_sparse_order() {
         );
         assert!(window.payload.capacity() <= 256 * 1024);
     }
-    let mut query = Query::new("shared");
+    let mut query = substring_query("shared");
     query.text = "needle istanbul".into();
     assert_eq!(
         index.matches(&query, |_| false, false).unwrap(),
@@ -284,7 +284,7 @@ fn covering_needs_source_authorization_and_rejects_modified_unselected_payload()
     let temp = Temp::new();
     let mut index = build(&temp);
     let terms = vec!["nee".to_owned(), "istanbul".to_owned()];
-    let mut query = Query::new("shared");
+    let mut query = substring_query("shared");
     assert_eq!(
         index.verification_terms(&query, &terms).unwrap().as_ref(),
         terms
@@ -340,4 +340,11 @@ fn covering_needs_source_authorization_and_rejects_modified_unselected_payload()
         index.prefix_matches(&query, &[0], 1, false),
         Err(Error::Corrupt(_))
     ));
+}
+
+/// These tests cover substring matching: queries match inside words.
+fn substring_query(scope: &str) -> crate::Query {
+    let mut q = crate::Query::new(scope);
+    q.matching = crate::Match::Substring;
+    q
 }

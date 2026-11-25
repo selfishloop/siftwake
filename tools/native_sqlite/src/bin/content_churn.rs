@@ -87,7 +87,7 @@ impl Backend for Engine {
                 siftwake::MatchTotal::Exact(p.total)
             },
             sequence: p.sequence,
-            hits: p.hits,
+            hits: p.hits.into_iter().map(siftwake::Hit::from).collect(),
         })
     }
     fn get(&self, id: usize) -> Result<Option<StoredDocument>> {

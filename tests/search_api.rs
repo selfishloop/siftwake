@@ -93,7 +93,7 @@ fn matching(model: &Model, text: &str) -> Vec<String> {
 }
 
 fn query(text: &str, offset: usize, limit: usize, count: Count) -> Query {
-    let mut q = Query::new("shared");
+    let mut q = substring_query("shared");
     q.collection = Some("files".into());
     q.text = text.into();
     q.offset = offset;
@@ -103,10 +103,7 @@ fn query(text: &str, offset: usize, limit: usize, count: Count) -> Query {
 }
 
 fn ids(page: &siftwake::Page) -> Vec<String> {
-    page.hits
-        .iter()
-        .map(|d| d.document.key.id.clone())
-        .collect()
+    page.hits.iter().map(|d| d.key.id.clone()).collect()
 }
 
 /// The total `search` must report: exact unless a first page stopped early.
@@ -238,4 +235,11 @@ fn limits_are_checked_on_every_path() {
         assert!(db.search(&query("", 0, 0, count)).is_err());
         assert!(db.search(&query("", 0, 1001, count)).is_err());
     }
+}
+
+/// These tests cover substring matching: queries match inside words.
+fn substring_query(scope: &str) -> siftwake::Query {
+    let mut q = siftwake::Query::new(scope);
+    q.matching = siftwake::Match::Substring;
+    q
 }

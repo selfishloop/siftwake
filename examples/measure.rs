@@ -1,7 +1,7 @@
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Guard, Mutation, Query, adapters};
+use siftwake::{Database, Guard, Mutation, adapters};
 use std::time::Instant;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -34,7 +34,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         db.commit(mutations)?;
     }
     let ingest_ms = started.elapsed().as_secs_f64() * 1000.0;
-    let mut query = Query::new("shared");
+    let mut query = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     query.collection = Some("files".into());
     query.text = "raporu-007777".into();
     let mut timings = vec![];

@@ -1,0 +1,26 @@
+{
+  "started_utc": "2026-11-24T19:22:59.2165299Z",
+  "corpus_sha256": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+  "catalog_sha256": "1191BC106279D1C330C37BF0634EBE11369168A4CB0D3797280608098741CD96",
+  "old_sha256": "2F15BE9DB4C61E0EF7EE40F65879C98627CB3539887928B367EC9E4C1FE9555B",
+  "new_sha256": "CD75473182F4148AEC8566D9CB9E22A88CB5E95D95432F9B4533E8C6AD2F11CC",
+  "old_engine": "b73db2a",
+  "new_engine_head": "b73db2ae6f4ed986d8092ae1bd8afe81dcd1b904",
+  "new_engine_dirty": true,
+  "order": [
+    "old",
+    "new",
+    "new",
+    "old",
+    "new",
+    "old",
+    "old",
+    "new",
+    "large",
+    "large"
+  ],
+  "samples": 8,
+  "corpus_sha256_after": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+  "temporary_removed": true,
+  "finished_utc": "2026-11-24T19:28:02.9299013Z"
+}

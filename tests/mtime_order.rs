@@ -212,7 +212,7 @@ fn check(search: impl Fn(&Query) -> siftwake::Result<siftwake::Page>, model: &Mo
     for q in QUERIES {
         for &limit in LIMITS {
             let page = search(&query(q, limit)).unwrap();
-            let ids: Vec<String> = page.hits.into_iter().map(|d| d.document.key.id).collect();
+            let ids: Vec<String> = page.hits.into_iter().map(|d| d.key.id).collect();
             let (want, total) = expected(model, q, limit);
             assert_eq!(ids, want, "{label}: {q:?} limit {limit}");
             assert_eq!(page.total, total, "{label}: {q:?} limit {limit} total");
@@ -325,7 +325,7 @@ fn snapshot_keeps_its_order_while_the_writer_changes_mtime() {
             siftwake::SortOrder::Desc,
         ))
         .unwrap();
-    assert_eq!(first.hits[0].document.key.id, id);
+    assert_eq!(first.hits[0].key.id, id);
 }
 
 #[test]

@@ -10,9 +10,9 @@ mod matrix;
 mod reads;
 use serde::Deserialize;
 use serde_json::json;
+use siftwake::Database;
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Query};
 use std::{
     io::{BufRead, Write},
     path::Path,
@@ -92,7 +92,10 @@ fn main() -> input::Result<()> {
             pages_only || case_indices.is_some(),
             |key| Ok(db.get(key)?),
             |text, offset, limit| {
-                let mut query = Query::new("shared");
+                let mut query = siftwake::Query {
+                    matching: siftwake::Match::Substring,
+                    ..siftwake::Query::new("shared")
+                };
                 query.collection = Some("texts".into());
                 query.text = text.into();
                 query.offset = offset;
@@ -102,7 +105,13 @@ fn main() -> input::Result<()> {
                     ..query.clone()
                 })?;
                 assert_eq!(page.sequence, 20);
-                Ok((page.total.count(), page.hits))
+                Ok((
+                    page.total.count(),
+                    page.hits
+                        .into_iter()
+                        .filter_map(siftwake::Hit::into_stored)
+                        .collect(),
+                ))
             },
         )?;
         assert_eq!(db.pending_source_checks()?, 0);

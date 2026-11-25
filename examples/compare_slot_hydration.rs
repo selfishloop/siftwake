@@ -9,7 +9,7 @@ fn main() {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use serde_json::json;
     use siftwake::diag::DiagnosticSearch;
-    use siftwake::{Database, Query, Range};
+    use siftwake::{Database, Range};
     use std::time::Instant;
     let path = std::env::args()
         .nth(1)
@@ -22,7 +22,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let modes = if grouped { 3 } else { 2 };
     let rounds = if grouped { 6 } else { 5 };
     let skip_text = std::env::args().any(|arg| arg == "--skip-text");
-    let mut exact = Query::new("shared");
+    let mut exact = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     exact.collection = Some("contents".into());
     exact.limit = 50;
     exact.exact.insert("source".into(), json!("synthetic"));
@@ -32,7 +35,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         min: 2,
         max: 5,
     });
-    let mut narrow = Query::new("shared");
+    let mut narrow = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     narrow.collection = Some("contents".into());
     narrow.limit = 50;
     narrow.text = "rapor-0000500001".into();

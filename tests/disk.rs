@@ -116,12 +116,9 @@ fn disk_delta_merge_masks_stale_results_and_preserves_page_order() {
     q.limit = 1;
     let page = db.search(&exact_count(&q)).unwrap();
     assert_eq!(page.total.count(), 2);
-    assert_eq!(page.hits[0].document.key.id, "a");
+    assert_eq!(page.hits[0].key.id, "a");
     q.offset = 1;
-    assert_eq!(
-        db.search(&exact_count(&q)).unwrap().hits[0].document.key.id,
-        "b"
-    );
+    assert_eq!(db.search(&exact_count(&q)).unwrap().hits[0].key.id, "b");
     q.offset = usize::MAX;
     assert!(db.search(&exact_count(&q)).unwrap().hits.is_empty());
     drop(db);
@@ -359,8 +356,8 @@ fn postings_cross_block_boundaries_without_losing_page_entries() {
     q.limit = 10;
     let page = db.search(&exact_count(&q)).unwrap();
     assert_eq!(page.total.count(), 2500);
-    assert_eq!(page.hits[0].document.key.id, "01020");
-    assert_eq!(page.hits[9].document.key.id, "01029");
+    assert_eq!(page.hits[0].key.id, "01020");
+    assert_eq!(page.hits[9].key.id, "01029");
     q.offset = 2499;
     assert_eq!(db.search(&exact_count(&q)).unwrap().hits.len(), 1);
 }

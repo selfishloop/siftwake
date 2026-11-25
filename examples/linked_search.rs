@@ -1,7 +1,7 @@
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Document, Guard, Key, Mutation, Query, Range, adapters};
+use siftwake::{Database, Document, Guard, Key, Mutation, Range, adapters};
 use std::collections::BTreeMap;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -55,7 +55,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             })
             .collect::<Vec<_>>(),
     )?;
-    let mut query = Query::new("shared");
+    let mut query = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     query.text = "TEKNOLOJİ yatırımları".into();
     query.linked_to = Some(Key::new("shared", "funds", "ABC"));
     println!(

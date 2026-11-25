@@ -92,7 +92,7 @@ fn hits(db: &Database, word: &str) -> siftwake::Result<BTreeSet<String>> {
         .search(&exact_count(&query(word)))?
         .hits
         .into_iter()
-        .map(|d| d.document.key.id)
+        .map(|d| d.key.id)
         .collect())
 }
 

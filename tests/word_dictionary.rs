@@ -195,7 +195,7 @@ fn expected(model: &Model, q: &str) -> Vec<String> {
 }
 
 fn query(text: &str, limit: usize) -> Query {
-    let mut q = Query::new("shared");
+    let mut q = substring_query("shared");
     q.collection = Some("files".into());
     q.text = text.into();
     q.limit = limit;
@@ -213,21 +213,21 @@ fn answers(db: &Database) -> Answers {
                 .unwrap()
                 .hits
                 .into_iter()
-                .map(|d| d.document.key.id)
+                .map(|d| d.key.id)
                 .collect();
             let first: Vec<String> = db
                 .search(&query(q, 7))
                 .unwrap()
                 .hits
                 .into_iter()
-                .map(|d| d.document.key.id)
+                .map(|d| d.key.id)
                 .collect();
             let hybrid: Vec<String> = db
                 .search(&query(q, 9))
                 .unwrap()
                 .hits
                 .into_iter()
-                .map(|d| d.document.key.id)
+                .map(|d| d.key.id)
                 .collect();
             (exact, first, hybrid)
         })
@@ -288,7 +288,7 @@ fn dictionary_results_equal_trigram_path_and_brute_force() {
         let page = db
             .search(&exact_count(&query("kendisine çıkacağını", 200)))
             .unwrap();
-        assert!(page.hits.iter().any(|d| d.document.key.id == "9999"));
+        assert!(page.hits.iter().any(|d| d.key.id == "9999"));
         let again = db.prepare_word_indexes().unwrap();
         assert_eq!(again.attached, again.runs);
         assert_eq!(again.built.documents, 0);
@@ -356,7 +356,7 @@ fn damaged_stale_or_truncated_dictionary_never_changes_results() {
             .unwrap()
             .hits
             .into_iter()
-            .map(|d| d.document.key.id)
+            .map(|d| d.key.id)
             .collect::<Vec<_>>(),
         baseline[QUERIES.iter().position(|q| *q == "ve").unwrap()].0
     );
@@ -400,8 +400,8 @@ fn compaction_drops_dictionaries_of_retired_runs_and_results_stay_equal() {
     assert!(words_files(&t.0).len() as u64 <= report.runs);
 }
 
-fn ids(page: Vec<siftwake::StoredDocument>) -> Vec<String> {
-    page.into_iter().map(|d| d.document.key.id).collect()
+fn ids(page: Vec<siftwake::Hit>) -> Vec<String> {
+    page.into_iter().map(|d| d.key.id).collect()
 }
 
 #[test]
@@ -496,5 +496,12 @@ fn unknown_dictionary_version_is_ignored() {
 fn exact_count(q: &siftwake::Query) -> siftwake::Query {
     let mut q = q.clone();
     q.count = siftwake::Count::Exact;
+    q
+}
+
+/// These tests cover substring matching: queries match inside words.
+fn substring_query(scope: &str) -> siftwake::Query {
+    let mut q = siftwake::Query::new(scope);
+    q.matching = siftwake::Match::Substring;
     q
 }

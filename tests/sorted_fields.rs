@@ -157,7 +157,7 @@ fn sorted(db: &Database, q: &str, field: &str, order: siftwake::SortOrder) -> Ve
         .unwrap()
         .hits
         .into_iter()
-        .map(|d| d.document.key.id)
+        .map(|d| d.key.id)
         .collect()
 }
 
@@ -305,7 +305,7 @@ fn a_snapshot_keeps_its_order_while_the_writer_changes_values() {
         .unwrap()
         .hits
         .into_iter()
-        .map(|d| d.document.key.id)
+        .map(|d| d.key.id)
         .collect();
     assert_eq!(
         before,
@@ -324,7 +324,7 @@ fn a_snapshot_keeps_its_order_while_the_writer_changes_values() {
         .unwrap()
         .hits
         .into_iter()
-        .map(|d| d.document.key.id)
+        .map(|d| d.key.id)
         .collect();
     assert_eq!(again, before, "the old snapshot keeps its order");
     check(&db, &changed, &["size"], "writer");

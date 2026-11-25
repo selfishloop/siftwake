@@ -56,7 +56,7 @@ fn ids(db: &Database, text: &str) -> crate::Result<Vec<String>> {
         .search(&crate::model::exact_count(&query(text)))?
         .hits
         .into_iter()
-        .map(|d| d.document.key.id)
+        .map(|d| d.key.id)
         .collect())
 }
 

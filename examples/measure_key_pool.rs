@@ -62,7 +62,10 @@ impl Store for Engine {
         Ok(Readers(self.0.snapshot_reader()?))
     }
     fn keys(&self, col: &str) -> Result<Vec<Key>> {
-        let mut q = Query::new("shared");
+        let mut q = siftwake::Query {
+            matching: siftwake::Match::Substring,
+            ..siftwake::Query::new("shared")
+        };
         q.collection = Some(col.into());
         q.limit = 1000;
         let page = self.0.search(&siftwake::Query {
@@ -70,7 +73,7 @@ impl Store for Engine {
             ..q.clone()
         })?;
         assert!(page.total.count() <= 1000, "unexpected pool size");
-        Ok(page.hits.into_iter().map(|d| d.document.key).collect())
+        Ok(page.hits.into_iter().map(|d| d.key).collect())
     }
     fn maintain(&mut self) -> Result<()> {
         self.0.maintain_idle()?;

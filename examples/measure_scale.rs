@@ -139,7 +139,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     diagnostic("validated_reopen");
     report(json!({"phase":"queries","reopen_ms":reopen_ms}));
-    let mut narrow = Query::new("shared");
+    let mut narrow = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     narrow.collection = Some("contents".into());
     narrow.text = format!("rapor-{:010}", count / 2);
     let narrow_ms = query(
@@ -148,7 +151,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &verify::expected("narrow", count, &body, false, 0),
         30,
     )?;
-    let mut broad = Query::new("shared");
+    let mut broad = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     broad.collection = Some("contents".into());
     broad.exact.insert("source".into(), json!("synthetic"));
     let broad_ms = query(
@@ -236,7 +242,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     assert_eq!(db.stats()?.sequence, sequence);
     assert_eq!(db.stats()?.documents, count - 50);
-    let mut text = Query::new("shared");
+    let mut text = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     text.collection = Some("contents".into());
     text.text = "teknoloji".into();
     let broad_text = query(

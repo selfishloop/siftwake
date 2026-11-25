@@ -78,7 +78,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             texts
                 .into_iter()
                 .map(|text| {
-                    let mut q = siftwake::Query::new("shared");
+                    let mut q = siftwake::Query {
+                        matching: siftwake::Match::Substring,
+                        ..siftwake::Query::new("shared")
+                    };
                     q.collection = Some("texts".into());
                     q.text = text;
                     q
@@ -137,7 +140,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let texts: Vec<String> =
             serde_json::from_slice(&std::fs::read(std::env::var("FDB_RAM_QUERY_LIST")?)?)?;
         for text in texts {
-            let mut q = siftwake::Query::new("shared");
+            let mut q = siftwake::Query {
+                matching: siftwake::Match::Substring,
+                ..siftwake::Query::new("shared")
+            };
             q.collection = Some("texts".into());
             q.text = text;
             drop(reader.acquire()?.search(&q)?);

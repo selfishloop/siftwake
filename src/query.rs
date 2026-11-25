@@ -78,7 +78,9 @@ impl Database {
                 #[cfg(not(feature = "delta-bitmaps"))]
                 let id = *key;
                 postings[1..].iter().all(|p| p.contains(id))
-                    && terms.iter().all(|term| self.index.text_contains(id, term))
+                    && terms
+                        .iter()
+                        .all(|term| self.index.text_contains(id, term, query.matching))
             })
             .map(|id| {
                 #[cfg(feature = "delta-bitmaps")]

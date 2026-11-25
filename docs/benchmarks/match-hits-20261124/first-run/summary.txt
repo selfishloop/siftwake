@@ -1,0 +1,13 @@
+old ingest: total 26960 ms, 100 commits 17186 ms, peak private 19.36 MiB
+new ingest: total 27156 ms, 100 commits 17102 ms, peak private 19.61 MiB
+
+label | arms | first-page p95 sum (ms) | slowest case p95 (ms) | read peak private (MiB)
+old/s+u | 4 | 170.7 | 89.8 | 17.80
+old/f+u | 4 | 168.7 | 89.0 | 17.77
+new/substring+full | 4 | 169.1 | 88.3 | 17.77
+new/prefix+full | 4 | 388.1 | 275.2 | 17.79
+new/prefix+keys | 4 | 312.6 | 234.8 | 17.78
+large/substring+full | 2 | 1711.8 | 181.6 | 115.92
+large/substring+keys | 2 | 488.9 | 155.4 | 48.30
+large/prefix+full | 2 | 3519.9 | 548.3 | 149.33
+large/prefix+keys | 2 | 2292.1 | 513.2 | 74.02

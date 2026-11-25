@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Document, Error, Guard, Key, Mutation, Options, Query, Range};
+use siftwake::{Database, Document, Error, Guard, Key, Mutation, Options, Range};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -66,7 +66,7 @@ fn streaming_open_preserves_large_exact_fields_on_rebuild_and_reopen() {
     document.fields.insert("large".into(), value.clone());
     db.commit_owned(vec![put(document.clone())]).unwrap();
     db.flush().unwrap();
-    let mut query = Query::new("shared");
+    let mut query = substring_query("shared");
     query.exact.insert("large".into(), value);
     for rebuild in [false, true] {
         drop(db);
@@ -82,7 +82,7 @@ fn streaming_open_preserves_large_exact_fields_on_rebuild_and_reopen() {
         assert_eq!(db.get(&document.key).unwrap().unwrap().document, document);
         let page = db.search(&exact_count(&query)).unwrap();
         assert_eq!(page.total.count(), 1);
-        assert_eq!(page.hits[0].document, document);
+        assert_eq!(page.hits[0].document.as_ref(), Some(&document));
     }
 }
 
@@ -118,7 +118,7 @@ fn paged_metadata_deep_offsets_interleaved_runs_and_delta_match_model() {
             db = Database::open(&temp.0).unwrap();
         }
         for offset in [0, 4090, 4096, 4300, 6900, 7200, usize::MAX] {
-            let mut q = Query::new("shared");
+            let mut q = substring_query("shared");
             q.offset = offset;
             q.limit = 50;
             let page = db.search(&exact_count(&q)).unwrap();
@@ -246,7 +246,7 @@ fn bounded_first_page_merges_numeric_unions_and_newer_visibility_in_key_order() 
         .filter(|d| (1..=3).contains(&d.fields["day"].as_i64().unwrap()))
         .cloned()
         .collect();
-    let mut q = Query::new("shared");
+    let mut q = substring_query("shared");
     q.ranges.push(Range {
         field: "day".into(),
         min: 1,
@@ -276,9 +276,9 @@ fn bounded_first_page_merges_numeric_unions_and_newer_visibility_in_key_order() 
             // Independent key lookup resolves newest versions; slot hydration
             // must return the same full StoredDocument across runs and delta.
             for hit in &page.hits {
-                assert_eq!(db.get(&hit.document.key).unwrap().as_ref(), Some(hit));
+                assert_eq!(db.get(&hit.key).unwrap(), hit.clone().into_stored());
             }
-            let actual: Vec<_> = page.hits.into_iter().map(|s| s.document).collect();
+            let actual: Vec<_> = page.hits.into_iter().filter_map(|s| s.document).collect();
             let end = (offset + q.limit).min(wanted.len());
             assert_eq!(actual, wanted[offset.min(wanted.len())..end]);
         }
@@ -309,7 +309,7 @@ fn full_filter_prefix_preserves_complete_hits_and_falls_back_for_hidden_slots() 
     .unwrap();
     db.flush().unwrap();
     fn check(db: &Database, rows: &[siftwake::StoredDocument]) {
-        let mut query = Query::new("shared");
+        let mut query = substring_query("shared");
         query.collection = Some("reports".into());
         query.exact.insert("tag".into(), json!("even"));
         query.ranges.push(Range {
@@ -403,7 +403,7 @@ fn full_filter_count_excludes_hidden_tombstones_and_unflushed_deletes() {
         guard: Guard::Any,
     }])
     .unwrap();
-    let mut q = Query::new("shared");
+    let mut q = substring_query("shared");
     q.collection = Some("reports".into());
     q.exact.insert("tag".into(), json!("even"));
     q.limit = 1;
@@ -415,12 +415,15 @@ fn full_filter_count_excludes_hidden_tombstones_and_unflushed_deletes() {
         q.offset = 0;
         let first = db.search(&exact_count(&q)).unwrap();
         assert_eq!(first.total.count(), 2);
-        assert_eq!(first.hits[0].document.key.id, "a");
-        assert_eq!(first.hits[0].document.text, "yeni teknoloji");
+        assert_eq!(first.hits[0].key.id, "a");
+        assert_eq!(
+            first.hits[0].document.as_ref().unwrap().text,
+            "yeni teknoloji"
+        );
         q.offset = 1;
         let second = db.search(&exact_count(&q)).unwrap();
         assert_eq!(second.total, first.total);
-        assert_eq!(second.hits[0].document.key.id, "d");
+        assert_eq!(second.hits[0].key.id, "d");
     }
 }
 
@@ -435,7 +438,7 @@ fn bounded_prefix_boundary_and_offset_overflow_preserve_exact_pages() {
     )
     .unwrap();
     db.flush().unwrap();
-    let mut q = Query::new("shared");
+    let mut q = substring_query("shared");
     q.limit = 50;
     for offset in [0, 4046, 4047, 4096, 5000, 5005, usize::MAX] {
         q.offset = offset;
@@ -455,10 +458,7 @@ fn bounded_prefix_boundary_and_offset_overflow_preserve_exact_pages() {
             .map(|id| format!("{id:05}"))
             .collect::<Vec<_>>();
         assert_eq!(
-            page.hits
-                .into_iter()
-                .map(|s| s.document.key.id)
-                .collect::<Vec<_>>(),
+            page.hits.into_iter().map(|s| s.key.id).collect::<Vec<_>>(),
             expected
         );
     }
@@ -493,7 +493,7 @@ fn grouped_hydration_preserves_large_pages_delta_versions_and_oversized_document
         },
     ])
     .unwrap();
-    let mut q = Query::new("shared");
+    let mut q = substring_query("shared");
     q.collection = Some("reports".into());
     q.limit = 1000;
     for reopen in [false, true] {
@@ -511,7 +511,7 @@ fn grouped_hydration_preserves_large_pages_delta_versions_and_oversized_document
             );
             assert_eq!(grouped.total.count(), 1102);
             for hit in &grouped.hits {
-                assert_eq!(db.get(&hit.document.key).unwrap().as_ref(), Some(hit));
+                assert_eq!(db.get(&hit.key).unwrap(), hit.clone().into_stored());
             }
         }
         q.offset = 0;
@@ -532,7 +532,7 @@ fn grouped_hydration_preserves_large_pages_delta_versions_and_oversized_document
     d.links.clear();
     db.commit(vec![put(d)]).unwrap();
     for scope in ["user:1", "user:empty"] {
-        let q = Query::new(scope);
+        let q = substring_query(scope);
         assert_eq!(
             serde_json::to_value(db.search_grouped_slots(&q).unwrap()).unwrap(),
             serde_json::to_value(db.search(&exact_count(&q)).unwrap()).unwrap()
@@ -558,7 +558,7 @@ fn flush_writes_only_delta_and_does_not_rewrite_existing_sources() {
     drop(db);
     let db = Database::open(&t.0).unwrap();
     assert_eq!(
-        db.search(&exact_count(&Query::new("shared")))
+        db.search(&exact_count(&substring_query("shared")))
             .unwrap()
             .total
             .count(),
@@ -632,7 +632,7 @@ fn writes_during_background_merge_and_unflushed_wal_survive_publication() {
     let db = Database::open(&t.0).unwrap();
     assert_eq!(db.stats().unwrap().sequence, seq);
     assert_eq!(db.stats().unwrap().documents, 4);
-    let mut q = Query::new("shared");
+    let mut q = substring_query("shared");
     q.text = "latest".into();
     assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 1);
 }
@@ -692,7 +692,7 @@ fn whitespace_and_short_terms_preserve_substring_and_semantics() {
             ("te yat", 1),
             ("goldtech", 0),
         ] {
-            let mut q = Query::new("shared");
+            let mut q = substring_query("shared");
             q.text = text.into();
             assert_eq!(
                 db.search(&exact_count(&q)).unwrap().total.count(),
@@ -719,11 +719,11 @@ fn repeated_content_cache_keeps_titles_and_large_uncached_text_independent() {
     .unwrap();
     db.flush().unwrap();
     for _ in 0..2 {
-        let mut q = Query::new("shared");
+        let mut q = substring_query("shared");
         q.text = "gold technology".into();
         let page = db.search(&exact_count(&q)).unwrap();
         assert_eq!(page.total.count(), 1);
-        assert_eq!(page.hits[0].document.key.id, "東京🦀");
+        assert_eq!(page.hits[0].key.id, "東京🦀");
         q.text = "unique".into();
         assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 1);
         q.text = "belgetech".into();
@@ -782,7 +782,7 @@ fn random_multi_segment_operations_match_reference_with_fields_and_links() {
             db = Database::open_with_options(&t.0, Options::with_delta_limits(3, 4096)).unwrap();
         }
         for text in ["", "technology", "gold"] {
-            let mut q = Query::new("shared");
+            let mut q = substring_query("shared");
             q.text = text.into();
             q.ranges.push(Range {
                 field: "day".into(),
@@ -795,7 +795,7 @@ fn random_multi_segment_operations_match_reference_with_fields_and_links() {
                 .unwrap()
                 .hits
                 .into_iter()
-                .map(|s| s.document.key.id)
+                .map(|s| s.key.id)
                 .collect();
             let expected: Vec<_> = model
                 .iter()
@@ -875,5 +875,12 @@ fn process_kill_after_scheduling_merge_recovers_acknowledged_sources() {
 fn exact_count(q: &siftwake::Query) -> siftwake::Query {
     let mut q = q.clone();
     q.count = siftwake::Count::Exact;
+    q
+}
+
+/// These tests cover substring matching: queries match inside words.
+fn substring_query(scope: &str) -> siftwake::Query {
+    let mut q = siftwake::Query::new(scope);
+    q.matching = siftwake::Match::Substring;
     q
 }

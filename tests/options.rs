@@ -48,7 +48,7 @@ fn ids(db: &Database, text: &str) -> (usize, Vec<String>) {
     let page = db.search(&q).unwrap();
     (
         page.total.count(),
-        page.hits.into_iter().map(|d| d.document.key.id).collect(),
+        page.hits.into_iter().map(|d| d.key.id).collect(),
     )
 }
 

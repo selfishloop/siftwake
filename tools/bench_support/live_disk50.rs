@@ -15,7 +15,10 @@ const CHURN: usize = DOCUMENTS / 5;
 const GROUP: usize = 100;
 
 fn query(text: &str) -> Query {
-    let mut q = Query::new("shared");
+    let mut q = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     q.collection = Some("texts".into());
     q.text = text.into();
     q.limit = 50;
@@ -217,17 +220,13 @@ fn read_loop<F: Factory>(
         assert!(sequence >= previous);
         assert_eq!(page.sequence, sequence);
         assert!(page.hits.len() <= q.limit);
-        assert!(
-            page.hits
-                .windows(2)
-                .all(|hits| hits[0].document.key < hits[1].document.key)
-        );
+        assert!(page.hits.windows(2).all(|hits| hits[0].key < hits[1].key));
         for hit in page.hits.first().into_iter().chain(page.hits.last()) {
-            let id: usize = hit.document.key.id.parse()?;
+            let id: usize = hit.key.id.parse()?;
             assert!(hit.version <= sequence);
             assert_eq!(
-                view.get(id)?.as_ref(),
-                Some(hit),
+                view.get(id)?,
+                hit.clone().into_stored(),
                 "read-view sequence {sequence}, key {id}"
             );
         }

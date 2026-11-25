@@ -2,7 +2,7 @@
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Document, Error, Guard, Key, Mutation, Query, Range};
+use siftwake::{Database, Document, Error, Guard, Key, Mutation, Range};
 use std::{collections::BTreeMap, path::PathBuf};
 struct Temp(PathBuf);
 impl Temp {
@@ -99,7 +99,7 @@ fn covered_grams_preserve_unicode_mixed_terms_visibility_and_numbered_pages() {
                 .cloned()
                 .collect();
             for offset in [0, 1, 3, 5000] {
-                let mut query = Query::new("şirket");
+                let mut query = substring_query("şirket");
                 query.text = text.into();
                 query.limit = 2;
                 query.offset = offset;
@@ -206,7 +206,7 @@ fn short_coverage_and_isolated_short_fallback_match_independent_oracle() {
                         .cloned()
                         .collect();
                     for offset in [0, 1, 5000] {
-                        let mut q = Query::new(scope);
+                        let mut q = substring_query(scope);
                         q.text = text.into();
                         q.collection = collection.map(str::to_owned);
                         q.offset = offset;
@@ -311,7 +311,7 @@ fn covered_query_never_accepts_corrupt_source_with_valid_index_and_address_cache
     file.write_all(&byte).unwrap();
     file.sync_all().unwrap();
     drop(file);
-    let mut query = Query::new("şirket");
+    let mut query = substring_query("şirket");
     query.text = "the man".into();
     assert!(Database::open(&temp.0).is_err());
     // Each reader owns the DB lock in turn; a lock error is not corruption proof.
@@ -378,7 +378,7 @@ fn covered_queries_reject_source_or_index_changed_after_successful_warm_search()
         })])
         .unwrap();
         db.flush().unwrap();
-        let mut query = Query::new("şirket");
+        let mut query = substring_query("şirket");
         query.text = "the".into();
         assert_eq!(db.search(&exact_count(&query)).unwrap().total.count(), 1);
         let source = std::fs::read_dir(&temp.0)
@@ -500,7 +500,7 @@ fn atomic_streamed_input_filters_delete_update_reopen_and_normal_interop() {
         assert_eq!(s.document, doc(id));
         assert_eq!(s.version, 1);
     }
-    let mut q = Query::new("şirket");
+    let mut q = substring_query("şirket");
     q.text = "sirket teknoloji".into();
     assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 180);
     q.exact.insert("number".into(), json!(127));
@@ -690,7 +690,7 @@ fn streamed_process_kill_before_ack_during_wal_publication_and_after_ack() {
                 assert_eq!(stored.document.text, "şirket teknoloji örnek ".repeat(500));
             }
         }
-        let mut q = Query::new("şirket");
+        let mut q = substring_query("şirket");
         q.text = "teknoloji örnek".into();
         let exact = db.search(&exact_count(&q)).unwrap();
         assert_eq!(db.search(&q).unwrap().hits, exact.hits);
@@ -811,5 +811,12 @@ fn mixed_writer_workspace_admission_does_not_deadlock() {
 fn exact_count(q: &siftwake::Query) -> siftwake::Query {
     let mut q = q.clone();
     q.count = siftwake::Count::Exact;
+    q
+}
+
+/// These tests cover substring matching: queries match inside words.
+fn substring_query(scope: &str) -> siftwake::Query {
+    let mut q = siftwake::Query::new(scope);
+    q.matching = siftwake::Match::Substring;
     q
 }

@@ -39,7 +39,10 @@ fn check(page: &Page, expected: &Expected, sequence: u64) -> Result<()> {
 }
 
 fn query(text: &str) -> Query {
-    let mut q = Query::new("shared");
+    let mut q = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     q.collection = Some("texts".into());
     q.limit = 50;
     q.text = text.into();

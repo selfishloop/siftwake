@@ -36,7 +36,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(db.stats()?.documents, 99_950);
     let body = corpus::body(256);
     let count = 100_000;
-    let mut exact = Query::new("shared");
+    let mut exact = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     exact.collection = Some("contents".into());
     exact.exact.insert("source".into(), json!("synthetic"));
     let broad = measured(
@@ -71,7 +74,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         verify::expected("range", count, &body, true, 0),
         200,
     )?;
-    let mut text = Query::new("shared");
+    let mut text = siftwake::Query {
+        matching: siftwake::Match::Substring,
+        ..siftwake::Query::new("shared")
+    };
     text.collection = Some("contents".into());
     text.text = "rapor-0000050001".into();
     let narrow = measured(&db, &text, (1, vec![verify::get(50_001, &body)]), 200)?;

@@ -1,7 +1,7 @@
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Document, Error, Guard, Key, Mutation, Query, Range};
+use siftwake::{Database, Document, Error, Guard, Key, Mutation, Range};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -201,7 +201,7 @@ fn checked_page_preserves_global_order_visibility_filters_and_fallback_pages() {
     let mut reused_page = siftwake::Page::default();
     for text in ["needle", "needle istanbul", "zzzz", "nee", ""] {
         for filtered in [false, true] {
-            let mut q = Query::new("shared");
+            let mut q = substring_query("shared");
             q.text = text.into();
             if filtered {
                 q.exact.insert("kind".into(), json!(2));
@@ -231,12 +231,12 @@ fn checked_page_preserves_global_order_visibility_filters_and_fallback_pages() {
                     "{text}/{filtered}/{offset}/{limit}"
                 );
                 for stored in actual.hits {
-                    assert_eq!(db.get(&stored.document.key).unwrap(), Some(stored));
+                    assert_eq!(db.get(&stored.key).unwrap(), stored.clone().into_stored());
                 }
             }
         }
     }
-    let mut invalid = Query::new("shared");
+    let mut invalid = substring_query("shared");
     db.search_into(&invalid, &mut reused_page).unwrap();
     assert!(!reused_page.hits.is_empty());
     invalid.limit = 0;
@@ -327,7 +327,7 @@ fn combined_indexes_turkish_pagination_and_scope() {
     let mut private = doc("private", "şirketin teknoloji yatırımları");
     private.key.scope = "user:42".into();
     db.commit(vec![put(private)]).unwrap();
-    let mut q = Query::new("shared");
+    let mut q = substring_query("shared");
     q.collection = Some("reports".into());
     q.text = "sirketin YATIRIM".into();
     q.exact.insert("fund_code".into(), json!("ABC"));
@@ -341,17 +341,14 @@ fn combined_indexes_turkish_pagination_and_scope() {
     let page = db.search(&exact_count(&q)).unwrap();
     assert_eq!(page.total.count(), 3);
     assert_eq!(page.hits.len(), 2);
-    assert_eq!(page.hits[0].document.key.id, "1");
+    assert_eq!(page.hits[0].key.id, "1");
     q.offset = 2;
-    assert_eq!(
-        db.search(&exact_count(&q)).unwrap().hits[0].document.key.id,
-        "3"
-    );
+    assert_eq!(db.search(&exact_count(&q)).unwrap().hits[0].key.id, "3");
     q.offset = 0;
     q.text = "不存在".into();
     assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 0);
     assert_eq!(
-        db.search(&exact_count(&Query::new("user:42")))
+        db.search(&exact_count(&substring_query("user:42")))
             .unwrap()
             .total
             .count(),
@@ -362,12 +359,9 @@ fn combined_indexes_turkish_pagination_and_scope() {
     let db = Database::open(&tmp.0).unwrap();
     q.text = "sirketin YATIRIM".into();
     assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 3);
+    assert_eq!(db.search(&exact_count(&q)).unwrap().hits[0].key.id, "1");
     assert_eq!(
-        db.search(&exact_count(&q)).unwrap().hits[0].document.key.id,
-        "1"
-    );
-    assert_eq!(
-        db.search(&exact_count(&Query::new("user:42")))
+        db.search(&exact_count(&substring_query("user:42")))
             .unwrap()
             .total
             .count(),
@@ -383,7 +377,7 @@ fn stale_postings_removed_and_short_unicode_terms_work() {
     d.fields.insert("day".into(), json!(1));
     d.links.push(Key::new("shared", "funds", "ABC"));
     db.commit(vec![put(d)]).unwrap();
-    let mut q = Query::new("shared");
+    let mut q = substring_query("shared");
     q.text = "東京".into();
     assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 1);
     db.commit(vec![put(doc("1", "yeni"))]).unwrap();
@@ -518,7 +512,7 @@ fn invalid_batch_and_cross_scope_reference_do_not_write() {
     d.links.push(Key::new("user:private", "funds", "ABC"));
     assert!(db.commit(vec![put(d)]).is_err());
     assert_eq!(db.stats().unwrap().log_bytes, before);
-    let mut q = Query::new("shared");
+    let mut q = substring_query("shared");
     q.ranges.push(Range {
         field: "x".into(),
         min: 2,
@@ -558,14 +552,14 @@ fn randomized_operations_match_reference_across_reopens() {
             db = Database::open(&tmp.0).unwrap();
         }
         for term in ["teknoloji", "yatırım", "al", "y", "şil"] {
-            let mut q = Query::new("shared");
+            let mut q = substring_query("shared");
             q.text = term.into();
             let actual: Vec<_> = db
                 .search(&exact_count(&q))
                 .unwrap()
                 .hits
                 .iter()
-                .map(|h| h.document.key.id.clone())
+                .map(|h| h.key.id.clone())
                 .collect();
             let expected: Vec<_> = reference
                 .iter()
@@ -690,5 +684,12 @@ fn empty_checkpoint_after_deleting_all_documents_reopens() {
 fn exact_count(q: &siftwake::Query) -> siftwake::Query {
     let mut q = q.clone();
     q.count = siftwake::Count::Exact;
+    q
+}
+
+/// These tests cover substring matching: queries match inside words.
+fn substring_query(scope: &str) -> siftwake::Query {
+    let mut q = siftwake::Query::new(scope);
+    q.matching = siftwake::Match::Substring;
     q
 }

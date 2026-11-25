@@ -47,7 +47,7 @@ application access path.
 | Choice | Current preview |
 | --- | --- |
 | Build feature profile | `bounded-engine`, `sealed-open`, `compressed-postings`, `sorted-fields` |
-| Search | One `search`; `Sort::Key` and `Count::Fast` by default (first page, then at most 4 workers) |
+| Search | One `search`; `Sort::Key`, `Count::Fast`, `Match::Prefix` and `Hits::Full` by default (first page, then at most 4 workers) |
 | Open | `Check::Sealed` (`Strict` without `sealed-open`) |
 | Commit | Streamed path, atomic |
 | Sorted fields | `["mtime"]` |
@@ -80,7 +80,7 @@ them.
 | `offset + limit` | 4,096 (cancellable and first-page paths) |
 | Exact filters / ranges per query | 256 / 32 |
 | `Sort::Field` | Fields listed in `Options::sorted_fields`: at most 8, names 1–256 bytes; integer values only; offset 0, `Count::Fast` |
-| Text matching | Substring AND over title and text; terms shorter than 3 characters are verified document by document (slower) |
+| Text matching | Terms combined with AND over title and text; `Prefix` (default), `Word` or `Substring`. Terms shorter than 3 characters are verified document by document (slower) |
 
 **Large documents (above a few MiB).** They are accepted up to the limit,
 with these costs (measured at 50k; see
@@ -93,8 +93,9 @@ with these costs (measured at 50k; see
 - A search that has to check a large document reads all of it. With 2, 8
   and 32 MiB documents that many queries match first, the 41-query first-page
   p95 sum rose from 156 to 1,330 ms and read memory from 18 to 116 MiB.
-- A result page returns whole documents: a page of large documents is as
-  large as they are.
+- A result page with `Hits::Full` returns whole documents: a page of large
+  documents is as large as they are. `Hits::Keys` returns keys and versions
+  only and reads no document for the page.
 
 **Compatibility.** Earlier releases read documents up to 2 MiB of title and
 text (4 MiB encoded). A database that holds a document encoded above 2 MiB

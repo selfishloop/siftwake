@@ -2397,6 +2397,36 @@ impl Database {
         Ok(seq)
     }
 
+    /// One page hit: the whole document, or with `Hits::Keys` only its key
+    /// and version, from the index record of a run or from the delta, so
+    /// no document is read for the page.
+    pub(crate) fn hit_at(
+        &self,
+        hits: crate::Hits,
+        key: &Key,
+        run: Option<(usize, u32)>,
+    ) -> Result<crate::Hit> {
+        let missing = || Error::Corrupt("missing search hit".into());
+        Ok(match (hits, run) {
+            #[cfg(feature = "direct-slot")]
+            (crate::Hits::Full, Some((n, id))) => {
+                self.runs[n].index.read_selected_document(id)?.into()
+            }
+            #[cfg(not(feature = "direct-slot"))]
+            (crate::Hits::Full, Some((n, id))) => self.runs[n].index.read_document(id)?.into(),
+            (crate::Hits::Full, None) => self.get(key)?.ok_or_else(missing)?.into(),
+            (crate::Hits::Keys, Some((n, id))) => crate::Hit {
+                key: key.clone(),
+                version: self.runs[n].index.record_version(id)?,
+                document: None,
+            },
+            (crate::Hits::Keys, None) => crate::Hit {
+                key: key.clone(),
+                version: self.version(key)?.ok_or_else(missing)?,
+                document: None,
+            },
+        })
+    }
     /// Opt-in query-only experiment. No source/index mutation or format change.
     pub(crate) fn set_query_visibility_pruning(&mut self, enabled: bool) {
         self.query_visibility_pruning = enabled;
@@ -2464,8 +2494,10 @@ impl Database {
         // Release old keys/metadata/links before filtering the next query.
         // Only text allocations are useful to hydration; no old document cache.
         let mut texts = Vec::with_capacity(previous.len());
-        for stored in previous {
-            texts.push(stored.document.text);
+        for hit in previous {
+            if let Some(document) = hit.document {
+                texts.push(document.text);
+            }
         }
         let mut pool = texts.into_iter();
         *page = self.search_with_pool::<true>(query, hydration, &mut pool)?;
@@ -2653,9 +2685,12 @@ impl Database {
             heap.push(Reverse((key.as_ref().clone(), self.runs.len(), 0)));
         }
         let mut hits = vec![];
+        // `Hits::Keys`: key and version from the index, nothing hydrated.
+        let keys_only = query.hits == crate::Hits::Keys;
+        let mut key_hits = Vec::new();
         #[cfg(feature = "grouped-read")]
         let mut selected = Vec::new();
-        let grouped = cfg!(feature = "grouped-read") && _hydration == 2;
+        let grouped = cfg!(feature = "grouped-read") && _hydration == 2 && !keys_only;
         #[cfg(feature = "bounded-engine")]
         let mut reused = if CAPTURE {
             // The exact total is already known. Keep the page buffer bounded
@@ -2728,7 +2763,7 @@ impl Database {
                     #[cfg(not(feature = "bounded-engine"))]
                     selected.push((n, slot));
                 }
-                if !grouped {
+                if !grouped && !keys_only {
                     // Visibility was resolved while producing each run's ID list.
                     // The opt-in experiment keeps that run/slot for hydration.
                     let by_key = || {
@@ -2749,6 +2784,10 @@ impl Database {
                     #[cfg(not(feature = "direct-slot"))]
                     let hit = by_key()?;
                     hits.push(hit);
+                }
+                if keys_only {
+                    let run = (n < self.runs.len()).then(|| (n, lists[n][slot]));
+                    key_hits.push(self.hit_at(crate::Hits::Keys, &key, run)?);
                 }
                 page_size += 1;
                 if page_size == query.limit {
@@ -2832,7 +2871,14 @@ impl Database {
         }
         // Non-grouped feature profiles do not consume the previous page.
         let _ = pool;
-        Ok(Page::exact(total, self.sequence, hits))
+        if query.hits == crate::Hits::Keys {
+            return Ok(Page::exact(total, self.sequence, key_hits));
+        }
+        Ok(Page::exact(
+            total,
+            self.sequence,
+            hits.into_iter().map(crate::Hit::from).collect(),
+        ))
     }
 
     fn descriptors(&self) -> Vec<Source> {

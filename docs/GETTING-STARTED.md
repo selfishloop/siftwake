@@ -52,7 +52,7 @@ fn main() -> siftwake::Result<()> {
     let page = db.search(&query)?;
     println!("{:?} matches", page.total); // Exact(n) or AtLeast(n)
     for hit in page.hits {
-        println!("{} {}", hit.document.key.id, hit.version);
+        println!("{} {}", hit.key.id, hit.version);
     }
     Ok(())
 }

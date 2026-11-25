@@ -57,7 +57,10 @@ fn long_cancel_probe(engine: &Engine, state: &str) -> Result<()> {
         );
         // Exact numeric field selects one original long document. A two-scalar
         // substring has no trigram rejection and reaches payload verification.
-        let mut q = Query::new("shared");
+        let mut q = siftwake::Query {
+            matching: siftwake::Match::Substring,
+            ..siftwake::Query::new("shared")
+        };
         q.collection = Some("texts".into());
         q.text = "zx".into();
         q.exact.insert("bytes".into(), json!(bytes));
@@ -68,7 +71,7 @@ fn long_cancel_probe(engine: &Engine, state: &str) -> Result<()> {
             ..identity.clone()
         })?;
         assert_eq!(only.total.count(), 1);
-        assert_eq!(only.hits[0].document.key, doc.key);
+        assert_eq!(only.hits[0].key, doc.key);
         let expected = engine.0.search(&siftwake::Query {
             count: siftwake::Count::Exact,
             ..q.clone()
@@ -155,7 +158,10 @@ fn cancel_probe(engine: &Engine, state: &str) -> Result<()> {
         .transpose()?
         .unwrap_or_else(|| vec!["zx".into(), "the zx".into(), "transubstantiation".into()]);
     for text in queries {
-        let mut q = Query::new("shared");
+        let mut q = siftwake::Query {
+            matching: siftwake::Match::Substring,
+            ..siftwake::Query::new("shared")
+        };
         q.collection = Some("texts".into());
         q.text = text.clone();
         let expected = engine.0.search(&siftwake::Query {
@@ -369,7 +375,10 @@ impl Backend for Engine {
     fn query_variant(&self, text: &str, variant: &str) -> Result<siftwake::Page> {
         let _reference = std::env::var_os("FDB_HYBRID_WAIT_REFERENCE")
             .map(|_| siftwake::Database::hybrid_wait_reference_for_diagnostics(true));
-        let mut q = Query::new("shared");
+        let mut q = siftwake::Query {
+            matching: siftwake::Match::Substring,
+            ..siftwake::Query::new("shared")
+        };
         q.collection = Some("texts".into());
         q.text = text.into();
         if variant.starts_with("cap-hybrid") {
@@ -440,7 +449,10 @@ impl Backend for Engine {
         Ok(self.0.get(&churn::key(id))?)
     }
     fn search(&self, text: &str, offset: usize, limit: usize) -> Result<SearchPage> {
-        let mut q = Query::new("shared");
+        let mut q = siftwake::Query {
+            matching: siftwake::Match::Substring,
+            ..siftwake::Query::new("shared")
+        };
         q.collection = Some("texts".into());
         q.text = text.into();
         q.offset = offset;
@@ -537,7 +549,10 @@ fn run() -> Result<()> {
         return Err("first-background: the background opening session was removed".into());
     }
     if mode == "first-strict" {
-        let mut q = Query::new("shared");
+        let mut q = siftwake::Query {
+            matching: siftwake::Match::Substring,
+            ..siftwake::Query::new("shared")
+        };
         q.collection = Some("texts".into());
         q.text = std::env::var("FDB_FIRST_QUERY")?;
         let started = Instant::now();
