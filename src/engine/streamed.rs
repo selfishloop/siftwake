@@ -263,7 +263,7 @@ impl Database {
         let _total = crate::timing::span("stream.commit_total");
         self.healthy()?;
         self.ensure_sources()?;
-        #[cfg(feature = "word-dictionary")]
+        #[cfg(feature = "bounded-engine")]
         self.collect_finished_derived()?;
         {
             let _phase = super::profile::phase(
@@ -582,7 +582,7 @@ impl Database {
             self.runs.push(run);
             self.sequence = sequence;
             self.count = count;
-            #[cfg(feature = "paged-metadata")]
+            #[cfg(feature = "bounded-engine")]
             {
                 *self
                     .mask_cache

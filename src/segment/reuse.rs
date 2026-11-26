@@ -66,11 +66,11 @@ struct Cursor<'a> {
     previous: Option<u32>,
     mapped_previous: Option<u32>,
     /// SEG06 input: next encoded byte and the end of the block data.
-    #[cfg(feature = "compressed-postings")]
+    #[cfg(feature = "bounded-engine")]
     packed: bool,
-    #[cfg(feature = "compressed-postings")]
+    #[cfg(feature = "bounded-engine")]
     byte: u64,
-    #[cfg(feature = "compressed-postings")]
+    #[cfg(feature = "bounded-engine")]
     data_end: u64,
 }
 impl Cursor<'_> {
@@ -79,7 +79,7 @@ impl Cursor<'_> {
         self.consumed = 0;
         self.previous = None;
         self.mapped_previous = None;
-        #[cfg(feature = "compressed-postings")]
+        #[cfg(feature = "bounded-engine")]
         if self.packed {
             self.byte = posting.offset;
             self.data_end = (posting.offset + u64::from(posting.len))
@@ -88,7 +88,7 @@ impl Cursor<'_> {
     }
     /// Next id of a SEG06 posting, decoded from the window. Block starts
     /// carry an absolute id, other ids a positive gap.
-    #[cfg(feature = "compressed-postings")]
+    #[cfg(feature = "bounded-engine")]
     fn next_packed(&mut self) -> Result<u32> {
         let want = (self.data_end - self.byte.min(self.data_end)).min(5);
         if want == 0 {
@@ -128,7 +128,7 @@ impl Cursor<'_> {
     }
     fn next(&mut self) -> Result<Option<u32>> {
         while self.consumed < self.posting.count {
-            #[cfg(feature = "compressed-postings")]
+            #[cfg(feature = "bounded-engine")]
             if self.packed {
                 let id = self.next_packed()?;
                 self.consumed += 1;
@@ -218,7 +218,7 @@ fn merge_workspace<const REUSE: bool>(
     packed: bool,
     mut emit: impl FnMut(Term, Posting) -> Result<()>,
 ) -> Result<()> {
-    #[cfg(not(feature = "compressed-postings"))]
+    #[cfg(not(feature = "bounded-engine"))]
     if packed {
         return Err(Error::Invalid("packed postings are not compiled in".into()));
     }
@@ -246,11 +246,11 @@ fn merge_workspace<const REUSE: bool>(
         file_len: lengths[n],
         previous: None,
         mapped_previous: None,
-        #[cfg(feature = "compressed-postings")]
+        #[cfg(feature = "bounded-engine")]
         packed: inputs[n].0.packed,
-        #[cfg(feature = "compressed-postings")]
+        #[cfg(feature = "bounded-engine")]
         byte: 0,
-        #[cfg(feature = "compressed-postings")]
+        #[cfg(feature = "bounded-engine")]
         data_end: 0,
     };
     // One bounded buffer per input stream for this merge only. The selected
@@ -324,20 +324,20 @@ fn merge_workspace<const REUSE: bool>(
         let start = *offset;
         let mut count = 0u32;
         let mut previous = None;
-        #[cfg(feature = "compressed-postings")]
+        #[cfg(feature = "bounded-engine")]
         let mut encoder = packed_postings::Encoder::default();
         while let Some(Reverse((id, n))) = ids.pop() {
             if previous == Some(id) {
                 return Err(Error::Corrupt("duplicate reuse destination".into()));
             }
-            #[cfg(feature = "compressed-postings")]
+            #[cfg(feature = "bounded-engine")]
             if packed {
                 encoder.push(id, writer)?;
             } else {
                 writer.write_all(&id.to_le_bytes())?;
                 *offset += 4;
             }
-            #[cfg(not(feature = "compressed-postings"))]
+            #[cfg(not(feature = "bounded-engine"))]
             {
                 writer.write_all(&id.to_le_bytes())?;
                 *offset += 4;
@@ -350,9 +350,9 @@ fn merge_workspace<const REUSE: bool>(
                 ids.push(Reverse((next, n)));
             }
         }
-        #[cfg_attr(not(feature = "compressed-postings"), allow(unused_mut))]
+        #[cfg_attr(not(feature = "bounded-engine"), allow(unused_mut))]
         let mut posting = Posting::raw(start, count);
-        #[cfg(feature = "compressed-postings")]
+        #[cfg(feature = "bounded-engine")]
         if packed {
             let (written, len) = encoder.finish(writer)?;
             if written != count {
@@ -445,11 +445,11 @@ mod tests {
             file_len: std::fs::metadata(&path).unwrap().len(),
             previous: None,
             mapped_previous: None,
-            #[cfg(feature = "compressed-postings")]
+            #[cfg(feature = "bounded-engine")]
             packed: false,
-            #[cfg(feature = "compressed-postings")]
+            #[cfg(feature = "bounded-engine")]
             byte: 0,
-            #[cfg(feature = "compressed-postings")]
+            #[cfg(feature = "bounded-engine")]
             data_end: 0,
         };
         assert_eq!(cursor.next().unwrap(), Some(10));
@@ -524,7 +524,7 @@ mod tests {
         paths.sort();
         let (mut index_bytes, mut terms, mut entries) = (0u64, 0u64, 0u64);
         let (mut raw, mut varint, mut blocked) = (0u64, 0u64, 0u64);
-        #[cfg(feature = "compressed-postings")]
+        #[cfg(feature = "bounded-engine")]
         let (mut encoded_bytes, mut raw_ns, mut decode_ns, mut get_ns, mut gets) =
             (0u64, 0u128, 0u128, 0u128, 0u64);
         let mut buckets = [0u64; 6];
@@ -536,7 +536,7 @@ mod tests {
             while let Some((_, p)) = cursor.next().unwrap() {
                 let mut bytes = vec![0u8; p.count as usize * 4];
                 read_at(&index.file, p.offset, &mut bytes).unwrap();
-                #[cfg(feature = "compressed-postings")]
+                #[cfg(feature = "bounded-engine")]
                 let start = std::time::Instant::now();
                 let ids: Vec<u32> = bytes
                     .as_chunks::<4>()
@@ -544,7 +544,7 @@ mod tests {
                     .iter()
                     .map(|b| u32::from_le_bytes(*b))
                     .collect();
-                #[cfg(feature = "compressed-postings")]
+                #[cfg(feature = "bounded-engine")]
                 {
                     raw_ns += start.elapsed().as_nanos();
                     use crate::segment::packed_postings::{View, encode};
@@ -610,7 +610,7 @@ mod tests {
                 "raw_bytes_by_len": bucket_raw,
             })
         );
-        #[cfg(feature = "compressed-postings")]
+        #[cfg(feature = "bounded-engine")]
         println!(
             "{}",
             serde_json::json!({

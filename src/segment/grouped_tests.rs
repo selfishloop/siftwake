@@ -20,13 +20,13 @@ impl TempIndex {
                 .unwrap();
         }
         let index = builder.finish().unwrap();
-        #[cfg(feature = "streaming-metadata")]
+        #[cfg(feature = "bounded-engine")]
         {
             // These fault injections mutate the resident metadata reference.
             drop(index);
             DiskIndex::open_with_mode(&self.0, None, false).unwrap()
         }
-        #[cfg(not(feature = "streaming-metadata"))]
+        #[cfg(not(feature = "bounded-engine"))]
         {
             index
         }
@@ -41,7 +41,7 @@ impl TempIndex {
 impl Drop for TempIndex {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
-        #[cfg(feature = "streaming-metadata")]
+        #[cfg(feature = "bounded-engine")]
         let _ = std::fs::remove_file(self.0.with_extension("records04.idx"));
     }
 }
@@ -199,7 +199,7 @@ fn valid_crc_still_requires_matching_key_and_version() {
     }
 }
 
-#[cfg(feature = "paged-metadata")]
+#[cfg(feature = "bounded-engine")]
 #[test]
 fn paged_batch_reuses_checked_leaves_without_skipping_payload_checks() {
     let temp = TempIndex::new();

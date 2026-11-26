@@ -296,12 +296,12 @@ fn runtime_document_corruption_is_reported_before_returning_payload() {
         db.search(&exact_count(&Query::new("shared"))),
         Err(Error::Corrupt(_))
     ));
-    #[cfg(feature = "direct-slot")]
+    #[cfg(feature = "bounded-engine")]
     assert!(matches!(
         db.search_direct_slots(&Query::new("shared")),
         Err(Error::Corrupt(_))
     ));
-    #[cfg(feature = "grouped-read")]
+    #[cfg(feature = "bounded-engine")]
     assert!(matches!(
         db.search_grouped_slots(&Query::new("shared")),
         Err(Error::Corrupt(_))

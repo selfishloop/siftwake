@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 /// Header and footer magic of a default native index: SEG06 with packed
 /// postings when that experimental feature is compiled in, else SEG05.
-const NATIVE: (&[u8; 8], &[u8; 8]) = if cfg!(feature = "compressed-postings") {
+const NATIVE: (&[u8; 8], &[u8; 8]) = if cfg!(feature = "bounded-engine") {
     (b"FDBSEG06", b"FDBEND06")
 } else {
     (b"FDBSEG05", b"FDBEND05")
@@ -134,7 +134,7 @@ fn assert_references(path: &std::path::Path) {
     assert_eq!(bytes[directory + 8], 1);
     // The entire data area consists of posting IDs (u32, or packed in
     // SEG06), no OFF1 payload copy.
-    if !cfg!(feature = "compressed-postings") {
+    if !cfg!(feature = "bounded-engine") {
         assert_eq!((directory - 28) % 4, 0);
     }
     assert!(!bytes[28..directory].windows(4).any(|w| w == b"OFF1"));

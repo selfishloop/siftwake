@@ -1,7 +1,7 @@
 //! `Sort::Field`: pages ordered by an integer field listed in
 //! `Options::sorted_fields`, with and without the order caches, always equal
 //! to a brute-force order.
-#![cfg(feature = "sorted-fields")]
+#![cfg(feature = "bounded-engine")]
 use serde_json::{Value, json};
 #[allow(unused_imports)]
 use siftwake::diag::*;

@@ -1,4 +1,4 @@
-#![cfg(feature = "write-buffer-budget")]
+#![cfg(feature = "bounded-engine")]
 use siftwake::{Database, Document, Guard, Key, Mutation};
 #[test]
 fn concurrent_databases_stream_sources_and_release_shared_buffer_reservations() {

@@ -79,7 +79,7 @@ pub fn take() -> BTreeMap<&'static str, Counter> {
 }
 
 /// Add one call with an elapsed time measured elsewhere.
-#[cfg(feature = "word-dictionary")]
+#[cfg(feature = "bounded-engine")]
 pub(crate) fn add_us(name: &'static str, us: u64) {
     if disabled() {
         return;

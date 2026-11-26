@@ -10,7 +10,7 @@ fn open_time_settings_reach_the_handle() {
     assert!(db.revision_reclamation);
     #[cfg(feature = "bounded-engine")]
     assert!(!db.streamed_wal_layer);
-    #[cfg(feature = "word-dictionary")]
+    #[cfg(feature = "bounded-engine")]
     assert!(!db.derived.disabled);
     drop(db);
     let db = Database::open_with_options(
@@ -26,7 +26,7 @@ fn open_time_settings_reach_the_handle() {
     assert!(!db.revision_reclamation);
     #[cfg(feature = "bounded-engine")]
     assert!(db.streamed_wal_layer);
-    #[cfg(feature = "word-dictionary")]
+    #[cfg(feature = "bounded-engine")]
     assert!(db.derived.disabled);
     drop(db);
     fs::remove_dir_all(&dir).unwrap();

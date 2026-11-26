@@ -5,7 +5,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::time::Instant;
-#[cfg(feature = "paged-metadata")]
+#[cfg(feature = "bounded-engine")]
 thread_local! {static REFERENCE_MASKS:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
 
 #[derive(Clone)]
@@ -319,7 +319,7 @@ impl Snapshot {
 impl Database {
     /// Volatile, calling-thread-only benchmark control. No persisted setting;
     /// ordinary callers keep replacement-mask reuse enabled.
-    #[cfg(feature = "paged-metadata")]
+    #[cfg(feature = "bounded-engine")]
     #[doc(hidden)]
     pub fn snapshot_mask_reference_for_diagnostics(enabled: bool) -> impl Drop {
         struct Restore(bool, std::marker::PhantomData<std::rc::Rc<()>>);
@@ -333,7 +333,7 @@ impl Database {
             std::marker::PhantomData,
         )
     }
-    #[cfg(feature = "paged-metadata")]
+    #[cfg(feature = "bounded-engine")]
     fn hide_snapshot_shadow<'a>(
         &self,
         masks: &mut [Vec<u64>],
@@ -354,7 +354,7 @@ impl Database {
             .as_ref()
             .map(|c| SnapshotReader { context: c.clone() }.publication_stats())
     }
-    #[cfg(feature = "paged-metadata")]
+    #[cfg(feature = "bounded-engine")]
     fn snapshot_masks(&self) -> Result<Vec<Vec<u64>>> {
         // Unchanged immutable prefixes keep their resolved visibility. Only
         // appended runs can hide more keys; active-WAL shadowing is separate.
@@ -464,7 +464,7 @@ impl Database {
     /// Reuse unchanged sides of one contiguous, union-preserving replacement.
     /// Keys (including tombstones) and output order are checked, never inferred
     /// from a record count. Rewrites that discard keys use the full reference.
-    #[cfg(feature = "paged-metadata")]
+    #[cfg(feature = "bounded-engine")]
     fn replaced_snapshot_masks(&self, previous: &Database) -> Result<Option<Vec<Vec<u64>>>> {
         if REFERENCE_MASKS.with(std::cell::Cell::get) {
             return Ok(None);
@@ -548,7 +548,7 @@ impl Database {
         }
         Ok(Some(masks))
     }
-    #[cfg(feature = "paged-metadata")]
+    #[cfg(feature = "bounded-engine")]
     fn full_snapshot_masks(&self) -> Result<Vec<Vec<u64>>> {
         let mut cursors: Vec<_> = std::iter::repeat_with(crate::segment::KeyCursor::default)
             .take(self.runs.len())
@@ -634,7 +634,7 @@ impl Database {
         self.healthy()?;
         self.ensure_sources()?;
         let phase = Instant::now();
-        #[cfg(feature = "paged-metadata")]
+        #[cfg(feature = "bounded-engine")]
         let mask_cache = {
             let masks = self.snapshot_masks()?;
             let mut cache = MaskCache::default();
@@ -726,7 +726,7 @@ impl Database {
             query_visibility_pruning: self.query_visibility_pruning,
             maintenance_activity: self.maintenance_activity.clone(),
             poisoned: false,
-            #[cfg(feature = "paged-metadata")]
+            #[cfg(feature = "bounded-engine")]
             mask_cache: Mutex::new(mask_cache),
             snapshot_context: None,
             #[cfg(feature = "bounded-engine")]
@@ -737,12 +737,12 @@ impl Database {
             light_flush: None,
             #[cfg(feature = "bounded-engine")]
             write_profile: None,
-            #[cfg(feature = "word-dictionary")]
+            #[cfg(feature = "bounded-engine")]
             derived: super::derived::State {
                 disabled: true,
                 ..Default::default()
             },
-            #[cfg(feature = "sorted-fields")]
+            #[cfg(feature = "bounded-engine")]
             sorted_fields: self.sorted_fields.clone(),
             large_documents: self.large_documents,
         };
@@ -854,7 +854,7 @@ impl Database {
     }
 }
 
-#[cfg(all(test, feature = "paged-metadata"))]
+#[cfg(all(test, feature = "bounded-engine"))]
 mod mask_tests;
 #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
 mod probe;

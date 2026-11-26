@@ -20,41 +20,11 @@ crc32fast = "=1.5.0"
 simdutf8 = "=0.1.5"
 
 [features]
-default = ["bounded-engine", "sealed-open", "compressed-postings", "sorted-fields"]
-# The measured bounded ingest, paged dictionary and checked search profile.
-bounded-engine = ["write-buffer-budget", "write-maintenance-slots", "streaming-metadata", "merge-postings", "delta-bitmaps"]
-
-# Independent component switch; included by the bounded-engine default profile.
-direct-slot = []
-# Grouped page hydration and query-local contiguous payload reads.
-grouped-read = ["direct-slot"]
-paged-metadata = ["grouped-read"]
-streaming-open = ["paged-metadata"]
-streaming-metadata = ["streaming-open"]
-# Independent flush/merge posting reuse.
-merge-postings = []
-compact-delta-postings = []
-delta-bitmaps = ["compact-delta-postings"]
-write-buffer-budget = ["write-pipeline"]
-# Components can be toggled independently for leave-one-out measurement.
-write-merge-policy = ["streaming-open"]
-write-record-spool = ["streaming-open"]
-write-maintenance-slots = ["streaming-open"]
-write-merge-slot = ["streaming-open"]
-write-pipeline = ["write-merge-policy", "write-record-spool", "write-merge-slot"]
-# Reopen verified runs from a per-run seal; blocks are checked on read.
-sealed-open = ["bounded-engine"]
-# SEG06 packed postings (delta varint, 128-id blocks). New runs write SEG06;
-# SEG05/SEG04 runs stay readable and merge into SEG06. A build without it
-# rebuilds SEG06 caches from source as SEG05.
-compressed-postings = ["bounded-engine"]
-# Derived per-run word dictionary (SWWRD002); candidate path. Built in the
-# background after maintain_idle; derived caches, rebuilt from source.
-word-dictionary = ["bounded-engine"]
-# Order caches of the fields in Options::sorted_fields (mtime: SWORD001,
-# others: SWSRT001) and Sort::Field queries.
-sorted-fields = ["word-dictionary"]
-
+default = ["bounded-engine"]
+# The engine: bounded ingest and merges, paged metadata, sealed open, SEG06
+# postings, the word dictionary and sorted-field caches. Without it the
+# older unbounded reference engine is built (to be removed).
+bounded-engine = []
 diagnostic-timing = []
 diagnostic-memory = []
 

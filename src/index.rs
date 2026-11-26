@@ -271,20 +271,20 @@ mod gram_insert;
 #[cfg(feature = "bounded-engine")]
 mod packed_grams;
 
-#[cfg(feature = "compact-delta-postings")]
+#[cfg(feature = "bounded-engine")]
 pub(crate) type PostingKey = u32;
-#[cfg(not(feature = "compact-delta-postings"))]
+#[cfg(not(feature = "bounded-engine"))]
 pub(crate) type PostingKey = Arc<Key>;
-#[cfg(not(feature = "delta-bitmaps"))]
+#[cfg(not(feature = "bounded-engine"))]
 pub(crate) type Posting = BTreeSet<PostingKey>;
-#[cfg(feature = "delta-bitmaps")]
+#[cfg(feature = "bounded-engine")]
 mod posting;
-#[cfg(feature = "delta-bitmaps")]
+#[cfg(feature = "bounded-engine")]
 pub(crate) use posting::Posting;
 pub(crate) fn extend_posting(target: &mut Posting, source: &Posting) {
-    #[cfg(not(feature = "delta-bitmaps"))]
+    #[cfg(not(feature = "bounded-engine"))]
     target.extend(source.iter().cloned());
-    #[cfg(feature = "delta-bitmaps")]
+    #[cfg(feature = "bounded-engine")]
     target.extend(source.iter());
 }
 type FieldKey = (String, String, String, String);
@@ -412,7 +412,7 @@ impl BodyCache {
     }
 }
 
-#[cfg(feature = "compact-delta-postings")]
+#[cfg(feature = "bounded-engine")]
 #[derive(Clone)]
 struct Slot {
     key: Arc<Key>,
@@ -428,13 +428,13 @@ pub(crate) struct Index {
     // Scope is owned once per dictionary, not once per gram or update probe.
     pub grams: BTreeMap<String, BTreeMap<String, Posting>>,
     pub links: BTreeMap<Key, Posting>,
-    #[cfg(not(feature = "compact-delta-postings"))]
+    #[cfg(not(feature = "bounded-engine"))]
     pub folded: BTreeMap<Arc<Key>, FoldedText>,
-    #[cfg(feature = "compact-delta-postings")]
+    #[cfg(feature = "bounded-engine")]
     key_ids: BTreeMap<Arc<Key>, u32>,
-    #[cfg(feature = "compact-delta-postings")]
+    #[cfg(feature = "bounded-engine")]
     slots: Vec<Option<Slot>>,
-    #[cfg(feature = "compact-delta-postings")]
+    #[cfg(feature = "bounded-engine")]
     free: Vec<u32>,
     body_cache: BodyCache,
     #[cfg(feature = "bounded-engine")]
@@ -446,9 +446,9 @@ pub(crate) struct Index {
 
 fn change<K: Ord>(map: &mut BTreeMap<K, Posting>, index_key: K, key: &PostingKey, add: bool) {
     if add {
-        #[cfg(feature = "compact-delta-postings")]
+        #[cfg(feature = "bounded-engine")]
         let key = *key;
-        #[cfg(not(feature = "compact-delta-postings"))]
+        #[cfg(not(feature = "bounded-engine"))]
         let key = key.clone();
         map.entry(index_key).or_default().insert(key);
     } else if let Some(p) = map.get_mut(&index_key) {
@@ -468,13 +468,13 @@ impl Index {
             numeric: self.numeric.clone(),
             grams: self.grams.clone(),
             links: self.links.clone(),
-            #[cfg(not(feature = "compact-delta-postings"))]
+            #[cfg(not(feature = "bounded-engine"))]
             folded: self.folded.clone(),
-            #[cfg(feature = "compact-delta-postings")]
+            #[cfg(feature = "bounded-engine")]
             key_ids: self.key_ids.clone(),
-            #[cfg(feature = "compact-delta-postings")]
+            #[cfg(feature = "bounded-engine")]
             slots: self.slots.clone(),
-            #[cfg(feature = "compact-delta-postings")]
+            #[cfg(feature = "bounded-engine")]
             free: self.free.clone(),
             body_cache: BodyCache::default(),
             #[cfg(feature = "bounded-engine")]
@@ -501,7 +501,7 @@ impl Index {
         }
     }
     // Export the already-built delta dictionary without scanning document text.
-    #[cfg(feature = "merge-postings")]
+    #[cfg(feature = "bounded-engine")]
     pub(crate) fn visit_terms(
         &self,
         mut emit: impl FnMut(crate::segment::Term, &Posting) -> crate::Result<()>,
@@ -566,7 +566,7 @@ impl Index {
         Ok(())
     }
 
-    #[cfg(all(feature = "merge-postings", any(not(feature = "bounded-engine"), test)))]
+    #[cfg(all(feature = "bounded-engine", any(not(feature = "bounded-engine"), test)))]
     pub(crate) fn disk_ids(
         &self,
         posting: &Posting,
@@ -574,9 +574,9 @@ impl Index {
     ) -> crate::Result<Vec<u32>> {
         let mut ids = Vec::with_capacity(posting.len());
         let mut add = |id: &PostingKey| -> crate::Result<()> {
-            #[cfg(not(feature = "compact-delta-postings"))]
+            #[cfg(not(feature = "bounded-engine"))]
             let key = id.as_ref();
-            #[cfg(feature = "compact-delta-postings")]
+            #[cfg(feature = "bounded-engine")]
             let key = self
                 .slots
                 .get(*id as usize)
@@ -589,11 +589,11 @@ impl Index {
             })?);
             Ok(())
         };
-        #[cfg(feature = "delta-bitmaps")]
+        #[cfg(feature = "bounded-engine")]
         for id in posting.iter() {
             add(&id)?;
         }
-        #[cfg(not(feature = "delta-bitmaps"))]
+        #[cfg(not(feature = "bounded-engine"))]
         for id in posting {
             add(id)?;
         }
@@ -607,7 +607,7 @@ impl Index {
         Ok(ids)
     }
 
-    #[cfg(feature = "compact-delta-postings")]
+    #[cfg(feature = "bounded-engine")]
     pub fn check_capacity(&self, additions: usize) -> crate::Result<()> {
         let required = self
             .slots
@@ -647,11 +647,11 @@ impl Index {
         let doc = &stored.document;
         #[cfg(feature = "diagnostic-timing")]
         let _total = crate::timing::span("index.change_total");
-        #[cfg(not(feature = "compact-delta-postings"))]
+        #[cfg(not(feature = "bounded-engine"))]
         let shared = provided.unwrap_or_else(|| Arc::new(doc.key.clone()));
-        #[cfg(not(feature = "compact-delta-postings"))]
+        #[cfg(not(feature = "bounded-engine"))]
         let posting_key = shared.clone();
-        #[cfg(feature = "compact-delta-postings")]
+        #[cfg(feature = "bounded-engine")]
         let (shared, posting_key) = if add {
             if self.key_ids.contains_key(&doc.key) {
                 return Err(crate::Error::Corrupt("duplicate delta index key".into()));
@@ -818,9 +818,9 @@ impl Index {
                             let before = posting.heap_bytes();
                             #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
                             let insert_start = sampled.then(std::time::Instant::now);
-                            #[cfg(feature = "compact-delta-postings")]
+                            #[cfg(feature = "bounded-engine")]
                             posting.insert(posting_key);
-                            #[cfg(not(feature = "compact-delta-postings"))]
+                            #[cfg(not(feature = "bounded-engine"))]
                             posting.insert(posting_key.clone());
                             #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
                             if let Some(start) = insert_start {
@@ -868,16 +868,16 @@ impl Index {
             } else {
                 String::new()
             };
-            #[cfg(not(feature = "compact-delta-postings"))]
+            #[cfg(not(feature = "bounded-engine"))]
             self.folded.insert(key.clone(), text);
-            #[cfg(feature = "compact-delta-postings")]
+            #[cfg(feature = "bounded-engine")]
             {
                 self.slots[posting_key as usize] = Some(Slot { key: shared, text });
             }
         } else {
-            #[cfg(not(feature = "compact-delta-postings"))]
+            #[cfg(not(feature = "bounded-engine"))]
             self.folded.remove(key);
-            #[cfg(feature = "compact-delta-postings")]
+            #[cfg(feature = "bounded-engine")]
             {
                 self.key_ids.remove(key);
                 self.slots[posting_key as usize] = None;
@@ -929,11 +929,11 @@ impl Index {
     }
 
     fn texts(&self) -> impl Iterator<Item = &FoldedText> {
-        #[cfg(not(feature = "compact-delta-postings"))]
+        #[cfg(not(feature = "bounded-engine"))]
         {
             self.folded.values()
         }
-        #[cfg(feature = "compact-delta-postings")]
+        #[cfg(feature = "bounded-engine")]
         {
             self.slots
                 .iter()
@@ -941,11 +941,11 @@ impl Index {
         }
     }
     pub fn posting_key(&self, id: &PostingKey) -> Arc<Key> {
-        #[cfg(not(feature = "compact-delta-postings"))]
+        #[cfg(not(feature = "bounded-engine"))]
         {
             id.clone()
         }
-        #[cfg(feature = "compact-delta-postings")]
+        #[cfg(feature = "bounded-engine")]
         {
             self.slots[*id as usize]
                 .as_ref()
@@ -955,11 +955,11 @@ impl Index {
         }
     }
     pub fn text_contains(&self, id: &PostingKey, term: &str, mode: crate::Match) -> bool {
-        #[cfg(not(feature = "compact-delta-postings"))]
+        #[cfg(not(feature = "bounded-engine"))]
         {
             text_in(&self.folded[id], term, mode)
         }
-        #[cfg(feature = "compact-delta-postings")]
+        #[cfg(feature = "bounded-engine")]
         {
             text_in(
                 &self.slots[*id as usize]
@@ -983,7 +983,7 @@ impl Index {
     }
 }
 
-#[cfg(all(test, feature = "compact-delta-postings"))]
+#[cfg(all(test, feature = "bounded-engine"))]
 mod compact_tests {
     use super::*;
     use crate::model::Document;
@@ -1009,9 +1009,9 @@ mod compact_tests {
             .chain(index.links.values())
             .chain(index.numeric.values().flat_map(|values| values.values()));
         for list in lists {
-            #[cfg(not(feature = "delta-bitmaps"))]
+            #[cfg(not(feature = "bounded-engine"))]
             let ids = list.iter().copied();
-            #[cfg(feature = "delta-bitmaps")]
+            #[cfg(feature = "bounded-engine")]
             let ids = list.iter();
             for id in ids {
                 let slot = index.slots[id as usize].as_ref().unwrap();

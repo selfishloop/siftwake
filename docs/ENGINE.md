@@ -46,9 +46,9 @@ application access path.
 
 | Choice | Current preview |
 | --- | --- |
-| Build feature profile | `bounded-engine`, `sealed-open`, `compressed-postings`, `sorted-fields` |
+| Build features | none to choose; the engine is one build (`bounded-engine`, the default) |
 | Search | One `search`; `Sort::Key`, `Count::Fast`, `Match::Prefix` and `Hits::Full` by default (first page, then at most 4 workers) |
-| Open | `Check::Sealed` (`Strict` without `sealed-open`) |
+| Open | `Check::Sealed` |
 | Commit | Streamed path, atomic |
 | Sorted fields | `["mtime"]` |
 | Derived caches | Built by maintenance in the background |

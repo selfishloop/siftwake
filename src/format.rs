@@ -13,9 +13,9 @@ pub(crate) const MAX_FRAME: usize = 64 * 1024 * 1024;
 const HEADER: usize = 24;
 const FOOTER: &[u8; 8] = b"FDBDONE1";
 
-#[cfg(feature = "streaming-open")]
+#[cfg(feature = "bounded-engine")]
 mod native_check;
-#[cfg(feature = "streaming-open")]
+#[cfg(feature = "bounded-engine")]
 pub(crate) use native_check::check_native_prefix;
 #[cfg(feature = "bounded-engine")]
 pub(crate) use native_check::visit_native_prefix;
@@ -262,7 +262,7 @@ pub(crate) fn replay_located(
 }
 
 /// Only unpublished immutable run sources; transaction WAL retains atomic encode.
-#[cfg(feature = "write-buffer-budget")]
+#[cfg(feature = "bounded-engine")]
 pub(crate) fn append_checkpoint_changes(
     file: &mut File,
     sequence: u64,
@@ -367,25 +367,9 @@ pub(crate) fn replay(
     )
 }
 
-#[cfg(all(not(feature = "streaming-open"), feature = "merge-postings"))]
-pub(crate) fn replay_prefix(
-    file: &mut File,
-    end: u64,
-    mut apply: impl FnMut(u64, Batch) -> Result<()>,
-) -> Result<u64> {
-    replay_impl(
-        file,
-        end,
-        Some(end),
-        None,
-        false,
-        &mut |seq, batch, _, _| apply(seq, batch),
-    )
-}
-
 /// Verify the authoritative whole-source CRC while replaying complete frames.
 /// Callbacks are provisional: callers must not publish before this succeeds.
-#[cfg(not(feature = "streaming-open"))]
+#[cfg(not(feature = "bounded-engine"))]
 pub(crate) fn replay_prefix_checked(
     file: &mut File,
     end: u64,
@@ -404,7 +388,7 @@ pub(crate) fn replay_prefix_checked(
 
 /// Full native checkpoint integrity without allocating decoded documents.
 /// Shares framing, sequence, truncation and whole-source CRC checks with replay.
-#[cfg(not(feature = "streaming-open"))]
+#[cfg(not(feature = "bounded-engine"))]
 pub(crate) fn validate_native_prefix(
     file: &mut File,
     end: u64,
@@ -423,7 +407,7 @@ pub(crate) fn validate_native_prefix(
 
 /// Immutable checkpoints only. CRC/footer are verified before emitting changes.
 /// None starts a frame, including an empty checkpoint. Errors prevent publication.
-#[cfg(feature = "streaming-open")]
+#[cfg(feature = "bounded-engine")]
 pub(crate) fn replay_prefix_changes(
     file: &mut File,
     end: u64,
@@ -735,7 +719,7 @@ fn replay_impl(
 #[cfg(test)]
 mod crc_tests {
     use super::*;
-    #[cfg(not(feature = "streaming-open"))]
+    #[cfg(not(feature = "bounded-engine"))]
     #[test]
     fn native_validation_handles_large_small_growing_and_empty_frames() {
         let path = std::env::temp_dir().join(format!("fdb-reused-frame-{}", std::process::id()));
@@ -837,7 +821,7 @@ mod crc_tests {
             }
         }
     }
-    #[cfg(not(feature = "streaming-open"))]
+    #[cfg(not(feature = "bounded-engine"))]
     #[test]
     fn borrowed_native_validation_matches_replay_on_cuts_and_corruption() {
         let path = std::env::temp_dir().join(format!("fdb-borrowed-frame-{}", std::process::id()));
@@ -900,7 +884,7 @@ mod crc_tests {
         drop(file);
         std::fs::remove_file(path).unwrap();
     }
-    #[cfg(feature = "streaming-open")]
+    #[cfg(feature = "bounded-engine")]
     #[test]
     fn streaming_checkpoint_checks_crc_before_emitting_and_rejects_schema_errors() {
         use std::fs::OpenOptions;
@@ -1032,7 +1016,7 @@ mod crc_tests {
             assert_eq!(encode(19, &batch).unwrap(), reference);
         }
     }
-    #[cfg(feature = "write-buffer-budget")]
+    #[cfg(feature = "bounded-engine")]
     #[test]
     fn streamed_checkpoint_is_byte_compatible_and_every_cut_is_rejected() {
         use std::fs::OpenOptions;
@@ -1084,7 +1068,7 @@ mod crc_tests {
         std::fs::remove_file(path).unwrap();
     }
 
-    #[cfg(feature = "write-buffer-budget")]
+    #[cfg(feature = "bounded-engine")]
     #[test]
     fn large_fields_start_another_frame_before_crossing_existing_limit() {
         use std::fs::OpenOptions;
@@ -1177,7 +1161,7 @@ mod crc_tests {
         }
     }
 
-    #[cfg(not(feature = "streaming-open"))]
+    #[cfg(not(feature = "bounded-engine"))]
     #[test]
     fn whole_source_crc_is_checked_even_when_each_frame_is_valid() {
         let path = std::env::temp_dir().join(format!(

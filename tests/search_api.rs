@@ -156,12 +156,12 @@ fn check(db: &mut Database, model: &Model, label: &str) {
             }
         }
         // Newest first: the mtime field, ties by key.
-        #[cfg(feature = "sorted-fields")]
+        #[cfg(feature = "bounded-engine")]
         newest(db, &snapshot, model, &all, text, label);
     }
 }
 
-#[cfg(feature = "sorted-fields")]
+#[cfg(feature = "bounded-engine")]
 fn newest(
     db: &Database,
     snapshot: &siftwake::Snapshot,
@@ -203,7 +203,7 @@ fn every_search_path_matches_the_model() {
     write(&mut db, &mut model, &mut rng, 40);
     check(&mut db, &model, "runs + delta");
     db.maintain_idle().unwrap();
-    #[cfg(feature = "word-dictionary")]
+    #[cfg(feature = "bounded-engine")]
     db.wait_for_derived_indexes().unwrap();
     check(&mut db, &model, "merged + caches");
     write(&mut db, &mut model, &mut rng, 30);

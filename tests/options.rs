@@ -76,7 +76,7 @@ fn every_check_mode_opens_the_same_data() {
         record_reads: true,
         ..with(Check::Deferred)
     });
-    if cfg!(feature = "sealed-open") {
+    if cfg!(feature = "bounded-engine") {
         modes.push(with(Check::Sealed));
     }
     for options in modes {
@@ -103,7 +103,7 @@ fn invalid_option_combinations_are_refused() {
         );
     }
     let sealed = Database::open_with_options(&t.0, with(Check::Sealed));
-    if cfg!(feature = "sealed-open") {
+    if cfg!(feature = "bounded-engine") {
         assert!(sealed.is_ok());
     } else {
         assert!(matches!(sealed, Err(Error::Invalid(_))));
@@ -120,7 +120,7 @@ fn invalid_option_combinations_are_refused() {
 
 #[test]
 fn the_default_check_follows_the_build() {
-    let want = if cfg!(feature = "sealed-open") {
+    let want = if cfg!(feature = "bounded-engine") {
         Check::Sealed
     } else {
         Check::Strict
@@ -132,7 +132,7 @@ fn the_default_check_follows_the_build() {
     );
 }
 
-#[cfg(feature = "word-dictionary")]
+#[cfg(feature = "bounded-engine")]
 #[test]
 fn derived_indexes_off_at_open_writes_no_caches() {
     let t = Temp::new();

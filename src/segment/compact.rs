@@ -11,13 +11,12 @@ pub(super) const FOOTER: &[u8; 8] = b"FDBEND05";
 pub(super) const PACKED_MAGIC: &[u8; 8] = b"FDBSEG06";
 pub(super) const PACKED_FOOTER: &[u8; 8] = b"FDBEND06";
 
-/// `Some(packed)` for a SEG05 or SEG06 header magic. SEG06 is recognised
-/// only by builds with the experimental compressed postings.
+/// `Some(packed)` for a SEG05 or SEG06 header magic.
 pub(super) fn layout(magic: &[u8]) -> Option<bool> {
     if magic == MAGIC {
         return Some(false);
     }
-    #[cfg(feature = "compressed-postings")]
+    #[cfg(feature = "bounded-engine")]
     if magic == PACKED_MAGIC {
         return Some(true);
     }

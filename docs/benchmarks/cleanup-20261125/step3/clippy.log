@@ -1,0 +1,20 @@
+== clippy -p siftwake []
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.08s
+CLIPPY_OK []
+== clippy -p siftwake [--no-default-features]
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.60s
+CLIPPY_OK [--no-default-features]
+== clippy workspace
+    Checking siftwake-capi v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb\capi)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.42s
+CLIPPY_OK workspace
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Checking siftwake-native-sqlite-bench v0.1.0 (C:\Users\Serkan\Documents\ChatGPT\fdb\tools\native_sqlite)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.75s
+CHECK_OK native_sqlite
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Checking siftwake-native-tantivy-bench v0.1.0 (C:\Users\Serkan\Documents\ChatGPT\fdb\tools\native_tantivy)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.40s
+CLIPPY_OK native_tantivy

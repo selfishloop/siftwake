@@ -210,7 +210,7 @@ fn large_documents_match_a_model_through_merge_and_every_open() {
     let reader = db.snapshot_reader().unwrap();
     let snapshot = reader.acquire().unwrap();
     db.maintain_idle().unwrap();
-    #[cfg(feature = "word-dictionary")]
+    #[cfg(feature = "bounded-engine")]
     db.wait_for_derived_indexes().unwrap();
     check(&db, "merged");
     let mut q = Query::new("shared");

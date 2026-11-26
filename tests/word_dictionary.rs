@@ -1,6 +1,6 @@
 //! Experimental word dictionary: same results as the trigram path and a
 //! brute-force model, and a damaged or stale cache never changes results.
-#![cfg(feature = "word-dictionary")]
+#![cfg(feature = "bounded-engine")]
 #[allow(unused_imports)]
 use siftwake::diag::*;
 use siftwake::{Database, Document, Error, Guard, Key, Mutation, Query};

@@ -1,7 +1,7 @@
 //! Experimental ranked first page: `mtime DESC, key ASC` equals a brute-force
 //! model with and without caches, and a damaged or stale cache never returns
 //! a wrong order.
-#![cfg(feature = "sorted-fields")]
+#![cfg(feature = "bounded-engine")]
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;

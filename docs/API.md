@@ -30,8 +30,7 @@ With `Sealed`, damage in an area that is never read is not reported, and a
 damaged source is reported by the read that reaches it. It does not reclaim
 old generations; the next publication or a `Strict` open does. Use `Strict`
 when the whole database must be verified before use; the CLI takes
-`--strict` before the request argument. Without the `sealed-open` feature
-the default is `Strict` and `Sealed` is `Invalid`.
+`--strict` before the request argument.
 
 Other open-time settings:
 

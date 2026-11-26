@@ -73,9 +73,9 @@ impl Database {
         let keys: Vec<Arc<Key>> = candidates
             .iter()
             .filter(|key| {
-                #[cfg(feature = "delta-bitmaps")]
+                #[cfg(feature = "bounded-engine")]
                 let id = key;
-                #[cfg(not(feature = "delta-bitmaps"))]
+                #[cfg(not(feature = "bounded-engine"))]
                 let id = *key;
                 postings[1..].iter().all(|p| p.contains(id))
                     && terms
@@ -83,7 +83,7 @@ impl Database {
                         .all(|term| self.index.text_contains(id, term, query.matching))
             })
             .map(|id| {
-                #[cfg(feature = "delta-bitmaps")]
+                #[cfg(feature = "bounded-engine")]
                 let id = &id;
                 self.index.posting_key(id)
             })
@@ -94,14 +94,14 @@ impl Database {
             keys.extend(self.light_matches(query)?);
             keys
         };
-        #[cfg(feature = "compact-delta-postings")]
+        #[cfg(feature = "bounded-engine")]
         {
             // Slot reuse and arbitrary ingest order cannot define public key order.
             let mut keys = keys;
             keys.sort_unstable();
             Ok(keys)
         }
-        #[cfg(not(feature = "compact-delta-postings"))]
+        #[cfg(not(feature = "bounded-engine"))]
         {
             Ok(keys)
         }

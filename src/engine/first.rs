@@ -423,7 +423,7 @@ impl Database {
                     None => self.search_exact(q),
                 }
             }
-            #[cfg(feature = "sorted-fields")]
+            #[cfg(feature = "bounded-engine")]
             Sort::Field { name, order } => {
                 if q.count == Count::Exact {
                     return Err(Error::Invalid(
@@ -437,7 +437,7 @@ impl Database {
                 }
                 self.search_ranked(q, name, *order, token)
             }
-            #[cfg(not(feature = "sorted-fields"))]
+            #[cfg(not(feature = "bounded-engine"))]
             Sort::Field { .. } => Err(Error::Invalid(
                 "Sort::Field needs the sorted-fields feature".into(),
             )),
@@ -790,12 +790,12 @@ impl Database {
 }
 
 /// One ranked candidate: rank (smaller first), key, then source and slot.
-#[cfg(feature = "sorted-fields")]
+#[cfg(feature = "bounded-engine")]
 type Ranked = (u64, Key, usize, u32);
 
 /// Rank of a value: smaller first. Missing (`i64::MIN`) is last in both
 /// directions; present values map to `0..u64::MAX` in the chosen direction.
-#[cfg(feature = "sorted-fields")]
+#[cfg(feature = "bounded-engine")]
 fn rank(value: i64, order: crate::SortOrder) -> u64 {
     if value == i64::MIN {
         return u64::MAX;
@@ -808,7 +808,7 @@ fn rank(value: i64, order: crate::SortOrder) -> u64 {
 }
 
 /// Per-source stream of verified hits in rank order.
-#[cfg(feature = "sorted-fields")]
+#[cfg(feature = "bounded-engine")]
 enum RankStream<'a> {
     /// Every verified hit of the source, already sorted.
     Sorted(std::vec::IntoIter<Ranked>),
@@ -819,7 +819,7 @@ enum RankStream<'a> {
 /// Position in a cache's `value DESC, slot ASC` list. Descending reads it
 /// forward. Ascending reads groups of equal values from the end, each group
 /// forward (slot ASC), and the missing tail last.
-#[cfg(feature = "sorted-fields")]
+#[cfg(feature = "bounded-engine")]
 struct Cursor<'a> {
     order: &'a [u32],
     values: &'a [i64],
@@ -834,7 +834,7 @@ struct Cursor<'a> {
     missing_done: bool,
 }
 
-#[cfg(feature = "sorted-fields")]
+#[cfg(feature = "bounded-engine")]
 impl<'a> Cursor<'a> {
     fn new(order: &'a [u32], values: &'a [i64], sort: crate::SortOrder) -> Self {
         let ascending = sort == crate::SortOrder::Asc;
@@ -879,7 +879,7 @@ impl<'a> Cursor<'a> {
     }
 }
 
-#[cfg(feature = "sorted-fields")]
+#[cfg(feature = "bounded-engine")]
 struct Walker<'a> {
     source: usize,
     cursor: Cursor<'a>,
@@ -889,7 +889,7 @@ struct Walker<'a> {
     verifier: Verifier<'a>,
 }
 
-#[cfg(feature = "sorted-fields")]
+#[cfg(feature = "bounded-engine")]
 impl RankStream<'_> {
     fn next(&mut self, token: Option<&CancelToken>) -> Result<Option<Ranked>> {
         match self {
@@ -925,7 +925,7 @@ impl RankStream<'_> {
     }
 }
 
-#[cfg(feature = "sorted-fields")]
+#[cfg(feature = "bounded-engine")]
 impl Database {
     /// Ranked first page by an integer field, ties by key; documents
     /// without an integer value come last. Offset 0, limit 1..200, same

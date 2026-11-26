@@ -22,9 +22,9 @@ pub(crate) struct Candidates<'a> {
     posting_pages: posting_pages::Pages,
     previous: Option<u32>,
     pub(crate) keys: KeyCursor,
-    #[cfg(feature = "word-dictionary")]
+    #[cfg(feature = "bounded-engine")]
     word: Option<(Vec<u32>, usize)>,
-    #[cfg(feature = "sorted-fields")]
+    #[cfg(feature = "bounded-engine")]
     bits: Option<Vec<u64>>,
 }
 impl<'a> Candidates<'a> {
@@ -39,7 +39,7 @@ impl<'a> Candidates<'a> {
     }
     /// Membership tester for ranked pages: without a dictionary slot list, no
     /// posting becomes a seed and every group stays for `included`.
-    #[cfg(feature = "sorted-fields")]
+    #[cfg(feature = "bounded-engine")]
     pub(crate) fn new_probe(
         index: &'a DiskIndex,
         q: &Query,
@@ -49,7 +49,7 @@ impl<'a> Candidates<'a> {
     ) -> Result<Self> {
         Self::build(index, q, mask, budget, cancel, true)
     }
-    #[cfg(feature = "sorted-fields")]
+    #[cfg(feature = "bounded-engine")]
     pub(crate) fn word_mode(&self) -> bool {
         self.word.is_some()
     }
@@ -61,7 +61,7 @@ impl<'a> Candidates<'a> {
         cancel: Option<&'a crate::CancelToken>,
         probe: bool,
     ) -> Result<Self> {
-        #[cfg(not(feature = "word-dictionary"))]
+        #[cfg(not(feature = "bounded-engine"))]
         let _ = probe;
         #[cfg(feature = "diagnostic-timing")]
         let _profile = crate::timing::span("first.posting_setup");
@@ -101,15 +101,12 @@ impl<'a> Candidates<'a> {
         if let Some(key) = &q.linked_to {
             groups.push(index.one(Term::Link(key.clone()))?);
         }
-        #[cfg(feature = "word-dictionary")]
+        #[cfg(feature = "bounded-engine")]
         let word = index.word_filter(&terms, Some(q.offset + q.limit), cancel, q.matching)?;
-        #[cfg_attr(
-            not(feature = "word-dictionary"),
-            allow(clippy::unused_enumerate_index)
-        )]
+        #[cfg_attr(not(feature = "bounded-engine"), allow(clippy::unused_enumerate_index))]
         for (_n, term) in terms.iter().enumerate() {
             crate::cancel::check(cancel)?;
-            #[cfg(feature = "word-dictionary")]
+            #[cfg(feature = "bounded-engine")]
             if word.as_ref().is_some_and(|w| w.covered[_n]) {
                 continue;
             }
@@ -123,7 +120,7 @@ impl<'a> Candidates<'a> {
         groups.sort_by_key(|g| g.iter().map(|p| u64::from(p.count)).sum::<u64>());
         // The exact dictionary slot list replaces the posting seed; every
         // remaining group (scope/collection, fields, uncovered grams) filters it.
-        #[cfg(feature = "word-dictionary")]
+        #[cfg(feature = "bounded-engine")]
         let word = match word {
             Some(w) => {
                 let slots = if groups.iter().any(Vec::is_empty) {
@@ -141,17 +138,17 @@ impl<'a> Candidates<'a> {
             }
             None => None,
         };
-        #[cfg(feature = "word-dictionary")]
+        #[cfg(feature = "bounded-engine")]
         let smallest = if word.is_some() || probe {
             Vec::new()
         } else {
             groups.remove(0)
         };
-        #[cfg(not(feature = "word-dictionary"))]
+        #[cfg(not(feature = "bounded-engine"))]
         let smallest = groups.remove(0);
         // A ranked walk visits slots out of key order. The most selective group
         // becomes a bitset so most rejections need no posting page.
-        #[cfg(feature = "sorted-fields")]
+        #[cfg(feature = "bounded-engine")]
         let bits = if probe && word.is_none() && !groups.is_empty() {
             let n = groups[0].iter().map(|p| p.count as usize).sum::<usize>();
             if n * 4 + index.len() / 8 <= *budget {
@@ -206,18 +203,18 @@ impl<'a> Candidates<'a> {
             posting_pages: posting_pages::Pages::empty(),
             previous: None,
             keys: KeyCursor::default(),
-            #[cfg(feature = "word-dictionary")]
+            #[cfg(feature = "bounded-engine")]
             word,
-            #[cfg(feature = "sorted-fields")]
+            #[cfg(feature = "bounded-engine")]
             bits,
         })
     }
-    #[cfg(feature = "word-dictionary")]
+    #[cfg(feature = "bounded-engine")]
     pub(crate) fn included(&mut self, id: u32) -> Result<bool> {
         if self.index.deleted(id) || self.mask[id as usize / 64] & (1u64 << (id % 64)) != 0 {
             return Ok(false);
         }
-        #[cfg(feature = "sorted-fields")]
+        #[cfg(feature = "bounded-engine")]
         if self
             .bits
             .as_ref()
@@ -246,7 +243,7 @@ impl<'a> Candidates<'a> {
         let _profile = crate::timing::span("first.posting_intersection");
         crate::cancel::check(self.cancel)?;
         let mut scanned = 0usize;
-        #[cfg(feature = "word-dictionary")]
+        #[cfg(feature = "bounded-engine")]
         if self.word.is_some() {
             loop {
                 let id = {
@@ -322,9 +319,9 @@ impl<'a> Verifier<'a> {
         cancel: Option<&'a crate::CancelToken>,
     ) -> Result<Self> {
         let terms = DiskIndex::query_terms(q);
-        #[cfg_attr(not(feature = "word-dictionary"), allow(unused_mut))]
+        #[cfg_attr(not(feature = "bounded-engine"), allow(unused_mut))]
         let mut terms = index.verification_terms(q, &terms)?.into_owned();
-        #[cfg(feature = "word-dictionary")]
+        #[cfg(feature = "bounded-engine")]
         {
             // Candidates for the same handle, query and limit proved these exactly.
             let covered = index.word_covered_terms(q, Some(q.offset + q.limit))?;

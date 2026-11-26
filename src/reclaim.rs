@@ -193,7 +193,7 @@ fn collect_with(
 /// Test stage: after an unlisted order cache is removed, a child process
 /// started with `FDB_TEST_REMOVAL_MARKER` signals and waits to be killed.
 #[cfg(test)]
-#[cfg_attr(not(feature = "sorted-fields"), allow(dead_code))]
+#[cfg_attr(not(feature = "bounded-engine"), allow(dead_code))]
 pub(crate) fn after_cache_removal() {
     if let Some(marker) = std::env::var_os("FDB_TEST_REMOVAL_MARKER") {
         std::fs::write(marker, b"removed").unwrap();

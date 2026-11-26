@@ -22,7 +22,7 @@ pub mod diag;
 mod engine;
 mod format;
 mod index;
-#[cfg(feature = "streaming-open")]
+#[cfg(feature = "bounded-engine")]
 mod json_stream;
 mod manifest;
 #[cfg(feature = "diagnostic-memory")]
@@ -43,9 +43,9 @@ mod spill;
 pub mod timing;
 #[cfg(feature = "bounded-engine")]
 mod wal_delta;
-#[cfg(feature = "write-buffer-budget")]
+#[cfg(feature = "bounded-engine")]
 pub mod write_budget;
-#[cfg(feature = "word-dictionary")]
+#[cfg(feature = "bounded-engine")]
 pub use engine::WordIndexReport;
 #[cfg(feature = "bounded-engine")]
 pub use engine::{ChunkedCommit, ChunkedCommitError};
@@ -56,7 +56,7 @@ pub use engine::{
 #[cfg(feature = "bounded-engine")]
 pub use engine::{WriteFrame, WritePhase, WriteTrace};
 pub use model::*;
-#[cfg(feature = "word-dictionary")]
+#[cfg(feature = "bounded-engine")]
 pub use segment::WordBuildStats;
 pub type Result<T> = std::result::Result<T, Error>;
 /// Version of the linked storage and search engine.
@@ -163,13 +163,13 @@ pub struct IndexMemoryLayout {
     pub record_vector_capacity_bytes: usize,
     pub id_pool_capacity_bytes: usize,
     pub group_string_capacity_bytes: usize,
-    #[cfg(feature = "paged-metadata")]
+    #[cfg(feature = "bounded-engine")]
     pub paged_root_capacity_bytes: usize,
-    #[cfg(feature = "paged-metadata")]
+    #[cfg(feature = "bounded-engine")]
     pub paged_deletion_capacity_bytes: usize,
     pub terms: usize,
     pub term_string_capacity_bytes: usize,
-    #[cfg(feature = "streaming-open")]
+    #[cfg(feature = "bounded-engine")]
     pub term_page_root_capacity_bytes: usize,
 }
 
@@ -210,11 +210,10 @@ pub enum Check {
     /// Runs open from their seals: source length and manifest identity are
     /// checked at open; index blocks, term pages and documents when they are
     /// read. A missing, stale or damaged seal falls back to `Strict`, which
-    /// writes a fresh seal. Default with the `sealed-open` feature.
+    /// writes a fresh seal. The default.
     Sealed,
     /// Full source CRC/native check, full index CRC, directory and MET04
-    /// comparison for every run before `open` returns. Default without
-    /// `sealed-open`.
+    /// comparison for every run before `open` returns.
     Strict,
     /// Indexes and the active WAL are checked at open; immutable sources
     /// before their first use. A successful open does not mean a full
@@ -223,7 +222,7 @@ pub enum Check {
 }
 impl Default for Check {
     fn default() -> Self {
-        if cfg!(feature = "sealed-open") {
+        if cfg!(feature = "bounded-engine") {
             Self::Sealed
         } else {
             Self::Strict

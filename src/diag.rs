@@ -48,10 +48,10 @@ pub trait DiagnosticSearch {
     #[cfg(feature = "bounded-engine")]
     fn search_into(&self, q: &Query, page: &mut Page) -> Result<()>;
     /// Exact key-order search with run/slot hydration.
-    #[cfg(feature = "direct-slot")]
+    #[cfg(feature = "bounded-engine")]
     fn search_direct_slots(&self, q: &Query) -> Result<Page>;
     /// Exact key-order search with grouped payload reads.
-    #[cfg(feature = "grouped-read")]
+    #[cfg(feature = "bounded-engine")]
     fn search_grouped_slots(&self, q: &Query) -> Result<Page>;
 }
 
@@ -94,12 +94,12 @@ impl DiagnosticSearch for Database {
         }
         self.search_into_page(q, page)
     }
-    #[cfg(feature = "direct-slot")]
+    #[cfg(feature = "bounded-engine")]
     fn search_direct_slots(&self, q: &Query) -> Result<Page> {
         key_order(q)?;
         self.direct_slots_page(q)
     }
-    #[cfg(feature = "grouped-read")]
+    #[cfg(feature = "bounded-engine")]
     fn search_grouped_slots(&self, q: &Query) -> Result<Page> {
         key_order(q)?;
         self.grouped_slots_page(q)
@@ -137,11 +137,11 @@ impl DiagnosticSearch for Snapshot {
     fn search_into(&self, q: &Query, page: &mut Page) -> Result<()> {
         self.view().search_into(q, page)
     }
-    #[cfg(feature = "direct-slot")]
+    #[cfg(feature = "bounded-engine")]
     fn search_direct_slots(&self, q: &Query) -> Result<Page> {
         self.view().search_direct_slots(q)
     }
-    #[cfg(feature = "grouped-read")]
+    #[cfg(feature = "bounded-engine")]
     fn search_grouped_slots(&self, q: &Query) -> Result<Page> {
         self.view().search_grouped_slots(q)
     }
@@ -173,7 +173,7 @@ pub trait DiagnosticMaintenance {
     fn start_revision_reclamation(&mut self) -> Result<bool>;
     fn revision_reclamation_running(&self) -> bool;
     /// Write missing word dictionaries now; used after the next open.
-    #[cfg(feature = "word-dictionary")]
+    #[cfg(feature = "bounded-engine")]
     fn prepare_word_indexes(&mut self) -> Result<crate::WordIndexReport>;
     fn prepare_open_checks(&self) -> Result<()>;
     fn prepare_record_reads(&self) -> Result<()>;
@@ -207,7 +207,7 @@ impl DiagnosticMaintenance for Database {
     fn revision_reclamation_running(&self) -> bool {
         Database::revision_reclamation_running(self)
     }
-    #[cfg(feature = "word-dictionary")]
+    #[cfg(feature = "bounded-engine")]
     fn prepare_word_indexes(&mut self) -> Result<crate::WordIndexReport> {
         Database::prepare_word_indexes(self)
     }
@@ -229,7 +229,7 @@ impl DiagnosticMaintenance for Database {
 /// Settings changed during a session. Applications set them once in
 /// `Options`; tests and measurements switch them on an open handle.
 pub trait DiagnosticSettings {
-    #[cfg(feature = "word-dictionary")]
+    #[cfg(feature = "bounded-engine")]
     fn set_derived_indexes(&mut self, enabled: bool);
     fn set_revision_reclamation(&mut self, enabled: bool);
     #[cfg(feature = "bounded-engine")]
@@ -239,7 +239,7 @@ pub trait DiagnosticSettings {
 }
 
 impl DiagnosticSettings for Database {
-    #[cfg(feature = "word-dictionary")]
+    #[cfg(feature = "bounded-engine")]
     fn set_derived_indexes(&mut self, enabled: bool) {
         Database::set_derived_indexes(self, enabled)
     }

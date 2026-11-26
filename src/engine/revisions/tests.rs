@@ -243,16 +243,16 @@ fn cancellation_never_publishes_or_discards_acknowledged_revisions() {
     let t = Temp::new();
     let mut db = seed(&t);
     let generation = db.generation;
-    #[cfg(feature = "write-maintenance-slots")]
+    #[cfg(feature = "bounded-engine")]
     let block = test_jobs::pause(&t.0);
     assert!(db.start_revision_reclamation().unwrap());
-    #[cfg(feature = "write-maintenance-slots")]
+    #[cfg(feature = "bounded-engine")]
     block.wait_entered();
     db.job.as_ref().unwrap().cancel.as_ref().unwrap().cancel();
-    #[cfg(feature = "write-maintenance-slots")]
+    #[cfg(feature = "bounded-engine")]
     drop(block);
     let installed = db.wait_for_compaction().unwrap();
-    #[cfg(feature = "write-maintenance-slots")]
+    #[cfg(feature = "bounded-engine")]
     assert!(!installed);
     if !installed {
         assert_eq!(db.generation, generation);
