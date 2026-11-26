@@ -3,7 +3,6 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-#[cfg(feature = "bounded-engine")]
 mod checkpoint_ids;
 
 /// Whether folded `term` occurs in folded `text` under `mode`: anywhere
@@ -58,7 +57,6 @@ fn ascii_prefix_word(bytes: &[u8]) -> usize {
 }
 
 fn ascii_prefix(bytes: &[u8]) -> usize {
-    #[cfg(feature = "bounded-engine")]
     {
         // Check four words together so a long ASCII run needs one branch per
         // 32 bytes. Once a block is mixed, locate its first high byte exactly.
@@ -76,8 +74,6 @@ fn ascii_prefix(bytes: &[u8]) -> usize {
         }
         blocks.len() * 32 + ascii_prefix_word(tail)
     }
-    #[cfg(not(feature = "bounded-engine"))]
-    ascii_prefix_word(bytes)
 }
 
 /// Query scratch normalizer; identical to fold, without per-character Unicode
@@ -90,44 +86,11 @@ pub(crate) fn fold_into(text: &str, output: &mut String) {
         return;
     }
     output.reserve(text.len());
-    #[cfg(feature = "bounded-engine")]
     fold_changed_runs(text, output);
-    #[cfg(not(feature = "bounded-engine"))]
-    {
-        let mut offset = 0;
-        while offset < text.len() {
-            // A Unicode punctuation mark must not force the adjacent ASCII run
-            // through char decoding and one String::push per byte.
-            let remaining = &text[offset..];
-            let ascii_len = ascii_prefix(remaining.as_bytes());
-            if ascii_len != 0 {
-                let start = output.len();
-                output.push_str(&remaining[..ascii_len]);
-                output[start..].make_ascii_lowercase();
-                offset += ascii_len;
-            }
-            if offset == text.len() {
-                break;
-            }
-            let original = text[offset..].chars().next().unwrap();
-            let mapped = match original {
-                'İ' | 'ı' => 'i',
-                'Ç' | 'ç' => 'c',
-                'Ğ' | 'ğ' => 'g',
-                'Ö' | 'ö' => 'o',
-                'Ş' | 'ş' => 's',
-                'Ü' | 'ü' => 'u',
-                _ => original,
-            };
-            output.extend(mapped.to_lowercase());
-            offset += original.len_utf8();
-        }
-    }
 }
 
 // Unchanged Unicode punctuation stays in the same copied span as its ASCII
 // neighbours. Split output only where Unicode folding actually changes bytes.
-#[cfg(feature = "bounded-engine")]
 fn fold_changed_runs(text: &str, output: &mut String) {
     let mut copied = 0;
     let mut offset = 0;
@@ -264,27 +227,14 @@ pub(crate) fn grams(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-#[cfg(feature = "bounded-engine")]
 mod builder_grams;
-#[cfg(feature = "bounded-engine")]
 mod gram_insert;
-#[cfg(feature = "bounded-engine")]
 mod packed_grams;
 
-#[cfg(feature = "bounded-engine")]
 pub(crate) type PostingKey = u32;
-#[cfg(not(feature = "bounded-engine"))]
-pub(crate) type PostingKey = Arc<Key>;
-#[cfg(not(feature = "bounded-engine"))]
-pub(crate) type Posting = BTreeSet<PostingKey>;
-#[cfg(feature = "bounded-engine")]
 mod posting;
-#[cfg(feature = "bounded-engine")]
 pub(crate) use posting::Posting;
 pub(crate) fn extend_posting(target: &mut Posting, source: &Posting) {
-    #[cfg(not(feature = "bounded-engine"))]
-    target.extend(source.iter().cloned());
-    #[cfg(feature = "bounded-engine")]
     target.extend(source.iter());
 }
 type FieldKey = (String, String, String, String);
@@ -308,7 +258,6 @@ pub(crate) struct BodyCache {
     bytes: usize,
 }
 
-#[cfg(feature = "bounded-engine")]
 fn folded_capacity(len: usize) -> usize {
     if len == 0 {
         0
@@ -318,7 +267,6 @@ fn folded_capacity(len: usize) -> usize {
 }
 
 // Keep the scalar String's allocation class while replacing its CPU loop.
-#[cfg(feature = "bounded-engine")]
 #[inline(never)]
 fn fold_for_intake(text: &str) -> String {
     let mut output = String::with_capacity(folded_capacity(text.len()));
@@ -333,21 +281,18 @@ fn fold_for_intake(text: &str) -> String {
 fn fold_body(text: &str) -> String {
     #[cfg(feature = "diagnostic-timing")]
     let _span = crate::timing::span("body.fold");
-    #[cfg(all(feature = "bounded-engine", test))]
+    #[cfg(test)]
     {
         intake_fold_tests::normalize(text)
     }
-    #[cfg(all(feature = "bounded-engine", not(test)))]
+    #[cfg(not(test))]
     {
         fold_for_intake(text)
     }
-    #[cfg(not(feature = "bounded-engine"))]
-    fold(text)
 }
 
 /// Builder path: sorted distinct packed keys of the folded title and body,
 /// the same gram set as `grams(title) ∪ BodyCache::get(body).grams`.
-#[cfg(feature = "bounded-engine")]
 fn builder_keys(title: &str, text: &str) -> Vec<u64> {
     let body = fold_body(text);
     #[cfg(feature = "diagnostic-timing")]
@@ -385,14 +330,11 @@ impl BodyCache {
         let body_grams = {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("body.grams");
-            #[cfg(feature = "bounded-engine")]
             if folded.len() >= 1024 {
                 packed_grams::extract(&folded)
             } else {
                 grams(&folded)
             }
-            #[cfg(not(feature = "bounded-engine"))]
-            grams(&folded)
         };
         let value = BodyTerms {
             grams: body_grams,
@@ -412,7 +354,6 @@ impl BodyCache {
     }
 }
 
-#[cfg(feature = "bounded-engine")]
 #[derive(Clone)]
 struct Slot {
     key: Arc<Key>,
@@ -428,28 +369,18 @@ pub(crate) struct Index {
     // Scope is owned once per dictionary, not once per gram or update probe.
     pub grams: BTreeMap<String, BTreeMap<String, Posting>>,
     pub links: BTreeMap<Key, Posting>,
-    #[cfg(not(feature = "bounded-engine"))]
-    pub folded: BTreeMap<Arc<Key>, FoldedText>,
-    #[cfg(feature = "bounded-engine")]
     key_ids: BTreeMap<Arc<Key>, u32>,
-    #[cfg(feature = "bounded-engine")]
     slots: Vec<Option<Slot>>,
-    #[cfg(feature = "bounded-engine")]
     free: Vec<u32>,
     body_cache: BodyCache,
-    #[cfg(feature = "bounded-engine")]
     builder_gram_bytes: usize,
     /// Builder-only grams per scope until `seal_builder`.
-    #[cfg(feature = "bounded-engine")]
     pending_grams: BTreeMap<String, builder_grams::Pending>,
 }
 
 fn change<K: Ord>(map: &mut BTreeMap<K, Posting>, index_key: K, key: &PostingKey, add: bool) {
     if add {
-        #[cfg(feature = "bounded-engine")]
         let key = *key;
-        #[cfg(not(feature = "bounded-engine"))]
-        let key = key.clone();
         map.entry(index_key).or_default().insert(key);
     } else if let Some(p) = map.get_mut(&index_key) {
         p.remove(key);
@@ -468,18 +399,11 @@ impl Index {
             numeric: self.numeric.clone(),
             grams: self.grams.clone(),
             links: self.links.clone(),
-            #[cfg(not(feature = "bounded-engine"))]
-            folded: self.folded.clone(),
-            #[cfg(feature = "bounded-engine")]
             key_ids: self.key_ids.clone(),
-            #[cfg(feature = "bounded-engine")]
             slots: self.slots.clone(),
-            #[cfg(feature = "bounded-engine")]
             free: self.free.clone(),
             body_cache: BodyCache::default(),
-            #[cfg(feature = "bounded-engine")]
             builder_gram_bytes: self.builder_gram_bytes,
-            #[cfg(feature = "bounded-engine")]
             pending_grams: {
                 debug_assert!(self.pending_grams.is_empty(), "unsealed builder index");
                 BTreeMap::new()
@@ -488,7 +412,6 @@ impl Index {
     }
     /// Move builder grams into the ordered dictionary. Call once after the
     /// last `add_builder` and before the index is read.
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn seal_builder(&mut self) {
         let scopes: Vec<String> = self.pending_grams.keys().cloned().collect();
         for scope in scopes {
@@ -501,13 +424,11 @@ impl Index {
         }
     }
     // Export the already-built delta dictionary without scanning document text.
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn visit_terms(
         &self,
         mut emit: impl FnMut(crate::segment::Term, &Posting) -> crate::Result<()>,
     ) -> crate::Result<()> {
         use crate::segment::Term;
-        #[cfg(feature = "bounded-engine")]
         if self.pending_grams.values().any(|p| !p.sealed()) {
             return Err(crate::Error::Invalid("unsealed builder index".into()));
         }
@@ -536,7 +457,6 @@ impl Index {
                 )?;
             }
         }
-        #[cfg(feature = "bounded-engine")]
         {
             // Sealed builder scopes never also hold ordered grams.
             let scopes: BTreeSet<&String> =
@@ -554,19 +474,13 @@ impl Index {
                 }
             }
         }
-        #[cfg(not(feature = "bounded-engine"))]
-        for (scope, grams) in &self.grams {
-            for (gram, posting) in grams {
-                emit(Term::Gram(scope.clone(), gram.clone()), posting)?;
-            }
-        }
         for (key, posting) in &self.links {
             emit(Term::Link(key.clone()), posting)?;
         }
         Ok(())
     }
 
-    #[cfg(all(feature = "bounded-engine", any(not(feature = "bounded-engine"), test)))]
+    #[cfg(test)]
     pub(crate) fn disk_ids(
         &self,
         posting: &Posting,
@@ -574,9 +488,6 @@ impl Index {
     ) -> crate::Result<Vec<u32>> {
         let mut ids = Vec::with_capacity(posting.len());
         let mut add = |id: &PostingKey| -> crate::Result<()> {
-            #[cfg(not(feature = "bounded-engine"))]
-            let key = id.as_ref();
-            #[cfg(feature = "bounded-engine")]
             let key = self
                 .slots
                 .get(*id as usize)
@@ -589,13 +500,8 @@ impl Index {
             })?);
             Ok(())
         };
-        #[cfg(feature = "bounded-engine")]
         for id in posting.iter() {
             add(&id)?;
-        }
-        #[cfg(not(feature = "bounded-engine"))]
-        for id in posting {
-            add(id)?;
         }
         // Recycled RAM slot IDs have no persistent/key-order meaning.
         ids.sort_unstable();
@@ -607,7 +513,6 @@ impl Index {
         Ok(ids)
     }
 
-    #[cfg(feature = "bounded-engine")]
     pub fn check_capacity(&self, additions: usize) -> crate::Result<()> {
         let required = self
             .slots
@@ -633,7 +538,6 @@ impl Index {
     ) -> crate::Result<()> {
         self.change_impl(stored, add, provided, true)
     }
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn add_builder(&mut self, stored: &StoredDocument) -> crate::Result<()> {
         self.change_impl(stored, true, None, false)
     }
@@ -647,11 +551,6 @@ impl Index {
         let doc = &stored.document;
         #[cfg(feature = "diagnostic-timing")]
         let _total = crate::timing::span("index.change_total");
-        #[cfg(not(feature = "bounded-engine"))]
-        let shared = provided.unwrap_or_else(|| Arc::new(doc.key.clone()));
-        #[cfg(not(feature = "bounded-engine"))]
-        let posting_key = shared.clone();
-        #[cfg(feature = "bounded-engine")]
         let (shared, posting_key) = if add {
             if self.key_ids.contains_key(&doc.key) {
                 return Err(crate::Error::Corrupt("duplicate delta index key".into()));
@@ -716,12 +615,8 @@ impl Index {
             change(&mut self.links, target.clone(), &posting_key, add);
         }
         let title = fold(&doc.title);
-        #[cfg(feature = "bounded-engine")]
         let builder = add && !retain_text;
-        #[cfg(not(feature = "bounded-engine"))]
-        let builder = false;
         // The builder path needs neither gram strings nor the folded text.
-        #[cfg(feature = "bounded-engine")]
         let packed = builder.then(|| builder_keys(&title, &doc.text));
         let (title_grams, body) = if builder {
             (
@@ -736,14 +631,12 @@ impl Index {
         };
         #[cfg(feature = "diagnostic-timing")]
         let _postings = crate::timing::span("index.insert_grams_and_text");
-        #[cfg(feature = "bounded-engine")]
         if !retain_text
             && !self.grams.contains_key(&key.scope)
             && !self.pending_grams.contains_key(&key.scope)
         {
             self.builder_gram_bytes += 96 + key.scope.len();
         }
-        #[cfg(feature = "bounded-engine")]
         if let Some(packed) = packed {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("index.gram_posting_loop");
@@ -762,12 +655,11 @@ impl Index {
         } else {
             self.grams.get_mut(&key.scope)
         };
-        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+        #[cfg(feature = "diagnostic-timing")]
         let mut gram_work = crate::timing::GramInsertWork::default();
         #[cfg(feature = "diagnostic-timing")]
         let gram_loop = crate::timing::span("index.gram_posting_loop");
         if let Some(scope_grams) = scope_grams {
-            #[cfg(feature = "bounded-engine")]
             let batched = add
                 && gram_insert::try_add(
                     scope_grams,
@@ -777,26 +669,24 @@ impl Index {
                     retain_text,
                     &mut self.builder_gram_bytes,
                 );
-            #[cfg(not(feature = "bounded-engine"))]
-            let batched = false;
             if !batched {
                 for gram in title_grams.union(&body.grams) {
                     if add {
-                        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+                        #[cfg(feature = "diagnostic-timing")]
                         let sampled = {
                             gram_work.grams += 1;
                             (gram_work.grams + u64::from(posting_key)).is_multiple_of(1024)
                         };
-                        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+                        #[cfg(feature = "diagnostic-timing")]
                         let lookup_start = sampled.then(std::time::Instant::now);
                         let posting = scope_grams.get_mut(gram);
-                        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+                        #[cfg(feature = "diagnostic-timing")]
                         if let Some(start) = lookup_start {
                             gram_work.samples += 1;
                             gram_work.lookup_ns += start.elapsed().as_nanos() as u64;
                         }
                         if let Some(posting) = posting {
-                            #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+                            #[cfg(feature = "diagnostic-timing")]
                             if sampled {
                                 match posting {
                                     Posting::Tiny { ids, len } => {
@@ -814,19 +704,14 @@ impl Index {
                                     Posting::Dense { .. } => gram_work.dense += 1,
                                 }
                             }
-                            #[cfg(feature = "bounded-engine")]
                             let before = posting.heap_bytes();
-                            #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+                            #[cfg(feature = "diagnostic-timing")]
                             let insert_start = sampled.then(std::time::Instant::now);
-                            #[cfg(feature = "bounded-engine")]
                             posting.insert(posting_key);
-                            #[cfg(not(feature = "bounded-engine"))]
-                            posting.insert(posting_key.clone());
-                            #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+                            #[cfg(feature = "diagnostic-timing")]
                             if let Some(start) = insert_start {
                                 gram_work.insert_ns += start.elapsed().as_nanos() as u64;
                             }
-                            #[cfg(feature = "bounded-engine")]
                             if !retain_text {
                                 let after = posting.heap_bytes();
                                 if after >= before {
@@ -836,12 +721,11 @@ impl Index {
                                 }
                             }
                         } else {
-                            #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+                            #[cfg(feature = "diagnostic-timing")]
                             if sampled {
                                 gram_work.missing += 1;
                             }
                             change(scope_grams, gram.clone(), &posting_key, true);
-                            #[cfg(feature = "bounded-engine")]
                             if !retain_text {
                                 self.builder_gram_bytes += 96 + gram.len();
                             }
@@ -868,16 +752,10 @@ impl Index {
             } else {
                 String::new()
             };
-            #[cfg(not(feature = "bounded-engine"))]
-            self.folded.insert(key.clone(), text);
-            #[cfg(feature = "bounded-engine")]
             {
                 self.slots[posting_key as usize] = Some(Slot { key: shared, text });
             }
         } else {
-            #[cfg(not(feature = "bounded-engine"))]
-            self.folded.remove(key);
-            #[cfg(feature = "bounded-engine")]
             {
                 self.key_ids.remove(key);
                 self.slots[posting_key as usize] = None;
@@ -886,7 +764,6 @@ impl Index {
         }
         Ok(())
     }
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn builder_memory_bytes(&self) -> usize {
         let post = |p: &Posting| p.heap_bytes();
         let key = |k: &Key| k.scope.capacity() + k.collection.capacity() + k.id.capacity();
@@ -929,11 +806,6 @@ impl Index {
     }
 
     fn texts(&self) -> impl Iterator<Item = &FoldedText> {
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            self.folded.values()
-        }
-        #[cfg(feature = "bounded-engine")]
         {
             self.slots
                 .iter()
@@ -941,11 +813,6 @@ impl Index {
         }
     }
     pub fn posting_key(&self, id: &PostingKey) -> Arc<Key> {
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            id.clone()
-        }
-        #[cfg(feature = "bounded-engine")]
         {
             self.slots[*id as usize]
                 .as_ref()
@@ -955,11 +822,6 @@ impl Index {
         }
     }
     pub fn text_contains(&self, id: &PostingKey, term: &str, mode: crate::Match) -> bool {
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            text_in(&self.folded[id], term, mode)
-        }
-        #[cfg(feature = "bounded-engine")]
         {
             text_in(
                 &self.slots[*id as usize]
@@ -983,7 +845,7 @@ impl Index {
     }
 }
 
-#[cfg(all(test, feature = "bounded-engine"))]
+#[cfg(test)]
 mod compact_tests {
     use super::*;
     use crate::model::Document;
@@ -1009,9 +871,6 @@ mod compact_tests {
             .chain(index.links.values())
             .chain(index.numeric.values().flat_map(|values| values.values()));
         for list in lists {
-            #[cfg(not(feature = "bounded-engine"))]
-            let ids = list.iter().copied();
-            #[cfg(feature = "bounded-engine")]
             let ids = list.iter();
             for id in ids {
                 let slot = index.slots[id as usize].as_ref().unwrap();
@@ -1068,7 +927,7 @@ mod compact_tests {
     }
 }
 
-#[cfg(all(test, feature = "bounded-engine"))]
+#[cfg(test)]
 mod builder_equivalence_tests;
 #[cfg(test)]
 #[path = "index/intake_fold_tests.rs"]

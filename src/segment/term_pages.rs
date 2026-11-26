@@ -11,10 +11,10 @@ const CACHE_BYTES: usize = 1024 * 1024;
 // Hot descriptors share the existing allowance; no document/text cache is added.
 const LOOKUP_BYTES: usize = 64 * 1024;
 const PAGE_CACHE_BYTES: usize = CACHE_BYTES - LOOKUP_BYTES;
-#[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+#[cfg(feature = "diagnostic-timing")]
 pub(super) mod isolated;
 fn page_cache_bytes() -> usize {
-    #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+    #[cfg(feature = "diagnostic-timing")]
     if isolated::large_cache() {
         return 4 * 1024 * 1024;
     }
@@ -154,7 +154,7 @@ impl Cache {
                 .expect("nonempty lookup accounting");
             let entries = self.lookups.get_mut(&oldest.0).unwrap();
             self.lookup_bytes -= entries.remove(&oldest.1).unwrap().bytes;
-            #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+            #[cfg(feature = "diagnostic-timing")]
             isolated::count(isolated::LOOKUP_EVICTIONS, 1);
             if entries.is_empty() {
                 self.lookups.remove(&oldest.0);
@@ -197,10 +197,8 @@ fn strings(term: &Term) -> usize {
     }
 }
 pub(super) struct Pages {
-    #[cfg(feature = "bounded-engine")]
     binary: bool,
     /// SEG06 page entries carry each posting's byte length.
-    #[cfg(feature = "bounded-engine")]
     packed: bool,
     file: File,
     fences: Vec<Fence>,
@@ -211,10 +209,10 @@ pub(super) struct Pages {
 }
 impl Drop for Pages {
     fn drop(&mut self) {
-        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+        #[cfg(feature = "diagnostic-timing")]
         isolated::count(isolated::OWNER_DROPPED, 1);
         if let Ok(mut cache) = cache().lock() {
-            #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+            #[cfg(feature = "diagnostic-timing")]
             isolated::count(
                 isolated::DROP_PAGES,
                 cache
@@ -255,10 +253,9 @@ impl Pages {
             fence.checksum = !state;
         }
         let count = fences.iter().map(|p| p.count).sum();
-        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+        #[cfg(feature = "diagnostic-timing")]
         isolated::count(isolated::OWNER_CREATED, 1);
         fences.shrink_to_fit();
-        #[cfg(feature = "bounded-engine")]
         let (binary, packed) = {
             let mut magic = [0; 8];
             read_at(file, 0, &mut magic)?;
@@ -266,9 +263,7 @@ impl Pages {
             (layout.is_some(), layout == Some(true))
         };
         Ok(Self {
-            #[cfg(feature = "bounded-engine")]
             binary,
-            #[cfg(feature = "bounded-engine")]
             packed,
             file: file.try_clone()?,
             fences,
@@ -313,19 +308,9 @@ impl Pages {
             return Err(Error::Corrupt("term directory page checksum".into()));
         }
         raw[p.len + 1] = b']';
-        #[cfg(feature = "bounded-engine")]
         let binary = self.binary;
-        #[cfg(not(feature = "bounded-engine"))]
-        let binary = false;
         let values: Vec<(Term, Posting)> = if binary {
-            #[cfg(feature = "bounded-engine")]
-            {
-                super::compact::decode_page(&raw[1..p.len + 1], p.count, self.packed)?
-            }
-            #[cfg(not(feature = "bounded-engine"))]
-            {
-                unreachable!()
-            }
+            super::compact::decode_page(&raw[1..p.len + 1], p.count, self.packed)?
         } else {
             serde_json::from_slice(&raw).map_err(|e| Error::Corrupt(e.to_string()))?
         };
@@ -339,7 +324,7 @@ impl Pages {
         Ok(values)
     }
     fn with_page<T>(&self, page: usize, f: impl FnOnce(&[(Term, Posting)]) -> T) -> Result<T> {
-        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+        #[cfg(feature = "diagnostic-timing")]
         if isolated::enabled() {
             return self.with_page_isolated(page, f);
         }
@@ -355,7 +340,7 @@ impl Pages {
             crate::timing::request::owner_record(self.owner, "page_hit", 1, 0);
             #[cfg(feature = "diagnostic-timing")]
             crate::timing::count("query.term_page_hits", 1);
-            #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+            #[cfg(feature = "diagnostic-timing")]
             isolated::count(isolated::PAGE_HITS, 1);
             let entry = cache.entries.remove(pos).unwrap();
             let result = f(&entry.values);
@@ -366,7 +351,7 @@ impl Pages {
         crate::timing::count("query.term_page_misses", 1);
         #[cfg(feature = "diagnostic-timing")]
         crate::timing::request::owner_record(self.owner, "page_miss", 1, 0);
-        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+        #[cfg(feature = "diagnostic-timing")]
         isolated::count(isolated::PAGE_MISSES, 1);
         // A page's decoded Term enum/String overhead is larger than its JSON.
         // Release old pages before decoding. Oversized legacy scalars are uncached.
@@ -374,7 +359,7 @@ impl Pages {
             + self.fences[page].count.next_power_of_two() * std::mem::size_of::<(Term, Posting)>();
         while cache.bytes.saturating_add(estimate) > page_cache_bytes() && !cache.entries.is_empty()
         {
-            #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+            #[cfg(feature = "diagnostic-timing")]
             isolated::count(isolated::CAPACITY_PAGES, 1);
             cache.bytes -= cache.entries.pop_back().unwrap().bytes;
         }
@@ -384,7 +369,7 @@ impl Pages {
         let result = f(&values);
         if bytes <= page_cache_bytes() {
             while cache.bytes + bytes > page_cache_bytes() {
-                #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+                #[cfg(feature = "diagnostic-timing")]
                 isolated::count(isolated::CAPACITY_PAGES, 1);
                 cache.bytes -= cache.entries.pop_back().unwrap().bytes;
             }
@@ -396,7 +381,7 @@ impl Pages {
                 bytes,
             });
         } else {
-            #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+            #[cfg(feature = "diagnostic-timing")]
             isolated::count(isolated::OVERSIZED_PAGES, 1);
         }
         Ok(result)
@@ -420,13 +405,13 @@ impl Pages {
         if let Some(posting) = query_cache_lock()?.lookup(self.owner, term) {
             #[cfg(feature = "diagnostic-timing")]
             crate::timing::count("query.term_lookup_hits", 1);
-            #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+            #[cfg(feature = "diagnostic-timing")]
             isolated::count(isolated::LOOKUP_HITS, 1);
             return Ok(posting);
         }
         #[cfg(feature = "diagnostic-timing")]
         crate::timing::count("query.term_lookup_misses", 1);
-        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+        #[cfg(feature = "diagnostic-timing")]
         isolated::count(isolated::LOOKUP_MISSES, 1);
         let end = self.fences.partition_point(|p| &p.first <= term);
         if end == 0 || term > &self.fences[end - 1].last {
@@ -492,7 +477,6 @@ impl Cursor<'_> {
 
 /// Parts a seal stores and restores; the checksum is the one computed by the
 /// verified open that wrote the seal.
-#[cfg(feature = "bounded-engine")]
 impl Fence {
     pub(super) fn seal_parts(&self) -> (&Term, &Term, u64, usize, usize, u32, u32) {
         (
@@ -527,7 +511,6 @@ impl Fence {
         }
     }
 }
-#[cfg(feature = "bounded-engine")]
 impl Bloom {
     pub(super) fn words(&self) -> &[u64] {
         &self.words
@@ -536,7 +519,6 @@ impl Bloom {
         Self { words }
     }
 }
-#[cfg(feature = "bounded-engine")]
 impl Pages {
     pub(super) fn seal_parts(&self) -> (&[Fence], &[(String, String)], &Bloom) {
         (&self.fences, &self.collections, &self.bloom)
@@ -550,9 +532,8 @@ impl Pages {
         bloom: Bloom,
     ) -> Result<Self> {
         let count = fences.iter().map(|p| p.count).sum();
-        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+        #[cfg(feature = "diagnostic-timing")]
         isolated::count(isolated::OWNER_CREATED, 1);
-        #[cfg(feature = "bounded-engine")]
         let (binary, packed) = {
             let mut magic = [0; 8];
             read_at(file, 0, &mut magic)?;
@@ -560,9 +541,7 @@ impl Pages {
             (layout.is_some(), layout == Some(true))
         };
         Ok(Self {
-            #[cfg(feature = "bounded-engine")]
             binary,
-            #[cfg(feature = "bounded-engine")]
             packed,
             file: file.try_clone()?,
             fences,

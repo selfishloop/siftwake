@@ -107,10 +107,8 @@ fn ids(page: &siftwake::Page) -> Vec<String> {
 }
 
 /// The total `search` must report: exact unless a first page stopped early.
-/// Without `bounded-engine` there is no first-page path: always exact.
 fn total(all: usize, offset: usize, limit: usize, count: Count) -> MatchTotal {
-    let first =
-        cfg!(feature = "bounded-engine") && count == Count::Fast && offset == 0 && limit <= 200;
+    let first = count == Count::Fast && offset == 0 && limit <= 200;
     if first && all > limit {
         MatchTotal::AtLeast(limit)
     } else {
@@ -123,7 +121,6 @@ fn total(all: usize, offset: usize, limit: usize, count: Count) -> MatchTotal {
 fn check(db: &mut Database, model: &Model, label: &str) {
     let reader = db.snapshot_reader().unwrap();
     let snapshot = reader.acquire().unwrap();
-    #[cfg(feature = "bounded-engine")]
     let token = siftwake::CancelToken::new();
     for text in TEXTS {
         let all = matching(model, text);
@@ -144,7 +141,6 @@ fn check(db: &mut Database, model: &Model, label: &str) {
                 let page = db.search(&q).unwrap();
                 assert_eq!(ids(&page), want, "{tag}");
                 assert_eq!(page.total, expect, "{tag}");
-                #[cfg(feature = "bounded-engine")]
                 {
                     let cancellable = db.search_cancellable(&q, &token).unwrap();
                     assert_eq!(ids(&cancellable), want, "{tag} cancellable");
@@ -156,12 +152,10 @@ fn check(db: &mut Database, model: &Model, label: &str) {
             }
         }
         // Newest first: the mtime field, ties by key.
-        #[cfg(feature = "bounded-engine")]
         newest(db, &snapshot, model, &all, text, label);
     }
 }
 
-#[cfg(feature = "bounded-engine")]
 fn newest(
     db: &Database,
     snapshot: &siftwake::Snapshot,
@@ -203,7 +197,6 @@ fn every_search_path_matches_the_model() {
     write(&mut db, &mut model, &mut rng, 40);
     check(&mut db, &model, "runs + delta");
     db.maintain_idle().unwrap();
-    #[cfg(feature = "bounded-engine")]
     db.wait_for_derived_indexes().unwrap();
     check(&mut db, &model, "merged + caches");
     write(&mut db, &mut model, &mut rng, 30);

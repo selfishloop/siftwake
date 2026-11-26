@@ -1,7 +1,6 @@
 //! Documents up to `MAX_DOCUMENT_BYTES` (32 MiB): limits and their errors,
 //! correctness through commit, search, merge and every open mode, the
 //! manifest version 4 marker, cuts, corruption and process kills.
-#![cfg(feature = "bounded-engine")]
 #[allow(unused_imports)]
 use siftwake::diag::*;
 use siftwake::{
@@ -210,7 +209,6 @@ fn large_documents_match_a_model_through_merge_and_every_open() {
     let reader = db.snapshot_reader().unwrap();
     let snapshot = reader.acquire().unwrap();
     db.maintain_idle().unwrap();
-    #[cfg(feature = "bounded-engine")]
     db.wait_for_derived_indexes().unwrap();
     check(&db, "merged");
     let mut q = Query::new("shared");

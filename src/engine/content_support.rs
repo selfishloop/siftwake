@@ -88,7 +88,6 @@ impl Database {
     }
 
     fn host_maintenance_pending(&self) -> Result<bool> {
-        #[cfg(feature = "bounded-engine")]
         if self.light_flush.is_some() || self.light_flush_can_start() {
             return Ok(true);
         }

@@ -10,7 +10,7 @@ cargo build --release --bin siftwake
 ```
 
 The manifest declares Rust 1.89. Recorded validation used Rust 1.99 on
-Windows/MSVC. The engine uses the default `bounded-engine` feature profile.
+Windows/MSVC. There are no build features to choose.
 The API documentation can be generated with `cargo doc --no-deps`.
 
 ## Embed in Rust

@@ -207,7 +207,6 @@ fn check(db: &mut Database, model: &Model, label: &str) {
                 assert_eq!(ids(&snapshot.search(&q).unwrap()), want, "{tag} snapshot");
             }
             // Newest first.
-            #[cfg(feature = "bounded-engine")]
             {
                 let mut ranked: Vec<(i64, String)> =
                     want.iter().map(|id| (-model[id].2, id.clone())).collect();
@@ -245,7 +244,6 @@ fn every_mode_matches_the_model_on_every_path() {
         write(&mut db, &mut model, &mut rng, 20);
         check(&mut db, &model, &format!("runs + delta dict={dictionary}"));
         db.maintain_idle().unwrap();
-        #[cfg(feature = "bounded-engine")]
         db.wait_for_derived_indexes().unwrap();
         check(&mut db, &model, &format!("merged dict={dictionary}"));
         drop(db);
@@ -314,7 +312,6 @@ fn boundaries_follow_letters_and_digits() {
 /// With `Hits::Keys` and a term the word dictionary answers, no document is
 /// read: a damaged document payload in a run does not fail the search,
 /// while `Hits::Full` reports it.
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn keys_only_hits_do_not_read_documents() {
     let t = Temp::new();

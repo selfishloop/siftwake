@@ -7,7 +7,7 @@ publish = false
 
 # Isolated read-only experiment. No compression dependency in the Siftwake engine.
 [dependencies]
-siftwake = { path = "../..", default-features = false }
+siftwake = { path = "../.." }
 serde_json = "1"
 crc32fast = "=1.5.0"
 lz4_flex = { version = "=0.14.0", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }

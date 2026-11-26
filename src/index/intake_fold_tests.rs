@@ -2,10 +2,8 @@ use super::{BodyCache, fold, grams};
 
 // A test-only intake switch. Both modes share one compiled search/JSON path;
 // normal builds contain neither this atomic nor a runtime configuration knob.
-#[cfg(feature = "bounded-engine")]
 static INTAKE_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
 
-#[cfg(feature = "bounded-engine")]
 pub(super) fn normalize(text: &str) -> String {
     match INTAKE_MODE.load(std::sync::atomic::Ordering::Relaxed) {
         0 => return fold(text),
@@ -18,7 +16,6 @@ pub(super) fn normalize(text: &str) -> String {
     output
 }
 
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn intake_capacity_matches_scalar_for_expansion_shrink_and_small_texts() {
     for len in [0, 1, 7, 8, 9, 31, 32, 33, 1024, 2057, 51197] {
@@ -52,7 +49,6 @@ fn body_cache_preserves_unicode_expansion_grams_and_cached_results() {
 
 // An explicit read-only probe, never run by the ordinary test suite. It consumes
 // only the permitted first 10k records and keeps at most 200 source texts live.
-#[cfg(feature = "bounded-engine")]
 #[test]
 #[ignore = "read-only normalization benchmark over the existing first 10k corpus"]
 fn existing_corpus_normalization_probe() -> Result<(), Box<dyn std::error::Error>> {
@@ -127,12 +123,10 @@ fn existing_corpus_normalization_probe() -> Result<(), Box<dyn std::error::Error
     Ok(())
 }
 
-#[cfg(feature = "bounded-engine")]
 fn word(bytes: &[u8]) -> u32 {
     u32::from_le_bytes(bytes.try_into().unwrap())
 }
 
-#[cfg(feature = "bounded-engine")]
 #[test]
 #[ignore = "same-binary post-write attribution;requires the owned fixed FDB slot reset"]
 fn existing_corpus_postwrite_control() -> Result<(), Box<dyn std::error::Error>> {

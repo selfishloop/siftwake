@@ -7,7 +7,6 @@
 //! use siftwake::diag::DiagnosticSearch;
 //! let page = db.search_with_execution(&query, execution)?;
 //! ```
-#[cfg(feature = "bounded-engine")]
 use crate::{CancelToken, SearchExecution};
 use crate::{Database, Error, Page, Query, Result, Snapshot, Sort};
 
@@ -20,10 +19,8 @@ fn key_order(q: &Query) -> Result<()> {
 
 pub trait DiagnosticSearch {
     /// Key order, exact count, with explicit execution settings.
-    #[cfg(feature = "bounded-engine")]
     fn search_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page>;
     /// `search_with_execution` that stops at the token's cancellation.
-    #[cfg(feature = "bounded-engine")]
     fn search_exact_cancellable(
         &self,
         q: &Query,
@@ -32,10 +29,8 @@ pub trait DiagnosticSearch {
     ) -> Result<Page>;
     /// Key-order first page (offset 0, limit 1..200, `Count::Fast`) with
     /// explicit execution settings; serial unless `e` asks for workers.
-    #[cfg(feature = "bounded-engine")]
     fn search_first_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page>;
     /// `search_first_with_execution` that stops at the token's cancellation.
-    #[cfg(feature = "bounded-engine")]
     fn search_first_cancellable(
         &self,
         q: &Query,
@@ -45,23 +40,18 @@ pub trait DiagnosticSearch {
     /// Exact key-order search into a caller-owned page, reusing eligible
     /// result text buffers. Old results are consumed even on error; an error
     /// leaves an empty page.
-    #[cfg(feature = "bounded-engine")]
     fn search_into(&self, q: &Query, page: &mut Page) -> Result<()>;
     /// Exact key-order search with run/slot hydration.
-    #[cfg(feature = "bounded-engine")]
     fn search_direct_slots(&self, q: &Query) -> Result<Page>;
     /// Exact key-order search with grouped payload reads.
-    #[cfg(feature = "bounded-engine")]
     fn search_grouped_slots(&self, q: &Query) -> Result<Page>;
 }
 
 impl DiagnosticSearch for Database {
-    #[cfg(feature = "bounded-engine")]
     fn search_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
         key_order(q)?;
         self.exact_with_execution(q, e, None)
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_exact_cancellable(
         &self,
         q: &Query,
@@ -71,12 +61,10 @@ impl DiagnosticSearch for Database {
         key_order(q)?;
         self.exact_with_execution(q, e, Some(token))
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_first_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
         key_order(q)?;
         self.first_with_execution(q, e)
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_first_cancellable(
         &self,
         q: &Query,
@@ -86,7 +74,6 @@ impl DiagnosticSearch for Database {
         key_order(q)?;
         self.first_cancellable(q, e, token)
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_into(&self, q: &Query, page: &mut Page) -> Result<()> {
         if let Err(e) = key_order(q) {
             *page = Page::default();
@@ -94,12 +81,10 @@ impl DiagnosticSearch for Database {
         }
         self.search_into_page(q, page)
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_direct_slots(&self, q: &Query) -> Result<Page> {
         key_order(q)?;
         self.direct_slots_page(q)
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_grouped_slots(&self, q: &Query) -> Result<Page> {
         key_order(q)?;
         self.grouped_slots_page(q)
@@ -107,11 +92,9 @@ impl DiagnosticSearch for Database {
 }
 
 impl DiagnosticSearch for Snapshot {
-    #[cfg(feature = "bounded-engine")]
     fn search_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
         self.view().search_with_execution(q, e)
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_exact_cancellable(
         &self,
         q: &Query,
@@ -120,11 +103,9 @@ impl DiagnosticSearch for Snapshot {
     ) -> Result<Page> {
         self.view().search_exact_cancellable(q, e, token)
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_first_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
         self.view().search_first_with_execution(q, e)
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_first_cancellable(
         &self,
         q: &Query,
@@ -133,15 +114,12 @@ impl DiagnosticSearch for Snapshot {
     ) -> Result<Page> {
         self.view().search_first_cancellable(q, e, token)
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_into(&self, q: &Query, page: &mut Page) -> Result<()> {
         self.view().search_into(q, page)
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_direct_slots(&self, q: &Query) -> Result<Page> {
         self.view().search_direct_slots(q)
     }
-    #[cfg(feature = "bounded-engine")]
     fn search_grouped_slots(&self, q: &Query) -> Result<Page> {
         self.view().search_grouped_slots(q)
     }
@@ -173,11 +151,9 @@ pub trait DiagnosticMaintenance {
     fn start_revision_reclamation(&mut self) -> Result<bool>;
     fn revision_reclamation_running(&self) -> bool;
     /// Write missing word dictionaries now; used after the next open.
-    #[cfg(feature = "bounded-engine")]
     fn prepare_word_indexes(&mut self) -> Result<crate::WordIndexReport>;
     fn prepare_open_checks(&self) -> Result<()>;
     fn prepare_record_reads(&self) -> Result<()>;
-    #[cfg(feature = "bounded-engine")]
     fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()>
     where
         Self: Sized;
@@ -207,7 +183,6 @@ impl DiagnosticMaintenance for Database {
     fn revision_reclamation_running(&self) -> bool {
         Database::revision_reclamation_running(self)
     }
-    #[cfg(feature = "bounded-engine")]
     fn prepare_word_indexes(&mut self) -> Result<crate::WordIndexReport> {
         Database::prepare_word_indexes(self)
     }
@@ -217,7 +192,6 @@ impl DiagnosticMaintenance for Database {
     fn prepare_record_reads(&self) -> Result<()> {
         Database::prepare_record_reads(self)
     }
-    #[cfg(feature = "bounded-engine")]
     fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()> {
         Database::repack_index_cache(self, layout)
     }
@@ -229,24 +203,20 @@ impl DiagnosticMaintenance for Database {
 /// Settings changed during a session. Applications set them once in
 /// `Options`; tests and measurements switch them on an open handle.
 pub trait DiagnosticSettings {
-    #[cfg(feature = "bounded-engine")]
     fn set_derived_indexes(&mut self, enabled: bool);
     fn set_revision_reclamation(&mut self, enabled: bool);
-    #[cfg(feature = "bounded-engine")]
     fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()>;
     fn set_query_visibility_pruning(&mut self, enabled: bool);
     fn set_revision_maintenance_responsive(&mut self, responsive: bool);
 }
 
 impl DiagnosticSettings for Database {
-    #[cfg(feature = "bounded-engine")]
     fn set_derived_indexes(&mut self, enabled: bool) {
         Database::set_derived_indexes(self, enabled)
     }
     fn set_revision_reclamation(&mut self, enabled: bool) {
         Database::set_revision_reclamation(self, enabled)
     }
-    #[cfg(feature = "bounded-engine")]
     fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()> {
         Database::set_streamed_wal_layer(self, enabled)
     }
@@ -268,13 +238,11 @@ pub trait DiagnosticInfo {
     /// Publication counters with logical disk totals (scans the folder).
     fn content_stats_detailed(&self) -> Result<crate::ContentStats>;
     fn snapshot_publication_stats(&self) -> Option<crate::SnapshotPublication>;
-    #[cfg(feature = "bounded-engine")]
     fn start_write_profile(&mut self, capacity: usize) -> Result<()>;
-    #[cfg(feature = "bounded-engine")]
     fn take_write_profile(&mut self) -> Option<crate::WriteTrace>;
     #[cfg(feature = "diagnostic-timing")]
     fn diagnostic_run_owners(&self) -> Vec<(u64, Option<u64>)>;
-    #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+    #[cfg(feature = "diagnostic-timing")]
     fn diagnostic_mask_pair(&mut self, keys: &[crate::Key]) -> Result<crate::timing::mask::Sample>;
 }
 
@@ -297,11 +265,9 @@ impl DiagnosticInfo for Database {
     fn snapshot_publication_stats(&self) -> Option<crate::SnapshotPublication> {
         Database::snapshot_publication_stats(self)
     }
-    #[cfg(feature = "bounded-engine")]
     fn start_write_profile(&mut self, capacity: usize) -> Result<()> {
         Database::start_write_profile(self, capacity)
     }
-    #[cfg(feature = "bounded-engine")]
     fn take_write_profile(&mut self) -> Option<crate::WriteTrace> {
         Database::take_write_profile(self)
     }
@@ -309,7 +275,7 @@ impl DiagnosticInfo for Database {
     fn diagnostic_run_owners(&self) -> Vec<(u64, Option<u64>)> {
         Database::diagnostic_run_owners(self)
     }
-    #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+    #[cfg(feature = "diagnostic-timing")]
     fn diagnostic_mask_pair(&mut self, keys: &[crate::Key]) -> Result<crate::timing::mask::Sample> {
         Database::diagnostic_mask_pair(self, keys)
     }
@@ -345,7 +311,6 @@ impl DiagnosticWrite for Database {
 
 /// Estimated index-builder bytes for one document, as the streamed commit
 /// admission counts them (the large-document measurement uses it).
-#[cfg(feature = "bounded-engine")]
 pub fn builder_cost(document: &crate::Document) -> Result<usize> {
     let mut index = crate::index::Index::default();
     index.add_builder(&crate::StoredDocument {

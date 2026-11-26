@@ -272,7 +272,6 @@ fn runtime_document_corruption_is_reported_before_returning_payload() {
     db.compact().unwrap();
     // Keep coverage of runtime corruption in legacy index payload copies.
     // Native default payloads now live only in the checked, leased source.
-    #[cfg(feature = "bounded-engine")]
     {
         db.repack_index_cache(siftwake::IndexCacheLayout::JsonPayloadCopy)
             .unwrap();
@@ -296,12 +295,10 @@ fn runtime_document_corruption_is_reported_before_returning_payload() {
         db.search(&exact_count(&Query::new("shared"))),
         Err(Error::Corrupt(_))
     ));
-    #[cfg(feature = "bounded-engine")]
     assert!(matches!(
         db.search_direct_slots(&Query::new("shared")),
         Err(Error::Corrupt(_))
     ));
-    #[cfg(feature = "bounded-engine")]
     assert!(matches!(
         db.search_grouped_slots(&Query::new("shared")),
         Err(Error::Corrupt(_))
@@ -321,10 +318,7 @@ fn delta_byte_watermark_bounds_resident_long_content_after_next_write() {
     assert_eq!(db.stats().unwrap().documents, 2);
     drop(db);
     let db = Database::open(&temp.0).unwrap();
-    assert_eq!(
-        db.stats().unwrap().resident_documents,
-        usize::from(!cfg!(feature = "bounded-engine"))
-    );
+    assert_eq!(db.stats().unwrap().resident_documents, usize::from(!true));
 }
 
 #[test]
@@ -369,7 +363,6 @@ fn v01_checkpoint_fixture_opens_without_rewriting_authoritative_bytes() {
     q.text = "TEKNOLOJİ yatırımları".into();
     q.linked_to = Some(Key::new("shared", "funds", "ABC"));
     assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
-    #[cfg(feature = "bounded-engine")]
     {
         assert_eq!(
             db.search(&q).unwrap().hits,
@@ -413,7 +406,6 @@ fn v01_checkpoint_fixture_opens_without_rewriting_authoritative_bytes() {
 }
 
 /// Streamed commits: each large commit is its own published run.
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn killing_compaction_before_publication_preserves_acknowledged_data() {
     use std::io::{BufRead, BufReader, Write};
@@ -499,70 +491,6 @@ fn killing_compaction_before_publication_preserves_acknowledged_data() {
                 .text
                 .len(),
             200_000
-        );
-    }
-}
-
-/// The owned commit of builds without `bounded-engine` keeps the batch in
-/// the WAL until compaction flushes it.
-#[cfg(not(feature = "bounded-engine"))]
-#[test]
-fn killing_owned_compaction_before_publication_preserves_acknowledged_data() {
-    use std::io::{BufRead, BufReader, Write};
-    use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
-    let temp = Temp::new();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_siftwake"))
-        .arg(&temp.0)
-        .arg("--stdio")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mutations: Vec<_> = (0..8)
-        .map(|n| put(doc(&n.to_string(), &"x".repeat(500_000))))
-        .collect();
-    let request = json!({"op":"commit", "mutations":mutations});
-    let input = child.stdin.as_mut().unwrap();
-    writeln!(input, "{request}").unwrap();
-    input.flush().unwrap();
-    let mut reader = BufReader::new(child.stdout.take().unwrap());
-    let mut line = String::new();
-    reader.read_line(&mut line).unwrap();
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&line).unwrap()["ok"],
-        true
-    );
-    let source = temp.0.join("generation-0000000000000001.fdb");
-    let original = fs::read(&source).unwrap();
-    let input = child.stdin.as_mut().unwrap();
-    writeln!(input, "{{\"op\":\"compact\"}}").unwrap();
-    input.flush().unwrap();
-    let pending_log = temp.0.join("run-0000000000000002.fdb");
-    let started = Instant::now();
-    while !pending_log.exists() {
-        assert!(
-            started.elapsed() < Duration::from_secs(5),
-            "compaction did not start"
-        );
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    child.kill().unwrap();
-    child.wait().unwrap();
-    assert!(!temp.0.join("generation-0000000000000003.ready").exists());
-    let db = Database::open(&temp.0).unwrap();
-    assert_eq!(db.stats().unwrap().documents, 8);
-    assert_eq!(db.stats().unwrap().sequence, 1);
-    assert_eq!(fs::read(source).unwrap(), original);
-    for id in 0..8 {
-        assert_eq!(
-            db.get(&doc(&id.to_string(), "").key)
-                .unwrap()
-                .unwrap()
-                .document
-                .text
-                .len(),
-            500_000
         );
     }
 }

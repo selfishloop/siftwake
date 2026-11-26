@@ -137,7 +137,7 @@ fn rewrite_preserves_barriers_pins_pending_delta_and_reused_postings() {
         db.wait_for_compaction().unwrap();
     }
     assert_eq!(db.sequence, sequence);
-    #[cfg(all(windows, feature = "bounded-engine"))]
+    #[cfg(windows)]
     {
         let rewritten = db
             .runs
@@ -243,16 +243,12 @@ fn cancellation_never_publishes_or_discards_acknowledged_revisions() {
     let t = Temp::new();
     let mut db = seed(&t);
     let generation = db.generation;
-    #[cfg(feature = "bounded-engine")]
     let block = test_jobs::pause(&t.0);
     assert!(db.start_revision_reclamation().unwrap());
-    #[cfg(feature = "bounded-engine")]
     block.wait_entered();
     db.job.as_ref().unwrap().cancel.as_ref().unwrap().cancel();
-    #[cfg(feature = "bounded-engine")]
     drop(block);
     let installed = db.wait_for_compaction().unwrap();
-    #[cfg(feature = "bounded-engine")]
     assert!(!installed);
     if !installed {
         assert_eq!(db.generation, generation);
@@ -266,10 +262,7 @@ fn cancellation_never_publishes_or_discards_acknowledged_revisions() {
             .starts_with("newrevision")
     );
     assert!(db.get(&doc("0020").key).unwrap().is_none());
-    #[cfg(feature = "bounded-engine")]
     db.commit([Ok(put(79, "aftercancel"))]).unwrap();
-    #[cfg(not(feature = "bounded-engine"))]
-    db.commit_owned(vec![put(79, "aftercancel")]).unwrap();
     db.check_integrity().unwrap();
     drop(db);
     assert!(

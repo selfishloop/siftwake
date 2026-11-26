@@ -76,9 +76,7 @@ fn every_check_mode_opens_the_same_data() {
         record_reads: true,
         ..with(Check::Deferred)
     });
-    if cfg!(feature = "bounded-engine") {
-        modes.push(with(Check::Sealed));
-    }
+    modes.push(with(Check::Sealed));
     for options in modes {
         let label = format!("{:?} record_reads={}", options.check, options.record_reads);
         let db = Database::open_with_options(&t.0, options).unwrap();
@@ -102,12 +100,7 @@ fn invalid_option_combinations_are_refused() {
             "record_reads with {check:?}"
         );
     }
-    let sealed = Database::open_with_options(&t.0, with(Check::Sealed));
-    if cfg!(feature = "bounded-engine") {
-        assert!(sealed.is_ok());
-    } else {
-        assert!(matches!(sealed, Err(Error::Invalid(_))));
-    }
+    assert!(Database::open_with_options(&t.0, with(Check::Sealed)).is_ok());
     let delta = Options {
         max_delta_keys: 0,
         ..Options::default()
@@ -119,20 +112,14 @@ fn invalid_option_combinations_are_refused() {
 }
 
 #[test]
-fn the_default_check_follows_the_build() {
-    let want = if cfg!(feature = "bounded-engine") {
-        Check::Sealed
-    } else {
-        Check::Strict
-    };
-    assert_eq!(Options::default().check, want);
+fn the_default_check_is_sealed() {
+    assert_eq!(Options::default().check, Check::Sealed);
     let o = Options::default();
     assert!(
         !o.record_reads && o.derived_indexes && o.revision_reclamation && !o.streamed_wal_layer
     );
 }
 
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn derived_indexes_off_at_open_writes_no_caches() {
     let t = Temp::new();
@@ -193,7 +180,6 @@ fn commit_takes_vectors_iterators_and_results() {
 
 /// The streamed path of `commit` and the owned path left in `diag` store
 /// the same documents.
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn streamed_and_owned_commits_store_the_same_documents() {
     use siftwake::diag::DiagnosticWrite;

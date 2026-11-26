@@ -322,7 +322,6 @@ pub(crate) fn exact_count(q: &Query) -> Query {
 }
 /// Test helper: `q` sorted by `field`.
 #[cfg(test)]
-#[cfg_attr(not(feature = "bounded-engine"), allow(dead_code))]
 pub(crate) fn sorted_by(q: &Query, field: &str, order: SortOrder) -> Query {
     let mut q = q.clone();
     q.sort = Sort::field(field, order);

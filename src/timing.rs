@@ -79,7 +79,6 @@ pub fn take() -> BTreeMap<&'static str, Counter> {
 }
 
 /// Add one call with an elapsed time measured elsewhere.
-#[cfg(feature = "bounded-engine")]
 pub(crate) fn add_us(name: &'static str, us: u64) {
     if disabled() {
         return;
@@ -104,7 +103,6 @@ pub(crate) fn count(name: &'static str, calls: usize) {
 
 /// Sparse samples of the existing per-document gram loop. These are wall time
 /// samples, not CPU attribution or an extrapolated whole-loop duration.
-#[cfg(feature = "bounded-engine")]
 #[derive(Default)]
 pub(crate) struct GramInsertWork {
     pub grams: u64,
@@ -117,7 +115,6 @@ pub(crate) struct GramInsertWork {
     pub missing: u64,
     pub append: u64,
 }
-#[cfg(feature = "bounded-engine")]
 impl Drop for GramInsertWork {
     fn drop(&mut self) {
         let mut values = counters().lock().expect("timing mutex poisoned");
@@ -143,7 +140,6 @@ impl Drop for GramInsertWork {
 }
 
 /// One aggregate publication per long-text extraction, never per scalar.
-#[cfg(feature = "bounded-engine")]
 #[derive(Default)]
 pub(crate) struct GramWork {
     pub windows: u64,
@@ -151,7 +147,6 @@ pub(crate) struct GramWork {
     pub distinct: u64,
     pub tree_probes: u64,
 }
-#[cfg(feature = "bounded-engine")]
 impl Drop for GramWork {
     fn drop(&mut self) {
         let mut values = counters().lock().expect("timing mutex poisoned");

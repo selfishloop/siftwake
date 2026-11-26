@@ -11,13 +11,9 @@ const LEAF: usize = 64;
 const FANOUT: usize = 32;
 const BUDGET: usize = 256 * 1024;
 const HEADER: u64 = 32;
-#[cfg(feature = "bounded-engine")]
 mod streaming;
-#[cfg(feature = "bounded-engine")]
 pub(super) use streaming::BuilderPages;
-#[cfg(feature = "bounded-engine")]
 pub(super) use streaming::existing as prepare_existing;
-#[cfg(feature = "bounded-engine")]
 pub(super) use streaming::prepare;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -845,14 +841,12 @@ fn decode_leaf(bytes: &[u8], local: usize) -> Result<Record> {
     Ok(record)
 }
 
-#[cfg(feature = "bounded-engine")]
 impl PagedRecords {
     /// Deleted-slot bitmap and last key, as a verified open rebuilt them.
     pub(super) fn seal_parts(&self) -> (&[u64], Option<&Key>) {
         (&self.deleted, self.last.as_ref())
     }
 }
-#[cfg(feature = "bounded-engine")]
 pub(super) use streaming::open_sealed;
 
 #[cfg(test)]
@@ -895,15 +889,10 @@ mod tests {
                     .unwrap();
             }
             let index = builder.finish().unwrap();
-            #[cfg(feature = "bounded-engine")]
             {
                 // Legacy codec tests require an independent resident reference.
                 drop(index);
                 DiskIndex::open_with_mode(&self.0.join("test.idx"), None, false).unwrap()
-            }
-            #[cfg(not(feature = "bounded-engine"))]
-            {
-                index
             }
         }
     }

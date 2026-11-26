@@ -10,7 +10,6 @@ fn corrupt(message: &str) -> Error {
 
 use crate::json_stream::Input;
 
-#[cfg(feature = "bounded-engine")]
 fn is_compact(file: &File) -> Result<bool> {
     let mut magic = [0; 8];
     read_at(file, 0, &mut magic)?;
@@ -25,7 +24,6 @@ pub(super) struct Parsed {
     pub pages: Vec<super::term_pages::Fence>,
     pub collections: Vec<(String, String)>,
     pub bloom: super::term_pages::Bloom,
-    #[cfg(feature = "bounded-engine")]
     pub universal: super::covering::Universal,
     pub live: usize,
     pub entries: u64,
@@ -40,7 +38,6 @@ pub(super) fn empty() -> Parsed {
         pages: Vec::new(),
         collections: Vec::new(),
         bloom: super::term_pages::Bloom::default(),
-        #[cfg(feature = "bounded-engine")]
         universal: super::covering::Universal::default(),
         live: 0,
         entries: 0,
@@ -48,7 +45,6 @@ pub(super) fn empty() -> Parsed {
 }
 
 pub(super) fn read(file: &mut File, offset: u64, len: u64, sequence: u64) -> Result<Parsed> {
-    #[cfg(feature = "bounded-engine")]
     if is_compact(file)? {
         return super::compact::read(file, offset, len, sequence, pack);
     }
@@ -86,7 +82,6 @@ pub(super) fn pack(r: &Record, parsed: &mut Parsed) -> Result<()> {
     });
     Ok(())
 }
-#[cfg(feature = "bounded-engine")]
 pub(super) fn read_with(
     file: &mut File,
     offset: u64,
@@ -94,7 +89,6 @@ pub(super) fn read_with(
     sequence: u64,
     mut accept: impl FnMut(&Record) -> Result<()>,
 ) -> Result<Parsed> {
-    #[cfg(feature = "bounded-engine")]
     if is_compact(file)? {
         return super::compact::read(file, offset, len, sequence, |r, _| accept(r));
     }
@@ -193,7 +187,6 @@ fn parse_entries(
                         parsed.entries += posting.count as u64;
                         // Reversed legacy field order keeps the ordinary scan:
                         // its live count is not known yet, so no proof is made.
-                        #[cfg(feature = "bounded-engine")]
                         if records_seen {
                             parsed.universal.observe(&term, posting.count, parsed.live);
                         }
@@ -259,7 +252,6 @@ fn parse_entries(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(feature = "bounded-engine")]
     #[test]
     fn universal_gram_uses_live_count_and_reversed_order_falls_back() {
         let directory = Directory {

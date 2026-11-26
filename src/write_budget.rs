@@ -85,14 +85,12 @@ impl Drop for Lease<'_> {
 static POOL: Pool = Pool::new(256 * 1024);
 // One admission pool for streamed input and builder/maintenance workspaces.
 // Reservations are conservative workspace allowances, never process RSS.
-#[cfg(feature = "bounded-engine")]
 // 16 MiB plus 4 MiB so one maintenance builder can run beside a streamed
 // commit (14 MiB) at its reduced 4 MiB allowance.
 static WORKING_POOL: Pool = Pool::with_baseline(20 * 1024 * 1024, 2 * 1024 * 1024);
 /// A foreground builder outside a streamed commit prefers 8 MiB and runs
 /// with 4 MiB. A background (merge/revision/prefix) builder takes only 4 MiB,
 /// so a streamed commit arriving later never waits for it to finish.
-#[cfg(feature = "bounded-engine")]
 fn reserve_builder() -> Result<Lease<'static>> {
     let preferred = if crate::engine::in_background_lane() {
         4 * 1024 * 1024
@@ -101,19 +99,15 @@ fn reserve_builder() -> Result<Lease<'static>> {
     };
     WORKING_POOL.reserve(preferred, 4 * 1024 * 1024)
 }
-#[cfg(feature = "bounded-engine")]
 pub(crate) fn reserve_working(bytes: usize) -> Result<Lease<'static>> {
     WORKING_POOL.reserve(bytes, bytes)
 }
-#[cfg(feature = "bounded-engine")]
 thread_local! { static STREAM_WORKSPACE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-#[cfg(feature = "bounded-engine")]
 pub(crate) struct WorkingScope {
     _lease: Option<Lease<'static>>,
     owns_thread: bool,
     _thread_bound: std::marker::PhantomData<std::rc::Rc<()>>,
 }
-#[cfg(feature = "bounded-engine")]
 impl WorkingScope {
     pub(crate) fn streamed() -> Result<Self> {
         if STREAM_WORKSPACE.with(std::cell::Cell::get) {
@@ -148,7 +142,6 @@ impl WorkingScope {
         })
     }
 }
-#[cfg(feature = "bounded-engine")]
 impl Drop for WorkingScope {
     fn drop(&mut self) {
         if self.owns_thread {
@@ -156,7 +149,6 @@ impl Drop for WorkingScope {
         }
     }
 }
-#[cfg(feature = "bounded-engine")]
 pub(crate) fn builder_working() -> Result<Option<Lease<'static>>> {
     // The streamed scope already allows 6 MiB intake/index plus 8 MiB builder.
     // Nested builders consume that allowance instead of reserving it twice.
@@ -166,17 +158,13 @@ pub(crate) fn builder_working() -> Result<Option<Lease<'static>>> {
         reserve_builder().map(Some)
     }
 }
-#[cfg(feature = "bounded-engine")]
 pub fn working_snapshot() -> Snapshot {
     pool_snapshot(&WORKING_POOL)
 }
-#[cfg(feature = "bounded-engine")]
 static POSTING_POOL: Pool = Pool::new(2 * 1024 * 1024);
-#[cfg(feature = "bounded-engine")]
 pub(crate) fn reserve_postings() -> Result<Lease<'static>> {
     POSTING_POOL.reserve(1024 * 1024, 256 * 1024)
 }
-#[cfg(feature = "bounded-engine")]
 pub fn posting_snapshot() -> Snapshot {
     pool_snapshot(&POSTING_POOL)
 }

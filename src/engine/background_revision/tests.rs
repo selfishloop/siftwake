@@ -48,10 +48,7 @@ fn default_write_schedules_revision_and_never_joins_a_paused_worker() {
     assert!(db.revision_reclamation_running());
     let (send, receive) = std::sync::mpsc::channel();
     let writer = std::thread::spawn(move || {
-        #[cfg(feature = "bounded-engine")]
         let result = db.commit((200..329).map(|id| Ok(put(id, "appended"))));
-        #[cfg(not(feature = "bounded-engine"))]
-        let result = db.commit_owned(vec![put(200, "appended")]);
         send.send(result).unwrap();
         db
     });

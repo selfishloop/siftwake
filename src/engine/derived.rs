@@ -27,7 +27,6 @@ const DRAIN_WORKERS: usize = 4;
 
 /// Caches a build should leave behind besides the word dictionary.
 #[derive(Clone, Default)]
-#[cfg_attr(not(feature = "bounded-engine"), allow(dead_code))]
 struct Wanted {
     /// The mtime order: `mtime` is in `Options::sorted_fields`.
     order: bool,
@@ -46,16 +45,11 @@ fn build(
     let words = source.path(&dir, crate::segment::words::SUFFIX);
     let need_words = index.word_bytes().is_none()
         && crate::segment::words::WordIndex::load(&words, binding).is_err();
-    #[cfg(feature = "bounded-engine")]
     let order = source.path(&dir, crate::segment::order::SUFFIX);
-    #[cfg(feature = "bounded-engine")]
     let need_order = wanted.order
         && index.order_bytes().is_none()
         && crate::segment::order::OrderIndex::load(&order, binding).is_err();
-    #[cfg(not(feature = "bounded-engine"))]
-    let need_order = false;
     // Field caches missing on disk, with their paths.
-    #[cfg(feature = "bounded-engine")]
     let fields: Vec<(String, PathBuf)> = wanted
         .fields
         .iter()
@@ -70,25 +64,17 @@ fn build(
                 .is_err()
         })
         .collect();
-    #[cfg(not(feature = "bounded-engine"))]
-    let fields: Vec<(String, PathBuf)> = {
-        let _ = wanted;
-        Vec::new()
-    };
     #[cfg(feature = "diagnostic-timing")]
     let build_span = crate::timing::span("derived.build_caches");
     if need_words {
         // One read of every document feeds every cache.
         let collect = need_order || !fields.is_empty();
         let slots = if collect { index.len() } else { 0 };
-        #[cfg_attr(not(feature = "bounded-engine"), allow(unused_mut))]
         let mut mtime = vec![i64::MIN; if need_order { slots } else { 0 }];
-        #[cfg_attr(not(feature = "bounded-engine"), allow(unused_mut))]
         let mut values = vec![vec![i64::MIN; slots]; fields.len()];
         let mut live = Vec::new();
         crate::segment::words_build::build(&index, &words, binding, budget, |id, stored| {
             if collect {
-                #[cfg(feature = "bounded-engine")]
                 {
                     if need_order {
                         mtime[id as usize] =
@@ -103,7 +89,6 @@ fn build(
             }
             let _ = stored;
         })?;
-        #[cfg(feature = "bounded-engine")]
         {
             if need_order {
                 crate::segment::order::write(&order, binding, mtime, live.clone())?;
@@ -112,10 +97,7 @@ fn build(
                 crate::segment::order::write_field(path, binding, field, values, live.clone())?;
             }
         }
-        #[cfg(not(feature = "bounded-engine"))]
-        let _ = (mtime, values, live);
     } else {
-        #[cfg(feature = "bounded-engine")]
         {
             if need_order {
                 index.build_order(&order, binding)?;
@@ -138,12 +120,7 @@ fn build(
     // a seal (maintain_idle writes them first) this skips the strict pass.
     #[cfg(feature = "diagnostic-timing")]
     let _reopen = crate::timing::span("derived.reopen");
-    #[cfg(feature = "bounded-engine")]
-    {
-        open_source_sealed(&dir, source)
-    }
-    #[cfg(not(feature = "bounded-engine"))]
-    open_source_policy(&dir, source, false, false)
+    open_source_sealed(&dir, source)
 }
 
 impl Database {
@@ -155,7 +132,6 @@ impl Database {
 
     /// Order caches of the fields in `Options::sorted_fields`.
     fn wanted(&self) -> Wanted {
-        #[cfg(feature = "bounded-engine")]
         {
             Wanted {
                 order: self.sorted_fields.iter().any(|f| f == "mtime"),
@@ -167,8 +143,6 @@ impl Database {
                     .collect(),
             }
         }
-        #[cfg(not(feature = "bounded-engine"))]
-        Wanted::default()
     }
 
     /// The run lacks a derived cache that `wanted` asks for.
@@ -176,7 +150,6 @@ impl Database {
         if run.source.kind != Kind::Run || run.deferred.is_some() {
             return false;
         }
-        #[cfg(feature = "bounded-engine")]
         {
             if wanted.order && run.index.order_bytes().is_none() {
                 return true;
@@ -309,7 +282,7 @@ impl Database {
     }
 }
 
-#[cfg(all(test, feature = "bounded-engine"))]
+#[cfg(test)]
 mod tests {
     use crate::{Database, Document, Guard, Key, Mutation, Query};
     use std::collections::BTreeMap;

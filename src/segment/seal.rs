@@ -304,11 +304,8 @@ impl DiskIndex {
         let universal =
             covering::Universal::from_seal(sealed.body.universal, sealed.body.universal_bytes);
         Ok(Self {
-            #[cfg(feature = "bounded-engine")]
             words: None,
-            #[cfg(feature = "bounded-engine")]
             order: None,
-            #[cfg(feature = "bounded-engine")]
             sorted: Default::default(),
             compact_directory,
             packed,

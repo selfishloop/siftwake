@@ -4,7 +4,8 @@
 - Adım 1 yapıldı: 5 deney bayrağı, 18 eski bayrak adı ve `rkyv` bağımlılığı silindi (3.005 satır). Varsayılan motorun makine kodu aynı.
 - Adım 2 yapıldı: 22 eski örnek ve 259 eski betik silindi (24.175 satır).
 - Adım 3 yapıldı: 18 yapı taşı bayrağı `bounded-engine`e katlandı; Cargo bayrakları 22 → 3, test profilleri 5 → 3.
-- Sırada: referans motor; tanı bayrakları; `diag` sadeleştirmesi.
+- Adım 4 yapıldı: referans motor silindi (2.003 satır); test profilleri 3 → 2 (varsayılan, C ABI). Kesilme ve süreç sonlandırma testleri geçti.
+- Sırada: tanı bayrakları; `diag` sadeleştirmesi.
 
 25 Kasım — **Uygulandı ve ölçüldü: `Prefix` ve `Word` terimleri sözlükten.**
 - Disk biçimi aynı. İki harfli terimler ve noktalamadan sonra başlayan

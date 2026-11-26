@@ -11,42 +11,26 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) mod block_check;
-#[cfg(feature = "bounded-engine")]
 mod checked_page;
 mod checksum;
-#[cfg(feature = "bounded-engine")]
 mod compact;
-#[cfg(feature = "bounded-engine")]
 mod covering;
-#[cfg(feature = "bounded-engine")]
 pub(crate) mod first;
-#[cfg(feature = "bounded-engine")]
 #[allow(dead_code)]
 pub(crate) mod packed_postings;
 mod posting_pages;
-#[cfg(feature = "bounded-engine")]
 mod short_ascii;
-#[cfg(feature = "bounded-engine")]
 pub(crate) use checked_page::CheckedPage;
-#[cfg(feature = "bounded-engine")]
 pub(crate) use covering::SourceLease;
-#[cfg(feature = "bounded-engine")]
 pub(crate) mod order;
-#[cfg(feature = "bounded-engine")]
 mod posting_spool;
-#[cfg(feature = "bounded-engine")]
 pub(crate) mod seal;
-#[cfg(feature = "bounded-engine")]
 mod term_pages;
-#[cfg(feature = "bounded-engine")]
 pub(crate) mod words;
-#[cfg(feature = "bounded-engine")]
 pub(crate) mod words_build;
-#[cfg(feature = "bounded-engine")]
 pub use words::WordBuildStats;
 
 /// Per-run outcome of the word dictionary for one query.
-#[cfg(feature = "bounded-engine")]
 pub(crate) struct WordFilter {
     /// Terms answered exactly by the dictionary; same order as query terms.
     pub covered: Vec<bool>,
@@ -56,11 +40,9 @@ pub(crate) struct WordFilter {
     pub slots: Vec<u32>,
 }
 
-#[cfg(feature = "bounded-engine")]
 /// Per query term: candidate dictionary tokens, or `None` for the trigram path.
 type WordPlans = Vec<Option<words::Plan>>;
 
-#[cfg(feature = "bounded-engine")]
 impl DiskIndex {
     /// Must run before the index is placed in an `Arc`.
     pub(crate) fn set_words(&mut self, words: words::WordIndex) {
@@ -204,7 +186,6 @@ impl DiskIndex {
         }))
     }
 }
-#[cfg(feature = "bounded-engine")]
 impl DiskIndex {
     /// Must run before the index is placed in an `Arc`. A cache that does
     /// not list exactly this run's live slots is ignored.
@@ -261,37 +242,16 @@ impl DiskIndex {
     }
 }
 
-#[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+#[cfg(feature = "diagnostic-timing")]
 pub(crate) fn term_cache_diagnostics() -> serde_json::Value {
     term_pages::isolated::diagnostics()
 }
-#[cfg(feature = "bounded-engine")]
 type PostingOutput = posting_spool::Postings;
-#[cfg(not(feature = "bounded-engine"))]
-type PostingOutput = Vec<(Term, Posting)>;
-#[cfg(feature = "bounded-engine")]
 fn posting_output(stem: &Path) -> Result<PostingOutput> {
-    #[cfg(feature = "bounded-engine")]
-    {
-        PostingOutput::new(stem)
-    }
-    #[cfg(not(feature = "bounded-engine"))]
-    {
-        let _ = stem;
-        Ok(Vec::new())
-    }
+    PostingOutput::new(stem)
 }
-#[cfg(feature = "bounded-engine")]
 fn push_posting(output: &mut PostingOutput, term: Term, posting: Posting) -> Result<()> {
-    #[cfg(feature = "bounded-engine")]
-    {
-        output.push(term, posting)
-    }
-    #[cfg(not(feature = "bounded-engine"))]
-    {
-        output.push((term, posting));
-        Ok(())
-    }
+    output.push(term, posting)
 }
 
 const MAGIC: &[u8; 8] = b"FDBSEG04";
@@ -305,26 +265,16 @@ const MAX_DIRECTORY: u64 = 256 * 1024 * 1024;
 struct QueryTextScratch {
     /// The query's term matching; `None` is `Match::Substring`.
     matching: Option<crate::Match>,
-    #[cfg(feature = "bounded-engine")]
     reuse_crc: bool,
     payload: Vec<u8>,
-    #[cfg(feature = "bounded-engine")]
     record_cursor: paged::TextCursor,
-    #[cfg(feature = "bounded-engine")]
     read_window_enabled: bool,
-    #[cfg(feature = "bounded-engine")]
     read_base: u64,
-    #[cfg(feature = "bounded-engine")]
     read_len: usize,
-    #[cfg(feature = "bounded-engine")]
     window_used: usize,
-    #[cfg(feature = "bounded-engine")]
     window_prefetched: bool,
-    #[cfg(feature = "bounded-engine")]
     read_limit: Option<u64>,
-    #[cfg(feature = "bounded-engine")]
     previous_end: Option<u64>,
-    #[cfg(feature = "bounded-engine")]
     adjacent: u8,
     #[cfg(feature = "diagnostic-timing")]
     reads: crate::timing::PayloadReads,
@@ -332,14 +282,11 @@ struct QueryTextScratch {
     text: String,
     window: String,
     found: Vec<bool>,
-    #[cfg(feature = "bounded-engine")]
     raw_probes: u8,
-    #[cfg(feature = "bounded-engine")]
     raw_hits: u8,
 }
 impl QueryTextScratch {
     fn crc_matches(&self, bytes: &[u8], expected: u32) -> bool {
-        #[cfg(feature = "bounded-engine")]
         if self.reuse_crc {
             #[cfg(feature = "diagnostic-timing")]
             crate::timing::count("query.payload_crc_reused", 1);
@@ -457,7 +404,6 @@ impl QueryTextScratch {
         if terms.iter().all(|term| self.title.contains(term)) {
             return true;
         }
-        #[cfg(feature = "bounded-engine")]
         if terms.iter().all(|term| short_ascii::eligible(term)) {
             #[cfg(feature = "diagnostic-timing")]
             let _scan = crate::timing::span("query.scan.raw_short");
@@ -465,7 +411,6 @@ impl QueryTextScratch {
                 .iter()
                 .all(|term| self.title.contains(term) || short_ascii::contains(text, term));
         }
-        #[cfg(feature = "bounded-engine")]
         if self.raw_probes < 8
             && text.len() > 1024
             && terms.iter().all(|term| {
@@ -539,11 +484,7 @@ impl QueryTextScratch {
         while first < text.len() {
             // Preserve the small first probe for early matches. Once it fails,
             // amortize folding/window maintenance over larger bounded blocks.
-            let step = if cfg!(feature = "bounded-engine") && first != 0 {
-                4096
-            } else {
-                1024
-            };
+            let step = if first != 0 { 4096 } else { 1024 };
             let mut end = (first + step).min(text.len());
             while !text.is_char_boundary(end) {
                 end += 1;
@@ -600,7 +541,6 @@ fn window_match(window: &str, term: &str, mode: crate::Match, first: bool, last:
 // Positive-only, allocation-free ASCII spellings. General mixed-case and
 // Unicode spellings still use the canonical fold verifier. Cap only the
 // speculative stack buffer, never the accepted query/document size.
-#[cfg(feature = "bounded-engine")]
 fn ascii_case_proven(text: &str, term: &str) -> bool {
     let mut end = text.len().min(64 * 1024);
     while !text.is_char_boundary(end) {
@@ -626,7 +566,6 @@ fn ascii_case_proven(text: &str, term: &str) -> bool {
 #[cfg(test)]
 mod query_scratch_tests {
     use super::*;
-    #[cfg(feature = "bounded-engine")]
     #[test]
     fn speculative_scan_budget_never_limits_match_semantics() {
         let mut scratch = QueryTextScratch::default();
@@ -663,7 +602,6 @@ mod query_scratch_tests {
             }
         }
     }
-    #[cfg(feature = "bounded-engine")]
     #[test]
     fn ascii_proof_and_unicode_fallback_match_folded_contains() {
         let mut scratch = QueryTextScratch::default();
@@ -805,28 +743,20 @@ mod query_scratch_tests {
         assert!(scratch.matches(&doc, &[], &mut cache, &mut bytes));
     }
 }
-#[cfg(all(test, feature = "bounded-engine"))]
+#[cfg(test)]
 mod grouped_tests;
-#[cfg(feature = "bounded-engine")]
 mod paged;
-#[cfg(feature = "bounded-engine")]
 pub(crate) use paged::KeyCursor;
-#[cfg(feature = "bounded-engine")]
 mod record_spool;
-#[cfg(feature = "bounded-engine")]
 mod reuse;
-#[cfg(feature = "bounded-engine")]
 mod streaming;
-#[cfg(all(test, feature = "bounded-engine"))]
+#[cfg(test)]
 mod window_tests;
 static TEMP: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(feature = "bounded-engine")]
 const READ_WINDOW: usize = 64 * 1024;
-#[cfg(feature = "bounded-engine")]
 const READ_GAP: u64 = 4096;
 
-#[cfg(feature = "bounded-engine")]
 #[derive(Default, Debug)]
 pub(crate) struct BatchReadStats {
     pub requests: usize,
@@ -933,14 +863,13 @@ impl Posting {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg(any(not(feature = "bounded-engine"), test))]
+#[cfg(test)]
 struct Directory {
     records: Vec<Record>,
     postings: Vec<(Term, Posting)>,
 }
 
 pub(crate) struct Builder {
-    #[cfg(feature = "bounded-engine")]
     source_references: bool,
     /// Writes SEG06 packed postings (source-referencing layout only).
     packed: bool,
@@ -949,18 +878,12 @@ pub(crate) struct Builder {
     writer: Option<BufWriter<File>>,
     offset: u64,
     sequence: u64,
-    #[cfg(not(feature = "bounded-engine"))]
-    records: Vec<Record>,
-    #[cfg(feature = "bounded-engine")]
     records: record_spool::Records,
     postings: crate::spill::Spills,
     body_cache: crate::index::BodyCache,
     // Leases are last: release reservations after owned buffers and spill files.
-    #[cfg(feature = "bounded-engine")]
     _write_lease: crate::write_budget::Lease<'static>,
-    #[cfg(feature = "bounded-engine")]
     _posting_lease: crate::write_budget::Lease<'static>,
-    #[cfg(feature = "bounded-engine")]
     _working_lease: Option<crate::write_budget::Lease<'static>>,
 }
 
@@ -971,14 +894,7 @@ impl Builder {
         checkpoint_end: u64,
         checkpoint_crc: u32,
     ) -> Result<Self> {
-        Self::new_layout(
-            target,
-            sequence,
-            checkpoint_end,
-            checkpoint_crc,
-            #[cfg(feature = "bounded-engine")]
-            false,
-        )
+        Self::new_layout(target, sequence, checkpoint_end, checkpoint_crc, false)
     }
 
     fn new_layout(
@@ -986,15 +902,12 @@ impl Builder {
         sequence: u64,
         checkpoint_end: u64,
         checkpoint_crc: u32,
-        #[cfg(feature = "bounded-engine")] source_references: bool,
+        source_references: bool,
     ) -> Result<Self> {
         // Acquire posting quota before I/O quota: waiters must not hold all I/O
         // reservations while active builders need I/O to finish and release.
-        #[cfg(feature = "bounded-engine")]
         let working_lease = crate::write_budget::builder_working()?;
-        #[cfg(feature = "bounded-engine")]
         let posting_lease = crate::write_budget::reserve_postings()?;
-        #[cfg(feature = "bounded-engine")]
         let write_lease = crate::write_budget::reserve(16 * 1024, 16 * 1024)?;
         let temporary = target.with_extension(format!(
             "build-{}-{}-{}",
@@ -1011,11 +924,7 @@ impl Builder {
             .create_new(true)
             .open(&temporary)?;
         let mut writer = BufWriter::with_capacity(8 * 1024, file);
-        #[cfg(feature = "bounded-engine")]
-        let packed = source_references && cfg!(feature = "bounded-engine");
-        #[cfg(not(feature = "bounded-engine"))]
-        let packed = false;
-        #[cfg(feature = "bounded-engine")]
+        let packed = source_references;
         let magic = if packed {
             compact::PACKED_MAGIC
         } else if source_references {
@@ -1023,81 +932,46 @@ impl Builder {
         } else {
             MAGIC
         };
-        #[cfg(not(feature = "bounded-engine"))]
-        let magic = MAGIC;
         writer.write_all(magic)?;
         writer.write_all(&sequence.to_le_bytes())?;
         writer.write_all(&checkpoint_end.to_le_bytes())?;
         writer.write_all(&checkpoint_crc.to_le_bytes())?;
         Ok(Self {
-            #[cfg(feature = "bounded-engine")]
             source_references,
             packed,
-            #[cfg(feature = "bounded-engine")]
             _write_lease: write_lease,
-            #[cfg(feature = "bounded-engine")]
             postings: crate::spill::Spills::new(temporary.clone(), posting_lease.bytes),
-            #[cfg(not(feature = "bounded-engine"))]
-            postings: crate::spill::Spills::new(temporary.clone(), 4 * 1024 * 1024),
-            #[cfg(feature = "bounded-engine")]
             _posting_lease: posting_lease,
-            #[cfg(feature = "bounded-engine")]
             _working_lease: working_lease,
-            #[cfg(feature = "bounded-engine")]
             records: record_spool::Records::new(&temporary)?,
             temporary,
             target: target.into(),
             writer: Some(writer),
             offset: HEADER_SIZE,
             sequence,
-            #[cfg(not(feature = "bounded-engine"))]
-            records: vec![],
             body_cache: crate::index::BodyCache::default(),
         })
     }
 
     fn record_count(&self) -> usize {
-        #[cfg(feature = "bounded-engine")]
-        {
-            self.records.count
-        }
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            self.records.len()
-        }
+        self.records.count
     }
     fn last_record_key(&self) -> Option<&Key> {
-        #[cfg(feature = "bounded-engine")]
-        {
-            self.records.last.as_ref()
-        }
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            self.records.last().map(|r| &r.key)
-        }
+        self.records.last.as_ref()
     }
     fn push_record(&mut self, record: Record) -> Result<()> {
-        #[cfg(feature = "bounded-engine")]
-        {
-            self.records.push(record)
-        }
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            self.records.push(record);
-            Ok(())
-        }
+        self.records.push(record)
     }
     pub fn add(&mut self, stored: &StoredDocument) -> Result<()> {
         self.add_document(stored, true)
     }
 
-    #[cfg(all(feature = "bounded-engine", any(not(feature = "bounded-engine"), test)))]
+    #[cfg(test)]
     pub(crate) fn add_reused(&mut self, stored: &StoredDocument) -> Result<()> {
         self.add_document(stored, false)
     }
 
     fn add_document(&mut self, stored: &StoredDocument, index_terms: bool) -> Result<()> {
-        #[cfg(feature = "bounded-engine")]
         if self.source_references {
             return Err(Error::Invalid(
                 "source reference requires a validated entry".into(),
@@ -1158,14 +1032,11 @@ impl Builder {
         if self.last_record_key().is_some_and(|last| last >= key) {
             return Err(Error::Corrupt("unordered tombstone key".into()));
         }
-        #[cfg(feature = "bounded-engine")]
         let offset = if self.source_references {
             0
         } else {
             self.offset
         };
-        #[cfg(not(feature = "bounded-engine"))]
-        let offset = self.offset;
         self.push_record(Record {
             key: key.clone(),
             offset,
@@ -1183,14 +1054,6 @@ impl Builder {
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("builder.finish");
         let writer = self.writer.as_mut().unwrap();
-        #[cfg(not(feature = "bounded-engine"))]
-        let postings: Vec<_> = self
-            .postings
-            .merge(writer, &mut self.offset)?
-            .into_iter()
-            .map(|(term, offset, count)| (term, Posting::raw(offset, count)))
-            .collect();
-        #[cfg(feature = "bounded-engine")]
         let postings = {
             let mut postings = posting_output(&self.temporary)?;
             self.postings.merge_with(
@@ -1214,15 +1077,11 @@ impl Builder {
         self.finish_directory(postings)
     }
 
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn finish_reused(mut self, inputs: &[(&DiskIndex, &[u32])]) -> Result<DiskIndex> {
         #[cfg(feature = "diagnostic-timing")]
         let posting_stage = crate::timing::maintenance::span("posting_remap_write");
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("builder.finish_reused");
-        #[cfg(not(feature = "bounded-engine"))]
-        let postings = reuse::merge(inputs, self.writer.as_mut().unwrap(), &mut self.offset)?;
-        #[cfg(feature = "bounded-engine")]
         let postings = {
             let mut postings = posting_output(&self.temporary)?;
             reuse::merge_with(
@@ -1239,7 +1098,6 @@ impl Builder {
         self.finish_directory(postings)
     }
 
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn finish_delta(
         mut self,
         index: &crate::index::Index,
@@ -1250,15 +1108,11 @@ impl Builder {
         if records.len() != self.record_count() {
             return Err(Error::Corrupt("delta checkpoint record count".into()));
         }
-        #[cfg(feature = "bounded-engine")]
         let remap = index.checkpoint_ids(records)?;
         let mut postings = posting_output(&self.temporary)?;
         let mut previous: Option<Term> = None;
         index.visit_terms(|term, posting| {
-            #[cfg(feature = "bounded-engine")]
             let ids = remap.disk_ids(posting)?;
-            #[cfg(not(feature = "bounded-engine"))]
-            let ids = index.disk_ids(posting, records)?;
             let count = u32::try_from(ids.len())
                 .map_err(|_| Error::Invalid("delta posting too large".into()))?;
             if count == 0 {
@@ -1274,9 +1128,7 @@ impl Builder {
                 return Err(Error::Corrupt("delta checkpoint dictionary order".into()));
             }
             let start = self.offset;
-            #[cfg_attr(not(feature = "bounded-engine"), allow(unused_mut))]
             let mut posting = Posting::raw(start, count);
-            #[cfg(feature = "bounded-engine")]
             if self.packed {
                 let writer = self.writer.as_mut().unwrap();
                 let mut encoder = packed_postings::Encoder::default();
@@ -1312,23 +1164,14 @@ impl Builder {
         let _index_stage = crate::timing::maintenance::span("index_rewrite_open");
         #[cfg(feature = "diagnostic-timing")]
         let _directory = crate::timing::span("builder.finish_directory");
-        #[cfg(feature = "bounded-engine")]
         let mut postings = postings;
         let writer = self.writer.as_mut().unwrap();
         let directory_offset = self.offset;
-        #[cfg(not(feature = "bounded-engine"))]
-        let directory = Directory {
-            records: std::mem::take(&mut self.records),
-            postings,
-        };
         let mut sink = crate::bounded::Sink::new(&mut *writer, MAX_DIRECTORY as usize);
         // MET04 pages from the same record stream; on any failure the first
         // open derives them as before.
-        #[cfg(feature = "bounded-engine")]
         let mut pages = paged::BuilderPages::new(&self.target).ok();
-        #[cfg(feature = "bounded-engine")]
         let mut pages_failed = false;
-        #[cfg(feature = "bounded-engine")]
         let mut feed = |record: &Record| -> Result<()> {
             if let Some(p) = pages.as_mut()
                 && !pages_failed
@@ -1338,15 +1181,7 @@ impl Builder {
             }
             Ok(())
         };
-        #[cfg(not(feature = "bounded-engine"))]
-        let mut feed = |_: &Record| -> Result<()> { Ok(()) };
-        #[cfg(not(feature = "bounded-engine"))]
-        let _ = &mut feed;
-        #[cfg(not(feature = "bounded-engine"))]
-        let encoded = serde_json::to_writer(&mut sink, &directory).map_err(Error::from);
-        #[cfg(feature = "bounded-engine")]
         let encoded: Result<()> = (|| {
-            #[cfg(feature = "bounded-engine")]
             if self.source_references {
                 compact::write_directory_header(
                     &mut sink,
@@ -1361,9 +1196,6 @@ impl Builder {
             sink.write_all(b"{\"records\":")?;
             self.records.write_json_with(&mut sink, Some(&mut feed))?;
             sink.write_all(b",\"postings\":")?;
-            #[cfg(not(feature = "bounded-engine"))]
-            serde_json::to_writer(&mut sink, &postings)?;
-            #[cfg(feature = "bounded-engine")]
             postings.write_json(&mut sink)?;
             sink.write_all(b"}")?;
             Ok(())
@@ -1376,9 +1208,6 @@ impl Builder {
         }
         encoded?;
         let directory_len = sink.written as u64;
-        #[cfg(not(feature = "bounded-engine"))]
-        drop(directory);
-        #[cfg(feature = "bounded-engine")]
         drop(postings);
         writer.flush()?;
         let end = directory_offset + directory_len;
@@ -1389,14 +1218,11 @@ impl Builder {
         };
         // prefix_crc changed the file position; flush already completed above.
         writer.get_mut().seek(SeekFrom::Start(end))?;
-        #[cfg(feature = "bounded-engine")]
         let footer_magic = if self.source_references {
             compact::footer(self.packed)
         } else {
             FOOTER
         };
-        #[cfg(not(feature = "bounded-engine"))]
-        let footer_magic = FOOTER;
         let mut footer = footer_magic.to_vec();
         footer.extend_from_slice(&directory_offset.to_le_bytes());
         footer.extend_from_slice(&directory_len.to_le_bytes());
@@ -1404,7 +1230,6 @@ impl Builder {
         footer.extend_from_slice(&crc(&footer).to_le_bytes());
         writer.write_all(&footer)?;
         writer.flush()?;
-        #[cfg(feature = "bounded-engine")]
         if let Some(p) = pages.take().filter(|_| !pages_failed) {
             // Same binding the first open checks: size, full footer CRC, sequence.
             let _ = p.finish((end + FOOTER_SIZE, crc(&footer), self.sequence));
@@ -1417,16 +1242,16 @@ impl Builder {
             writer.get_ref().sync_all()?;
         }
         self.writer.take();
-        #[cfg(all(feature = "bounded-engine", test))]
+        #[cfg(test)]
         compact::builder_stage("prepared");
         let index = DiskIndex::open(&self.temporary, None)?;
         if self.target.exists() {
             std::fs::remove_file(&self.target)?;
         }
-        #[cfg(all(feature = "bounded-engine", test))]
+        #[cfg(test)]
         compact::builder_stage("unlinked");
         std::fs::rename(&self.temporary, &self.target)?;
-        #[cfg(all(feature = "bounded-engine", test))]
+        #[cfg(test)]
         compact::builder_stage("published");
         Ok(index)
     }
@@ -1454,37 +1279,27 @@ struct PackedRecord {
 pub(crate) struct DiskIndex {
     /// Attached only before the index is shared, so every query on a handle
     /// sees one fixed choice for candidate generation and verification.
-    #[cfg(feature = "bounded-engine")]
     words: Option<words::WordIndex>,
-    #[cfg(feature = "bounded-engine")]
     order: Option<order::OrderIndex>,
     /// SWSRT001 caches by field, loaded on first use: None when absent or
     /// unusable. The index is immutable, so a loaded cache stays valid.
-    #[cfg(feature = "bounded-engine")]
     sorted: std::sync::Mutex<
         std::collections::BTreeMap<String, Option<std::sync::Arc<order::OrderIndex>>>,
     >,
-    #[cfg(feature = "bounded-engine")]
     compact_directory: bool,
     /// SEG06: postings are packed (`packed_postings`), not raw u32.
-    #[cfg(feature = "bounded-engine")]
     packed: bool,
-    #[cfg(feature = "bounded-engine")]
     source_references: bool,
-    #[cfg(feature = "bounded-engine")]
     payload_source: Option<File>,
-    #[cfg(feature = "bounded-engine")]
     covering: covering::Covering,
     file: File,
     verification: Option<block_check::Checks>,
     binary_payload: bool,
-    #[cfg(feature = "bounded-engine")]
     paged: Option<paged::PagedRecords>,
     records: Vec<PackedRecord>,
     groups: Vec<(String, String)>,
     ids: String,
     postings: BTreeMap<Term, Posting>,
-    #[cfg(feature = "bounded-engine")]
     term_pages: Option<term_pages::Pages>,
     pub sequence: u64,
     pub bytes: u64,
@@ -1501,7 +1316,6 @@ enum PostingIds {
         bytes: Vec<u8>,
         at: usize,
     },
-    #[cfg(feature = "bounded-engine")]
     Packed(packed_postings::Stream),
 }
 impl PostingIds {
@@ -1532,7 +1346,6 @@ impl PostingIds {
                 *previous = Some(id);
                 Ok(Some(id))
             }
-            #[cfg(feature = "bounded-engine")]
             Self::Packed(stream) => {
                 let limit = u32::try_from(index.len()).unwrap_or(u32::MAX);
                 stream.next(|at, out| index.read_at(at, out), limit)
@@ -1583,20 +1396,13 @@ type KeyParts<'a> = (&'a str, &'a str, &'a str);
 impl DiskIndex {
     #[cfg(feature = "diagnostic-timing")]
     pub(crate) fn diagnostic_term_owner(&self) -> Option<u64> {
-        #[cfg(feature = "bounded-engine")]
         {
             self.term_pages
                 .as_ref()
                 .map(|pages| pages.diagnostic_owner())
         }
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            None
-        }
     }
-    #[cfg(feature = "bounded-engine")]
     fn term_cursor(&self) -> TermCursor<'_> {
-        #[cfg(feature = "bounded-engine")]
         if let Some(pages) = &self.term_pages {
             return TermCursor::Pages(pages.cursor());
         }
@@ -1629,79 +1435,38 @@ impl DiskIndex {
                 .iter()
                 .map(|(s, c)| s.capacity() + c.capacity())
                 .sum(),
-            #[cfg(feature = "bounded-engine")]
             paged_root_capacity_bytes: self.paged.as_ref().map_or(0, |p| p.capacities().0),
-            #[cfg(feature = "bounded-engine")]
             paged_deletion_capacity_bytes: self.paged.as_ref().map_or(0, |p| p.capacities().1),
             terms: {
-                #[cfg(feature = "bounded-engine")]
                 {
                     self.term_pages
                         .as_ref()
                         .map_or(self.postings.len(), |p| p.count)
                 }
-                #[cfg(not(feature = "bounded-engine"))]
-                {
-                    self.postings.len()
-                }
             },
-            #[cfg(feature = "bounded-engine")]
             term_page_root_capacity_bytes: self.term_pages.as_ref().map_or(0, |p| p.root_bytes())
-                + {
-                    #[cfg(feature = "bounded-engine")]
-                    {
-                        self.covering.root_bytes()
-                    }
-                    #[cfg(not(feature = "bounded-engine"))]
-                    {
-                        0
-                    }
-                },
+                + { self.covering.root_bytes() },
             term_string_capacity_bytes,
         }
     }
     pub fn open(path: &Path, binding: Option<(u64, u32)>) -> Result<Self> {
-        Self::open_with_mode(
-            path,
-            binding,
-            #[cfg(feature = "bounded-engine")]
-            true,
-        )
+        Self::open_with_mode(path, binding, true)
     }
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn open_existing(path: &Path, binding: Option<(u64, u32)>) -> Result<Self> {
         Self::open_checked(path, binding, false, true, true)
     }
-    fn open_with_mode(
-        path: &Path,
-        binding: Option<(u64, u32)>,
-        #[cfg(feature = "bounded-engine")] streamed: bool,
-    ) -> Result<Self> {
-        Self::open_checked(
-            path,
-            binding,
-            false,
-            false,
-            #[cfg(feature = "bounded-engine")]
-            streamed,
-        )
+    fn open_with_mode(path: &Path, binding: Option<(u64, u32)>, streamed: bool) -> Result<Self> {
+        Self::open_checked(path, binding, false, false, streamed)
     }
     pub(crate) fn open_deferred(path: &Path, binding: Option<(u64, u32)>) -> Result<Self> {
-        Self::open_checked(
-            path,
-            binding,
-            true,
-            false,
-            #[cfg(feature = "bounded-engine")]
-            false,
-        )
+        Self::open_checked(path, binding, true, false, false)
     }
     fn open_checked(
         path: &Path,
         binding: Option<(u64, u32)>,
         blocks: bool,
         cache_only: bool,
-        #[cfg(feature = "bounded-engine")] streamed: bool,
+        streamed: bool,
     ) -> Result<Self> {
         #[cfg(feature = "diagnostic-memory")]
         let _origin = crate::memory::Scope::new(7);
@@ -1710,19 +1475,14 @@ impl DiskIndex {
         let mut file = File::open(path)?;
         let metadata = file.metadata()?;
         let size = metadata.len();
-        #[cfg(feature = "bounded-engine")]
         let covering = covering::Covering::new(&metadata);
         if size < HEADER_SIZE + FOOTER_SIZE {
             return Err(Error::Corrupt("truncated segment".into()));
         }
         let mut header = [0; HEADER_SIZE as usize];
         read_at(&file, 0, &mut header)?;
-        #[cfg(feature = "bounded-engine")]
         let layout = compact::layout(&header[..8]);
-        #[cfg(feature = "bounded-engine")]
         let (compact_directory, packed) = (layout.is_some(), layout == Some(true));
-        #[cfg(not(feature = "bounded-engine"))]
-        let compact_directory = false;
         if &header[..8] != MAGIC && &header[..8] != LEGACY_MAGIC && !compact_directory {
             return Err(Error::Corrupt("unsupported segment format".into()));
         }
@@ -1740,7 +1500,6 @@ impl DiskIndex {
         } else {
             LEGACY_FOOTER
         };
-        #[cfg(feature = "bounded-engine")]
         let footer_magic = if compact_directory {
             compact::footer(packed)
         } else {
@@ -1760,7 +1519,6 @@ impl DiskIndex {
             return Err(Error::Corrupt("invalid segment directory bounds".into()));
         }
         let expected = u32::from_le_bytes(footer[24..28].try_into().unwrap());
-        #[cfg(feature = "bounded-engine")]
         let source_references = compact_directory && compact::flags(&file, offset)?;
         let verification = if blocks {
             block_check::Checks::load(path, size - FOOTER_SIZE, expected).ok()
@@ -1777,7 +1535,6 @@ impl DiskIndex {
             let _verify = crate::timing::maintenance::span("index_crc_verify");
             checksum::check(&mut file, size - FOOTER_SIZE, expected)?;
         }
-        #[cfg(feature = "bounded-engine")]
         if streamed {
             let prepare = if cache_only {
                 paged::prepare_existing
@@ -1796,21 +1553,13 @@ impl DiskIndex {
                 parsed.bloom,
             )?);
             return Ok(Self {
-                #[cfg(feature = "bounded-engine")]
                 words: None,
-                #[cfg(feature = "bounded-engine")]
                 order: None,
-                #[cfg(feature = "bounded-engine")]
                 sorted: Default::default(),
-                #[cfg(feature = "bounded-engine")]
                 compact_directory,
-                #[cfg(feature = "bounded-engine")]
                 packed,
-                #[cfg(feature = "bounded-engine")]
                 source_references,
-                #[cfg(feature = "bounded-engine")]
                 payload_source: None,
-                #[cfg(feature = "bounded-engine")]
                 covering: covering.with_grams(parsed.universal),
                 file,
                 verification,
@@ -1827,7 +1576,6 @@ impl DiskIndex {
                 live_records: parsed.live,
             });
         }
-        #[cfg(feature = "bounded-engine")]
         {
             let _ = cache_only;
             let parsed = streaming::read(&mut file, offset, len, sequence)?;
@@ -1838,21 +1586,13 @@ impl DiskIndex {
                 parsed.bloom,
             )?);
             Ok(Self {
-                #[cfg(feature = "bounded-engine")]
                 words: None,
-                #[cfg(feature = "bounded-engine")]
                 order: None,
-                #[cfg(feature = "bounded-engine")]
                 sorted: Default::default(),
-                #[cfg(feature = "bounded-engine")]
                 compact_directory,
-                #[cfg(feature = "bounded-engine")]
                 packed,
-                #[cfg(feature = "bounded-engine")]
                 source_references,
-                #[cfg(feature = "bounded-engine")]
                 payload_source: None,
-                #[cfg(feature = "bounded-engine")]
                 covering: covering.with_grams(parsed.universal),
                 file,
                 verification,
@@ -1869,110 +1609,8 @@ impl DiskIndex {
                 live_records: parsed.live,
             })
         }
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            let _ = cache_only;
-            let mut bytes = vec![0; len as usize];
-            read_at(&file, offset, &mut bytes)?;
-            let directory: Directory =
-                serde_json::from_slice(&bytes).map_err(|e| Error::Corrupt(e.to_string()))?;
-            drop(bytes);
-            let mut cursor = HEADER_SIZE;
-            let mut previous_key = None;
-            let mut id_bytes = 0usize;
-            for record in &directory.records {
-                crate::validate_key(&record.key).map_err(|e| Error::Corrupt(e.to_string()))?;
-                if record.offset != cursor
-                    || (record.deleted != (record.len == 0))
-                    || record.len as u64 > crate::MAX_RECORD_BYTES as u64
-                    || record.version == 0
-                    || record.version > sequence
-                    || previous_key.is_some_and(|key: &Key| key >= &record.key)
-                {
-                    return Err(Error::Corrupt("invalid segment record directory".into()));
-                }
-                cursor = cursor
-                    .checked_add(record.len as u64)
-                    .ok_or_else(|| Error::Corrupt("segment offset overflow".into()))?;
-                previous_key = Some(&record.key);
-                id_bytes = id_bytes
-                    .checked_add(record.key.id.len())
-                    .ok_or_else(|| Error::Corrupt("key pool length overflow".into()))?;
-            }
-            let mut previous_term = None;
-            let mut entries = 0u64;
-            for (term, p) in &directory.postings {
-                if p.offset != cursor
-                    || p.count == 0
-                    || p.count as usize > directory.records.len()
-                    || previous_term.is_some_and(|t: &Term| t >= term)
-                {
-                    return Err(Error::Corrupt("invalid segment posting directory".into()));
-                }
-                cursor = cursor
-                    .checked_add(p.count as u64 * 4)
-                    .ok_or_else(|| Error::Corrupt("segment posting overflow".into()))?;
-                entries += p.count as u64;
-                previous_term = Some(term);
-            }
-            if cursor != offset {
-                return Err(Error::Corrupt("noncontiguous segment data".into()));
-            }
-            let live_records = directory.records.iter().filter(|r| !r.deleted).count();
-            let mut groups = vec![];
-            let mut group_ids = BTreeMap::new();
-            let mut ids = String::with_capacity(id_bytes);
-            let mut records = Vec::with_capacity(directory.records.len());
-            for r in directory.records {
-                let pair = (r.key.scope, r.key.collection);
-                let group = if let Some(&id) = group_ids.get(&pair) {
-                    id
-                } else {
-                    let id = groups.len() as u32;
-                    group_ids.insert(pair.clone(), id);
-                    groups.push(pair);
-                    id
-                };
-                let id_offset = u32::try_from(ids.len())
-                    .map_err(|_| Error::Invalid("key pool exceeds u32 offsets".into()))?;
-                let id_len = r.key.id.len() as u32;
-                ids.push_str(&r.key.id);
-                records.push(PackedRecord {
-                    offset: r.offset,
-                    version: r.version,
-                    group,
-                    id_offset,
-                    id_len,
-                    len: r.len,
-                    checksum: r.checksum,
-                    deleted: r.deleted,
-                });
-            }
-            Ok(Self {
-                #[cfg(feature = "bounded-engine")]
-                words: None,
-                #[cfg(feature = "bounded-engine")]
-                order: None,
-                #[cfg(feature = "bounded-engine")]
-                sorted: Default::default(),
-                file,
-                verification,
-                binary_payload,
-                #[cfg(feature = "bounded-engine")]
-                paged: None,
-                records,
-                groups,
-                ids,
-                postings: directory.postings.into_iter().collect(),
-                sequence,
-                bytes: size,
-                posting_entries: entries,
-                live_records,
-            })
-        }
     }
 
-    #[cfg(feature = "bounded-engine")]
     pub fn enable_paging(&mut self, path: &Path) -> Result<()> {
         if self.paged.is_some() {
             return Ok(());
@@ -1994,9 +1632,7 @@ impl DiskIndex {
         }
         read_at(&self.file, offset, buffer)
     }
-    #[cfg(feature = "bounded-engine")]
     fn payload_file(&self) -> Result<&File> {
-        #[cfg(feature = "bounded-engine")]
         if self.source_references {
             return self
                 .payload_source
@@ -2006,7 +1642,6 @@ impl DiskIndex {
         Ok(&self.file)
     }
     fn read_payload_at(&self, offset: u64, buffer: &mut [u8]) -> Result<()> {
-        #[cfg(feature = "bounded-engine")]
         if self.source_references {
             return read_at(self.payload_file()?, offset, buffer);
         }
@@ -2027,7 +1662,6 @@ impl DiskIndex {
         )
     }
     pub fn len(&self) -> usize {
-        #[cfg(feature = "bounded-engine")]
         if let Some(paged) = &self.paged {
             return paged.len();
         }
@@ -2049,7 +1683,6 @@ impl DiskIndex {
     fn metadata(&self, id: u32) -> Result<PackedRecord> {
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("query.record_metadata");
-        #[cfg(feature = "bounded-engine")]
         if let Some(paged) = &self.paged {
             let r = paged.record(id)?;
             return Ok(PackedRecord {
@@ -2082,9 +1715,7 @@ impl DiskIndex {
         }
         Ok(u32::from_le_bytes(footer[24..28].try_into().unwrap()))
     }
-    #[cfg(feature = "bounded-engine")]
     fn record(&self, id: u32) -> Result<Record> {
-        #[cfg(feature = "bounded-engine")]
         if let Some(paged) = &self.paged {
             return paged.record(id);
         }
@@ -2101,7 +1732,6 @@ impl DiskIndex {
             deleted: r.deleted,
         })
     }
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn snapshot_key(&self, id: u32, cursor: &mut KeyCursor) -> Result<Key> {
         if let Some(paged) = &self.paged {
             paged.cursor_key(id, cursor)
@@ -2110,7 +1740,6 @@ impl DiskIndex {
         }
     }
     pub fn key(&self, id: u32) -> Result<Key> {
-        #[cfg(feature = "bounded-engine")]
         if let Some(paged) = &self.paged {
             return Ok(paged.record(id)?.key);
         }
@@ -2130,14 +1759,12 @@ impl DiskIndex {
         Ok(self.find(key)?.is_some())
     }
     pub fn deleted(&self, id: u32) -> bool {
-        #[cfg(feature = "bounded-engine")]
         if let Some(paged) = &self.paged {
             return paged.deleted(id);
         }
         self.records[id as usize].deleted
     }
     pub fn find(&self, key: &Key) -> Result<Option<u32>> {
-        #[cfg(feature = "bounded-engine")]
         if let Some(paged) = &self.paged {
             return paged.find(key);
         }
@@ -2162,7 +1789,6 @@ impl DiskIndex {
         None
     }
     pub(crate) fn bounds(&self) -> Option<(KeyParts<'_>, KeyParts<'_>)> {
-        #[cfg(feature = "bounded-engine")]
         if let Some(paged) = &self.paged {
             return paged.bounds().map(|(a, b)| {
                 (
@@ -2203,7 +1829,6 @@ impl DiskIndex {
 
     /// Hydrate a slot already selected by the query's visibility mask.
     /// Payload CRC and key/version identity checks also apply to this path.
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn read_selected_document(&self, id: u32) -> Result<StoredDocument> {
         if id as usize >= self.len() || self.deleted(id) {
             return Err(Error::Corrupt(
@@ -2213,7 +1838,6 @@ impl DiskIndex {
         self.read_document(id)
     }
 
-    #[cfg(feature = "bounded-engine")]
     fn read_text_document(
         &self,
         id: u32,
@@ -2228,7 +1852,6 @@ impl DiskIndex {
     pub(crate) fn read_document(&self, id: u32) -> Result<StoredDocument> {
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("payload.read_document");
-        #[cfg(feature = "bounded-engine")]
         if let Some(paged) = &self.paged {
             let record = paged.record(id)?;
             let mut bytes = vec![0; record.len as usize];
@@ -2276,7 +1899,6 @@ impl DiskIndex {
         cached_bytes: &mut usize,
         capture: &mut impl FnMut(u32, &crate::payload::View<'_>, &[u8]),
     ) -> Result<bool> {
-        #[cfg(feature = "bounded-engine")]
         if scratch.read_window_enabled {
             return self.binary_window_matches(id, scratch, terms, cache, cached_bytes, capture);
         }
@@ -2284,14 +1906,11 @@ impl DiskIndex {
     }
 
     fn query_metadata(&self, id: u32, scratch: &mut QueryTextScratch) -> Result<PackedRecord> {
-        #[cfg(feature = "bounded-engine")]
         if let Some(paged) = &self.paged {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("query.record_metadata");
             return paged.query_metadata(id, &mut scratch.record_cursor);
         }
-        #[cfg(not(feature = "bounded-engine"))]
-        let _ = scratch;
         self.metadata(id)
     }
 
@@ -2303,12 +1922,9 @@ impl DiskIndex {
     ) -> Result<bool> {
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("query.record_identity");
-        #[cfg(feature = "bounded-engine")]
         if let Some(paged) = &self.paged {
             return paged.query_identity(id, &mut scratch.record_cursor, parts);
         }
-        #[cfg(not(feature = "bounded-engine"))]
-        let _ = scratch;
         Ok(self.key_parts(id) == parts)
     }
 
@@ -2366,7 +1982,6 @@ impl DiskIndex {
         result
     }
 
-    #[cfg(feature = "bounded-engine")]
     #[inline(never)]
     fn binary_window_matches(
         &self,
@@ -2382,14 +1997,11 @@ impl DiskIndex {
         let read_limit = if let Some(limit) = scratch.read_limit {
             limit
         } else {
-            #[cfg(feature = "bounded-engine")]
             let footer = if self.source_references {
                 0
             } else {
                 FOOTER_SIZE
             };
-            #[cfg(not(feature = "bounded-engine"))]
-            let footer = FOOTER_SIZE;
             let limit = self
                 .payload_file()?
                 .metadata()?
@@ -2408,7 +2020,6 @@ impl DiskIndex {
             if previous == r.offset {
                 return true;
             }
-            #[cfg(feature = "bounded-engine")]
             if self.source_references {
                 // FDBLOG04: 5-byte entry header, or footer8 + frame24 +
                 // batch5 + entry5 at a checkpoint-frame boundary. Payloads
@@ -2509,7 +2120,6 @@ impl DiskIndex {
         result
     }
 
-    #[cfg(feature = "bounded-engine")]
     fn broad_payload_seed(&self, group: &[Posting]) -> bool {
         self.live_records >= 64
             && group.iter().map(|p| p.count as u64).sum::<u64>()
@@ -2525,15 +2135,11 @@ impl DiskIndex {
         }
         let stored = self.decode_payload(bytes)?;
         let key = &stored.document.key;
-        #[cfg(feature = "bounded-engine")]
         let identity = if let Some(paged) = &self.paged {
             key == &paged.record(id)?.key
         } else {
             (key.scope.as_str(), key.collection.as_str(), key.id.as_str()) == self.key_parts(id)
         };
-        #[cfg(not(feature = "bounded-engine"))]
-        let identity =
-            (key.scope.as_str(), key.collection.as_str(), key.id.as_str()) == self.key_parts(id);
         if !identity || stored.version != r.version {
             return Err(Error::Corrupt("segment document identity mismatch".into()));
         }
@@ -2542,7 +2148,6 @@ impl DiskIndex {
 
     /// Sorted visible slots, tagged with their final position in the global page.
     /// Nearby payloads share one read window; only selected payloads are decoded.
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn read_selected_batch(
         &self,
         slots: &[(u32, usize)],
@@ -2557,7 +2162,6 @@ impl DiskIndex {
         )
     }
 
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn read_selected_batch_with_pool<const REUSE: bool>(
         &self,
         slots: &[(u32, usize)],
@@ -2639,7 +2243,6 @@ impl DiskIndex {
         Ok(stats)
     }
 
-    #[cfg(feature = "bounded-engine")]
     fn decode_selected(
         &self,
         id: u32,
@@ -2656,7 +2259,6 @@ impl DiskIndex {
         )
     }
 
-    #[cfg(feature = "bounded-engine")]
     fn decode_selected_with_pool<const REUSE: bool>(
         &self,
         id: u32,
@@ -2674,15 +2276,9 @@ impl DiskIndex {
                 return Err(Error::Corrupt("segment document checksum mismatch".into()));
             }
         }
-        #[cfg(feature = "bounded-engine")]
         let stored = if REUSE && self.binary_payload {
             crate::payload::checked(bytes)?.to_document_reusing(pool)?
         } else {
-            self.decode_payload(bytes)?
-        };
-        #[cfg(not(feature = "bounded-engine"))]
-        let stored = {
-            let _ = pool;
             self.decode_payload(bytes)?
         };
         let key = &stored.document.key;
@@ -2699,14 +2295,12 @@ impl DiskIndex {
     }
 
     fn one(&self, term: Term) -> Result<Vec<Posting>> {
-        #[cfg(feature = "bounded-engine")]
         if let Some(pages) = &self.term_pages {
             return Ok(pages.get(&term)?.into_iter().collect());
         }
         Ok(self.postings.get(&term).copied().into_iter().collect())
     }
     fn posting_range(&self, min: Term, max: Term) -> Result<Vec<Posting>> {
-        #[cfg(feature = "bounded-engine")]
         if let Some(pages) = &self.term_pages {
             return pages.range(&min, &max);
         }
@@ -2715,7 +2309,6 @@ impl DiskIndex {
     fn collections(&self, q: &Query) -> BTreeSet<&str> {
         // Returned references belong to this index; query collections are handled
         // by the caller via a separate owned set below.
-        #[cfg(feature = "bounded-engine")]
         if let Some(pages) = &self.term_pages {
             return pages
                 .collections
@@ -2740,7 +2333,6 @@ impl DiskIndex {
     }
     /// Sequential ids of `p`, raw or packed, validated as they are read.
     fn posting_stream(&self, p: Posting) -> Result<PostingIds> {
-        #[cfg(feature = "bounded-engine")]
         if self.packed {
             return Ok(PostingIds::Packed(packed_postings::Stream::new(
                 p.offset, p.len, p.count,
@@ -2761,7 +2353,6 @@ impl DiskIndex {
     fn posting_ids(&self, p: Posting, out: &mut Vec<u32>) -> Result<()> {
         let mut bytes = vec![0; p.len as usize];
         self.read_at(p.offset, &mut bytes)?;
-        #[cfg(feature = "bounded-engine")]
         if self.packed {
             let limit = u32::try_from(self.len()).unwrap_or(u32::MAX);
             return packed_postings::View::new(&bytes, p.count, limit)?.decode(out);
@@ -2797,7 +2388,6 @@ impl DiskIndex {
         if p.count as usize == self.live_records {
             return Ok(true);
         }
-        #[cfg(feature = "bounded-engine")]
         if self.packed {
             let limit = u32::try_from(self.len()).unwrap_or(u32::MAX);
             return packed_postings::contains_at(
@@ -2855,11 +2445,9 @@ impl DiskIndex {
             })
             .collect()
     }
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn authorize_text_covering(&self) {
         self.covering.authorize();
     }
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn bind_text_source(&mut self, path: PathBuf, lease: SourceLease) -> Result<()> {
         if self.source_references {
             self.payload_source = Some(lease.try_clone()?);
@@ -2871,10 +2459,7 @@ impl DiskIndex {
         q: &Query,
         terms: &'a [String],
     ) -> Result<std::borrow::Cow<'a, [String]>> {
-        #[cfg(not(feature = "bounded-engine"))]
-        let _ = q;
         // Gram coverage proves a substring, not a word boundary.
-        #[cfg(feature = "bounded-engine")]
         if q.matching == crate::Match::Substring
             && self.binary_payload
             && terms
@@ -2894,7 +2479,6 @@ impl DiskIndex {
         }
         Ok(std::borrow::Cow::Borrowed(terms))
     }
-    #[cfg(feature = "bounded-engine")]
     fn required_gram_absent(&self, q: &Query, terms: &[String]) -> bool {
         self.term_pages.as_ref().is_some_and(|pages| {
             terms.iter().any(|term| {
@@ -2906,7 +2490,6 @@ impl DiskIndex {
     }
     /// Exact search over the dictionary's slot list. Remaining posting groups
     /// filter it and only terms the dictionary does not answer are verified.
-    #[cfg(feature = "bounded-engine")]
     fn word_matches(
         &self,
         word: WordFilter,
@@ -2981,7 +2564,6 @@ impl DiskIndex {
         let setup = crate::timing::span("query.posting_setup");
         let terms = Self::query_terms(q);
         let verification_terms = self.verification_terms(q, &terms)?;
-        #[cfg(feature = "bounded-engine")]
         if self.required_gram_absent(q, &terms) {
             return Ok(Vec::new());
         }
@@ -2989,7 +2571,6 @@ impl DiskIndex {
             Some(c) => self.one(Term::Collection(q.scope.clone(), c.clone()))?,
             None => self.one(Term::Scope(q.scope.clone()))?,
         }];
-        #[cfg(feature = "bounded-engine")]
         if self.term_pages.is_some() && groups[0].is_empty() {
             return Ok(Vec::new());
         }
@@ -3018,24 +2599,19 @@ impl DiskIndex {
         if let Some(key) = &q.linked_to {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
-        #[cfg(feature = "bounded-engine")]
         let word = self.word_filter(&terms, None, None, q.matching)?;
-        #[cfg_attr(not(feature = "bounded-engine"), allow(clippy::unused_enumerate_index))]
         for (_n, term) in terms.iter().enumerate() {
-            #[cfg(feature = "bounded-engine")]
             if word.as_ref().is_some_and(|w| w.covered[_n]) {
                 continue;
             }
             for gram in grams(term) {
                 let posting = self.one(Term::Gram(q.scope.clone(), gram))?;
-                #[cfg(feature = "bounded-engine")]
                 if self.term_pages.is_some() && posting.is_empty() {
                     return Ok(Vec::new());
                 }
                 groups.push(posting);
             }
         }
-        #[cfg(feature = "bounded-engine")]
         if let Some(word) = word {
             return self.word_matches(word, &groups, &verification_terms, hidden, q.matching);
         }
@@ -3079,18 +2655,11 @@ impl DiskIndex {
         // remain independently verified so cross-record text cannot leak.
         let mut folded_content = BTreeMap::<String, String>::new();
         let mut folded_bytes = 0usize;
-        #[cfg(feature = "bounded-engine")]
         let mut text_scratch = QueryTextScratch {
             matching: Some(q.matching),
             read_window_enabled: self.broad_payload_seed(&groups[0]),
             ..Default::default()
         };
-        #[cfg(not(feature = "bounded-engine"))]
-        let mut text_scratch = QueryTextScratch {
-            matching: Some(q.matching),
-            ..Default::default()
-        };
-        #[cfg(feature = "bounded-engine")]
         let mut text_cursor = paged::TextCursor::default();
         // Stream the smallest posting group in blocks; no full list hydration.
         let mut matched = vec![];
@@ -3159,10 +2728,7 @@ impl DiskIndex {
                             &mut folded_bytes,
                         )?;
                     } else {
-                        #[cfg(feature = "bounded-engine")]
                         let d = self.read_text_document(id, &mut text_cursor)?.document;
-                        #[cfg(not(feature = "bounded-engine"))]
-                        let d = self.read_document(id)?.document;
                         include = text_scratch.matches(
                             &d,
                             &verification_terms,
@@ -3214,7 +2780,6 @@ impl DiskIndex {
         self.prefix_matches_with_capture(q, mask, limit, prune, &mut |_, _, _| {})
     }
 
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn prefix_matches_checked(
         &self,
         q: &Query,
@@ -3288,7 +2853,6 @@ impl DiskIndex {
         let (visible_total, prune) = visibility;
         let terms = Self::query_terms(q);
         let verification_terms = self.verification_terms(q, &terms)?;
-        #[cfg(feature = "bounded-engine")]
         if self.required_gram_absent(q, &terms) {
             return Ok(0);
         }
@@ -3296,7 +2860,6 @@ impl DiskIndex {
             Some(c) => self.one(Term::Collection(q.scope.clone(), c.clone()))?,
             None => self.one(Term::Scope(q.scope.clone()))?,
         }];
-        #[cfg(feature = "bounded-engine")]
         if self.term_pages.is_some() && groups[0].is_empty() {
             return Ok(0);
         }
@@ -3325,17 +2888,13 @@ impl DiskIndex {
         if let Some(key) = &q.linked_to {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
-        #[cfg(feature = "bounded-engine")]
         let word = self.word_filter(&terms, None, None, q.matching)?;
-        #[cfg_attr(not(feature = "bounded-engine"), allow(clippy::unused_enumerate_index))]
         for (_n, term) in terms.iter().enumerate() {
-            #[cfg(feature = "bounded-engine")]
             if word.as_ref().is_some_and(|w| w.covered[_n]) {
                 continue;
             }
             for gram in grams(term) {
                 let posting = self.one(Term::Gram(q.scope.clone(), gram))?;
-                #[cfg(feature = "bounded-engine")]
                 if self.term_pages.is_some() && posting.is_empty() {
                     return Ok(0);
                 }
@@ -3343,7 +2902,6 @@ impl DiskIndex {
             }
         }
         // Ascending exact slots; payloads are not read, so nothing is captured.
-        #[cfg(feature = "bounded-engine")]
         if let Some(word) = word {
             let _ = (visible_total, prune, capture_limit, &capture);
             let ids = self.word_matches(word, &groups, &verification_terms, &hidden, q.matching)?;
@@ -3406,18 +2964,11 @@ impl DiskIndex {
         // remain independently verified so cross-record text cannot leak.
         let mut folded_content = BTreeMap::<String, String>::new();
         let mut folded_bytes = 0usize;
-        #[cfg(feature = "bounded-engine")]
         let mut text_scratch = QueryTextScratch {
             matching: Some(q.matching),
             read_window_enabled: self.broad_payload_seed(&groups[0]),
             ..Default::default()
         };
-        #[cfg(not(feature = "bounded-engine"))]
-        let mut text_scratch = QueryTextScratch {
-            matching: Some(q.matching),
-            ..Default::default()
-        };
-        #[cfg(feature = "bounded-engine")]
         let mut text_cursor = paged::TextCursor::default();
         // Stream the smallest posting group in blocks; no full list hydration.
         let mut total = 0;
@@ -3487,10 +3038,7 @@ impl DiskIndex {
                             capture,
                         )?;
                     } else {
-                        #[cfg(feature = "bounded-engine")]
                         let d = self.read_text_document(id, &mut text_cursor)?.document;
-                        #[cfg(not(feature = "bounded-engine"))]
-                        let d = self.read_document(id)?.document;
                         include = text_scratch.matches(
                             &d,
                             &verification_terms,
@@ -3520,18 +3068,14 @@ impl DiskIndex {
     }
 }
 
-#[cfg(feature = "bounded-engine")]
 enum TermCursor<'a> {
     Memory(std::collections::btree_map::Iter<'a, Term, Posting>),
-    #[cfg(feature = "bounded-engine")]
     Pages(term_pages::Cursor<'a>),
 }
-#[cfg(feature = "bounded-engine")]
 impl TermCursor<'_> {
     fn next(&mut self) -> Result<Option<(Term, Posting)>> {
         match self {
             Self::Memory(values) => Ok(values.next().map(|(t, p)| (t.clone(), *p))),
-            #[cfg(feature = "bounded-engine")]
             Self::Pages(values) => values.next(),
         }
     }

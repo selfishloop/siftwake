@@ -1,7 +1,7 @@
 //!100k setup without ingest/open/query/RAM timing; only the requested mask pair.
 use super::churn::{self, Corpus, Result, Row};
 use siftwake::Database;
-#[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+#[cfg(feature = "diagnostic-timing")]
 use siftwake::Key;
 #[allow(unused_imports)]
 use siftwake::diag::*;
@@ -41,7 +41,7 @@ pub fn run(mode: &str, path: &str) -> Result<()> {
         return Ok(());
     }
     if mode == "mask-scale-pair" {
-        #[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+        #[cfg(feature = "diagnostic-timing")]
         {
             let mut db = Database::open(path)?;
             let keys = (0..100)
@@ -53,7 +53,7 @@ pub fn run(mode: &str, path: &str) -> Result<()> {
             );
             return Ok(());
         }
-        #[cfg(not(all(feature = "diagnostic-timing", feature = "bounded-engine")))]
+        #[cfg(not(feature = "diagnostic-timing"))]
         return Err("mask pair requires diagnostic bounded build".into());
     }
     Err("unknown mask-only mode".into())

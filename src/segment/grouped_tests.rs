@@ -20,15 +20,10 @@ impl TempIndex {
                 .unwrap();
         }
         let index = builder.finish().unwrap();
-        #[cfg(feature = "bounded-engine")]
         {
             // These fault injections mutate the resident metadata reference.
             drop(index);
             DiskIndex::open_with_mode(&self.0, None, false).unwrap()
-        }
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            index
         }
     }
     fn replace(&self, offset: u64, bytes: &[u8]) {
@@ -41,7 +36,6 @@ impl TempIndex {
 impl Drop for TempIndex {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
-        #[cfg(feature = "bounded-engine")]
         let _ = std::fs::remove_file(self.0.with_extension("records04.idx"));
     }
 }
@@ -199,7 +193,6 @@ fn valid_crc_still_requires_matching_key_and_version() {
     }
 }
 
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn paged_batch_reuses_checked_leaves_without_skipping_payload_checks() {
     let temp = TempIndex::new();
@@ -253,7 +246,6 @@ fn paged_batch_reuses_checked_leaves_without_skipping_payload_checks() {
             index.decode_selected(64, &record, &bytes, &mut cursor),
             Err(Error::Corrupt(_))
         ));
-        #[cfg(feature = "bounded-engine")]
         assert!(matches!(
             index.decode_selected_with_pool::<true>(
                 64,
@@ -275,7 +267,6 @@ fn paged_batch_reuses_checked_leaves_without_skipping_payload_checks() {
         index.read_selected_batch(&[(64, 0)], &mut scratch, &mut Vec::new()),
         Err(Error::Corrupt(_))
     ));
-    #[cfg(feature = "bounded-engine")]
     assert!(matches!(
         index.read_selected_batch_with_pool::<true>(
             &[(64, 0)],
@@ -300,7 +291,6 @@ fn paged_batch_reuses_checked_leaves_without_skipping_payload_checks() {
             .read_selected_batch(&[(64, 0)], &mut scratch, &mut Vec::new())
             .is_err()
     );
-    #[cfg(feature = "bounded-engine")]
     assert!(
         index
             .read_selected_batch_with_pool::<true>(

@@ -214,7 +214,6 @@ impl Universal {
     }
 }
 
-#[cfg(feature = "bounded-engine")]
 impl Universal {
     pub(super) fn seal_parts(&self) -> (Vec<(String, String)>, usize) {
         (
@@ -235,7 +234,6 @@ impl Universal {
         }
     }
 }
-#[cfg(feature = "bounded-engine")]
 impl Covering {
     pub(super) fn universal(&self) -> &Universal {
         &self.universal

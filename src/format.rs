@@ -13,11 +13,8 @@ pub(crate) const MAX_FRAME: usize = 64 * 1024 * 1024;
 const HEADER: usize = 24;
 const FOOTER: &[u8; 8] = b"FDBDONE1";
 
-#[cfg(feature = "bounded-engine")]
 mod native_check;
-#[cfg(feature = "bounded-engine")]
 pub(crate) use native_check::check_native_prefix;
-#[cfg(feature = "bounded-engine")]
 pub(crate) use native_check::visit_native_prefix;
 
 #[derive(Serialize, Deserialize)]
@@ -226,7 +223,7 @@ pub(crate) fn append_with_sync(file: &mut File, bytes: &[u8], sync: bool) -> Res
 
 // Used by the WAL delta writer, and by `wal_delta`'s own tests, whose module
 // exists only with one of these features.
-#[cfg(all(test, feature = "bounded-engine"))]
+#[cfg(test)]
 pub(crate) fn encode_located(
     sequence: u64,
     batch: &Batch,
@@ -240,7 +237,6 @@ pub(crate) fn encode_located(
     Ok((bytes, locations))
 }
 
-#[cfg(feature = "bounded-engine")]
 pub(crate) fn replay_located(
     file: &mut File,
     checkpoint_end: u64,
@@ -262,7 +258,6 @@ pub(crate) fn replay_located(
 }
 
 /// Only unpublished immutable run sources; transaction WAL retains atomic encode.
-#[cfg(feature = "bounded-engine")]
 pub(crate) fn append_checkpoint_changes(
     file: &mut File,
     sequence: u64,
@@ -351,7 +346,7 @@ pub(crate) fn append_checkpoint_changes(
     }
 }
 
-#[cfg(any(test, not(feature = "bounded-engine")))]
+#[cfg(test)]
 pub(crate) fn replay(
     file: &mut File,
     checkpoint_end: u64,
@@ -367,47 +362,8 @@ pub(crate) fn replay(
     )
 }
 
-/// Verify the authoritative whole-source CRC while replaying complete frames.
-/// Callbacks are provisional: callers must not publish before this succeeds.
-#[cfg(not(feature = "bounded-engine"))]
-pub(crate) fn replay_prefix_checked(
-    file: &mut File,
-    end: u64,
-    expected: u32,
-    mut apply: impl FnMut(u64, Batch) -> Result<()>,
-) -> Result<u64> {
-    replay_impl(
-        file,
-        end,
-        Some(end),
-        Some(expected),
-        false,
-        &mut |seq, batch, _, _| apply(seq, batch),
-    )
-}
-
-/// Full native checkpoint integrity without allocating decoded documents.
-/// Shares framing, sequence, truncation and whole-source CRC checks with replay.
-#[cfg(not(feature = "bounded-engine"))]
-pub(crate) fn validate_native_prefix(
-    file: &mut File,
-    end: u64,
-    expected: u32,
-    mut validate: impl FnMut(u64, &[u8]) -> Result<()>,
-) -> Result<u64> {
-    replay_impl(
-        file,
-        end,
-        Some(end),
-        Some(expected),
-        true,
-        &mut |seq, _, payload, _| validate(seq, payload),
-    )
-}
-
 /// Immutable checkpoints only. CRC/footer are verified before emitting changes.
 /// None starts a frame, including an empty checkpoint. Errors prevent publication.
-#[cfg(feature = "bounded-engine")]
 pub(crate) fn replay_prefix_changes(
     file: &mut File,
     end: u64,
@@ -679,15 +635,9 @@ fn replay_impl(
         if native_validation {
             apply(seq, batch, &payload, valid_end + HEADER as u64)?;
         } else {
-            #[cfg(feature = "bounded-engine")]
             {
                 apply(seq, batch, &payload, valid_end + HEADER as u64)?;
                 drop(payload);
-            }
-            #[cfg(not(feature = "bounded-engine"))]
-            {
-                drop(payload);
-                apply(seq, batch, &[], valid_end + HEADER as u64)?;
             }
         }
         sequence = seq;
@@ -719,74 +669,6 @@ fn replay_impl(
 #[cfg(test)]
 mod crc_tests {
     use super::*;
-    #[cfg(not(feature = "bounded-engine"))]
-    #[test]
-    fn native_validation_handles_large_small_growing_and_empty_frames() {
-        let path = std::env::temp_dir().join(format!("fdb-reused-frame-{}", std::process::id()));
-        let mut file = std::fs::OpenOptions::new()
-            .create_new(true)
-            .read(true)
-            .write(true)
-            .open(&path)
-            .unwrap();
-        let mut bytes = MAGIC_V4.to_vec();
-        let mut expected = Vec::new();
-        for (n, len) in [16384, 1, 32768, 7].into_iter().enumerate() {
-            let stored = StoredDocument {
-                document: crate::Document {
-                    key: crate::Key::new("shared", "texts", &n.to_string()),
-                    title: "東京".into(),
-                    text: "é".repeat(len),
-                    fields: Default::default(),
-                    links: vec![],
-                },
-                version: 7,
-            };
-            expected.push(serde_json::to_value(&stored).unwrap());
-            bytes.extend(
-                encode(
-                    7,
-                    &Batch {
-                        checkpoint: true,
-                        changes: vec![Change::Put { stored }],
-                    },
-                )
-                .unwrap(),
-            );
-        }
-        bytes.extend(
-            encode(
-                7,
-                &Batch {
-                    checkpoint: true,
-                    changes: vec![],
-                },
-            )
-            .unwrap(),
-        );
-        file.write_all(&bytes).unwrap();
-        let mut actual = Vec::new();
-        let mut frame_sizes = Vec::new();
-        validate_native_prefix(&mut file, bytes.len() as u64, crc(&bytes), |_, payload| {
-            frame_sizes.push(payload.len());
-            let (_, entries) = crate::binary_batch::entries(payload)?;
-            for (tag, _, entry) in entries {
-                assert_eq!(tag, 0);
-                let view = crate::payload::checked(entry)?;
-                view.validate_document(entry.len())?;
-                actual.push(serde_json::to_value(view.to_document()?).unwrap());
-            }
-            Ok(())
-        })
-        .unwrap();
-        assert_eq!(actual, expected);
-        assert!(frame_sizes[0] > frame_sizes[1]);
-        assert!(frame_sizes[2] > frame_sizes[0]);
-        assert!(frame_sizes[2] > frame_sizes[3]);
-        assert_eq!(frame_sizes[4], 5);
-        drop(file);
-        std::fs::remove_file(path).unwrap();
-    }
     #[test]
     fn accelerated_ieee_matches_tables_for_offsets_lengths_states_and_chaining() {
         // Bounded unit bytes, not a document/benchmark corpus.
@@ -821,70 +703,6 @@ mod crc_tests {
             }
         }
     }
-    #[cfg(not(feature = "bounded-engine"))]
-    #[test]
-    fn borrowed_native_validation_matches_replay_on_cuts_and_corruption() {
-        let path = std::env::temp_dir().join(format!("fdb-borrowed-frame-{}", std::process::id()));
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .read(true)
-            .write(true)
-            .open(&path)
-            .unwrap();
-        let batch = Batch {
-            checkpoint: true,
-            changes: vec![Change::Put {
-                stored: StoredDocument {
-                    document: crate::Document {
-                        key: crate::Key::new("shared", "texts", "a"),
-                        title: "İstanbul".into(),
-                        text: "東京 🦀".into(),
-                        fields: Default::default(),
-                        links: vec![],
-                    },
-                    version: 7,
-                },
-            }],
-        };
-        file.write_all(MAGIC_V4).unwrap();
-        append(&mut file, &encode(7, &batch).unwrap()).unwrap();
-        file.seek(SeekFrom::Start(0)).unwrap();
-        let mut original = Vec::new();
-        file.read_to_end(&mut original).unwrap();
-        let expected = crc(&original);
-        let verify = |file: &mut File, end| {
-            validate_native_prefix(file, end, expected, |seq, bytes| {
-                let (checkpoint, entries) = crate::binary_batch::entries(bytes)?;
-                assert!(checkpoint);
-                assert_eq!(seq, 7);
-                for (tag, _, bytes) in entries {
-                    assert_eq!(tag, 0);
-                    let view = crate::payload::checked(bytes)?;
-                    view.validate_document(bytes.len())?;
-                    assert_eq!(view.version(), 7);
-                }
-                Ok(())
-            })
-        };
-        assert_eq!(verify(&mut file, original.len() as u64).unwrap(), 7);
-        for cut in 0..original.len() {
-            assert!(verify(&mut file, cut as u64).is_err(), "cut {cut}");
-        }
-        for position in 0..original.len() {
-            let mut bytes = original.clone();
-            bytes[position] ^= 1;
-            file.seek(SeekFrom::Start(0)).unwrap();
-            file.write_all(&bytes).unwrap();
-            assert!(
-                verify(&mut file, bytes.len() as u64).is_err(),
-                "byte {position}"
-            );
-        }
-        drop(file);
-        std::fs::remove_file(path).unwrap();
-    }
-    #[cfg(feature = "bounded-engine")]
     #[test]
     fn streaming_checkpoint_checks_crc_before_emitting_and_rejects_schema_errors() {
         use std::fs::OpenOptions;
@@ -1016,7 +834,6 @@ mod crc_tests {
             assert_eq!(encode(19, &batch).unwrap(), reference);
         }
     }
-    #[cfg(feature = "bounded-engine")]
     #[test]
     fn streamed_checkpoint_is_byte_compatible_and_every_cut_is_rejected() {
         use std::fs::OpenOptions;
@@ -1068,7 +885,6 @@ mod crc_tests {
         std::fs::remove_file(path).unwrap();
     }
 
-    #[cfg(feature = "bounded-engine")]
     #[test]
     fn large_fields_start_another_frame_before_crossing_existing_limit() {
         use std::fs::OpenOptions;
@@ -1159,65 +975,5 @@ mod crc_tests {
             checksum = doubled;
             length *= 2;
         }
-    }
-
-    #[cfg(not(feature = "bounded-engine"))]
-    #[test]
-    fn whole_source_crc_is_checked_even_when_each_frame_is_valid() {
-        let path = std::env::temp_dir().join(format!(
-            "fdb-combined-crc-{}-{}.tmp",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let mut file = std::fs::OpenOptions::new()
-            .create_new(true)
-            .read(true)
-            .write(true)
-            .open(&path)
-            .unwrap();
-        let mut bytes = MAGIC_V4.to_vec();
-        for key in ["bir", "İKİ", "東京"] {
-            bytes.extend(
-                encode(
-                    19,
-                    &Batch {
-                        checkpoint: true,
-                        changes: vec![Change::Delete {
-                            key: crate::Key::new("scope", "docs", key),
-                        }],
-                    },
-                )
-                .unwrap(),
-            );
-        }
-        file.write_all(&bytes).unwrap();
-        let end = bytes.len() as u64;
-        let mut seen = 0;
-        assert_eq!(
-            replay_prefix_checked(&mut file, end, crc(&bytes), |_, _| {
-                seen += 1;
-                Ok(())
-            })
-            .unwrap(),
-            19
-        );
-        assert_eq!(seen, 3);
-        assert!(matches!(
-            replay_prefix_checked(&mut file, end, crc(&bytes) ^ 1, |_, _| Ok(())),
-            Err(Error::Corrupt(_))
-        ));
-        assert_eq!(std::fs::read(&path).unwrap(), bytes);
-        // Published prefix excludes trailing bytes, just like the original CRC pass.
-        file.seek(SeekFrom::End(0)).unwrap();
-        file.write_all(b"unpublished").unwrap();
-        assert_eq!(
-            replay_prefix_checked(&mut file, end, crc(&bytes), |_, _| Ok(())).unwrap(),
-            19
-        );
-        drop(file);
-        std::fs::remove_file(path).unwrap();
     }
 }

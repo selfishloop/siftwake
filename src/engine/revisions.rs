@@ -284,7 +284,6 @@ pub(super) fn rewrite(
         }
         #[cfg(feature = "diagnostic-timing")]
         drop(verify);
-        #[cfg(feature = "bounded-engine")]
         for run in inputs {
             run.index.verify_reuse()?;
         }
@@ -293,7 +292,6 @@ pub(super) fn rewrite(
             return Ok(JobOutput::Retire);
         }
         let keep = |slot: usize| keep_mask[slot];
-        #[cfg(feature = "bounded-engine")]
         let maps = {
             #[cfg(feature = "diagnostic-timing")]
             let _maps = crate::timing::maintenance::span("id_map_build");
@@ -322,13 +320,7 @@ pub(super) fn rewrite(
                         key: input.index.key(slot)?,
                     }
                 } else {
-                    #[cfg(feature = "bounded-engine")]
                     let stored = input.index.read_selected_document(slot)?;
-                    #[cfg(not(feature = "bounded-engine"))]
-                    let stored = input
-                        .index
-                        .get(&input.index.key(slot)?)?
-                        .ok_or_else(|| Error::Corrupt("missing reclamation payload".into()))?;
                     Change::Put { stored }
                 };
                 copied += crate::binary_batch::entry_len(&change)? as u64;
@@ -350,9 +342,7 @@ pub(super) fn rewrite(
                 }
                 Ok(change)
             });
-        #[cfg(feature = "bounded-engine")]
         {
-            #[cfg(feature = "bounded-engine")]
             if responsive {
                 return write_run_ready(dir, id, input.source.sequence, changes, |source| {
                     #[cfg(feature = "diagnostic-timing")]
@@ -401,10 +391,6 @@ pub(super) fn rewrite(
                 reused_builder(dir, source)?.finish_reused(&[(&input.index, &maps)])
             })
             .map(JobOutput::Replace)
-        }
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            write_run(dir, id, input.source.sequence, changes).map(JobOutput::Replace)
         }
     })();
     match result {

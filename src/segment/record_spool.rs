@@ -66,7 +66,6 @@ impl Records {
         output.write_all(b"]")?;
         Ok(())
     }
-    #[cfg(feature = "bounded-engine")]
     pub fn write_binary_with(
         &mut self,
         output: &mut impl Write,

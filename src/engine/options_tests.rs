@@ -8,9 +8,7 @@ fn open_time_settings_reach_the_handle() {
     let _ = fs::remove_dir_all(&dir);
     let db = Database::open(&dir).unwrap();
     assert!(db.revision_reclamation);
-    #[cfg(feature = "bounded-engine")]
     assert!(!db.streamed_wal_layer);
-    #[cfg(feature = "bounded-engine")]
     assert!(!db.derived.disabled);
     drop(db);
     let db = Database::open_with_options(
@@ -24,9 +22,7 @@ fn open_time_settings_reach_the_handle() {
     )
     .unwrap();
     assert!(!db.revision_reclamation);
-    #[cfg(feature = "bounded-engine")]
     assert!(db.streamed_wal_layer);
-    #[cfg(feature = "bounded-engine")]
     assert!(db.derived.disabled);
     drop(db);
     fs::remove_dir_all(&dir).unwrap();

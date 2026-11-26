@@ -1,4 +1,3 @@
-#![cfg(feature = "bounded-engine")]
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;

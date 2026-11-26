@@ -83,7 +83,6 @@ fn owned_delta_snapshots_are_atomic_and_stay_at_their_commit_boundary() {
         new.sequence()
     );
 }
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn lazy_sparse_mask_after_budget_miss_does_not_claim_wal_shadow_coverage() {
     let t = Temp::new();
@@ -311,7 +310,6 @@ fn last_reader_cleanup_rejects_a_changed_authoritative_root() {
     db.reclaim_obsolete().unwrap();
     assert!(!path.exists());
 }
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn rejected_stream_does_not_publish_a_partial_view() {
     let t = Temp::new();
@@ -364,7 +362,6 @@ fn rejected_stream_does_not_publish_a_partial_view() {
         80
     );
 }
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn paused_stream_never_publishes_half_of_a_group() {
     let t = Temp::new();
@@ -423,7 +420,6 @@ fn paused_stream_never_publishes_half_of_a_group() {
         80
     );
 }
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn writer_cancels_rewrite_while_snapshot_keeps_old_source_pinned() {
     let t = Temp::new();

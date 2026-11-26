@@ -8,10 +8,8 @@ use crate::{
 };
 mod background_revision;
 mod content_support;
-#[cfg(feature = "bounded-engine")]
 mod derived;
 pub(crate) mod maintenance;
-#[cfg(feature = "bounded-engine")]
 mod open_masks;
 mod revisions;
 pub use content_support::{ContentStats, MaintenanceStep};
@@ -21,19 +19,12 @@ mod test_jobs;
 pub use snapshot::{
     Snapshot, SnapshotAdmission, SnapshotPublication, SnapshotReader, SnapshotRelease,
 };
-#[cfg(feature = "bounded-engine")]
 mod light;
-#[cfg(feature = "bounded-engine")]
 mod light_flush;
-#[cfg(feature = "bounded-engine")]
 mod profile;
-#[cfg(feature = "bounded-engine")]
 pub use light::{ChunkedCommit, ChunkedCommitError};
-#[cfg(feature = "bounded-engine")]
 pub use profile::{WriteFrame, WritePhase, WriteTrace};
-#[cfg(feature = "bounded-engine")]
 mod first;
-#[cfg(feature = "bounded-engine")]
 mod streamed;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -101,7 +92,6 @@ fn load_runs_parallel<T: Send>(
     Ok(all.into_iter().map(|(_, value)| value).collect())
 }
 
-#[cfg(feature = "bounded-engine")]
 fn load_strict_runs(dir: &Path, sources: Vec<Source>) -> Result<Vec<Run>> {
     if sources.len() > 1
         && sources.iter().all(|s| s.kind == Kind::Run)
@@ -120,7 +110,6 @@ fn load_strict_runs(dir: &Path, sources: Vec<Source>) -> Result<Vec<Run>> {
         .collect()
 }
 
-#[cfg(feature = "bounded-engine")]
 fn finish_strict_runs(
     dir: &Path,
     sources: Vec<Source>,
@@ -174,7 +163,6 @@ pub(crate) fn in_background_lane() -> bool {
 }
 
 /// Runs at which a large streamed commit waits for the running merge.
-#[cfg(feature = "bounded-engine")]
 const PENDING_RUN_LIMIT: usize = 20;
 
 fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
@@ -201,7 +189,6 @@ fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
     Ok(guard)
 }
 
-#[cfg(feature = "bounded-engine")]
 fn builder_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
     #[cfg(feature = "diagnostic-timing")]
     let _wait = crate::timing::span("maintenance.builder_workspace_wait");
@@ -213,7 +200,6 @@ fn builder_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
         .map_err(|_| Error::Invalid("builder workspace poisoned".into()))
 }
 
-#[cfg(feature = "bounded-engine")]
 fn select_merge(sources: &[Source], automatic: bool) -> Option<(usize, usize)> {
     let mut best: Option<(usize, usize, usize)> = None;
     for start in 0..sources.len().saturating_sub(1) {
@@ -243,7 +229,7 @@ fn select_merge(sources: &[Source], automatic: bool) -> Option<(usize, usize)> {
     best.map(|(start, end, _)| (start, end))
 }
 
-#[cfg(all(test, feature = "bounded-engine"))]
+#[cfg(test)]
 mod merge_selection_tests {
     use super::*;
     fn sources(sizes: &[usize]) -> Vec<Source> {
@@ -281,7 +267,6 @@ mod merge_selection_tests {
     }
 }
 
-#[cfg(feature = "bounded-engine")]
 #[derive(Default, Clone)]
 #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 struct MaskCache {
@@ -289,14 +274,12 @@ struct MaskCache {
     bytes: usize,
     shadow_included: bool,
 }
-#[cfg(feature = "bounded-engine")]
 #[derive(Clone)]
 #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 enum HiddenMask {
     Sparse(Box<[u32]>),
     Dense(Box<[u64]>),
 }
-#[cfg(feature = "bounded-engine")]
 impl MaskCache {
     fn includes_shadow(&self, source: u64) -> bool {
         self.shadow_included
@@ -378,22 +361,15 @@ pub struct Database {
     query_visibility_pruning: bool,
     maintenance_activity: Arc<maintenance::Activity>,
     poisoned: bool,
-    #[cfg(feature = "bounded-engine")]
     mask_cache: std::sync::Mutex<MaskCache>,
     snapshot_context: Option<Arc<snapshot::Context>>,
-    #[cfg(feature = "bounded-engine")]
     light: BTreeMap<Arc<Key>, light::LightRow>,
-    #[cfg(feature = "bounded-engine")]
     streamed_wal_layer: bool,
-    #[cfg(feature = "bounded-engine")]
     light_flush: Option<light_flush::Pending>,
-    #[cfg(feature = "bounded-engine")]
     write_profile: Option<profile::CaptureHandle>,
-    #[cfg(feature = "bounded-engine")]
     derived: derived::State,
     /// `Options::sorted_fields`, taken out of `options` at open so snapshot
     /// views share it without copying.
-    #[cfg(feature = "bounded-engine")]
     sorted_fields: Arc<[String]>,
     /// The database holds a document above `LEGACY_DOCUMENT_BYTES`; every
     /// publication uses manifest version 4.
@@ -420,7 +396,6 @@ fn open_source_built(dir: &Path, source: Source, index: DiskIndex) -> Result<Run
 
 /// Sealed open of one run; anything unexpected takes the strict open, whose
 /// verified result is then sealed for the next sealed open.
-#[cfg(feature = "bounded-engine")]
 fn open_source_sealed(dir: &Path, source: Source) -> Result<Run> {
     use crate::segment::seal;
     #[cfg(feature = "diagnostic-timing")]
@@ -445,7 +420,6 @@ fn open_source_sealed(dir: &Path, source: Source) -> Result<Run> {
     Ok(run)
 }
 
-#[cfg(feature = "bounded-engine")]
 fn sealed_run(dir: &Path, source: &Source, seal_path: &Path) -> Result<Option<Run>> {
     if !seal_path.exists() {
         return Ok(None);
@@ -468,9 +442,7 @@ fn sealed_run(dir: &Path, source: &Source, seal_path: &Path) -> Result<Option<Ru
         return Err(Error::Corrupt("manifest/index identity mismatch".into()));
     }
     index.bind_text_source(source.path(dir, "fdb"), file)?;
-    #[cfg(feature = "bounded-engine")]
     attach_words(dir, source, &mut index);
-    #[cfg(feature = "bounded-engine")]
     attach_order(dir, source, &mut index);
     #[cfg(test)]
     sealed_tests::SEALED_RUNS.with(|n| n.set(n.get() + 1));
@@ -491,15 +463,11 @@ fn open_source_with(
 ) -> Result<Run> {
     #[cfg(feature = "diagnostic-timing")]
     let _open = crate::timing::maintenance::span("index_rewrite_open");
-    #[cfg(feature = "bounded-engine")]
     let mut file =
         crate::segment::SourceLease::open(&source.path(dir, "fdb"), source.kind == Kind::Run)?;
-    #[cfg(not(feature = "bounded-engine"))]
-    let mut file = File::open(source.path(dir, "fdb"))?;
     if source.kind == Kind::Run && file.metadata()?.len() != source.end {
         return Err(Error::Corrupt("immutable source length mismatch".into()));
     }
-    #[cfg(feature = "bounded-engine")]
     let checked_sequence = if source.kind == Kind::Run && !legacy_unknown {
         let mut magic = [0; 8];
         crate::segment::read_at(&file, 0, &mut magic)?;
@@ -516,11 +484,8 @@ fn open_source_with(
     } else {
         None
     };
-    #[cfg(feature = "bounded-engine")]
     let already_checked = checked_sequence.is_some();
-    #[cfg(not(feature = "bounded-engine"))]
-    let already_checked = false;
-    let checksum = if !already_checked && (legacy_unknown || cfg!(feature = "bounded-engine")) {
+    let checksum = if !already_checked && (legacy_unknown || true) {
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("open.source_crc");
         #[cfg(feature = "diagnostic-timing")]
@@ -544,14 +509,11 @@ fn open_source_with(
     } else {
         #[cfg(feature = "diagnostic-timing")]
         let _span = crate::timing::span("open.index");
-        #[cfg(feature = "bounded-engine")]
         if !repair {
             DiskIndex::open_existing(&target, Some((source.end, checksum)))
         } else {
             DiskIndex::open(&target, Some((source.end, checksum)))
         }
-        #[cfg(not(feature = "bounded-engine"))]
-        DiskIndex::open(&target, Some((source.end, checksum)))
     };
     let mut index = match opened_index {
         Ok(index) => Some(index),
@@ -561,7 +523,6 @@ fn open_source_with(
         Err(e) => return Err(e),
     };
     let mut builder = None;
-    #[cfg(feature = "bounded-engine")]
     let rebuilt_sequence = if index.is_none() && source.kind == Kind::Run {
         let mut magic = [0; 8];
         crate::segment::read_at(&file, 0, &mut magic)?;
@@ -578,44 +539,6 @@ fn open_source_with(
     };
     #[cfg(feature = "diagnostic-timing")]
     let replay_start = crate::timing::span("open.source_replay");
-    #[cfg(not(feature = "bounded-engine"))]
-    let sequence = format::replay_prefix_checked(&mut file, source.end, checksum, |seq, batch| {
-        if !batch.checkpoint {
-            return Err(Error::Corrupt(
-                "normal transaction inside immutable source".into(),
-            ));
-        }
-        if index.as_ref().is_some_and(|i| i.sequence != seq) {
-            return Err(Error::Corrupt("source/index sequence mismatch".into()));
-        }
-        if index.is_none() && builder.is_none() {
-            builder = Some(Builder::new(&target, seq, source.end, checksum)?);
-        }
-        for change in batch.changes {
-            match change {
-                Change::Put { stored } => {
-                    validate_doc(&stored.document).map_err(|e| Error::Corrupt(e.to_string()))?;
-                    if stored.version == 0 || stored.version > seq {
-                        return Err(Error::Corrupt("invalid checkpoint version".into()));
-                    }
-                    if let Some(b) = &mut builder {
-                        b.add(&stored)?;
-                    }
-                }
-                Change::Delete { key } => {
-                    if source.kind == Kind::Legacy {
-                        return Err(Error::Corrupt("legacy checkpoint tombstone".into()));
-                    }
-                    validate_key(&key).map_err(|e| Error::Corrupt(e.to_string()))?;
-                    if let Some(b) = &mut builder {
-                        b.add_delete(&key)?;
-                    }
-                }
-            }
-        }
-        Ok(())
-    })?;
-    #[cfg(feature = "bounded-engine")]
     let sequence = if let Some(sequence) = checked_sequence
         .filter(|_| index.is_some())
         .or(rebuilt_sequence)
@@ -667,7 +590,6 @@ fn open_source_with(
     if !legacy_unknown && (index.len() != source.keys || sequence != source.sequence) {
         return Err(Error::Corrupt("manifest/source identity mismatch".into()));
     }
-    #[cfg(feature = "bounded-engine")]
     let index = {
         let mut index = index;
         index.enable_paging(&target)?;
@@ -675,17 +597,14 @@ fn open_source_with(
     };
     source.sequence = sequence;
     source.keys = index.len();
-    #[cfg(feature = "bounded-engine")]
     let index = {
         let mut index = index;
         index.bind_text_source(source.path(dir, "fdb"), file)?;
         index
     };
-    #[cfg(feature = "bounded-engine")]
     let index = {
         let mut index = index;
         attach_words(dir, &source, &mut index);
-        #[cfg(feature = "bounded-engine")]
         attach_order(dir, &source, &mut index);
         index
     };
@@ -697,7 +616,6 @@ fn open_source_with(
     })
 }
 
-#[cfg(feature = "bounded-engine")]
 fn word_binding(source: &Source, index: &DiskIndex) -> crate::segment::words::Binding {
     crate::segment::words::Binding {
         run: source.id,
@@ -710,7 +628,6 @@ fn word_binding(source: &Source, index: &DiskIndex) -> crate::segment::words::Bi
 
 /// Derived cache: a missing, stale or unreadable dictionary leaves the run
 /// on the trigram path and never fails the open.
-#[cfg(feature = "bounded-engine")]
 fn attach_words(dir: &Path, source: &Source, index: &mut DiskIndex) {
     if source.kind != Kind::Run {
         return;
@@ -723,7 +640,6 @@ fn attach_words(dir: &Path, source: &Source, index: &mut DiskIndex) {
 
 /// Derived cache: a missing, stale or unreadable order leaves the run on the
 /// exhaustive ranked path and never fails the open.
-#[cfg(feature = "bounded-engine")]
 fn attach_order(dir: &Path, source: &Source, index: &mut DiskIndex) {
     if source.kind != Kind::Run {
         return;
@@ -734,7 +650,6 @@ fn attach_order(dir: &Path, source: &Source, index: &mut DiskIndex) {
     }
 }
 
-#[cfg(feature = "bounded-engine")]
 impl Database {
     /// Bytes of attached mtime order caches in this handle.
     pub(crate) fn order_index_bytes(&self) -> u64 {
@@ -822,7 +737,6 @@ impl Database {
     }
 }
 
-#[cfg(feature = "bounded-engine")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WordIndexReport {
     /// Immutable runs in the current view.
@@ -834,7 +748,6 @@ pub struct WordIndexReport {
     pub built: crate::segment::WordBuildStats,
 }
 
-#[cfg(feature = "bounded-engine")]
 impl Database {
     /// Experimental: write missing word dictionaries for current runs. They
     /// are used after the next open; this handle keeps its trigram choice.
@@ -879,89 +792,6 @@ impl Database {
     }
 }
 
-#[cfg(all(test, not(feature = "bounded-engine")))]
-mod deferred_validation_tests {
-    use super::*;
-
-    #[test]
-    fn borrowed_check_rejects_crc_valid_invalid_documents_and_manifest_identity() {
-        let dir = std::env::temp_dir().join(format!("fdb-borrowed-limits-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let valid = StoredDocument {
-            document: crate::Document {
-                key: Key::new("shared", "texts", "a"),
-                title: "title".into(),
-                text: "text".into(),
-                fields: Default::default(),
-                links: vec![],
-            },
-            version: 7,
-        };
-        let mut cases = vec![(valid.clone(), true)];
-        for version in [0, 8] {
-            let mut stored = valid.clone();
-            stored.version = version;
-            cases.push((stored, false));
-        }
-        let mut stored = valid.clone();
-        stored.document.key.id = "bad\n".into();
-        cases.push((stored, false));
-        let mut stored = valid.clone();
-        stored
-            .document
-            .fields
-            .insert("".into(), serde_json::Value::Null);
-        cases.push((stored, false));
-        let mut stored = valid;
-        stored.document.links.push(Key::new("other", "texts", "b"));
-        cases.push((stored, false));
-        for (stored, expected) in cases {
-            let batch = Batch {
-                checkpoint: true,
-                changes: vec![Change::Put { stored }],
-            };
-            let mut bytes = format::MAGIC_V4.to_vec();
-            bytes.extend(format::encode(7, &batch).unwrap());
-            let source = Source {
-                kind: Kind::Run,
-                id: 1,
-                end: bytes.len() as u64,
-                checksum: format::crc(&bytes),
-                sequence: 7,
-                keys: 1,
-            };
-            std::fs::write(source.path(&dir, "fdb"), bytes).unwrap();
-            let mut file = File::open(source.path(&dir, "fdb")).unwrap();
-            let owned = format::replay_prefix_checked(
-                &mut file,
-                source.end,
-                source.checksum,
-                |seq, batch| {
-                    for change in batch.changes {
-                        if let Change::Put { stored } = change {
-                            validate_doc(&stored.document)?;
-                            if stored.version == 0 || stored.version > seq {
-                                return Err(Error::Corrupt("version".into()));
-                            }
-                        }
-                    }
-                    Ok(())
-                },
-            );
-            assert_eq!(owned.is_ok(), expected);
-            assert_eq!(verify_deferred_source(&dir, &source).is_ok(), expected);
-            let mut wrong = source.clone();
-            wrong.keys += 1;
-            assert!(verify_deferred_source(&dir, &wrong).is_err());
-            wrong = source;
-            wrong.sequence += 1;
-            assert!(verify_deferred_source(&dir, &wrong).is_err());
-        }
-        std::fs::remove_file(dir.join("run-0000000000000001.fdb")).unwrap();
-        std::fs::remove_dir(dir).unwrap();
-    }
-}
-
 fn verify_deferred_source(dir: &Path, source: &Source) -> Result<()> {
     #[cfg(feature = "diagnostic-timing")]
     let _verify = crate::timing::span("source.verify_total");
@@ -970,7 +800,6 @@ fn verify_deferred_source(dir: &Path, source: &Source) -> Result<()> {
         return Err(Error::Corrupt("immutable source length mismatch".into()));
     }
     let mut count = 0usize;
-    #[cfg(feature = "bounded-engine")]
     let mut check_change = |seq: u64, change: Change| -> Result<()> {
         #[cfg(feature = "diagnostic-timing")]
         let _validate = crate::timing::span("source.validate_document");
@@ -990,32 +819,6 @@ fn verify_deferred_source(dir: &Path, source: &Source) -> Result<()> {
         }
         Ok(())
     };
-    #[cfg(not(feature = "bounded-engine"))]
-    let sequence =
-        format::validate_native_prefix(&mut file, source.end, source.checksum, |seq, bytes| {
-            #[cfg(feature = "diagnostic-timing")]
-            let _validate = crate::timing::span("source.validate_borrowed_batch");
-            let (_, entries) = crate::binary_batch::entries(bytes)?;
-            for (tag, _, bytes) in entries {
-                count = count
-                    .checked_add(1)
-                    .ok_or_else(|| Error::Corrupt("source record count overflow".into()))?;
-                if tag == 0 {
-                    let view = crate::payload::checked(bytes)?;
-                    view.validate_document(bytes.len())
-                        .map_err(|e| Error::Corrupt(e.to_string()))?;
-                    if view.version() == 0 || view.version() > seq {
-                        return Err(Error::Corrupt("invalid checkpoint version".into()));
-                    }
-                } else if let Change::Delete { key } =
-                    crate::binary_batch::decode_entry(tag, bytes)?
-                {
-                    validate_key(&key).map_err(|e| Error::Corrupt(e.to_string()))?;
-                }
-            }
-            Ok(())
-        })?;
-    #[cfg(feature = "bounded-engine")]
     let sequence = {
         if format::prefix_crc(&mut file, source.end)? != source.checksum {
             return Err(Error::Corrupt("source checkpoint checksum mismatch".into()));
@@ -1039,10 +842,7 @@ fn open_source_deferred(dir: &Path, source: Source) -> Result<Run> {
     if source.kind != Kind::Run {
         return open_source(dir, source, false);
     }
-    #[cfg(feature = "bounded-engine")]
     let file = crate::segment::SourceLease::open(&source.path(dir, "fdb"), true)?;
-    #[cfg(not(feature = "bounded-engine"))]
-    let file = File::open(source.path(dir, "fdb"))?;
     if file.metadata()?.len() != source.end {
         return Err(Error::Corrupt("immutable source length mismatch".into()));
     }
@@ -1065,7 +865,6 @@ fn open_source_deferred(dir: &Path, source: Source) -> Result<Run> {
     if index.len() != source.keys || index.sequence != source.sequence {
         return Err(Error::Corrupt("manifest/index identity mismatch".into()));
     }
-    #[cfg(feature = "bounded-engine")]
     let index = {
         let mut index = index;
         index.bind_text_source(source.path(dir, "fdb"), file)?;
@@ -1079,22 +878,8 @@ fn open_source_deferred(dir: &Path, source: Source) -> Result<Run> {
     })
 }
 
-#[cfg(not(feature = "bounded-engine"))]
-fn write_run(
-    dir: &Path,
-    id: u64,
-    sequence: u64,
-    changes: impl Iterator<Item = Result<Change>>,
-) -> Result<Run> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _run_stage = crate::timing::maintenance::span("index_rewrite_open");
-    write_run_prepared(dir, id, sequence, changes, |_| Ok(()))
-}
-
-#[cfg(feature = "bounded-engine")]
 fn reused_builder(dir: &Path, source: &Source) -> Result<Builder> {
     let mut file = File::open(source.path(dir, "fdb"))?;
-    #[cfg(feature = "bounded-engine")]
     let (builder, found) = Builder::from_native(
         &source.path(dir, "idx"),
         &mut file,
@@ -1102,26 +887,6 @@ fn reused_builder(dir: &Path, source: &Source) -> Result<Builder> {
         source.checksum,
         false,
     )?;
-    #[cfg(not(feature = "bounded-engine"))]
-    let mut builder = Builder::new(
-        &source.path(dir, "idx"),
-        source.sequence,
-        source.end,
-        source.checksum,
-    )?;
-    #[cfg(not(feature = "bounded-engine"))]
-    let found = format::replay_prefix(&mut file, source.end, |seq, batch| {
-        if seq != source.sequence || !batch.checkpoint {
-            return Err(Error::Corrupt("reused source sequence/checkpoint".into()));
-        }
-        for change in batch.changes {
-            match change {
-                Change::Put { stored } => builder.add_reused(&stored)?,
-                Change::Delete { key } => builder.add_delete(&key)?,
-            }
-        }
-        Ok(())
-    })?;
     if found != source.sequence {
         return Err(Error::Corrupt("reused source sequence".into()));
     }
@@ -1142,7 +907,7 @@ fn write_run_built(
         open_source_built(dir, source.clone(), index).map(Some)
     })
 }
-#[cfg_attr(all(not(test), feature = "bounded-engine"), allow(dead_code))]
+#[cfg_attr(not(test), allow(dead_code))]
 fn write_run_prepared(
     dir: &Path,
     id: u64,
@@ -1165,7 +930,6 @@ fn write_run_ready(
 ) -> Result<Run> {
     #[cfg(feature = "diagnostic-timing")]
     let _run_stage = crate::timing::maintenance::span("index_rewrite_open");
-    #[cfg(feature = "bounded-engine")]
     let _workspace = maintenance_workspace()?;
     #[cfg(feature = "diagnostic-timing")]
     let _run = crate::timing::span("run.write_source_rebuild");
@@ -1187,41 +951,7 @@ fn write_run_ready(
     let copy = crate::timing::maintenance::span("source_copy_encode");
     #[cfg(feature = "diagnostic-memory")]
     let _origin = crate::memory::Scope::new(4);
-    #[cfg(feature = "bounded-engine")]
     format::append_checkpoint_changes(&mut file, sequence, changes)?;
-    #[cfg(not(feature = "bounded-engine"))]
-    {
-        let mut batch = vec![];
-        let mut size = 0;
-        for change in changes {
-            let change = change?;
-            size += crate::binary_batch::entry_len(&change)?;
-            batch.push(change);
-            if size >= 8 * 1024 * 1024 {
-                format::append(
-                    &mut file,
-                    &format::encode(
-                        sequence,
-                        &Batch {
-                            checkpoint: true,
-                            changes: std::mem::take(&mut batch),
-                        },
-                    )?,
-                )?;
-                size = 0;
-            }
-        }
-        format::append(
-            &mut file,
-            &format::encode(
-                sequence,
-                &Batch {
-                    checkpoint: true,
-                    changes: batch,
-                },
-            )?,
-        )?;
-    }
     #[cfg(feature = "diagnostic-timing")]
     drop(copy);
     source.end = file.metadata()?.len();
@@ -1231,15 +961,11 @@ fn write_run_ready(
         format::prefix_crc(&mut file, source.end)?
     };
     // Finish the writer lifetime before binding the immutable source fingerprint.
-    #[cfg(feature = "bounded-engine")]
     drop(file);
-    #[cfg(feature = "bounded-engine")]
     drop(_workspace);
     // The large source Batch/encode buffers have been dropped before waiting.
     // Per lane, one source writer and one builder may overlap, never two of either.
-    #[cfg(feature = "bounded-engine")]
     let _builder_working = crate::write_budget::WorkingScope::builder()?;
-    #[cfg(feature = "bounded-engine")]
     let _builder_workspace = builder_workspace()?;
     // Authoritative source is complete before its derived index is constructed.
     if let Some(run) = prepare(&source)? {
@@ -1319,21 +1045,14 @@ impl Database {
         let (deferred, sealed) = match options.check {
             Check::Strict => (false, false),
             Check::Deferred => (true, false),
-            #[cfg(feature = "bounded-engine")]
             Check::Sealed => (false, true),
-            #[cfg(not(feature = "bounded-engine"))]
-            Check::Sealed => {
-                return Err(Error::Invalid(
-                    "Check::Sealed needs the sealed-open feature".into(),
-                ));
-            }
         };
         let record_reads = options.record_reads;
         Self::open_policy(dir, options, deferred, record_reads, sealed)
     }
     fn open_policy(
         dir: impl AsRef<Path>,
-        #[cfg_attr(not(feature = "bounded-engine"), allow(unused_mut))] mut options: Options,
+        mut options: Options,
         deferred: bool,
         record_reads: bool,
         sealed: bool,
@@ -1419,21 +1138,17 @@ impl Database {
                         }
                         Ok(run)
                     } else {
-                        #[cfg(feature = "bounded-engine")]
                         if sealed {
                             return open_source_sealed(&dir, s);
                         }
                         open_source_policy(&dir, s, false, true)
                     }
                 };
-                #[cfg(feature = "bounded-engine")]
                 let runs = if !deferred && !sealed {
                     load_strict_runs(&dir, m.runs)?
                 } else {
                     m.runs.into_iter().map(load).collect::<Result<Vec<_>>>()?
                 };
-                #[cfg(not(feature = "bounded-engine"))]
-                let runs = m.runs.into_iter().map(load).collect::<Result<Vec<_>>>()?;
                 (runs, m.active, false)
             }
         };
@@ -1444,10 +1159,8 @@ impl Database {
         #[allow(unused_mut)]
         let mut docs = BTreeMap::new();
         let mut shadow = BTreeSet::new();
-        #[cfg(feature = "bounded-engine")]
         #[allow(unused_mut)]
         let mut light: BTreeMap<Arc<Key>, light::LightRow> = BTreeMap::new();
-        #[cfg(feature = "bounded-engine")]
         let sequence = format::replay_located(&mut log, active.end, |seq, batch, locations| {
             if batch.checkpoint {
                 if seq != active.sequence || (!legacy && !batch.changes.is_empty()) {
@@ -1486,54 +1199,14 @@ impl Database {
             }
             Ok(())
         })?;
-        #[cfg(not(feature = "bounded-engine"))]
-        let sequence = format::replay(&mut log, active.end, |seq, batch| {
-            if batch.checkpoint {
-                if seq != active.sequence || (!legacy && !batch.changes.is_empty()) {
-                    return Err(Error::Corrupt("invalid active WAL checkpoint".into()));
-                }
-                return Ok(());
-            }
-            for change in batch.changes {
-                match change {
-                    Change::Put { stored } => {
-                        validate_doc(&stored.document)
-                            .map_err(|e| Error::Corrupt(e.to_string()))?;
-                        if stored.version != seq {
-                            return Err(Error::Corrupt("invalid WAL document version".into()));
-                        }
-                        let shared_key = remember_delta_key(&mut shadow, &stored.document.key);
-                        docs.insert(shared_key, stored);
-                    }
-                    Change::Delete { key } => {
-                        validate_key(&key).map_err(|e| Error::Corrupt(e.to_string()))?;
-                        remember_delta_key(&mut shadow, &key);
-                        docs.remove(&key);
-                    }
-                }
-            }
-            Ok(())
-        })?;
         let mut count = docs.len();
-        #[cfg(feature = "bounded-engine")]
         let (mask_cache, run_documents) = open_masks::build(&runs, &shadow)?;
-        #[cfg(feature = "bounded-engine")]
         {
             count += run_documents;
-        }
-        #[cfg(not(feature = "bounded-engine"))]
-        for item in MergeKeys::new(&runs)? {
-            let (n, id) = item?;
-            if !runs[n].index.deleted(id)
-                && (shadow.is_empty() || !shadow.contains(&runs[n].index.key(id)?))
-            {
-                count += 1;
-            }
         }
         let mut index = Index::default();
         #[allow(unused_mut)]
         let mut delta_bytes = 0;
-        #[cfg(feature = "bounded-engine")]
         {
             delta_bytes += light
                 .values()
@@ -1545,12 +1218,9 @@ impl Database {
             index.change(stored, true)?;
             delta_bytes += crate::payload::encoded_len(&stored.document)?;
         }
-        #[cfg(feature = "bounded-engine")]
         let sorted_fields: Arc<[String]> = std::mem::take(&mut options.sorted_fields).into();
         let revision_reclamation = options.revision_reclamation;
-        #[cfg(feature = "bounded-engine")]
         let streamed_wal_layer = options.streamed_wal_layer;
-        #[cfg(feature = "bounded-engine")]
         let derived_disabled = !options.derived_indexes;
         let mut db = Self {
             dir,
@@ -1577,23 +1247,16 @@ impl Database {
             query_visibility_pruning: false,
             maintenance_activity: Arc::default(),
             poisoned: false,
-            #[cfg(feature = "bounded-engine")]
             mask_cache: std::sync::Mutex::new(mask_cache),
             snapshot_context: None,
-            #[cfg(feature = "bounded-engine")]
             light,
-            #[cfg(feature = "bounded-engine")]
             streamed_wal_layer,
-            #[cfg(feature = "bounded-engine")]
             light_flush: None,
-            #[cfg(feature = "bounded-engine")]
             write_profile: None,
-            #[cfg(feature = "bounded-engine")]
             derived: derived::State {
                 disabled: derived_disabled,
                 ..Default::default()
             },
-            #[cfg(feature = "bounded-engine")]
             sorted_fields,
             large_documents,
         };
@@ -1622,7 +1285,6 @@ impl Database {
                 *checked = true;
             }
         }
-        #[cfg(feature = "bounded-engine")]
         run.index.authorize_text_covering();
         Ok(())
     }
@@ -1652,7 +1314,6 @@ impl Database {
     }
     /// Explicit SEG05 cache experiment, consuming this handle before callers
     /// reopen it. Normal source writes and index builders still emit SEG04.
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()> {
         self.healthy()?;
         if self.job.is_some()
@@ -1696,7 +1357,6 @@ impl Database {
         self.healthy()?;
         for run in &self.runs {
             let verified = open_source(&self.dir, run.source.clone(), false)?;
-            #[cfg(feature = "bounded-engine")]
             if seal && verified.source.kind == Kind::Run {
                 let path = verified
                     .source
@@ -1711,8 +1371,6 @@ impl Database {
                     let _ = verified.index.write_seal(&path);
                 }
             }
-            #[cfg(not(feature = "bounded-engine"))]
-            let _ = (seal, verified);
             if let Some(state) = &run.deferred {
                 *state
                     .lock()
@@ -1758,7 +1416,6 @@ impl Database {
         Ok(id)
     }
     fn version(&self, key: &Key) -> Result<Option<u64>> {
-        #[cfg(feature = "bounded-engine")]
         if let Some(row) = self.light.get(key) {
             return Ok(Some(row.version));
         }
@@ -1780,7 +1437,6 @@ impl Database {
         let _reader = self.maintenance_activity.read();
         self.healthy()?;
         validate_key(key)?;
-        #[cfg(feature = "bounded-engine")]
         if let Some(row) = self.light.get(key) {
             return row.read(&self.log, key).map(Some);
         }
@@ -1814,38 +1470,23 @@ impl Database {
     /// `Vec<Mutation>` or any iterator of `Mutation` or `Result<Mutation>`;
     /// an `Err` item aborts the commit before anything is written.
     ///
-    /// With `bounded-engine` the mutations stream into the WAL: 1..10,000
-    /// mutations, documents up to `MAX_DOCUMENT_BYTES` encoded, a 64 MiB frame, and
-    /// key/builder allowances that can reject a batch before the frame
-    /// limit. Without it they are collected and committed as one batch.
+    /// The mutations stream into the WAL: 1..10,000 mutations, documents up
+    /// to `MAX_DOCUMENT_BYTES` encoded, a 64 MiB frame, and key/builder
+    /// allowances that can reject a batch before the frame limit.
     pub fn commit<I>(&mut self, mutations: I) -> Result<u64>
     where
         I: IntoIterator,
         I::Item: crate::IntoMutation,
     {
         use crate::IntoMutation;
-        #[cfg(feature = "bounded-engine")]
-        {
-            self.commit_streamed(mutations.into_iter().map(IntoMutation::into_mutation))
-        }
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            let batch = mutations
-                .into_iter()
-                .map(IntoMutation::into_mutation)
-                .collect::<Result<Vec<_>>>()?;
-            self.commit_owned(batch)
-        }
+        self.commit_streamed(mutations.into_iter().map(IntoMutation::into_mutation))
     }
     /// The owned batch path: the caller batch and the delta state it builds
     /// stay in memory until the commit ends.
     pub(crate) fn commit_owned(&mut self, mutations: Vec<Mutation>) -> Result<u64> {
         let _writer = crate::access::WriterScope::enter();
-        #[cfg(feature = "bounded-engine")]
         self.collect_finished_derived()?;
-        #[cfg(feature = "bounded-engine")]
         let _profile = profile::Scope::enter(&self.write_profile, self.sequence);
-        #[cfg(feature = "bounded-engine")]
         self.light_flush_ready(true)?;
         self.preempt_revision_work()?;
         #[cfg(feature = "diagnostic-timing")]
@@ -1967,7 +1608,6 @@ impl Database {
         }
         #[cfg(feature = "diagnostic-timing")]
         drop(accounting);
-        #[cfg(feature = "bounded-engine")]
         self.index.check_capacity(batch.changes.len())?;
         let appended = format::append(&mut self.log, &bytes);
         if let Err(e) = appended {
@@ -1988,7 +1628,6 @@ impl Database {
             };
             #[cfg(feature = "diagnostic-memory")]
             let _origin = crate::memory::Scope::new(3);
-            #[cfg(feature = "bounded-engine")]
             if let Some(row) = self.light.remove(key) {
                 delta_bytes -= row.location.len as usize;
             }
@@ -2035,12 +1674,9 @@ impl Database {
     ) -> Result<crate::Hit> {
         let missing = || Error::Corrupt("missing search hit".into());
         Ok(match (hits, run) {
-            #[cfg(feature = "bounded-engine")]
             (crate::Hits::Full, Some((n, id))) => {
                 self.runs[n].index.read_selected_document(id)?.into()
             }
-            #[cfg(not(feature = "bounded-engine"))]
-            (crate::Hits::Full, Some((n, id))) => self.runs[n].index.read_document(id)?.into(),
             (crate::Hits::Full, None) => self.get(key)?.ok_or_else(missing)?.into(),
             (crate::Hits::Keys, Some((n, id))) => crate::Hit {
                 key: key.clone(),
@@ -2062,31 +1698,12 @@ impl Database {
     /// `query.count` asks. The engine chooses the execution path; every path
     /// returns the same page.
     pub fn search(&self, query: &Query) -> Result<Page> {
-        #[cfg(feature = "bounded-engine")]
-        {
-            self.search_routed(query, None)
-        }
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            match query.sort {
-                crate::Sort::Key => self.search_exact(query),
-                crate::Sort::Field { .. } => Err(Error::Invalid(
-                    "Sort::Field needs the sorted-fields feature".into(),
-                )),
-            }
-        }
+        self.search_routed(query, None)
     }
 
     /// Key order, exact count, any offset: the checked full path.
     pub(crate) fn search_exact(&self, query: &Query) -> Result<Page> {
-        #[cfg(feature = "bounded-engine")]
-        {
-            self.grouped_slots_page(query)
-        }
-        #[cfg(not(feature = "bounded-engine"))]
-        {
-            self.search_impl(query, 0)
-        }
+        self.grouped_slots_page(query)
     }
 
     /// Replace a caller-owned page, reusing eligible binary result text buffers.
@@ -2095,7 +1712,6 @@ impl Database {
     /// reads retain their normal checked decoding path. Empty buffers, single
     /// hits and checked-payload capture queries use ordinary search; text
     /// reuse requires an exact capacity match, retaining no text slack.
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn search_into_page(&self, query: &Query, page: &mut Page) -> Result<()> {
         let mut previous = std::mem::take(&mut page.hits);
         *page = Page::default();
@@ -2132,13 +1748,11 @@ impl Database {
     }
 
     /// Opt-in run/slot hydration with identical query semantics.
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn direct_slots_page(&self, query: &Query) -> Result<Page> {
         self.search_impl(query, 1)
     }
 
     /// Opt-in bounded, grouped payload reads from visible run/slot selections.
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn grouped_slots_page(&self, query: &Query) -> Result<Page> {
         // Keep the measured deep-offset regression out of the grouped path.
         // Ranked cursors will replace the full-ID fallback in a later stage.
@@ -2163,14 +1777,12 @@ impl Database {
         hydration: u8,
         pool: &mut std::vec::IntoIter<String>,
     ) -> Result<Page> {
-        #[cfg(feature = "bounded-engine")]
         if !REUSE && Self::captures_checked_page(query, hydration) {
             return self.search_impl_mode::<true, REUSE>(query, hydration, pool);
         }
         self.search_impl_mode::<false, REUSE>(query, hydration, pool)
     }
 
-    #[cfg(feature = "bounded-engine")]
     fn captures_checked_page(query: &Query, hydration: u8) -> bool {
         query.offset == 0
             && query.limit <= 50
@@ -2185,7 +1797,7 @@ impl Database {
     fn search_impl_mode<const CAPTURE: bool, const REUSE: bool>(
         &self,
         query: &Query,
-        _hydration: u8,
+        hydration: u8,
         pool: &mut std::vec::IntoIter<String>,
     ) -> Result<Page> {
         let _reader = self.maintenance_activity.read();
@@ -2225,17 +1837,13 @@ impl Database {
         // Keep ordinary numbered pages bounded. Very large offsets retain the
         // original path until ranked disk cursors replace that fallback.
         let prefix_limit = query.offset.checked_add(query.limit).filter(|n| *n <= 4096);
-        #[cfg(feature = "bounded-engine")]
         let mut checked_page = crate::segment::CheckedPage::new(query.limit);
-        #[cfg(feature = "bounded-engine")]
         let reuse_checked = CAPTURE;
-        #[cfg(feature = "bounded-engine")]
         let mut fallback_positions = Vec::new();
         for (n, run) in self.runs.iter().enumerate() {
             #[cfg(feature = "diagnostic-timing")]
             let visibility = crate::timing::span("query.visibility_mask");
             let mut mask = vec![0u64; run.index.len().div_ceil(64)];
-            #[cfg(feature = "bounded-engine")]
             let (cached, shadow_included) = {
                 let cache = self
                     .mask_cache
@@ -2246,15 +1854,10 @@ impl Database {
                     cache.includes_shadow(run.source.id),
                 )
             };
-            #[cfg(not(feature = "bounded-engine"))]
-            let cached = false;
-            #[cfg(not(feature = "bounded-engine"))]
-            let shadow_included = false;
             if !cached {
                 for later in &self.runs[n + 1..] {
                     run.index.hide_keys(&later.index, &mut mask)?;
                 }
-                #[cfg(feature = "bounded-engine")]
                 self.mask_cache
                     .lock()
                     .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))?
@@ -2269,7 +1872,6 @@ impl Database {
             #[cfg(feature = "diagnostic-timing")]
             drop(visibility);
             let ids = if let Some(limit) = prefix_limit {
-                #[cfg(feature = "bounded-engine")]
                 let (count, ids) = if reuse_checked {
                     run.index.prefix_matches_checked(
                         query,
@@ -2283,10 +1885,6 @@ impl Database {
                     run.index
                         .prefix_matches(query, &mask, limit, self.query_visibility_pruning)?
                 };
-                #[cfg(not(feature = "bounded-engine"))]
-                let (count, ids) =
-                    run.index
-                        .prefix_matches(query, &mask, limit, self.query_visibility_pruning)?;
                 total += count;
                 ids
             } else {
@@ -2315,10 +1913,8 @@ impl Database {
         // `Hits::Keys`: key and version from the index, nothing hydrated.
         let keys_only = query.hits == crate::Hits::Keys;
         let mut key_hits = Vec::new();
-        #[cfg(feature = "bounded-engine")]
         let mut selected = Vec::new();
-        let grouped = cfg!(feature = "bounded-engine") && _hydration == 2 && !keys_only;
-        #[cfg(feature = "bounded-engine")]
+        let grouped = hydration == 2 && !keys_only;
         let mut reused = if CAPTURE {
             // The exact total is already known. Keep the page buffer bounded
             // without geometric growth surviving the final in-place collect.
@@ -2329,7 +1925,6 @@ impl Database {
         let mut page_size = 0;
         let mut position = 0;
         while let Some(Reverse((key, n, slot))) = heap.pop() {
-            #[cfg(feature = "bounded-engine")]
             if position < query.offset {
                 // Lists are already sorted and visibility-resolved. Skip the
                 // range preceding the next competing run in logarithmic reads.
@@ -2370,15 +1965,12 @@ impl Database {
             }
 
             if position >= query.offset {
-                #[cfg(feature = "bounded-engine")]
                 if grouped {
-                    #[cfg(feature = "bounded-engine")]
                     let retained = if reuse_checked && n < self.runs.len() {
                         checked_page.take(&key, n, lists[n][slot])?
                     } else {
                         None
                     };
-                    #[cfg(feature = "bounded-engine")]
                     if let Some(stored) = retained {
                         reused.push((page_size, stored));
                     } else {
@@ -2387,8 +1979,6 @@ impl Database {
                             fallback_positions.push(page_size);
                         }
                     }
-                    #[cfg(not(feature = "bounded-engine"))]
-                    selected.push((n, slot));
                 }
                 if !grouped && !keys_only {
                     // Visibility was resolved while producing each run's ID list.
@@ -2397,8 +1987,7 @@ impl Database {
                         self.get(&key)?
                             .ok_or_else(|| Error::Corrupt("missing search hit".into()))
                     };
-                    #[cfg(feature = "bounded-engine")]
-                    let hit = if _hydration == 1 {
+                    let hit = if hydration == 1 {
                         if n == self.runs.len() {
                             self.get(&key)?
                                 .ok_or_else(|| Error::Corrupt("missing delta search hit".into()))?
@@ -2408,8 +1997,6 @@ impl Database {
                     } else {
                         by_key()?
                     };
-                    #[cfg(not(feature = "bounded-engine"))]
-                    let hit = by_key()?;
                     hits.push(hit);
                 }
                 if keys_only {
@@ -2437,31 +2024,23 @@ impl Database {
         }
         // Any remaining copies are outside the selected page (e.g. displaced
         // by delta hits). Release them before allocating fallback documents.
-        #[cfg(feature = "bounded-engine")]
         drop(checked_page);
-        #[cfg(feature = "bounded-engine")]
         if grouped {
             let mut by_run: BTreeMap<usize, Vec<(u32, usize)>> = BTreeMap::new();
-            #[cfg(feature = "bounded-engine")]
             let mut hydrated = if CAPTURE {
                 reused
             } else {
                 Vec::with_capacity(selected.len())
             };
-            #[cfg(not(feature = "bounded-engine"))]
-            let mut hydrated = Vec::with_capacity(selected.len());
             if CAPTURE {
                 hydrated.reserve_exact(selected.len());
             }
             for (ordinal, (run, slot)) in selected.into_iter().enumerate() {
-                #[cfg(feature = "bounded-engine")]
                 let position = if CAPTURE {
                     fallback_positions[ordinal]
                 } else {
                     ordinal
                 };
-                #[cfg(not(feature = "bounded-engine"))]
-                let position = ordinal;
                 if run == self.runs.len() {
                     let key = &delta[slot];
                     let stored = self
@@ -2547,7 +2126,6 @@ impl Database {
             .map(|r| (r.source.kind, r.source.id))
             .collect();
         live.insert((Kind::Legacy, self.active.id));
-        #[cfg(feature = "bounded-engine")]
         self.light_flush_live(&mut live);
         self.retired
             .retain(|(_, reader)| reader.strong_count() != 0);
@@ -2592,7 +2170,6 @@ impl Database {
         self.refresh_snapshots()
     }
     fn publish(&mut self, id: u64, m: &Manifest) -> Result<()> {
-        #[cfg(feature = "bounded-engine")]
         let _phase = profile::phase(
             self.write_profile.is_some(),
             "manifest.publish",
@@ -2622,7 +2199,6 @@ impl Database {
     /// Write only the resident delta and retain all prior immutable sources.
     pub fn flush(&mut self) -> Result<Stats> {
         let _writer = crate::access::WriterScope::enter();
-        #[cfg(feature = "bounded-engine")]
         self.light_flush_ready(true)?;
         #[cfg(feature = "diagnostic-timing")]
         let _flush = crate::timing::span("flush.total");
@@ -2633,7 +2209,6 @@ impl Database {
             self.try_reclaim();
             return self.stats();
         }
-        #[cfg(feature = "bounded-engine")]
         let light_index = if self.light.is_empty() {
             None
         } else {
@@ -2657,9 +2232,6 @@ impl Database {
                 },
             })
         });
-        #[cfg(not(feature = "bounded-engine"))]
-        let run = write_run(&self.dir, id, self.sequence, changes)?;
-        #[cfg(feature = "bounded-engine")]
         let run = {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("flush.source_index_prepare");
@@ -2674,10 +2246,7 @@ impl Database {
                         Ok((own_delta_key(key), id))
                     })
                     .collect::<Result<std::collections::BTreeMap<_, _>>>()?;
-                #[cfg(feature = "bounded-engine")]
                 let index = light_index.as_ref().unwrap_or(&self.index);
-                #[cfg(not(feature = "bounded-engine"))]
-                let index = &self.index;
                 reused_builder(&self.dir, source)?.finish_delta(index, &records)
             })?
         };
@@ -2700,7 +2269,6 @@ impl Database {
         self.runs.push(run);
         #[cfg(feature = "diagnostic-timing")]
         drop(publication);
-        #[cfg(feature = "bounded-engine")]
         {
             *self
                 .mask_cache
@@ -2709,7 +2277,6 @@ impl Database {
                 MaskCache::default();
         }
         self.docs.clear();
-        #[cfg(feature = "bounded-engine")]
         self.light.clear();
         self.shadow.clear();
         self.index = Index::default();
@@ -2745,45 +2312,14 @@ impl Database {
                 self.schedule_background_revision()
             };
         }
-        #[cfg(feature = "bounded-engine")]
         let progressing = self.streamed_wal_layer;
-        #[cfg(not(feature = "bounded-engine"))]
-        let progressing = false;
         if automatic && !progressing {
             return Ok(false);
         }
         self.start_revision_reclamation()
     }
-    fn normal_compaction_range(&self, _automatic: bool) -> Option<(usize, usize)> {
-        #[cfg(feature = "bounded-engine")]
-        let selected = select_merge(&self.descriptors(), _automatic);
-        #[cfg(not(feature = "bounded-engine"))]
-        let selected = {
-            let mut selected = None;
-            for start in 0..self.runs.len().saturating_sub(1) {
-                let mut keys = 0;
-                let mut bytes = 0;
-                let mut min = usize::MAX;
-                let mut max = 0;
-                let mut end = start;
-                for run in self.runs[start..].iter().take(4) {
-                    keys += run.source.keys;
-                    bytes += run.source.end;
-                    min = min.min(run.source.keys.max(1));
-                    max = max.max(run.source.keys.max(1));
-                    if keys > 100_000 || bytes > 64 * 1024 * 1024 || max > min * 4 {
-                        break;
-                    }
-                    end += 1;
-                }
-                if end - start >= 2 {
-                    selected = Some((start, end));
-                    break;
-                }
-            }
-            selected
-        };
-        selected
+    fn normal_compaction_range(&self, automatic: bool) -> Option<(usize, usize)> {
+        select_merge(&self.descriptors(), automatic)
     }
 
     fn start_normal_compaction(&mut self, automatic: bool) -> Result<bool> {
@@ -2819,7 +2355,6 @@ impl Database {
             #[cfg(feature = "diagnostic-timing")]
             let _span = crate::timing::span("merge.worker");
             let sequence = inputs.last().unwrap().source.sequence;
-            #[cfg(feature = "bounded-engine")]
             let maps = {
                 #[cfg(feature = "diagnostic-timing")]
                 let verify = crate::timing::span("merge.verify_sources_indexes");
@@ -2862,21 +2397,11 @@ impl Database {
                         key: index.key(slot)?,
                     })
                 } else {
-                    #[cfg(feature = "bounded-engine")]
                     let stored = index.read_selected_document(slot)?;
-                    #[cfg(not(feature = "bounded-engine"))]
-                    let stored = index
-                        .get(&index.key(slot)?)?
-                        .ok_or_else(|| Error::Corrupt("missing merge payload".into()))?;
                     Ok(Change::Put { stored })
                 }
             });
             let result = {
-                #[cfg(not(feature = "bounded-engine"))]
-                {
-                    write_run(&dir, id, sequence, changes)
-                }
-                #[cfg(feature = "bounded-engine")]
                 {
                     write_run_built(&dir, id, sequence, changes, |source| {
                         let builder = reused_builder(&dir, source)?;
@@ -2901,7 +2426,6 @@ impl Database {
         Ok(true)
     }
     fn install(&mut self, job: Job) -> Result<bool> {
-        #[cfg(feature = "bounded-engine")]
         let _profile = profile::phase(
             self.write_profile.is_some(),
             "merge.install",
@@ -2915,7 +2439,6 @@ impl Database {
         let join_stage = crate::timing::maintenance::span("join_wait");
         #[cfg(feature = "diagnostic-timing")]
         let join = crate::timing::span("merge.join_wait");
-        #[cfg(feature = "bounded-engine")]
         let join_profile = profile::phase(
             self.write_profile.is_some(),
             "merge.join",
@@ -2926,7 +2449,6 @@ impl Database {
             .handle
             .join()
             .map_err(|_| Error::Invalid("compaction worker panicked".into()))??;
-        #[cfg(feature = "bounded-engine")]
         drop(join_profile);
         #[cfg(feature = "diagnostic-timing")]
         drop(join);
@@ -2973,7 +2495,6 @@ impl Database {
         for old in self.runs.splice(start..start + inputs.len(), replacement) {
             self.retired.push((old.source, Arc::downgrade(&old.index)));
         }
-        #[cfg(feature = "bounded-engine")]
         {
             *self
                 .mask_cache
@@ -3009,7 +2530,6 @@ impl Database {
     /// beside this commit; the single source-writer and single-builder slots
     /// still serialize the heavy phases, and the shared working pool bounds
     /// the overlap.
-    #[cfg(feature = "bounded-engine")]
     pub(super) fn drain_for_large_commit(&mut self) -> Result<()> {
         self.healthy()?;
         self.light_flush_ready(true)?;
@@ -3022,7 +2542,6 @@ impl Database {
     }
     fn wait_for_merge(&mut self) -> Result<bool> {
         self.healthy()?;
-        #[cfg(feature = "bounded-engine")]
         self.light_flush_ready(true)?;
         if let Some(job) = self.job.take() {
             self.install(job)
@@ -3036,11 +2555,9 @@ impl Database {
     pub(crate) fn maintenance_tick(&mut self) -> Result<bool> {
         self.healthy()?;
         self.ensure_sources()?;
-        #[cfg(feature = "bounded-engine")]
         if self.light_flush_ready(false)? {
             return Ok(true);
         }
-        #[cfg(feature = "bounded-engine")]
         if self.collect_derived(false)? {
             return Ok(true);
         }
@@ -3056,12 +2573,10 @@ impl Database {
         if self.start_normal_compaction(false)? {
             return Ok(true);
         }
-        #[cfg(feature = "bounded-engine")]
         if self.start_light_flush()? {
             return Ok(true);
         }
         // Lowest priority: never delays flush, merge or revision work.
-        #[cfg(feature = "bounded-engine")]
         if self.start_derived()? {
             return Ok(true);
         }
@@ -3078,7 +2593,6 @@ impl Database {
         while self.start_compaction()? {
             self.wait_for_compaction()?;
         }
-        #[cfg(feature = "bounded-engine")]
         self.collect_finished_derived()?;
         // Advance above abandoned unpublished IDs before collecting their files.
         // This preserves allocator high-water safety without a new disk counter.
@@ -3100,12 +2614,10 @@ impl Database {
         }
         crate::reclaim::collect_open_temporaries(&self.dir)?;
         self.collect_obsolete()?;
-        #[cfg(feature = "bounded-engine")]
         self.remove_unlisted_order_caches()?;
         // Derived caches are built after this call returns; the runs are
         // sealed by now, so their reopen is cheap. Results install on later
         // commits or polls, or wait with wait_for_derived_indexes.
-        #[cfg(feature = "bounded-engine")]
         self.start_derived_background()?;
         self.stats()
     }
@@ -3138,32 +2650,21 @@ impl Database {
             compaction_running: self.job.is_some() || self.background_revision.pending(),
             source_bytes: self.runs.iter().map(|r| r.source.end).sum::<u64>()
                 + self.log.metadata()?.len(),
-            #[cfg(feature = "bounded-engine")]
             word_index_bytes: self.word_index_bytes(),
-            #[cfg(not(feature = "bounded-engine"))]
-            word_index_bytes: 0,
-            #[cfg(feature = "bounded-engine")]
             order_index_bytes: self.order_index_bytes(),
-            #[cfg(not(feature = "bounded-engine"))]
-            order_index_bytes: 0,
-            #[cfg(feature = "bounded-engine")]
             sorted_index_bytes: self.sorted_index_bytes(),
-            #[cfg(not(feature = "bounded-engine"))]
-            sorted_index_bytes: 0,
         })
     }
 }
 impl Drop for Database {
     fn drop(&mut self) {
         self.background_revision.cancel();
-        #[cfg(feature = "bounded-engine")]
         if let Some(pending) = self.light_flush.take() {
             pending.finish();
         }
         if let Some(job) = self.job.take() {
             let _ = job.handle.join();
         }
-        #[cfg(feature = "bounded-engine")]
         self.finish_derived_on_close();
         self.background_revision.finish_on_close();
     }
@@ -3174,8 +2675,8 @@ mod options_tests;
 #[cfg(test)]
 mod reclaim_tests;
 
-#[cfg(all(test, feature = "bounded-engine"))]
+#[cfg(test)]
 mod strict_open_tests;
 
-#[cfg(all(test, feature = "bounded-engine"))]
+#[cfg(test)]
 mod sealed_tests;

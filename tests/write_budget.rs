@@ -1,4 +1,3 @@
-#![cfg(feature = "bounded-engine")]
 use siftwake::{Database, Document, Guard, Key, Mutation};
 #[test]
 fn concurrent_databases_stream_sources_and_release_shared_buffer_reservations() {
@@ -53,7 +52,6 @@ fn concurrent_databases_stream_sources_and_release_shared_buffer_reservations() 
     let budget = siftwake::write_budget::snapshot();
     assert_eq!(budget.in_use_bytes, 0);
     assert!(budget.peak_reserved_bytes <= budget.limit_bytes);
-    #[cfg(feature = "bounded-engine")]
     {
         let postings = siftwake::write_budget::posting_snapshot();
         assert_eq!(postings.in_use_bytes, 0);

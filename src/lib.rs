@@ -1,12 +1,8 @@
 //! Siftwake engine: transactional WAL and immutable indexed segments.
 //!
-//! The default `bounded-engine` profile provides paged indexes, checked grouped
-//! search and `Database::commit_streamed` for bounded streamed ingest. The
-//! owned `Database::commit` API retains its existing limits and delta behavior;
-//! caller-owned batches and query results are not a total process memory cap.
-//! `--no-default-features` retains the reference implementation for comparison.
-// The reference profile compiles shared helpers that only bounded paths call.
-#![cfg_attr(not(feature = "bounded-engine"), allow(dead_code))]
+//! Paged indexes, checked grouped search and streamed commits with bounded
+//! engine memory; caller-owned batches and query results are not a total
+//! process memory cap.
 mod access;
 pub mod adapters;
 pub use access::ReadWait as SnapshotReadWait;
@@ -14,15 +10,12 @@ mod binary_batch;
 #[cfg(test)]
 mod binary_batch_tests;
 mod bounded;
-#[cfg(feature = "bounded-engine")]
 mod cancel;
-#[cfg(feature = "bounded-engine")]
 pub use cancel::CancelToken;
 pub mod diag;
 mod engine;
 mod format;
 mod index;
-#[cfg(feature = "bounded-engine")]
 mod json_stream;
 mod manifest;
 #[cfg(feature = "diagnostic-memory")]
@@ -33,7 +26,7 @@ mod query;
 mod reclaim;
 mod segment;
 /// Bounded volatile cache counters for the final K/A/D diagnostic experiment.
-#[cfg(all(feature = "diagnostic-timing", feature = "bounded-engine"))]
+#[cfg(feature = "diagnostic-timing")]
 pub fn term_cache_diagnostics() -> serde_json::Value {
     segment::term_cache_diagnostics()
 }
@@ -41,22 +34,16 @@ mod source_records;
 mod spill;
 #[cfg(feature = "diagnostic-timing")]
 pub mod timing;
-#[cfg(feature = "bounded-engine")]
 mod wal_delta;
-#[cfg(feature = "bounded-engine")]
 pub mod write_budget;
-#[cfg(feature = "bounded-engine")]
 pub use engine::WordIndexReport;
-#[cfg(feature = "bounded-engine")]
 pub use engine::{ChunkedCommit, ChunkedCommitError};
 pub use engine::{ContentStats, MaintenanceStep};
 pub use engine::{
     Database, Snapshot, SnapshotAdmission, SnapshotPublication, SnapshotReader, SnapshotRelease,
 };
-#[cfg(feature = "bounded-engine")]
 pub use engine::{WriteFrame, WritePhase, WriteTrace};
 pub use model::*;
-#[cfg(feature = "bounded-engine")]
 pub use segment::WordBuildStats;
 pub type Result<T> = std::result::Result<T, Error>;
 /// Version of the linked storage and search engine.
@@ -65,7 +52,6 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Explicit, reversible cache conversion. Native bounded writers use
 /// BinarySourceReferences by default; readable older caches remain supported.
 /// Repacking never changes the authoritative FDBLOG04/ready files.
-#[cfg(feature = "bounded-engine")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IndexCacheLayout {
     JsonPayloadCopy,
@@ -163,13 +149,10 @@ pub struct IndexMemoryLayout {
     pub record_vector_capacity_bytes: usize,
     pub id_pool_capacity_bytes: usize,
     pub group_string_capacity_bytes: usize,
-    #[cfg(feature = "bounded-engine")]
     pub paged_root_capacity_bytes: usize,
-    #[cfg(feature = "bounded-engine")]
     pub paged_deletion_capacity_bytes: usize,
     pub terms: usize,
     pub term_string_capacity_bytes: usize,
-    #[cfg(feature = "bounded-engine")]
     pub term_page_root_capacity_bytes: usize,
 }
 
@@ -205,12 +188,13 @@ pub struct Options {
 }
 
 /// How much `Database::open` verifies before it returns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Check {
     /// Runs open from their seals: source length and manifest identity are
     /// checked at open; index blocks, term pages and documents when they are
     /// read. A missing, stale or damaged seal falls back to `Strict`, which
     /// writes a fresh seal. The default.
+    #[default]
     Sealed,
     /// Full source CRC/native check, full index CRC, directory and MET04
     /// comparison for every run before `open` returns.
@@ -219,15 +203,6 @@ pub enum Check {
     /// before their first use. A successful open does not mean a full
     /// integrity check has completed.
     Deferred,
-}
-impl Default for Check {
-    fn default() -> Self {
-        if cfg!(feature = "bounded-engine") {
-            Self::Sealed
-        } else {
-            Self::Strict
-        }
-    }
 }
 impl Default for Options {
     fn default() -> Self {

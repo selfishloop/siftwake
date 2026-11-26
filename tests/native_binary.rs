@@ -11,14 +11,9 @@ use std::{
 };
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
-/// Header and footer magic of a default native index: SEG06 with packed
-/// postings when that experimental feature is compiled in, else SEG05.
+/// Header and footer magic of a native index written today: SEG06.
 #[allow(dead_code)]
-const NATIVE: (&[u8; 8], &[u8; 8]) = if cfg!(feature = "bounded-engine") {
-    (b"FDBSEG06", b"FDBEND06")
-} else {
-    (b"FDBSEG05", b"FDBEND05")
-};
+const NATIVE: (&[u8; 8], &[u8; 8]) = (b"FDBSEG06", b"FDBEND06");
 struct Temp(PathBuf);
 impl Temp {
     fn new() -> Self {
@@ -83,10 +78,7 @@ fn native_binary_roundtrip_versions_queries_and_cache_rebuild() {
     assert_eq!(&raw[8..12], b"TXN2");
     assert!(raw.windows(4).any(|w| w == b"OFF1"));
     let idx = source.with_extension("idx");
-    #[cfg(feature = "bounded-engine")]
     assert_eq!(&fs::read(&idx).unwrap()[..8], NATIVE.0);
-    #[cfg(not(feature = "bounded-engine"))]
-    assert_eq!(&fs::read(&idx).unwrap()[..8], b"FDBSEG04");
     assert!(!fs::read_dir(&temp.0).unwrap().any(|e| {
         e.unwrap()
             .path()
@@ -296,7 +288,7 @@ fn deferred_open_checks_source_before_reads_searches_and_writes() {
     assert_eq!(db.get(&expected.key).unwrap().unwrap().document, expected);
     assert_eq!(db.pending_source_checks().unwrap(), 0);
     // Explicit full checks revisit previously verified sources.
-    #[cfg(all(windows, feature = "bounded-engine"))]
+    #[cfg(windows)]
     let db = {
         assert!(fs::write(&source, &changed).is_err());
         db.check_integrity().unwrap();
@@ -311,7 +303,7 @@ fn deferred_open_checks_source_before_reads_searches_and_writes() {
         )
         .unwrap()
     };
-    #[cfg(not(all(windows, feature = "bounded-engine")))]
+    #[cfg(not(windows))]
     fs::write(&source, &changed).unwrap();
     assert!(matches!(db.check_integrity(), Err(Error::Corrupt(_))));
     drop(db);
@@ -445,7 +437,6 @@ fn deferred_index_rejects_an_unopened_payload_block_before_returning_document() 
     db.compact().unwrap();
     // This test specifically covers an old copied-payload cache. SEG05 has no
     // index payload block; source corruption is covered by the address tests.
-    #[cfg(feature = "bounded-engine")]
     {
         db.repack_index_cache(siftwake::IndexCacheLayout::JsonPayloadCopy)
             .unwrap();

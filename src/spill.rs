@@ -8,14 +8,12 @@ use std::fs::{File, OpenOptions};
 use std::io::Seek;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::PathBuf;
-#[cfg(feature = "bounded-engine")]
 mod bounded;
 
 pub(crate) struct Spills {
     stem: PathBuf,
     buffered: BTreeMap<Term, Vec<u32>>,
     paths: Vec<PathBuf>,
-    #[cfg(feature = "bounded-engine")]
     all_paths: Vec<PathBuf>,
     lengths: BTreeMap<PathBuf, u64>,
     /// Handles of written spill files, read back through the same handle.
@@ -31,7 +29,6 @@ impl Spills {
             stem,
             buffered: BTreeMap::new(),
             paths: vec![],
-            #[cfg(feature = "bounded-engine")]
             all_paths: vec![],
             lengths: BTreeMap::new(),
             files: BTreeMap::new(),
@@ -68,7 +65,6 @@ impl Spills {
                 .create_new(true)
                 .open(&path)?,
         );
-        #[cfg(feature = "bounded-engine")]
         self.all_paths.push(path.clone());
         self.paths.push(path);
         for (term, ids) in std::mem::take(&mut self.buffered) {
@@ -99,7 +95,7 @@ impl Spills {
         self.estimated = 0;
         Ok(())
     }
-    #[cfg(any(test, not(feature = "bounded-engine")))]
+    #[cfg(test)]
     pub fn merge(
         &mut self,
         writer: &mut impl Write,
@@ -121,12 +117,7 @@ impl Spills {
         packed: bool,
         mut emit: impl FnMut(Term, u64, u32, u32) -> Result<()>,
     ) -> Result<()> {
-        #[cfg(not(feature = "bounded-engine"))]
-        if packed {
-            return Err(Error::Invalid("packed postings are not compiled in".into()));
-        }
         self.flush()?;
-        #[cfg(feature = "bounded-engine")]
         bounded::collapse(self)?;
         let paths = self.paths.clone();
         let mut readers: Vec<_> = paths
@@ -149,7 +140,6 @@ impl Spills {
             let start = *offset;
             let mut count = 0u32;
             let mut previous = None;
-            #[cfg(feature = "bounded-engine")]
             let mut encoder = crate::segment::packed_postings::Encoder::default();
             for n in same {
                 let reader = &mut readers[n];
@@ -157,7 +147,6 @@ impl Spills {
                     .checked_add(reader.remaining)
                     .ok_or_else(|| Error::Invalid("posting count overflow".into()))?;
                 copy_ids(reader, &mut previous, |bytes| {
-                    #[cfg(feature = "bounded-engine")]
                     if packed {
                         for id in bytes.as_chunks::<4>().0 {
                             encoder.push(u32::from_le_bytes(*id), writer)?;
@@ -172,7 +161,6 @@ impl Spills {
                     heap.push(Reverse((next, n)));
                 }
             }
-            #[cfg(feature = "bounded-engine")]
             if packed {
                 let (written, len) = encoder.finish(writer)?;
                 if written != count {
@@ -240,10 +228,7 @@ impl Drop for Spills {
     fn drop(&mut self) {
         // Close kept handles first so the files can be removed.
         self.files.clear();
-        #[cfg(feature = "bounded-engine")]
         let paths = &self.all_paths;
-        #[cfg(not(feature = "bounded-engine"))]
-        let paths = &self.paths;
         for path in paths {
             let _ = std::fs::remove_file(path);
         }
@@ -422,7 +407,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "bounded-engine")]
     #[test]
     fn multiple_stages_preserve_all_ids_and_release_every_owned_file() {
         let mut s = spills();
@@ -445,7 +429,6 @@ mod tests {
         assert!(paths.iter().all(|p| !p.exists()));
     }
 
-    #[cfg(feature = "bounded-engine")]
     #[test]
     fn every_staged_cut_and_crc_corruption_fail_closed_and_cleanup() {
         let mut s = spills();

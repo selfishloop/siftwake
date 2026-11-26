@@ -92,8 +92,7 @@ one is `Invalid` with its key and size in the message, and nothing of the
 commit is written. The WAL frame limit is 64 MiB per commit, so at most two
 near-limit documents fit in one. Key and index-builder allowances can reject
 a batch before that frame limit. These constraints should be handled as input
-errors. See [Limits](ENGINE.md#limits). (Without the `bounded-engine` feature the batch is collected and
-committed as one owned batch.)
+errors. See [Limits](ENGINE.md#limits).
 
 `commit_chunked` is an explicitly non-atomic helper. It targets at most 32
 mutations and 512 KiB of encoded entries per chunk. Each entry still passes

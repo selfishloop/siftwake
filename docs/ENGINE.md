@@ -46,7 +46,7 @@ application access path.
 
 | Choice | Current preview |
 | --- | --- |
-| Build features | none to choose; the engine is one build (`bounded-engine`, the default) |
+| Build features | none to choose; the engine is one build |
 | Search | One `search`; `Sort::Key`, `Count::Fast`, `Match::Prefix` and `Hits::Full` by default (first page, then at most 4 workers) |
 | Open | `Check::Sealed` |
 | Commit | Streamed path, atomic |

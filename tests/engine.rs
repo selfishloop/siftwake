@@ -51,7 +51,6 @@ fn put(document: Document) -> Mutation {
     }
 }
 
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn checked_page_preserves_global_order_visibility_filters_and_fallback_pages() {
     let tmp = Temp::new();

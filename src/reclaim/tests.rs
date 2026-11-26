@@ -113,7 +113,6 @@ fn strict_open_removes_only_exact_scratch_names_and_refuses_cleanup_on_corrupt_r
 }
 
 #[test]
-#[cfg(feature = "bounded-engine")]
 fn dirty_open_scavenges_before_recovery_flush_can_start_a_live_merge() {
     let t = Temp::new();
     let mut db = Database::open(&t.0).unwrap();
@@ -289,7 +288,7 @@ fn corrupt_latest_marker_or_source_prevents_any_reclamation() {
         fs::write(&path, &good).unwrap();
         // With seals present the default open may not see a changed source
         // byte, but it must not reclaim anything either.
-        if !marker && cfg!(feature = "bounded-engine") {
+        if !marker {
             drop(Database::open(&t.0).unwrap());
             let mut b = good.clone();
             b[20] ^= 1;

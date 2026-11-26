@@ -356,7 +356,6 @@ pub(in crate::segment) fn prepare(
 /// checked here, the per-record comparison with the index directory was done
 /// by the verified open that wrote the seal, which also supplies the deleted
 /// bitmap and last key that comparison would rebuild.
-#[cfg(feature = "bounded-engine")]
 pub(in crate::segment) fn open_sealed(
     path: &Path,
     binding: (u64, u32, u64),

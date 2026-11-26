@@ -1,4 +1,4 @@
-//! Streamed transactions in the default bounded-engine profile. Existing codecs are retained.
+//! Streamed transactions. Existing codecs are retained.
 use super::*;
 use std::io::{Read, Seek, SeekFrom, Write};
 
@@ -243,8 +243,7 @@ impl Drop for Stage {
 
 impl Database {
     /// Stream one atomic transaction without collecting its documents in a Vec.
-    /// Available in the default bounded-engine profile: <=256 KiB per encoded entry,
-    /// <=1 MiB key admission,
+    /// Documents up to `MAX_DOCUMENT_BYTES` encoded, <=1 MiB key admission,
     /// <=4 MiB estimated index admission (not an exact heap measurement);
     /// at most 10k mutations and the existing 64 MiB frame limit. A complete
     /// synced WAL frame is the commit boundary. With set_streamed_wal_layer(true),
@@ -263,7 +262,6 @@ impl Database {
         let _total = crate::timing::span("stream.commit_total");
         self.healthy()?;
         self.ensure_sources()?;
-        #[cfg(feature = "bounded-engine")]
         self.collect_finished_derived()?;
         {
             let _phase = super::profile::phase(
@@ -582,7 +580,6 @@ impl Database {
             self.runs.push(run);
             self.sequence = sequence;
             self.count = count;
-            #[cfg(feature = "bounded-engine")]
             {
                 *self
                     .mask_cache

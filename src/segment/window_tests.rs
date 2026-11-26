@@ -116,7 +116,6 @@ fn prefetched_corrupt_record_is_checked_before_it_matches() {
         assert!(matches(&index, &mut scratch, id).unwrap());
     }
     assert!(matches(&index, &mut scratch, 4).is_err());
-    #[cfg(feature = "bounded-engine")]
     assert!(
         index
             .binary_matches(
@@ -130,7 +129,6 @@ fn prefetched_corrupt_record_is_checked_before_it_matches() {
     );
 }
 
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn checked_capture_rejects_corruption_and_cuts_before_admission() {
     for cut in [false, true] {
@@ -162,7 +160,6 @@ fn checked_capture_rejects_corruption_and_cuts_before_admission() {
     }
 }
 
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn raw_ascii_matches_and_absence_reject_payload_corruption_and_truncation() {
     for read_window_enabled in [false, true] {
@@ -278,7 +275,6 @@ fn read_window_never_uses_a_valid_vfy_to_hide_corrupt_index_blocks_or_cuts() {
     assert!(matches(&index, &mut exact, 60).is_err());
 }
 
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn covering_needs_source_authorization_and_rejects_modified_unselected_payload() {
     let temp = Temp::new();

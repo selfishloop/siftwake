@@ -428,7 +428,6 @@ impl View<'_> {
     }
 
     /// The pool owns only the previous caller result, never a database cache.
-    #[cfg(feature = "bounded-engine")]
     pub(crate) fn to_document_reusing(
         &self,
         pool: &mut std::vec::IntoIter<String>,
@@ -476,7 +475,6 @@ impl View<'_> {
 mod document_limit_tests {
     use super::*;
 
-    #[cfg(feature = "bounded-engine")]
     #[test]
     fn reused_text_replaces_content_preserves_metadata_and_releases_excess_capacity() {
         let mut expected = StoredDocument {

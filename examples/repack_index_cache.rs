@@ -1,4 +1,3 @@
-#[cfg(feature = "bounded-engine")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use siftwake::diag::{DiagnosticInfo, DiagnosticMaintenance};
     use siftwake::{Database, IndexCacheLayout};
@@ -29,8 +28,4 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         serde_json::json!({"layout":format!("{layout:?}"),"elapsed_ms": start.elapsed().as_secs_f64()*1000.,"before":before,"after":after,"pending":db.pending_source_checks()?})
     );
     Ok(())
-}
-#[cfg(not(feature = "bounded-engine"))]
-fn main() {
-    eprintln!("requires bounded-engine");
 }

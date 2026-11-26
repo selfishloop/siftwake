@@ -20,31 +20,8 @@ crc32fast = "=1.5.0"
 simdutf8 = "=0.1.5"
 
 [features]
-default = ["bounded-engine"]
-# The engine: bounded ingest and merges, paged metadata, sealed open, SEG06
-# postings, the word dictionary and sorted-field caches. Without it the
-# older unbounded reference engine is built (to be removed).
-bounded-engine = []
 diagnostic-timing = []
 diagnostic-memory = []
-
-# Measurement programs that call bounded-only APIs (streamed WAL layer,
-# hybrid first pages, cancellation); skipped by `--no-default-features`.
-[[example]]
-name = "measure_churn"
-required-features = ["bounded-engine"]
-
-[[example]]
-name = "measure_cold_case"
-required-features = ["bounded-engine"]
-
-[[example]]
-name = "measure_key_pool"
-required-features = ["bounded-engine"]
-
-[[example]]
-name = "repair_block3a"
-required-features = ["bounded-engine"]
 
 [profile.release]
 lto = "thin"

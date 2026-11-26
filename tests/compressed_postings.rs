@@ -1,8 +1,6 @@
 //! SEG06 packed postings: mixed SEG05/SEG06 runs, damaged SEG06 caches, and
 //! a build without the feature meeting a SEG06 cache. `.fdb`/`.ready` stay
 //! the source of truth throughout; `.idx` is only ever rebuilt from them.
-#![cfg(feature = "bounded-engine")]
-#[cfg(feature = "bounded-engine")]
 use siftwake::Error;
 #[allow(unused_imports)]
 use siftwake::diag::*;
@@ -142,7 +140,6 @@ fn run_indexes(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
-#[cfg(feature = "bounded-engine")]
 fn magic(path: &Path) -> [u8; 8] {
     std::fs::read(path).unwrap()[..8].try_into().unwrap()
 }
@@ -174,7 +171,6 @@ fn refresh_crcs(bytes: &mut [u8]) {
 /// SEG05 runs left by an earlier build, new SEG06 runs on top, then merges
 /// that read both: results equal the model at every step and the merged
 /// output is SEG06.
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
     let t = Temp::new();
@@ -274,7 +270,6 @@ fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
 }
 
 /// One run of 200 documents: "ortak" has two packed blocks and a table.
-#[cfg(feature = "bounded-engine")]
 fn single_seg06_run(t: &Temp) -> (Model, PathBuf, Vec<u8>) {
     let mut model = Model::new();
     let mut db = Database::open_with_options(
@@ -295,7 +290,6 @@ fn single_seg06_run(t: &Temp) -> (Model, PathBuf, Vec<u8>) {
 }
 
 /// Shared and single-hit words; full model checks per byte are too slow.
-#[cfg(feature = "bounded-engine")]
 fn quick_probes(model: &Model) -> Vec<(String, BTreeSet<String>)> {
     ["ortak", "limon", "pusula", "tekil0007r0", "tekil0199r0"]
         .into_iter()
@@ -306,7 +300,6 @@ fn quick_probes(model: &Model) -> Vec<(String, BTreeSet<String>)> {
 /// Torn or bit-flipped SEG06 cache: strict open rebuilds it from the source
 /// and returns the model; sealed open either returns the model or reports
 /// `Corrupt` from the read that reaches the damage. Sources never change.
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn torn_or_flipped_seg06_cache_is_rebuilt_or_reported_never_wrong() {
     let t = Temp::new();
@@ -375,7 +368,6 @@ fn torn_or_flipped_seg06_cache_is_rebuilt_or_reported_never_wrong() {
 /// Posting damage behind a valid file CRC: no panic, only `Corrupt` errors,
 /// and no hit for a document that does not contain the word (results are
 /// confirmed against the source). The rebuilt cache restores the model.
-#[cfg(feature = "bounded-engine")]
 #[test]
 fn crc_valid_packed_posting_damage_fails_closed() {
     let t = Temp::new();
@@ -439,55 +431,6 @@ fn crc_valid_packed_posting_damage_fails_closed() {
         original,
         "rebuilt byte for byte"
     );
-    assert_eq!(sources(&t.0), source);
-}
-
-/// A build without the feature (older or rolled back) meets a SEG06 cache:
-/// the unknown cache layout is rebuilt from the source as SEG05; sources and
-/// results are unchanged. Simulated by giving a valid SEG05 file the SEG06
-/// magic with valid CRCs.
-#[cfg(not(feature = "bounded-engine"))]
-#[test]
-fn build_without_the_feature_rebuilds_a_seg06_cache_from_source() {
-    let t = Temp::new();
-    let mut model = Model::new();
-    {
-        let mut db = Database::open_with_options(
-            &t.0,
-            siftwake::Options {
-                check: siftwake::Check::Strict,
-                ..siftwake::Options::default()
-            },
-        )
-        .unwrap();
-        commit_round(&mut db, &mut model, 0, 0..200);
-    }
-    drop(Database::open(&t.0).unwrap());
-    let path = run_indexes(&t.0).pop().unwrap();
-    let original = std::fs::read(&path).unwrap();
-    assert_eq!(&original[..8], b"FDBSEG05");
-    let source = sources(&t.0);
-    fn open_strict(dir: &Path) -> siftwake::Result<Database> {
-        Database::open_with_options(
-            dir,
-            siftwake::Options {
-                check: siftwake::Check::Strict,
-                ..siftwake::Options::default()
-            },
-        )
-    }
-    for open in [Database::open, open_strict] {
-        let mut bytes = original.clone();
-        bytes[..8].copy_from_slice(b"FDBSEG06");
-        let footer = bytes.len() - 32;
-        bytes[footer..footer + 8].copy_from_slice(b"FDBEND06");
-        refresh_crcs(&mut bytes);
-        std::fs::write(&path, &bytes).unwrap();
-        let db = open(&t.0).unwrap();
-        assert_model(&db, &model);
-        drop(db);
-        assert_eq!(std::fs::read(&path).unwrap(), original, "rebuilt as SEG05");
-    }
     assert_eq!(sources(&t.0), source);
 }
 

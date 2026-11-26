@@ -1,6 +1,5 @@
 //! Experimental background derived caches: maintenance prepares word and
 //! mtime caches for new runs without a reopen, and results never change.
-#![cfg(feature = "bounded-engine")]
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;
