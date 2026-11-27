@@ -9,6 +9,7 @@ engine. The Cargo package, Rust crate and executable are named `siftwake`.
 | [Rust API](API.md) | Updates, snapshots, cancellation and maintenance |
 | [CLI](CLI.md) | JSON Lines operations and process behavior |
 | [Engine contracts](ENGINE.md) | Storage, ordering, recovery and limits |
+| [Paths](PATHS.md) | Default write, open and read paths and the tests that cover them |
 | [Performance](PERFORMANCE.md) | Current measured results and their limits |
 | [Open work](OPEN-WORK.md) | Outstanding measurements and improvements |
 
