@@ -571,9 +571,6 @@ fn main() -> Result<()> {
     engine
         .0
         .set_revision_maintenance_responsive(std::env::var_os("FDB_COST_LEGACY").is_none());
-    engine
-        .0
-        .set_query_visibility_pruning(std::env::var_os("FDB_QUERY_VISIBILITY_PRUNING").is_some());
     churn::emit(
         json!({"phase":"opened","engine":"fdb","mode":mode,"api":api,"open_ms":start.elapsed().as_secs_f64()*1000.,"strict":true,"memory":churn::memory(),"stats":engine.stats()?}),
     );

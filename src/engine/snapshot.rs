@@ -690,7 +690,6 @@ impl Database {
             background_revision: background_revision::State::default(),
             revision_reclamation: false,
             revision_responsive: self.revision_responsive,
-            query_visibility_pruning: self.query_visibility_pruning,
             maintenance_activity: self.maintenance_activity.clone(),
             poisoned: false,
             mask_cache: Mutex::new(mask_cache),

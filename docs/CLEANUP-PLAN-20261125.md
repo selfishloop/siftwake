@@ -1,4 +1,4 @@
-# Kod temizliği — envanter ve plan (onaylandı: 25 Kasım, önerilen kararlarla)
+# Kod temizliği — envanter ve plan (onaylandı 25 Kasım; uygulandı, bkz. CLEANUP-20261125.md)
 
 25 Kasım. Kullanıcı gözlemi: denenen prototipler kodda kalmış, kod
 spagettileşmiş. Ürün beta öncesi; geriye dönük API uyumluluğu gerekmiyor.

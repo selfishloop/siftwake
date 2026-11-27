@@ -278,10 +278,9 @@ fn cancellation_never_publishes_or_discards_acknowledged_revisions() {
 }
 
 #[test]
-fn query_visibility_pruning_keeps_updates_deletes_and_empty_segment_totals() {
+fn search_keeps_updates_deletes_and_empty_segment_totals() {
     let t = Temp::new();
     let mut db = seed(&t);
-    db.set_query_visibility_pruning(true);
     for (text, total) in [
         ("oldrevision", 40),
         ("newrevision", 20),

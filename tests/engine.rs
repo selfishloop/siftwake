@@ -88,7 +88,6 @@ fn checked_page_preserves_global_order_visibility_filters_and_fallback_pages() {
         put(doc("delta", "needle İstanbul")),
     ])
     .unwrap();
-    let mut reused_page = siftwake::Page::default();
     for text in ["needle", "needle istanbul", "zzzz", "nee", ""] {
         for filtered in [false, true] {
             let mut q = substring_query("shared");
@@ -106,10 +105,6 @@ fn checked_page_preserves_global_order_visibility_filters_and_fallback_pages() {
                 q.offset = offset;
                 q.limit = limit;
                 let actual = db.search(&exact_count(&q)).unwrap();
-                db.search_into(&q, &mut reused_page).unwrap();
-                assert_eq!(reused_page.total, actual.total);
-                assert_eq!(reused_page.sequence, actual.sequence);
-                assert_eq!(reused_page.hits, actual.hits);
                 let reference = db.search_direct_slots(&q).unwrap();
                 assert_eq!(
                     actual.total, reference.total,
@@ -126,20 +121,6 @@ fn checked_page_preserves_global_order_visibility_filters_and_fallback_pages() {
             }
         }
     }
-    let mut invalid = substring_query("shared");
-    db.search_into(&invalid, &mut reused_page).unwrap();
-    assert!(!reused_page.hits.is_empty());
-    invalid.limit = 0;
-    assert!(db.search_into(&invalid, &mut reused_page).is_err());
-    assert_eq!(
-        (
-            reused_page.total.count(),
-            reused_page.sequence,
-            reused_page.hits.len(),
-            reused_page.hits.capacity()
-        ),
-        (0, 0, 0, 0)
-    );
 }
 
 #[test]

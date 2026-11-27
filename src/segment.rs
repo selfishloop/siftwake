@@ -2028,21 +2028,6 @@ impl DiskIndex {
         scratch: &mut Vec<u8>,
         output: &mut Vec<(usize, StoredDocument)>,
     ) -> Result<BatchReadStats> {
-        self.read_selected_batch_with_pool::<false>(
-            slots,
-            scratch,
-            output,
-            &mut Vec::new().into_iter(),
-        )
-    }
-
-    pub(crate) fn read_selected_batch_with_pool<const REUSE: bool>(
-        &self,
-        slots: &[(u32, usize)],
-        scratch: &mut Vec<u8>,
-        output: &mut Vec<(usize, StoredDocument)>,
-        pool: &mut std::vec::IntoIter<String>,
-    ) -> Result<BatchReadStats> {
         let mut previous = None;
         for &(id, _) in slots {
             if id as usize >= self.len() || self.deleted(id) || previous.is_some_and(|p| p >= id) {
@@ -2103,12 +2088,10 @@ impl DiskIndex {
                 let bytes = scratch
                     .get(begin..begin + r.len as usize)
                     .ok_or_else(|| Error::Corrupt("invalid grouped payload bounds".into()))?;
-                let stored = if REUSE {
-                    self.decode_selected_with_pool::<true>(id, &r, bytes, &mut metadata, pool)?
-                } else {
-                    self.decode_selected(id, &r, bytes, &mut metadata)?
-                };
-                output.push((position, stored));
+                output.push((
+                    position,
+                    self.decode_selected(id, &r, bytes, &mut metadata)?,
+                ));
             }
             start = next;
         }
@@ -2122,40 +2105,15 @@ impl DiskIndex {
         bytes: &[u8],
         scratch: &mut QueryTextScratch,
     ) -> Result<StoredDocument> {
-        self.decode_selected_with_pool::<false>(
-            id,
-            record,
-            bytes,
-            scratch,
-            &mut Vec::new().into_iter(),
-        )
-    }
-
-    fn decode_selected_with_pool<const REUSE: bool>(
-        &self,
-        id: u32,
-        record: &PackedRecord,
-        bytes: &[u8],
-        scratch: &mut QueryTextScratch,
-        pool: &mut std::vec::IntoIter<String>,
-    ) -> Result<StoredDocument> {
-        {
-            if bytes.len() != record.len as usize || crc(bytes) != record.checksum {
-                return Err(Error::Corrupt("segment document checksum mismatch".into()));
-            }
+        if bytes.len() != record.len as usize || crc(bytes) != record.checksum {
+            return Err(Error::Corrupt("segment document checksum mismatch".into()));
         }
-        let stored = if REUSE && self.binary_payload {
-            crate::payload::checked(bytes)?.to_document_reusing(pool)?
-        } else {
-            self.decode_payload(bytes)?
-        };
+        let stored = self.decode_payload(bytes)?;
         let key = &stored.document.key;
+        if stored.version != record.version
+            || !self.query_identity(id, scratch, (&key.scope, &key.collection, &key.id))?
         {
-            if stored.version != record.version
-                || !self.query_identity(id, scratch, (&key.scope, &key.collection, &key.id))?
-            {
-                return Err(Error::Corrupt("segment document identity mismatch".into()));
-            }
+            return Err(Error::Corrupt("segment document identity mismatch".into()));
         }
         Ok(stored)
     }
@@ -2416,12 +2374,7 @@ impl DiskIndex {
         Ok(matched)
     }
 
-    pub fn matches(
-        &self,
-        q: &Query,
-        hidden: impl Fn(u32) -> bool,
-        prune: bool,
-    ) -> Result<Vec<u32>> {
+    pub fn matches(&self, q: &Query, hidden: impl Fn(u32) -> bool) -> Result<Vec<u32>> {
         let terms = Self::query_terms(q);
         let verification_terms = self.verification_terms(q, &terms)?;
         if self.required_gram_absent(q, &terms) {
@@ -2488,14 +2441,7 @@ impl DiskIndex {
         for group in &groups[1..] {
             let count = group.iter().map(|p| p.count as usize).sum::<usize>();
             if count <= 4096 && count * 4 <= cache_budget && count < self.len() {
-                let mut ids = self.read_small_group(group)?;
-                if prune {
-                    ids.retain(|&id| !hidden(id) && !self.deleted(id));
-                    if ids.is_empty() {
-                        return Ok(vec![]);
-                    }
-                }
-                cached.push(Some(ids));
+                cached.push(Some(self.read_small_group(group)?));
                 cache_budget -= count * 4;
             } else {
                 cached.push(None);
@@ -2587,9 +2533,8 @@ impl DiskIndex {
         q: &Query,
         mask: &[u64],
         limit: usize,
-        prune: bool,
     ) -> Result<(usize, Vec<u32>)> {
-        self.prefix_matches_with_capture(q, mask, limit, prune, &mut |_, _, _| {})
+        self.prefix_matches_with_capture(q, mask, limit, &mut |_, _, _| {})
     }
 
     pub(crate) fn prefix_matches_checked(
@@ -2599,9 +2544,8 @@ impl DiskIndex {
         limit: usize,
         run: usize,
         page: &mut CheckedPage,
-        prune: bool,
     ) -> Result<(usize, Vec<u32>)> {
-        self.prefix_matches_with_capture(q, mask, limit, prune, &mut |id, view, bytes| {
+        self.prefix_matches_with_capture(q, mask, limit, &mut |id, view, bytes| {
             page.retain(run, id, view, bytes);
         })
     }
@@ -2611,13 +2555,9 @@ impl DiskIndex {
         q: &Query,
         mask: &[u64],
         limit: usize,
-        prune: bool,
         capture: &mut impl FnMut(u32, &crate::payload::View<'_>, &[u8]),
     ) -> Result<(usize, Vec<u32>)> {
         let visible = self.visible_count(mask)?;
-        if prune && visible == 0 {
-            return Ok((0, vec![]));
-        }
         let hidden = |id: u32| mask[id as usize / 64] & (1u64 << (id % 64)) != 0;
         let mut ids = BinaryHeap::with_capacity(limit.min(self.len()));
         let mut group = None;
@@ -2628,7 +2568,7 @@ impl DiskIndex {
         let total = self.visit_matches_with_capture::<true>(
             q,
             hidden,
-            (Some(visible), prune),
+            Some(visible),
             limit,
             |id, n| {
                 if group != Some(n) {
@@ -2655,12 +2595,11 @@ impl DiskIndex {
         &self,
         q: &Query,
         hidden: impl Fn(u32) -> bool,
-        visibility: (Option<usize>, bool),
+        visible_total: Option<usize>,
         capture_limit: usize,
         mut emit: impl FnMut(u32, usize),
         capture: &mut impl FnMut(u32, &crate::payload::View<'_>, &[u8]),
     ) -> Result<usize> {
-        let (visible_total, prune) = visibility;
         let terms = Self::query_terms(q);
         let verification_terms = self.verification_terms(q, &terms)?;
         if self.required_gram_absent(q, &terms) {
@@ -2713,7 +2652,7 @@ impl DiskIndex {
         }
         // Ascending exact slots; payloads are not read, so nothing is captured.
         if let Some(word) = word {
-            let _ = (visible_total, prune, capture_limit, &capture);
+            let _ = (visible_total, capture_limit, &capture);
             let ids = self.word_matches(word, &groups, &verification_terms, &hidden, q.matching)?;
             for &id in &ids {
                 emit(id, 0);
@@ -2747,14 +2686,7 @@ impl DiskIndex {
         for group in &groups[1..] {
             let count = group.iter().map(|p| p.count as usize).sum::<usize>();
             if count <= 4096 && count * 4 <= cache_budget && count < self.len() {
-                let mut ids = self.read_small_group(group)?;
-                if prune && visible_total.is_none_or(|n| n < self.live_records) {
-                    ids.retain(|&id| !hidden(id) && !self.deleted(id));
-                    if ids.is_empty() {
-                        return Ok(0);
-                    }
-                }
-                cached.push(Some(ids));
+                cached.push(Some(self.read_small_group(group)?));
                 cache_budget -= count * 4;
             } else {
                 cached.push(None);

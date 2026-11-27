@@ -1,0 +1,3 @@
+old/prefix+full arms=8 median p95 sum=106.1 read peak MiB=8.17 all=105.5,109.8,78.4,122.3,106.1,81.0,82.9,123.4
+new/prefix+full arms=8 median p95 sum=116.8 read peak MiB=8.07 all=82.3,130.5,129.4,80.0,85.9,125.0,116.8,78.8
+new/old 1.101; pages equal across all arms: true

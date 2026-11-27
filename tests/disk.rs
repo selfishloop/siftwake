@@ -378,11 +378,7 @@ fn v01_checkpoint_fixture_opens_without_rewriting_authoritative_bytes() {
             db.search(&exact_count(&q)).unwrap().hits
         );
         q.limit = 51;
-        let mut page = db.search(&exact_count(&q)).unwrap();
-        let expected = page.hits.clone();
-        db.search_into(&q, &mut page).unwrap();
-        assert_eq!(page.total.count(), 2);
-        assert_eq!(page.hits, expected);
+        assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
         assert_eq!(fs::read(&log).unwrap(), original);
     }
     assert_eq!(

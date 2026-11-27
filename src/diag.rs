@@ -37,10 +37,6 @@ pub trait DiagnosticSearch {
         e: SearchExecution,
         token: &CancelToken,
     ) -> Result<Page>;
-    /// Exact key-order search into a caller-owned page, reusing eligible
-    /// result text buffers. Old results are consumed even on error; an error
-    /// leaves an empty page.
-    fn search_into(&self, q: &Query, page: &mut Page) -> Result<()>;
     /// Exact key-order search with run/slot hydration.
     fn search_direct_slots(&self, q: &Query) -> Result<Page>;
     /// Exact key-order search with grouped payload reads.
@@ -74,13 +70,6 @@ impl DiagnosticSearch for Database {
         key_order(q)?;
         self.first_cancellable(q, e, token)
     }
-    fn search_into(&self, q: &Query, page: &mut Page) -> Result<()> {
-        if let Err(e) = key_order(q) {
-            *page = Page::default();
-            return Err(e);
-        }
-        self.search_into_page(q, page)
-    }
     fn search_direct_slots(&self, q: &Query) -> Result<Page> {
         key_order(q)?;
         self.direct_slots_page(q)
@@ -113,9 +102,6 @@ impl DiagnosticSearch for Snapshot {
         token: &CancelToken,
     ) -> Result<Page> {
         self.view().search_first_cancellable(q, e, token)
-    }
-    fn search_into(&self, q: &Query, page: &mut Page) -> Result<()> {
-        self.view().search_into(q, page)
     }
     fn search_direct_slots(&self, q: &Query) -> Result<Page> {
         self.view().search_direct_slots(q)
@@ -206,7 +192,6 @@ pub trait DiagnosticSettings {
     fn set_derived_indexes(&mut self, enabled: bool);
     fn set_revision_reclamation(&mut self, enabled: bool);
     fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()>;
-    fn set_query_visibility_pruning(&mut self, enabled: bool);
     fn set_revision_maintenance_responsive(&mut self, responsive: bool);
 }
 
@@ -219,9 +204,6 @@ impl DiagnosticSettings for Database {
     }
     fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()> {
         Database::set_streamed_wal_layer(self, enabled)
-    }
-    fn set_query_visibility_pruning(&mut self, enabled: bool) {
-        Database::set_query_visibility_pruning(self, enabled)
     }
     fn set_revision_maintenance_responsive(&mut self, responsive: bool) {
         Database::set_revision_maintenance_responsive(self, responsive)

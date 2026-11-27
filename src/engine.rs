@@ -354,7 +354,6 @@ pub struct Database {
     background_revision: background_revision::State,
     revision_reclamation: bool,
     revision_responsive: bool,
-    query_visibility_pruning: bool,
     maintenance_activity: Arc<maintenance::Activity>,
     poisoned: bool,
     mask_cache: std::sync::Mutex<MaskCache>,
@@ -1206,7 +1205,6 @@ impl Database {
             background_revision: background_revision::State::default(),
             revision_reclamation,
             revision_responsive: true,
-            query_visibility_pruning: false,
             maintenance_activity: Arc::default(),
             poisoned: false,
             mask_cache: std::sync::Mutex::new(mask_cache),
@@ -1616,10 +1614,6 @@ impl Database {
             },
         })
     }
-    /// Opt-in query-only experiment. No source/index mutation or format change.
-    pub(crate) fn set_query_visibility_pruning(&mut self, enabled: bool) {
-        self.query_visibility_pruning = enabled;
-    }
     /// One page of `query`: matches in `query.sort` order, counted as
     /// `query.count` asks. The engine chooses the execution path; every path
     /// returns the same page.
@@ -1630,47 +1624,6 @@ impl Database {
     /// Key order, exact count, any offset: the checked full path.
     pub(crate) fn search_exact(&self, query: &Query) -> Result<Page> {
         self.grouped_slots_page(query)
-    }
-
-    /// Replace a caller-owned page, reusing eligible binary result text buffers.
-    /// Old results are consumed even on error; an error leaves an empty page.
-    /// No off-page document cache survives the call. Oversized/legacy/direct
-    /// reads retain their normal checked decoding path. Empty buffers, single
-    /// hits and checked-payload capture queries use ordinary search; text
-    /// reuse requires an exact capacity match, retaining no text slack.
-    pub(crate) fn search_into_page(&self, query: &Query, page: &mut Page) -> Result<()> {
-        let mut previous = std::mem::take(&mut page.hits);
-        *page = Page::default();
-        let hydration = if query
-            .offset
-            .checked_add(query.limit)
-            .is_some_and(|n| n <= 4096)
-        {
-            2
-        } else {
-            1
-        };
-        if previous.is_empty()
-            || query.limit <= 1
-            || hydration != 2
-            || Self::captures_checked_page(query, hydration)
-        {
-            previous.clear();
-            *page = self.search_exact(query)?;
-            return Ok(());
-        }
-        previous.truncate(query.limit.min(1000));
-        // Release old keys/metadata/links before filtering the next query.
-        // Only text allocations are useful to hydration; no old document cache.
-        let mut texts = Vec::with_capacity(previous.len());
-        for hit in previous {
-            if let Some(document) = hit.document {
-                texts.push(document.text);
-            }
-        }
-        let mut pool = texts.into_iter();
-        *page = self.search_with_pool::<true>(query, hydration, &mut pool)?;
-        Ok(())
     }
 
     /// Opt-in run/slot hydration with identical query semantics.
@@ -1694,19 +1647,10 @@ impl Database {
     }
 
     fn search_impl(&self, query: &Query, hydration: u8) -> Result<Page> {
-        self.search_with_pool::<false>(query, hydration, &mut Vec::new().into_iter())
-    }
-
-    fn search_with_pool<const REUSE: bool>(
-        &self,
-        query: &Query,
-        hydration: u8,
-        pool: &mut std::vec::IntoIter<String>,
-    ) -> Result<Page> {
-        if !REUSE && Self::captures_checked_page(query, hydration) {
-            return self.search_impl_mode::<true, REUSE>(query, hydration, pool);
+        if Self::captures_checked_page(query, hydration) {
+            return self.search_impl_mode::<true>(query, hydration);
         }
-        self.search_impl_mode::<false, REUSE>(query, hydration, pool)
+        self.search_impl_mode::<false>(query, hydration)
     }
 
     fn captures_checked_page(query: &Query, hydration: u8) -> bool {
@@ -1720,12 +1664,7 @@ impl Database {
                 .any(|term| term.chars().nth(3).is_some())
     }
 
-    fn search_impl_mode<const CAPTURE: bool, const REUSE: bool>(
-        &self,
-        query: &Query,
-        hydration: u8,
-        pool: &mut std::vec::IntoIter<String>,
-    ) -> Result<Page> {
+    fn search_impl_mode<const CAPTURE: bool>(&self, query: &Query, hydration: u8) -> Result<Page> {
         let _reader = self.maintenance_activity.read();
         self.healthy()?;
         self.ensure_sources()?;
@@ -1791,24 +1730,15 @@ impl Database {
             let hidden = |id: u32| mask[id as usize / 64] & (1u64 << (id % 64)) != 0;
             let ids = if let Some(limit) = prefix_limit {
                 let (count, ids) = if reuse_checked {
-                    run.index.prefix_matches_checked(
-                        query,
-                        &mask,
-                        limit,
-                        n,
-                        &mut checked_page,
-                        self.query_visibility_pruning,
-                    )?
-                } else {
                     run.index
-                        .prefix_matches(query, &mask, limit, self.query_visibility_pruning)?
+                        .prefix_matches_checked(query, &mask, limit, n, &mut checked_page)?
+                } else {
+                    run.index.prefix_matches(query, &mask, limit)?
                 };
                 total += count;
                 ids
             } else {
-                let ids = run
-                    .index
-                    .matches(query, hidden, self.query_visibility_pruning)?;
+                let ids = run.index.matches(query, hidden)?;
                 total += ids.len();
                 ids
             };
@@ -1971,26 +1901,13 @@ impl Database {
             // One bounded window is reused across all selected runs.
             let mut scratch = Vec::new();
             for (run, slots) in by_run {
-                if REUSE {
-                    self.runs[run].index.read_selected_batch_with_pool::<true>(
-                        &slots,
-                        &mut scratch,
-                        &mut hydrated,
-                        pool,
-                    )?;
-                } else {
-                    self.runs[run].index.read_selected_batch(
-                        &slots,
-                        &mut scratch,
-                        &mut hydrated,
-                    )?;
-                }
+                self.runs[run]
+                    .index
+                    .read_selected_batch(&slots, &mut scratch, &mut hydrated)?;
             }
             hydrated.sort_unstable_by_key(|(position, _)| *position);
             hits = hydrated.into_iter().map(|(_, stored)| stored).collect();
         }
-        // Non-grouped feature profiles do not consume the previous page.
-        let _ = pool;
         if query.hits == crate::Hits::Keys {
             return Ok(Page::exact(total, self.sequence, key_hits));
         }
