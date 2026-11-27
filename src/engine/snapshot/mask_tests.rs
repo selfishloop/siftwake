@@ -115,9 +115,11 @@ fn verify_window(start: usize, end: usize, base: usize, shadow: bool) {
     db.set_revision_reclamation(false); // Isolate the controlled merge window.
     let reader = db.snapshot_reader().unwrap();
     if shadow {
+        // Active-layer rows over the runs: the WAL layer keeps them unflushed.
+        db.set_streamed_wal_layer(true).unwrap();
         let mut document = doc("0001");
         document.text = "active latest".into();
-        db.commit_owned(vec![
+        db.commit(vec![
             Mutation::Put {
                 document,
                 guard: Guard::Any,

@@ -323,10 +323,10 @@ mod tests {
         let dir = temp("derived-merged");
         let mut db = Database::open(&dir).unwrap();
         db.set_derived_indexes(false);
-        db.commit_owned(vec![put("a", "kendisine", 3), put("b", "kendisine", 7)])
+        db.commit(vec![put("a", "kendisine", 3), put("b", "kendisine", 7)])
             .unwrap();
         db.flush().unwrap();
-        db.commit_owned(vec![put("c", "kendisine", 5)]).unwrap();
+        db.commit(vec![put("c", "kendisine", 5)]).unwrap();
         db.flush().unwrap();
         db.set_derived_indexes(true);
         assert!(db.start_derived().unwrap());
@@ -366,7 +366,7 @@ mod tests {
         {
             let mut db = Database::open(&dir).unwrap();
             db.set_derived_indexes(false);
-            db.commit_owned(vec![put("a", "zafer ışık", 5), put("b", "zafer", 9)])
+            db.commit(vec![put("a", "zafer ışık", 5), put("b", "zafer", 9)])
                 .unwrap();
             db.flush().unwrap();
         }
@@ -484,7 +484,7 @@ mod bounded_builder_tests {
             }
             batch.sort();
             batch.dedup_by(|a, b| a.0 == b.0);
-            db.commit_owned(batch.iter().map(|(i, t, x)| put(i, t, x)).collect())
+            db.commit(batch.iter().map(|(i, t, x)| put(i, t, x)))
                 .unwrap();
             db.flush().unwrap();
         }
@@ -609,7 +609,7 @@ mod bounded_builder_tests {
                     key(a) == key(b)
                 });
             }
-            db.commit_owned(mutations).unwrap();
+            db.commit(mutations).unwrap();
             db.flush().unwrap();
         }
         assert!(db.runs.len() >= 3);

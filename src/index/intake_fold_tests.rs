@@ -182,7 +182,7 @@ fn existing_corpus_postwrite_control() -> Result<(), Box<dyn std::error::Error>>
                 guard: Guard::Missing,
             });
         }
-        assert_eq!(db.commit_owned(changes)?, batch as u64 + 1);
+        assert_eq!(db.commit(changes)?, batch as u64 + 1);
     }
     let stats = db.stats()?;
     assert_eq!(

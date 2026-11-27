@@ -33,7 +33,7 @@ impl Temp {
             ("b", "other 東京"),
             ("c", "quixote whale"),
         ] {
-            db.commit_owned(vec![Mutation::Put {
+            db.commit(vec![Mutation::Put {
                 document: Document {
                     key: Key::new("shared", "texts", id),
                     title: "quote\" slash\\".into(),
@@ -164,6 +164,8 @@ fn default_flush_rebuild_and_merge_write_source_references_without_conversion() 
     db.wait_for_compaction().unwrap();
     assert!(db.get(&Key::new("shared", "texts", "b")).unwrap().is_none());
     db.check_integrity().unwrap();
+    // Retired runs are reclaimed in the background; check only current files.
+    db.reclaim_obsolete().unwrap();
     drop(db);
     for entry in std::fs::read_dir(&t.0).unwrap().flatten() {
         let path = entry.path();
@@ -238,12 +240,14 @@ fn native_layout_roundtrip_query_get_maintenance_and_source_bytes() {
         .repack_index_cache(Layout::BinarySourceReferences)
         .unwrap();
     let mut db = Database::open(&t.0).unwrap();
-    db.commit_owned(vec![Mutation::Delete {
+    db.commit(vec![Mutation::Delete {
         key: Key::new("shared", "texts", "b"),
         guard: siftwake::Guard::Any,
     }])
     .unwrap();
     db.flush().unwrap();
+    // The commit may have started a background merge; repack needs idle runs.
+    db.wait_for_compaction().unwrap();
     db.repack_index_cache(Layout::BinarySourceReferences)
         .unwrap();
     let mut db = Database::open(&t.0).unwrap();

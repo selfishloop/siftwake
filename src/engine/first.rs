@@ -1172,7 +1172,7 @@ mod tests {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
         for bucket in 0..3 {
-            db.commit_owned(
+            db.commit(
                 (0..60)
                     .filter(|n| n % 3 == bucket)
                     .map(|n| put(n, "needle fox tail"))
@@ -1227,7 +1227,7 @@ mod tests {
     fn first_page_lower_bound_is_honest_at_exact_limit_and_rejects_pagination() {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
-        db.commit_owned(vec![put(1, "needle")]).unwrap();
+        db.commit(vec![put(1, "needle")]).unwrap();
         db.flush().unwrap();
         let mut q = Query::new("shared");
         q.text = "needle".into();
@@ -1255,7 +1255,7 @@ mod tests {
         let _exclusive = EXCLUSIVE_PERMIT_TEST.lock().unwrap();
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
-        db.commit_owned(vec![put(1, "needle")]).unwrap();
+        db.commit(vec![put(1, "needle")]).unwrap();
         db.flush().unwrap();
         let mut q = Query::new("shared");
         q.text = "needle".into();
@@ -1324,7 +1324,7 @@ mod tests {
                 db.set_streamed_wal_layer(true).unwrap();
                 db.commit([Ok(m)]).unwrap();
             } else {
-                db.commit_owned(vec![m]).unwrap();
+                db.commit(vec![m]).unwrap();
             }
             for value in [serde_json::json!(0.0), serde_json::json!(-0.0)] {
                 let mut q = Query::new("shared");
@@ -1369,7 +1369,7 @@ mod tests {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
         let text = "abcdefghijklmnop";
-        db.commit_owned(
+        db.commit(
             (0..700)
                 .map(|id| {
                     put(
@@ -1457,7 +1457,7 @@ mod tests {
         let mut db = Database::open(&t.0).unwrap();
         let word = "abcdefghijklmnop";
         let false_positive = "abc bcd cde def efg fgh ghi hij ijk jkl klm lmn mno nop";
-        db.commit_owned(
+        db.commit(
             (0..700)
                 .map(|n| put(n, if n < 620 { false_positive } else { word }))
                 .collect::<Vec<_>>(),
@@ -1526,7 +1526,7 @@ mod tests {
         for light in [false, true] {
             let t = Temp::new();
             let mut db = Database::open(&t.0).unwrap();
-            db.commit_owned(
+            db.commit(
                 (0..160)
                     .map(|id| put(id, "needle oldonly"))
                     .collect::<Vec<_>>(),
@@ -1547,7 +1547,7 @@ mod tests {
                 db.set_streamed_wal_layer(true).unwrap();
                 db.commit(changes.into_iter().map(Ok)).unwrap();
             } else {
-                db.commit_owned(changes).unwrap();
+                db.commit(changes).unwrap();
             }
             for text in ["needle", "oldonly", "freshonly", "absent"] {
                 let mut q = Query::new("shared");

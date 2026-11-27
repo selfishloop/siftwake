@@ -254,7 +254,7 @@ fn the_first_document_above_two_mib_marks_the_manifest_version_four() {
     // The owned path marks it too.
     let o = Temp::new();
     let mut db = Database::open(&o.0).unwrap();
-    db.commit_owned(vec![put(doc("l", text(3 * MIB, "buyukx")))])
+    db.commit(vec![put(doc("l", text(3 * MIB, "buyukx")))])
         .unwrap();
     assert_eq!(manifest_version(&o.0), 4);
     drop(db);
@@ -264,11 +264,19 @@ fn the_first_document_above_two_mib_marks_the_manifest_version_four() {
 /// A large document in the WAL: every sampled cut of its frame reopens at
 /// the previous commit, and no cut shows a partial document.
 #[test]
+/// Torn frames of a large commit, as a crash mid-append leaves them. Commits
+/// stay in the active WAL with the WAL layer on.
 fn cuts_of_a_large_wal_frame_recover_the_previous_commit() {
     let t = Temp::new();
-    let mut db = Database::open(&t.0).unwrap();
-    db.commit_owned(vec![put(doc("old", "kalici".into()))])
-        .unwrap();
+    let mut db = Database::open_with_options(
+        &t.0,
+        siftwake::Options {
+            streamed_wal_layer: true,
+            ..siftwake::Options::default()
+        },
+    )
+    .unwrap();
+    db.commit(vec![put(doc("old", "kalici".into()))]).unwrap();
     let log = fs::read_dir(&t.0)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -278,7 +286,7 @@ fn cuts_of_a_large_wal_frame_recover_the_previous_commit() {
         .max()
         .unwrap();
     let old_end = fs::metadata(&log).unwrap().len() as usize;
-    db.commit_owned(vec![put(doc("big", text(5 * MIB, "kesikx")))])
+    db.commit(vec![put(doc("big", text(5 * MIB, "kesikx")))])
         .unwrap();
     drop(db);
     let bytes = fs::read(&log).unwrap();

@@ -128,11 +128,11 @@ fn durable_batch_update_delete_compaction() {
     let tmp = Temp::new();
     let mut db = Database::open(&tmp.0).unwrap();
     assert_eq!(
-        db.commit_owned(vec![put(doc("1", "eski")), put(doc("2", "diğer"))])
+        db.commit(vec![put(doc("1", "eski")), put(doc("2", "diğer"))])
             .unwrap(),
         1
     );
-    db.commit_owned(vec![
+    db.commit(vec![
         put(doc("1", "yeni")),
         Mutation::Delete {
             key: doc("2", "").key,
@@ -140,9 +140,7 @@ fn durable_batch_update_delete_compaction() {
         },
     ])
     .unwrap();
-    let previous_size = db.stats().unwrap().log_bytes;
     db.compact().unwrap();
-    assert!(db.stats().unwrap().log_bytes < previous_size);
     drop(db);
     let mut db = Database::open(&tmp.0).unwrap();
     assert_eq!(
@@ -150,7 +148,7 @@ fn durable_batch_update_delete_compaction() {
         "yeni"
     );
     assert!(db.get(&doc("2", "").key).unwrap().is_none());
-    assert_eq!(db.commit_owned(vec![put(doc("3", "son"))]).unwrap(), 3);
+    assert_eq!(db.commit(vec![put(doc("3", "son"))]).unwrap(), 3);
     drop(db);
     assert_eq!(
         Database::open(&tmp.0).unwrap().stats().unwrap().documents,
@@ -278,12 +276,21 @@ fn exclusive_lock_released_on_drop() {
 }
 
 #[test]
+/// A torn WAL frame, as a crash mid-append leaves it, recovers the previous
+/// commit. Small commits stay in the active WAL with the WAL layer on.
 fn every_partial_transaction_cut_recovers_previous_commit() {
     let tmp = Temp::new();
-    let mut db = Database::open(&tmp.0).unwrap();
-    db.commit_owned(vec![put(doc("old", "kalıcı"))]).unwrap();
+    let mut db = Database::open_with_options(
+        &tmp.0,
+        siftwake::Options {
+            streamed_wal_layer: true,
+            ..siftwake::Options::default()
+        },
+    )
+    .unwrap();
+    db.commit(vec![put(doc("old", "kalıcı"))]).unwrap();
     let old_end = db.stats().unwrap().log_bytes as usize;
-    db.commit_owned(vec![put(doc("new1", "bir")), put(doc("new2", "iki"))])
+    db.commit(vec![put(doc("new1", "bir")), put(doc("new2", "iki"))])
         .unwrap();
     drop(db);
     let log = tmp.log();
@@ -515,18 +522,14 @@ fn multi_frame_checkpoint_preserves_versions_and_can_accept_writes() {
     let mut db = Database::open(&tmp.0).unwrap();
     let text = "abc ".repeat(250_000);
     for id in 0..10 {
-        db.commit_owned(vec![put(doc(&id.to_string(), &text))])
-            .unwrap();
+        db.commit(vec![put(doc(&id.to_string(), &text))]).unwrap();
     }
     db.compact().unwrap();
     drop(db);
     let mut db = Database::open(&tmp.0).unwrap();
     assert_eq!(db.stats().unwrap().documents, 10);
     assert_eq!(db.get(&doc("0", "").key).unwrap().unwrap().version, 1);
-    assert_eq!(
-        db.commit_owned(vec![put(doc("after", "yeni"))]).unwrap(),
-        11
-    );
+    assert_eq!(db.commit(vec![put(doc("after", "yeni"))]).unwrap(), 11);
     drop(db);
     assert_eq!(
         Database::open(&tmp.0).unwrap().stats().unwrap().documents,

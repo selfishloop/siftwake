@@ -277,8 +277,9 @@ fn dictionary_results_equal_trigram_path_and_brute_force() {
         let mut db = Database::open(&t.0).unwrap();
         assert!(db.stats().unwrap().word_index_bytes > 0);
         assert_eq!(answers(&db), baseline, "seed {seed}");
-        // Unflushed delta rows still go through normal verification.
-        db.commit_owned(vec![put(
+        // A commit after the build is a new run without a dictionary yet;
+        // it is searched on the trigram path until its dictionary is built.
+        db.commit(vec![put(
             "9999",
             "yeni".into(),
             "kendisine çıkacağını ışık".into(),
@@ -289,8 +290,8 @@ fn dictionary_results_equal_trigram_path_and_brute_force() {
             .unwrap();
         assert!(page.hits.iter().any(|d| d.key.id == "9999"));
         let again = db.prepare_word_indexes().unwrap();
-        assert_eq!(again.attached, again.runs);
-        assert_eq!(again.built.documents, 0);
+        assert_eq!(again.attached + 1, again.runs);
+        assert_eq!(again.built.documents, 1);
     }
 }
 

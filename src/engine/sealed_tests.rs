@@ -104,10 +104,10 @@ fn build(dir: &Path) -> Model {
                 guard: Guard::Any,
             });
         }
-        db.commit_owned(batch).unwrap();
+        db.commit(batch).unwrap();
         db.flush().unwrap();
     }
-    db.commit_owned(vec![Mutation::Delete {
+    db.commit(vec![Mutation::Delete {
         key: Key::new("shared", "files", "deleted-2"),
         guard: Guard::Any,
     }])
@@ -194,7 +194,7 @@ fn sealed_open_returns_strict_results_and_reuses_seals() {
             },
         )
         .unwrap();
-        db.commit_owned(vec![put("new", "orman ışık")]).unwrap();
+        db.commit(vec![put("new", "orman ışık")]).unwrap();
         db.flush().unwrap();
     }
     let strict = snapshot(
@@ -238,7 +238,7 @@ fn source_damage_is_found_by_the_read_not_by_the_sealed_open() {
             },
         )
         .unwrap();
-        db.commit_owned(vec![put("target", "benzersizkelimeqx zafer")])
+        db.commit(vec![put("target", "benzersizkelimeqx zafer")])
             .unwrap();
         db.flush().unwrap();
         db.compact().unwrap();
@@ -325,11 +325,13 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
     let dir = temp("index");
     let mut model = Model::new();
     {
-        // An index of several 256 KiB check blocks.
+        // An index of several 256 KiB check blocks. No word dictionary, so
+        // queries read the main index.
         let mut db = Database::open_with_options(
             &dir,
             crate::Options {
                 check: crate::Check::Strict,
+                derived_indexes: false,
                 ..crate::Options::default()
             },
         )
@@ -352,8 +354,11 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
             model.insert(id.clone(), text.clone());
             batch.push(put(&id, &text));
         }
-        db.commit_owned(batch).unwrap();
-        db.flush().unwrap();
+        for chunk in batch.chunks(1000) {
+            db.commit(chunk.to_vec()).unwrap();
+        }
+        // Merged runs, so one index spans several check blocks.
+        db.maintain_idle().unwrap();
     }
     drop(
         Database::open_with_options(

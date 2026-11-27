@@ -197,7 +197,7 @@ mod tests {
                 .count(),
             1
         );
-        db.commit_owned(vec![Mutation::Delete {
+        db.commit(vec![Mutation::Delete {
             key: doc("00007").key,
             guard: Guard::Any,
         }])
@@ -264,7 +264,7 @@ mod tests {
         let mut db = Database::open(&t.0).unwrap();
         db.set_streamed_wal_layer(true).unwrap();
         for _ in 0..2 {
-            db.commit_owned(vec![put(0)]).unwrap();
+            db.commit(vec![put(0)]).unwrap();
             db.flush().unwrap();
         }
         let block = test_jobs::pause(&t.0);

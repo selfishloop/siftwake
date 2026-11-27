@@ -182,7 +182,6 @@ fn commit_takes_vectors_iterators_and_results() {
 /// the same documents.
 #[test]
 fn streamed_and_owned_commits_store_the_same_documents() {
-    use siftwake::diag::DiagnosticWrite;
     let (s, o) = (Temp::new(), Temp::new());
     let batch = |round: usize| -> Vec<Mutation> {
         (0..200)
@@ -198,7 +197,7 @@ fn streamed_and_owned_commits_store_the_same_documents() {
     let mut owned = Database::open(&o.0).unwrap();
     for round in 0..4 {
         streamed.commit(batch(round)).unwrap();
-        owned.commit_owned(batch(round)).unwrap();
+        owned.commit(batch(round)).unwrap();
         if round == 1 {
             streamed.flush().unwrap();
             owned.flush().unwrap();

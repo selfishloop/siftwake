@@ -62,7 +62,7 @@ fn streaming_open_preserves_large_exact_fields_on_rebuild_and_reopen() {
     let mut document = doc("large-field", "small text", 2);
     let value = json!("şirket\\\"".repeat(40_000));
     document.fields.insert("large".into(), value.clone());
-    db.commit_owned(vec![put(document.clone())]).unwrap();
+    db.commit(vec![put(document.clone())]).unwrap();
     db.flush().unwrap();
     let mut query = substring_query("shared");
     query.exact.insert("large".into(), value);
@@ -96,7 +96,9 @@ fn paged_metadata_deep_offsets_interleaved_runs_and_delta_match_model() {
             model.insert(document.key.clone(), document.clone());
             mutations.push(put(document));
         }
-        db.commit_owned(mutations).unwrap();
+        for chunk in mutations.chunks(1000) {
+            db.commit(chunk.to_vec()).unwrap();
+        }
         db.flush().unwrap();
     }
     let mut mutations = Vec::new();
@@ -108,7 +110,7 @@ fn paged_metadata_deep_offsets_interleaved_runs_and_delta_match_model() {
             guard: Guard::Any,
         });
     }
-    db.commit_owned(mutations).unwrap();
+    db.commit(mutations).unwrap();
     for reopen in [false, true] {
         if reopen {
             drop(db);
@@ -426,12 +428,12 @@ fn full_filter_count_excludes_hidden_tombstones_and_unflushed_deletes() {
 fn bounded_prefix_boundary_and_offset_overflow_preserve_exact_pages() {
     let t = Temp::new();
     let mut db = Database::open(&t.0).unwrap();
-    db.commit_owned(
-        (0..5005)
-            .map(|id| put(doc(&format!("{id:05}"), "teknoloji", 2)))
-            .collect::<Vec<_>>(),
-    )
-    .unwrap();
+    let batch: Vec<_> = (0..5005)
+        .map(|id| put(doc(&format!("{id:05}"), "teknoloji", 2)))
+        .collect();
+    for chunk in batch.chunks(1000) {
+        db.commit(chunk.to_vec()).unwrap();
+    }
     db.flush().unwrap();
     let mut q = substring_query("shared");
     q.limit = 50;
@@ -703,7 +705,7 @@ fn repeated_content_cache_keeps_titles_and_large_uncached_text_independent() {
     a.title = "gold".into();
     let mut b = doc("éclair", "shared technology", 1);
     b.title = "silver".into();
-    db.commit_owned(vec![
+    db.commit(vec![
         put(a),
         put(b),
         put(doc("large", &"unique ".repeat(50_000), 2)),

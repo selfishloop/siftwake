@@ -12,10 +12,10 @@ fn put(id: usize, revision: &str) -> Mutation {
 
 fn seed(t: &Temp) -> Database {
     let mut db = Database::open(&t.0).unwrap();
-    db.commit_owned((0..80).map(|id| put(id, "oldrevision")).collect::<Vec<_>>())
+    db.commit((0..80).map(|id| put(id, "oldrevision")).collect::<Vec<_>>())
         .unwrap();
     db.flush().unwrap();
-    db.commit_owned(
+    db.commit(
         (0..40)
             .map(|id| {
                 if id < 20 {
@@ -42,7 +42,7 @@ fn idle_notification_reclaims_thirty_rounds_of_obsolete_barriers_without_resurre
     let reader = db.snapshot_reader().unwrap();
     let mut pin = None;
     for round in 0..30 {
-        db.commit_owned(
+        db.commit(
             (0..160)
                 .map(|n| put(round * 160 + n, "alive"))
                 .collect::<Vec<_>>(),
@@ -52,7 +52,7 @@ fn idle_notification_reclaims_thirty_rounds_of_obsolete_barriers_without_resurre
         if round == 0 {
             pin = Some(reader.acquire().unwrap());
         }
-        db.commit_owned(
+        db.commit(
             (0..160)
                 .map(|n| Mutation::Delete {
                     key: doc(&format!("{:04}", round * 160 + n)).key,
@@ -127,7 +127,7 @@ fn rewrite_preserves_barriers_pins_pending_delta_and_reused_postings() {
         40
     );
     // A later unflushed update must win even if worker completion races it.
-    db.commit_owned(vec![put(79, "latestrevision")]).unwrap();
+    db.commit(vec![put(79, "latestrevision")]).unwrap();
     let sequence = db.sequence;
     db.wait_for_compaction().unwrap();
     // Responsive work may have been cancelled by that writer. Complete its
@@ -194,12 +194,12 @@ fn rewrite_preserves_barriers_pins_pending_delta_and_reused_postings() {
 fn fully_dead_sources_retire_without_an_output_and_respect_reader_pin() {
     let t = Temp::new();
     let mut db = Database::open(&t.0).unwrap();
-    db.commit_owned((0..80).map(|id| put(id, "original")).collect::<Vec<_>>())
+    db.commit((0..80).map(|id| put(id, "original")).collect::<Vec<_>>())
         .unwrap();
     db.flush().unwrap();
     let pinned = db.runs[0].clone();
     let old = pinned.source.path(&t.0, "fdb");
-    db.commit_owned((0..80).map(|id| put(id, "replacement")).collect::<Vec<_>>())
+    db.commit((0..80).map(|id| put(id, "replacement")).collect::<Vec<_>>())
         .unwrap();
     db.flush().unwrap();
     let sequence = db.sequence;
@@ -302,7 +302,7 @@ fn search_keeps_updates_deletes_and_empty_segment_totals() {
     // Every prior segment is now masked, including its tombstones. The new
     // complete revision must be the sole visible result set, before and after
     // flush. This exercises the empty-run shortcut as well as cached AND lists.
-    db.commit_owned(
+    db.commit(
         (0..80)
             .map(|id| put(id, "finalrevision"))
             .collect::<Vec<_>>(),

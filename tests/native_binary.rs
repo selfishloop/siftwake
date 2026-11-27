@@ -433,7 +433,7 @@ fn deferred_index_rejects_an_unopened_payload_block_before_returning_document() 
     let mut expected = document("large");
     expected.text = "x".repeat(700 * 1024);
     let mut db = Database::open(&temp.0).unwrap();
-    db.commit_owned(vec![put(expected.clone())]).unwrap();
+    db.commit(vec![put(expected.clone())]).unwrap();
     db.compact().unwrap();
     // This test specifically covers an old copied-payload cache. SEG05 has no
     // index payload block; source corruption is covered by the address tests.
@@ -483,7 +483,7 @@ fn source_record_addresses_check_actual_source_and_fall_back_for_bad_caches() {
     large.text = "x".repeat(700 * 1024);
     let first = document("a");
     let mut db = Database::open(&temp.0).unwrap();
-    db.commit_owned(vec![put(first.clone()), put(large.clone())])
+    db.commit(vec![put(first.clone()), put(large.clone())])
         .unwrap();
     db.compact().unwrap();
     db.prepare_open_checks().unwrap();
@@ -537,7 +537,7 @@ fn source_record_addresses_check_actual_source_and_fall_back_for_bad_caches() {
         Err(Error::Corrupt(_))
     ));
     assert!(matches!(
-        db.commit_owned(vec![put(document("b"))]),
+        db.commit(vec![put(document("b"))]),
         Err(Error::Corrupt(_))
     ));
     drop(db);

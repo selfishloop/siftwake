@@ -824,7 +824,7 @@ mod tests {
             links: vec![],
         };
         let mut db = crate::Database::open(&root).unwrap();
-        db.commit_owned(vec![crate::Mutation::Put {
+        db.commit(vec![crate::Mutation::Put {
             document: doc.clone(),
             guard: crate::Guard::Any,
         }])

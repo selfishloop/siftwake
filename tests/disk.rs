@@ -61,14 +61,13 @@ fn put(d: Document) -> Mutation {
     }
 }
 
+/// A commit writes a run: no committed content stays resident in memory.
 #[test]
-fn checkpoint_evicts_content_and_postings_from_resident_state() {
+fn committed_content_is_not_resident() {
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
-    db.commit_owned(vec![put(doc("a", &"teknoloji ".repeat(100_000)))])
+    db.commit(vec![put(doc("a", &"teknoloji ".repeat(100_000)))])
         .unwrap();
-    assert!(db.stats().unwrap().resident_text_bytes > 1_000_000);
-    db.compact().unwrap();
     let stats = db.stats().unwrap();
     assert_eq!(stats.resident_documents, 0);
     assert_eq!(stats.resident_text_bytes, 0);
@@ -198,11 +197,11 @@ fn automatic_maintenance_preserves_guards_and_does_not_run_for_rejected_batch() 
     let temp = Temp::new();
     let options = Options::with_delta_limits(2, 16 * 1024 * 1024);
     let mut db = Database::open_with_options(&temp.0, options).unwrap();
-    db.commit_owned(vec![put(doc("a", "a")), put(doc("b", "b"))])
+    db.commit(vec![put(doc("a", "a")), put(doc("b", "b"))])
         .unwrap();
     let generation = db.stats().unwrap().generation;
     assert!(matches!(
-        db.commit_owned(vec![Mutation::Delete {
+        db.commit(vec![Mutation::Delete {
             key: doc("a", "").key,
             guard: Guard::Version { version: 9 }
         }]),
@@ -210,7 +209,7 @@ fn automatic_maintenance_preserves_guards_and_does_not_run_for_rejected_batch() 
     ));
     assert_eq!(db.stats().unwrap().generation, generation);
     assert_eq!(
-        db.commit_owned(vec![Mutation::Put {
+        db.commit(vec![Mutation::Put {
             document: doc("a", "updated"),
             guard: Guard::Version { version: 1 }
         }])
@@ -218,11 +217,10 @@ fn automatic_maintenance_preserves_guards_and_does_not_run_for_rejected_batch() 
         2
     );
     assert!(db.stats().unwrap().generation > generation);
-    assert_eq!(db.stats().unwrap().resident_documents, usize::from(!false));
     assert_eq!(db.get(&doc("b", "").key).unwrap().unwrap().version, 1);
     let before = db.stats().unwrap().log_bytes;
     assert!(matches!(
-        db.commit_owned(vec![Mutation::Put {
+        db.commit(vec![Mutation::Put {
             document: doc("b", "bad"),
             guard: Guard::Missing
         }]),
@@ -306,31 +304,15 @@ fn runtime_document_corruption_is_reported_before_returning_payload() {
 }
 
 #[test]
-fn delta_byte_watermark_bounds_resident_long_content_after_next_write() {
-    let temp = Temp::new();
-    let mut db =
-        Database::open_with_options(&temp.0, Options::with_delta_limits(1000, 4096)).unwrap();
-    db.commit_owned(vec![put(doc("a", &"metin ".repeat(1000)))])
-        .unwrap();
-    assert_eq!(db.stats().unwrap().resident_documents, usize::from(!false));
-    db.commit_owned(vec![put(doc("b", "next"))]).unwrap();
-    assert_eq!(db.stats().unwrap().resident_documents, usize::from(!false));
-    assert_eq!(db.stats().unwrap().documents, 2);
-    drop(db);
-    let db = Database::open(&temp.0).unwrap();
-    assert_eq!(db.stats().unwrap().resident_documents, usize::from(!true));
-}
-
-#[test]
 fn postings_cross_block_boundaries_without_losing_page_entries() {
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
-    db.commit_owned(
-        (0..2500)
-            .map(|n| put(doc(&format!("{n:05}"), "ortak teknoloji")))
-            .collect::<Vec<_>>(),
-    )
-    .unwrap();
+    let batch: Vec<_> = (0..2500)
+        .map(|n| put(doc(&format!("{n:05}"), "ortak teknoloji")))
+        .collect();
+    for chunk in batch.chunks(1000) {
+        db.commit(chunk.to_vec()).unwrap();
+    }
     db.compact().unwrap();
     let mut q = Query::new("shared");
     q.text = "teknoloji".into();

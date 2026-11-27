@@ -13,7 +13,7 @@ fn put(id: usize, marker: &str) -> Mutation {
 
 fn prepared(t: &Temp) -> Database {
     let mut db = Database::open(&t.0).unwrap();
-    db.commit_owned((0..160).map(|n| put(n, "before")).collect::<Vec<_>>())
+    db.commit((0..160).map(|n| put(n, "before")).collect::<Vec<_>>())
         .unwrap();
     db.flush().unwrap();
     let mut changes: Vec<_> = (0..80).map(|n| put(n, "after")).collect();
@@ -21,7 +21,7 @@ fn prepared(t: &Temp) -> Database {
         key: doc("0080").key,
         guard: Guard::Any,
     });
-    db.commit_owned(changes).unwrap();
+    db.commit(changes).unwrap();
     db.flush().unwrap();
     db
 }
@@ -43,7 +43,7 @@ fn default_write_schedules_revision_and_never_joins_a_paused_worker() {
     let old = reader.acquire().unwrap();
     let old_path = db.runs[0].source.path(&t.0, "fdb");
     let pause = test_jobs::pause_revision(&t.0);
-    let sequence = db.commit_owned(vec![put(0, "newest")]).unwrap();
+    let sequence = db.commit(vec![put(0, "newest")]).unwrap();
     pause.wait_entered();
     assert!(db.revision_reclamation_running());
     let (send, receive) = std::sync::mpsc::channel();
@@ -105,7 +105,7 @@ fn disabling_default_reclaim_discards_even_a_finished_rewrite() {
     db.set_revision_reclamation(false);
     assert!(!db.wait_for_compaction().unwrap());
     assert_eq!(db.descriptors(), before);
-    db.commit_owned(vec![put(200, "disabled")]).unwrap();
+    db.commit(vec![put(200, "disabled")]).unwrap();
     assert!(!db.background_revision.pending());
     db.set_revision_reclamation(true);
     assert!(db.maintenance_tick().unwrap()); // deferred file collection
