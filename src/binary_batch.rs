@@ -114,8 +114,6 @@ pub(crate) fn entries(payload: &[u8]) -> Result<(bool, Vec<Entry<'_>>)> {
 }
 
 pub(crate) fn decode(payload: &[u8]) -> Result<Batch> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _span = crate::timing::span("batch.decode_binary");
     let (checkpoint, entries) = entries(payload)?;
     let mut changes = Vec::new();
     for (tag, _, bytes) in entries {

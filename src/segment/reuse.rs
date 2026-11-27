@@ -4,8 +4,6 @@ use std::cmp::Reverse;
 
 impl DiskIndex {
     pub(crate) fn verify_reuse(&self) -> Result<()> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _verify = crate::timing::maintenance::span("index_crc_verify");
         let size = self.file.metadata()?.len();
         if size < HEADER_SIZE + FOOTER_SIZE {
             return Err(Error::Corrupt("short reuse segment".into()));
@@ -211,10 +209,6 @@ fn merge_workspace<const REUSE: bool>(
     packed: bool,
     mut emit: impl FnMut(Term, Posting) -> Result<()>,
 ) -> Result<()> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _merge = crate::timing::span("merge.posting_streams");
-    #[cfg(feature = "diagnostic-timing")]
-    let (mut input_entries, mut output_entries, mut output_terms) = (0usize, 0usize, 0usize);
     let mut iterators: Vec<_> = inputs
         .iter()
         .map(|(index, _)| index.term_cursor())
@@ -296,10 +290,6 @@ fn merge_workspace<const REUSE: bool>(
                     .collect();
             }
         }
-        #[cfg(feature = "diagnostic-timing")]
-        {
-            input_entries += same.iter().map(|(_, p)| p.count as usize).sum::<usize>();
-        }
         let mut ids = BinaryHeap::new();
         for (local, (input, _)) in same.iter().enumerate() {
             let n = if REUSE { *input } else { local };
@@ -339,11 +329,6 @@ fn merge_workspace<const REUSE: bool>(
             posting.len = len;
         }
         if count != 0 {
-            #[cfg(feature = "diagnostic-timing")]
-            {
-                output_entries += count as usize;
-                output_terms += 1;
-            }
             emit(term.clone(), posting)?;
         }
         for (n, _) in same {
@@ -361,12 +346,6 @@ fn merge_workspace<const REUSE: bool>(
             // Match the reference loop's end-of-term allocation lifetime.
             cursors = Vec::new();
         }
-    }
-    #[cfg(feature = "diagnostic-timing")]
-    {
-        crate::timing::count("merge.posting_input_entries", input_entries);
-        crate::timing::count("merge.posting_output_entries", output_entries);
-        crate::timing::count("merge.posting_output_terms", output_terms);
     }
     Ok(())
 }

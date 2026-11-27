@@ -31,23 +31,10 @@ impl View for Snapshot {
         self.sequence()
     }
     fn first(&self, q: &Query) -> Result<siftwake::Page> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _isolated = (std::env::var_os("POOL_VISIBILITY_PROFILE").is_some()
-            && std::env::var_os("FDB_TIMING_DISABLED").is_none()
-            && siftwake::timing::request::current().is_none())
-        .then(siftwake::timing::request::Request::new);
         Ok(self.search(q)?)
     }
     fn begin_probe_diagnostic(&self) -> Box<dyn FnOnce() -> serde_json::Value> {
-        #[cfg(feature = "diagnostic-timing")]
-        {
-            let request = siftwake::timing::request::Request::new();
-            Box::new(move || serde_json::to_value(request.finish()).unwrap())
-        }
-        #[cfg(not(feature = "diagnostic-timing"))]
-        {
-            Box::new(|| serde_json::Value::Null)
-        }
+        Box::new(|| serde_json::Value::Null)
     }
     fn get(&self, k: &Key) -> Result<Option<StoredDocument>> {
         Ok(self.get(k)?)
@@ -83,9 +70,6 @@ impl Store for Engine {
         Ok(self.0.stats()?.sequence)
     }
     fn diagnostic_layout(&self) -> Result<serde_json::Value> {
-        #[cfg(feature = "diagnostic-timing")]
-        let owners = serde_json::json!(self.0.diagnostic_run_owners());
-        #[cfg(not(feature = "diagnostic-timing"))]
         let owners = serde_json::Value::Null;
         Ok(
             serde_json::json!({"stats":self.0.stats()?,"runs":self.0.segment_liveness()?,"owners":owners}),
@@ -99,14 +83,6 @@ impl Store for Engine {
     }
 }
 fn main() -> Result<()> {
-    let result = run();
-    #[cfg(feature = "diagnostic-timing")]
-    churn::emit(
-        serde_json::json!({"phase":"term_cache_diagnostics","counters":siftwake::term_cache_diagnostics()}),
-    );
-    result
-}
-fn run() -> Result<()> {
     churn::start_memory_sampler();
     assert!(std::env::var_os("FDB_HYBRID_WAIT_REFERENCE").is_none());
     let mut engine = Engine(Database::open("data/benchmark-work/fdb")?);

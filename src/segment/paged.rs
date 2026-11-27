@@ -295,34 +295,22 @@ impl PagedRecords {
     }
 
     fn page<T>(&self, fence: &Fence, decode: impl FnOnce(&[u8]) -> Result<T>) -> Result<T> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("query.metadata_page");
-        #[cfg(feature = "diagnostic-timing")]
-        let wait = crate::timing::span("query.metadata_cache_mutex_wait");
         let mut cache = cache().lock().map_err(|_| corrupt("cache lock poisoned"))?;
-        #[cfg(feature = "diagnostic-timing")]
-        drop(wait);
         if let Some(position) = cache
             .entries
             .iter()
             .position(|e| e.owner == self.owner && e.offset == fence.offset)
         {
-            #[cfg(feature = "diagnostic-timing")]
-            crate::timing::count("query.metadata_page_hits", 1);
             let entry = cache.entries.remove(position).unwrap();
             let result = decode(&entry.bytes);
             cache.entries.push_front(entry);
             return result;
         }
-        #[cfg(feature = "diagnostic-timing")]
-        crate::timing::count("query.metadata_page_misses", 1);
         // Evict before allocating the next buffer, so cache + pending read <= BUDGET.
         if fence.len as usize > BUDGET {
             return Err(corrupt("page exceeds budget"));
         }
         while cache.bytes + fence.len as usize > BUDGET {
-            #[cfg(feature = "diagnostic-timing")]
-            crate::timing::count("query.metadata_page_evictions", 1);
             let entry = cache
                 .entries
                 .pop_back()
@@ -657,16 +645,10 @@ fn decode_text_payload(
     record: &PackedRecord,
     bytes: &[u8],
 ) -> Result<StoredDocument> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _decode = crate::timing::span("text.decode_crc_identity");
     if bytes.len() != record.len as usize || crc(bytes) != record.checksum {
         return Err(corrupt("text payload checksum"));
     }
-    #[cfg(feature = "diagnostic-timing")]
-    let json = crate::timing::span("text.json_deserialize");
     let stored = crate::payload::decode(bytes)?;
-    #[cfg(feature = "diagnostic-timing")]
-    drop(json);
     if stored.version != record.version
         || compare_leaf_key(leaf, local, &stored.document.key)? != std::cmp::Ordering::Equal
     {

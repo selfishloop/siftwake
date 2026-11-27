@@ -19,10 +19,6 @@ serde_json = { version = "1", features = ["raw_value"] }
 crc32fast = "=1.5.0"
 simdutf8 = "=0.1.5"
 
-[features]
-diagnostic-timing = []
-diagnostic-memory = []
-
 [profile.release]
 lto = "thin"
 codegen-units = 1

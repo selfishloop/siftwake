@@ -48,8 +48,6 @@ impl CheckedPage {
             let (_, (_, _, old)) = self.entries.pop_last().unwrap();
             self.bytes -= old.len();
         }
-        #[cfg(feature = "diagnostic-timing")]
-        let _copy = crate::timing::span("query.retain_checked_payload");
         let key = Key::new(parts.0, parts.1, parts.2);
         let len = bytes.len();
         if let Some((_, _, old)) = self.entries.insert(key, (run, id, bytes.into())) {
@@ -71,8 +69,6 @@ impl CheckedPage {
         if source != run || slot != id {
             return Err(Error::Corrupt("checked page slot mismatch".into()));
         }
-        #[cfg(feature = "diagnostic-timing")]
-        let _reuse = crate::timing::span("payload.reuse_checked");
         // Recheck schema/UTF-8 while decoding the same immutable owned bytes.
         // No second file read or CRC is needed; fresh reads always use both.
         Ok(Some(crate::payload::checked(&bytes)?.to_document()?))

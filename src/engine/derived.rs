@@ -64,8 +64,6 @@ fn build(
                 .is_err()
         })
         .collect();
-    #[cfg(feature = "diagnostic-timing")]
-    let build_span = crate::timing::span("derived.build_caches");
     if need_words {
         // One read of every document feeds every cache.
         let collect = need_order || !fields.is_empty();
@@ -114,12 +112,8 @@ fn build(
             std::thread::park();
         }
     }
-    #[cfg(feature = "diagnostic-timing")]
-    drop(build_span);
     // Same open as a reopen; caches attach before the index is shared. With
     // a seal (maintain_idle writes them first) this skips the strict pass.
-    #[cfg(feature = "diagnostic-timing")]
-    let _reopen = crate::timing::span("derived.reopen");
     open_source_sealed(&dir, source)
 }
 

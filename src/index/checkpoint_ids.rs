@@ -10,13 +10,9 @@ pub(crate) struct CheckpointIds {
 
 impl Index {
     pub(crate) fn checkpoint_ids(&self, records: &BTreeMap<Key, u32>) -> Result<CheckpointIds> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("delta.build_id_map");
         let mut slots = vec![u32::MAX; self.slots.len()];
         for (slot, stored) in self.slots.iter().enumerate() {
             let Some(stored) = stored else { continue };
-            #[cfg(feature = "diagnostic-timing")]
-            crate::timing::count("delta.checkpoint_key_lookups", 1);
             let id = *records
                 .get(stored.key.as_ref())
                 .ok_or_else(|| Error::Corrupt("delta posting absent from checkpoint".into()))?;
@@ -31,10 +27,6 @@ impl Index {
 
 impl CheckpointIds {
     pub(crate) fn disk_ids(&self, posting: &Posting) -> Result<Vec<u32>> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("delta.remap_posting_ids");
-        #[cfg(feature = "diagnostic-timing")]
-        crate::timing::count("delta.remapped_entries", posting.len());
         let mut ids = Vec::with_capacity(posting.len());
         for slot in posting.iter() {
             let id = self

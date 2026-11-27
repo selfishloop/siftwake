@@ -175,10 +175,6 @@ pub(crate) fn prefix_crc(file: &mut File, end: u64) -> Result<u32> {
 }
 
 pub(crate) fn encode(sequence: u64, batch: &Batch) -> Result<Vec<u8>> {
-    #[cfg(feature = "diagnostic-memory")]
-    let _origin = crate::memory::Scope::new(5);
-    #[cfg(feature = "diagnostic-timing")]
-    let _encode = crate::timing::span("frame.encode_binary_crc");
     // Include the footer so finalization cannot grow/copy the entire payload.
     let payload_len = crate::binary_batch::encoded_len(batch)?;
     let mut bytes = Vec::with_capacity(HEADER + payload_len + FOOTER.len());
@@ -206,16 +202,8 @@ pub(crate) fn append(file: &mut File, bytes: &[u8]) -> Result<()> {
 
 pub(crate) fn append_with_sync(file: &mut File, bytes: &[u8], sync: bool) -> Result<()> {
     file.seek(SeekFrom::End(0))?;
-    #[cfg(feature = "diagnostic-timing")]
-    let write = crate::timing::span("wal.write");
     file.write_all(bytes)?;
-    #[cfg(feature = "diagnostic-timing")]
-    drop(write);
     if sync {
-        #[cfg(feature = "diagnostic-timing")]
-        let _sync = crate::timing::span("wal.sync");
-        #[cfg(feature = "diagnostic-timing")]
-        let _stage = crate::timing::maintenance::span("fsync_publish");
         file.sync_all()?;
     }
     Ok(())
@@ -242,8 +230,6 @@ pub(crate) fn replay_located(
     checkpoint_end: u64,
     mut apply: impl FnMut(u64, Batch, Vec<Option<crate::wal_delta::Location>>) -> Result<()>,
 ) -> Result<u64> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _span = crate::timing::span("open.active_wal_replay");
     replay_impl(
         file,
         checkpoint_end,
@@ -263,8 +249,6 @@ pub(crate) fn append_checkpoint_changes(
     sequence: u64,
     changes: impl Iterator<Item = Result<Change>>,
 ) -> Result<()> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _span = crate::timing::span("source.encode_write_frames");
     use std::io::BufWriter;
     let mut changes = changes.peekable();
     loop {
@@ -304,8 +288,6 @@ pub(crate) fn append_checkpoint_changes(
             writer.flush()?;
         }
         // Count is known only after streaming. Patch it, then checksum in 64 KiB blocks.
-        #[cfg(feature = "diagnostic-timing")]
-        let frame_crc = crate::timing::maintenance::span("source_crc_verify");
         file.seek(SeekFrom::Start(start + HEADER as u64 + 1))?;
         file.write_all(&count.to_le_bytes())?;
         file.seek(SeekFrom::Start(start + HEADER as u64))?;
@@ -319,8 +301,6 @@ pub(crate) fn append_checkpoint_changes(
             state = crc_extend(state, &buffer[..n]);
             remaining -= n;
         }
-        #[cfg(feature = "diagnostic-timing")]
-        drop(frame_crc);
         file.write_all(FOOTER)?;
         let mut header = [0; HEADER];
         header[..4].copy_from_slice(b"TXN2");
@@ -333,10 +313,6 @@ pub(crate) fn append_checkpoint_changes(
         file.write_all(&header)?;
         file.seek(SeekFrom::Start(start + (HEADER + len + 8) as u64))?;
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _sync = crate::timing::span("source.checkpoint_sync");
-            #[cfg(feature = "diagnostic-timing")]
-            let _stage = crate::timing::maintenance::span("fsync_publish");
             file.sync_all()?;
         }
         drop(lease);
@@ -369,8 +345,6 @@ pub(crate) fn replay_prefix_changes(
     end: u64,
     mut emit: impl FnMut(u64, Option<Change>) -> Result<()>,
 ) -> Result<u64> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _stage = crate::timing::maintenance::span("source_validate_replay");
     use std::io::BufReader;
     file.seek(SeekFrom::Start(0))?;
     if end < 8 || file.metadata()?.len() < end {
@@ -576,19 +550,11 @@ fn replay_impl(
             break;
         }
         let seq = u64::from_le_bytes(header[8..16].try_into().unwrap());
-        #[cfg(feature = "diagnostic-timing")]
-        let read = crate::timing::span("source.frame_read_allocate");
         let mut payload = vec![0; len];
         file.read_exact(&mut payload)?;
         let mut footer = [0; 8];
         file.read_exact(&mut footer)?;
-        #[cfg(feature = "diagnostic-timing")]
-        drop(read);
-        #[cfg(feature = "diagnostic-timing")]
-        let checksum = crate::timing::span("source.frame_crc");
         let payload_crc = crc(&payload);
-        #[cfg(feature = "diagnostic-timing")]
-        drop(checksum);
         if &footer != FOOTER
             || payload_crc != u32::from_le_bytes(header[16..20].try_into().unwrap())
         {
@@ -597,8 +563,6 @@ fn replay_impl(
             )));
         }
         if expected_source_crc.is_some() {
-            #[cfg(feature = "diagnostic-timing")]
-            let _combine = crate::timing::span("open.source_crc_combine");
             source_crc = !crc_extend(!source_crc, &header);
             source_crc = crc_combine(source_crc, payload_crc, len as u64);
             source_crc = !crc_extend(!source_crc, &footer);

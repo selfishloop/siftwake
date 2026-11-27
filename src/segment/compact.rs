@@ -275,8 +275,6 @@ pub(super) fn read(
     sequence: u64,
     mut accept: impl FnMut(&Record, &mut streaming::Parsed) -> Result<()>,
 ) -> Result<streaming::Parsed> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _span = crate::timing::span("open.index_binary_directory_parse");
     let refs = flags(file, offset)?;
     let packed = file_packed(file)?;
     let mut header = [0; HEADER_SIZE as usize];

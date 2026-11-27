@@ -139,13 +139,9 @@ impl Pages {
         let key = (p.offset, b as u32);
         if let Some((ids, used)) = cache.blocks.get_mut(&key) {
             *used = clock;
-            #[cfg(feature = "diagnostic-timing")]
-            crate::timing::count("query.posting_block_hits", 1);
             let found = ids.binary_search(&id).is_ok();
             return Ok(found);
         }
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("query.posting_block_read");
         let mut ids = Vec::new();
         read_block(read, p.offset, p.len, p.count, table, b, limit, &mut ids)?;
         let found = ids.binary_search(&id).is_ok();
@@ -218,8 +214,6 @@ impl Pages {
                 if slot < end {
                     break;
                 }
-                #[cfg(feature = "diagnostic-timing")]
-                crate::timing::count("query.posting_cursor_page_advances", 1);
             }
             slot
         } else {
@@ -266,15 +260,11 @@ impl Pages {
         let base = slot / IDS * IDS;
         let key = (p.offset, base);
         let n = if let Some(&n) = self.slots.get(&key) {
-            #[cfg(feature = "diagnostic-timing")]
-            crate::timing::count("query.posting_page_hits", 1);
             if self.pages[n].posting != p {
                 return Err(Error::Corrupt("posting page identity mismatch".into()));
             }
             n
         } else {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("query.posting_page_read");
             let mut page = if self.pages.len() == self.capacity {
                 let n = self
                     .pages

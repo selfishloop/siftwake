@@ -22,8 +22,6 @@ impl Permits {
         token: Option<&CancelToken>,
     ) -> Result<Option<Self>> {
         crate::cancel::check(token)?;
-        #[cfg(feature = "diagnostic-timing")]
-        let _profile = crate::timing::span("first.permit_try");
         let mut free = match WORKERS.try_lock() {
             Ok(free) => free,
             Err(TryLockError::WouldBlock) => return Ok(None),
@@ -35,8 +33,6 @@ impl Permits {
         }
         let n = requested.min(*free);
         *free -= n;
-        #[cfg(feature = "diagnostic-timing")]
-        crate::timing::count("first.permits_granted", n);
         Ok(Some(Self(n)))
     }
     #[cfg(test)]
@@ -44,13 +40,7 @@ impl Permits {
         Self::acquire_cancel(requested, None)
     }
     fn acquire_cancel(requested: usize, token: Option<&CancelToken>) -> Result<Self> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _profile = crate::timing::span("first.permit_acquire");
-        #[cfg(feature = "diagnostic-timing")]
-        let mutex_wait = crate::timing::span("first.permit_mutex_wait");
         let mut free = WORKERS.lock().map_err(|_| Error::Poisoned)?;
-        #[cfg(feature = "diagnostic-timing")]
-        drop(mutex_wait);
         while *free == 0 {
             crate::cancel::check(token)?;
             #[cfg(test)]
@@ -59,8 +49,6 @@ impl Permits {
                     step();
                 }
             });
-            #[cfg(feature = "diagnostic-timing")]
-            let _wait = crate::timing::span("first.permit_condvar_wait");
             free = if token.is_some() {
                 AVAILABLE
                     .wait_timeout(free, std::time::Duration::from_millis(2))
@@ -72,8 +60,6 @@ impl Permits {
         }
         crate::cancel::check(token)?;
         let n = requested.min(*free);
-        #[cfg(feature = "diagnostic-timing")]
-        crate::timing::count("first.permits_granted", n);
         *free -= n;
         Ok(Self(n))
     }
@@ -156,8 +142,6 @@ impl Database {
         token: Option<&CancelToken>,
         permits: Option<Permits>,
     ) -> Result<Page> {
-        #[cfg(feature = "diagnostic-timing")]
-        crate::timing::count("first.hybrid_handoffs", 1);
         let Frontier {
             cursors,
             heap,
@@ -229,17 +213,7 @@ impl Database {
             Ok(result)
         };
         let parts = std::thread::scope(|scope| -> Result<Vec<(usize, Vec<u32>)>> {
-            let handles: Vec<_> = (1..workers)
-                .map(|_| {
-                    #[cfg(feature = "diagnostic-timing")]
-                    let request = crate::timing::request::current();
-                    scope.spawn(move || {
-                        #[cfg(feature = "diagnostic-timing")]
-                        let _profile = crate::timing::request::attach(request);
-                        work()
-                    })
-                })
-                .collect();
+            let handles: Vec<_> = (1..workers).map(|_| scope.spawn(work)).collect();
             let mut result = work();
             for h in handles {
                 match h.join() {
@@ -306,8 +280,6 @@ impl Database {
         token: Option<&CancelToken>,
         cap: Option<usize>,
     ) -> Result<Vec<Arc<Key>>> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _profile = crate::timing::span("first.delta_filter");
         let Some(token) = token else {
             if self.docs.is_empty() && cap.is_some() {
                 return self.light_matches_prefix(q, cap);
@@ -450,8 +422,6 @@ impl Database {
         self.search_first_mode(q, e, None, Some(token))
     }
     fn first_mask(&self, n: usize) -> Result<Vec<u64>> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _profile = crate::timing::span("first.visibility_mask");
         let run = &self.runs[n];
         let mut mask = vec![0; run.index.len().div_ceil(64)];
         let (cached, shadow_included) = {
@@ -491,8 +461,6 @@ impl Database {
         mut hybrid: Option<usize>,
         token: Option<&CancelToken>,
     ) -> Result<Page> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _profile = crate::timing::span("first.total");
         validate(q, e, true)?;
         if hybrid.is_some_and(|n| n == 0 || n > 65536) {
             return Err(Error::Invalid("hybrid candidate budget1..65536".into()));
@@ -532,8 +500,6 @@ impl Database {
         let mut verifier = None;
         let mut hits = Vec::with_capacity(q.limit);
         let mut verified = 0;
-        #[cfg(feature = "diagnostic-timing")]
-        let mut _serial_tail = None;
         #[cfg(test)]
         let mut fell_back = false;
         // The queued next candidate stays in the frontier at handoff; no ID
@@ -545,10 +511,7 @@ impl Database {
                     .iter()
                     .filter(|Reverse((_, n, _))| *n < self.runs.len())
                     .count();
-                #[cfg(not(feature = "diagnostic-timing"))]
                 let ceiling = 4;
-                #[cfg(feature = "diagnostic-timing")]
-                let ceiling = crate::timing::request::hybrid_workers();
                 let permits = if sources == 0 {
                     None
                 } else if REFERENCE_WAIT.with(std::cell::Cell::get) {
@@ -576,11 +539,6 @@ impl Database {
                 #[cfg(test)]
                 {
                     fell_back = true;
-                }
-                #[cfg(feature = "diagnostic-timing")]
-                {
-                    crate::timing::count("first.hybrid_serial_fallbacks", 1);
-                    _serial_tail = Some(crate::timing::span("first.hybrid_serial_tail"));
                 }
                 crate::cancel::check(token)?;
             }

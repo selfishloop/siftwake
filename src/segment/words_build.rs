@@ -635,19 +635,6 @@ pub(crate) fn build(
     })();
     drop(scratch);
     stats.phase_us[4] = phase.elapsed().as_micros() as u64;
-    #[cfg(feature = "diagnostic-timing")]
-    for (name, us) in [
-        "words.read_documents",
-        "words.fold_tokens",
-        "words.token_records",
-        "words.gram_lists",
-        "words.write_output",
-    ]
-    .into_iter()
-    .zip(stats.phase_us)
-    {
-        crate::timing::add_us(name, us);
-    }
     match result {
         Ok(bytes) => {
             stats.bytes = bytes;

@@ -279,8 +279,6 @@ fn fold_for_intake(text: &str) -> String {
 }
 
 fn fold_body(text: &str) -> String {
-    #[cfg(feature = "diagnostic-timing")]
-    let _span = crate::timing::span("body.fold");
     #[cfg(test)]
     {
         intake_fold_tests::normalize(text)
@@ -295,8 +293,6 @@ fn fold_body(text: &str) -> String {
 /// the same gram set as `grams(title) ∪ BodyCache::get(body).grams`.
 fn builder_keys(title: &str, text: &str) -> Vec<u64> {
     let body = fold_body(text);
-    #[cfg(feature = "diagnostic-timing")]
-    let _span = crate::timing::span("body.grams");
     let body = packed_grams::keys(&body);
     let title = packed_grams::keys(title);
     if title.is_empty() {
@@ -328,8 +324,6 @@ impl BodyCache {
         }
         let folded = fold_body(text);
         let body_grams = {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("body.grams");
             if folded.len() >= 1024 {
                 packed_grams::extract(&folded)
             } else {
@@ -549,8 +543,6 @@ impl Index {
         retain_text: bool,
     ) -> crate::Result<()> {
         let doc = &stored.document;
-        #[cfg(feature = "diagnostic-timing")]
-        let _total = crate::timing::span("index.change_total");
         let (shared, posting_key) = if add {
             if self.key_ids.contains_key(&doc.key) {
                 return Err(crate::Error::Corrupt("duplicate delta index key".into()));
@@ -629,8 +621,6 @@ impl Index {
         } else {
             (grams(&title), self.body_cache.get(&doc.text))
         };
-        #[cfg(feature = "diagnostic-timing")]
-        let _postings = crate::timing::span("index.insert_grams_and_text");
         if !retain_text
             && !self.grams.contains_key(&key.scope)
             && !self.pending_grams.contains_key(&key.scope)
@@ -638,8 +628,6 @@ impl Index {
             self.builder_gram_bytes += 96 + key.scope.len();
         }
         if let Some(packed) = packed {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("index.gram_posting_loop");
             let pending = match self.pending_grams.get_mut(&key.scope) {
                 Some(pending) => pending,
                 None => self.pending_grams.entry(key.scope.clone()).or_default(),
@@ -655,10 +643,6 @@ impl Index {
         } else {
             self.grams.get_mut(&key.scope)
         };
-        #[cfg(feature = "diagnostic-timing")]
-        let mut gram_work = crate::timing::GramInsertWork::default();
-        #[cfg(feature = "diagnostic-timing")]
-        let gram_loop = crate::timing::span("index.gram_posting_loop");
         if let Some(scope_grams) = scope_grams {
             let batched = add
                 && gram_insert::try_add(
@@ -672,46 +656,10 @@ impl Index {
             if !batched {
                 for gram in title_grams.union(&body.grams) {
                     if add {
-                        #[cfg(feature = "diagnostic-timing")]
-                        let sampled = {
-                            gram_work.grams += 1;
-                            (gram_work.grams + u64::from(posting_key)).is_multiple_of(1024)
-                        };
-                        #[cfg(feature = "diagnostic-timing")]
-                        let lookup_start = sampled.then(std::time::Instant::now);
                         let posting = scope_grams.get_mut(gram);
-                        #[cfg(feature = "diagnostic-timing")]
-                        if let Some(start) = lookup_start {
-                            gram_work.samples += 1;
-                            gram_work.lookup_ns += start.elapsed().as_nanos() as u64;
-                        }
                         if let Some(posting) = posting {
-                            #[cfg(feature = "diagnostic-timing")]
-                            if sampled {
-                                match posting {
-                                    Posting::Tiny { ids, len } => {
-                                        gram_work.tiny += 1;
-                                        gram_work.append += u64::from(
-                                            *len == 0 || ids[*len as usize - 1] < posting_key,
-                                        );
-                                    }
-                                    Posting::Sparse(ids) => {
-                                        gram_work.sparse += 1;
-                                        gram_work.append += u64::from(
-                                            ids.last().is_none_or(|id| *id < posting_key),
-                                        );
-                                    }
-                                    Posting::Dense { .. } => gram_work.dense += 1,
-                                }
-                            }
                             let before = posting.heap_bytes();
-                            #[cfg(feature = "diagnostic-timing")]
-                            let insert_start = sampled.then(std::time::Instant::now);
                             posting.insert(posting_key);
-                            #[cfg(feature = "diagnostic-timing")]
-                            if let Some(start) = insert_start {
-                                gram_work.insert_ns += start.elapsed().as_nanos() as u64;
-                            }
                             if !retain_text {
                                 let after = posting.heap_bytes();
                                 if after >= before {
@@ -721,10 +669,6 @@ impl Index {
                                 }
                             }
                         } else {
-                            #[cfg(feature = "diagnostic-timing")]
-                            if sampled {
-                                gram_work.missing += 1;
-                            }
                             change(scope_grams, gram.clone(), &posting_key, true);
                             if !retain_text {
                                 self.builder_gram_bytes += 96 + gram.len();
@@ -739,10 +683,6 @@ impl Index {
                 }
             }
         }
-        #[cfg(feature = "diagnostic-timing")]
-        drop(gram_loop);
-        #[cfg(feature = "diagnostic-timing")]
-        let _text = crate::timing::span("index.retain_folded_text");
         if !add && self.grams.get(&key.scope).is_some_and(BTreeMap::is_empty) {
             self.grams.remove(&key.scope);
         }

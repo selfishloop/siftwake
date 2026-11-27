@@ -417,28 +417,7 @@ impl Database {
                         return Ok(masks);
                     }
                 }
-                #[cfg(feature = "diagnostic-timing")]
-                let reference = if crate::timing::mask::requested() {
-                    let at = Instant::now();
-                    let masks = self.full_snapshot_masks()?;
-                    Some((masks, at.elapsed().as_nanos() as u64))
-                } else {
-                    None
-                };
-                #[cfg(feature = "diagnostic-timing")]
-                let incremental_at = Instant::now();
                 if let Some(masks) = self.replaced_snapshot_masks(view)? {
-                    #[cfg(feature = "diagnostic-timing")]
-                    if let Some((full, ns)) = reference {
-                        let elapsed = incremental_at.elapsed().as_nanos() as u64;
-                        assert_eq!(masks, full, "sampled replacement mask reference");
-                        crate::timing::mask::record(crate::timing::mask::Sample {
-                            reference_ns: ns,
-                            incremental_ns: elapsed,
-                            output_records: self.runs.iter().map(|r| r.index.len()).sum(),
-                            bitwise_equal: true,
-                        });
-                    }
                     #[cfg(any(test, debug_assertions))]
                     assert_eq!(
                         masks,
@@ -834,8 +813,6 @@ impl Database {
 
 #[cfg(test)]
 mod mask_tests;
-#[cfg(feature = "diagnostic-timing")]
-mod probe;
 #[cfg(test)]
 mod publication_oracle;
 #[cfg(test)]

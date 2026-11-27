@@ -1,8 +1,6 @@
 //!100k setup without ingest/open/query/RAM timing; only the requested mask pair.
 use super::churn::{self, Corpus, Result, Row};
 use siftwake::Database;
-#[cfg(feature = "diagnostic-timing")]
-use siftwake::Key;
 #[allow(unused_imports)]
 use siftwake::diag::*;
 
@@ -41,19 +39,6 @@ pub fn run(mode: &str, path: &str) -> Result<()> {
         return Ok(());
     }
     if mode == "mask-scale-pair" {
-        #[cfg(feature = "diagnostic-timing")]
-        {
-            let mut db = Database::open(path)?;
-            let keys = (0..100)
-                .map(|n| Key::new("shared", "texts", &format!("{n:010}")))
-                .collect::<Vec<_>>();
-            let pair = db.diagnostic_mask_pair(&keys)?;
-            churn::emit(
-                serde_json::json!({"phase":"mask_pair_100k","documents":100000,"sample":pair,"other_scale_measurements":false}),
-            );
-            return Ok(());
-        }
-        #[cfg(not(feature = "diagnostic-timing"))]
         return Err("mask pair requires diagnostic bounded build".into());
     }
     Err("unknown mask-only mode".into())

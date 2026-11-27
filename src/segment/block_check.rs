@@ -89,8 +89,6 @@ impl Checks {
             }
             let start = n as u64 * BLOCK;
             scratch.resize((self.end - start).min(BLOCK) as usize, 0);
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("index.verify_block");
             read_at(file, start, &mut scratch)?;
             if crc(&scratch) != self.crcs[n] {
                 return Err(Error::Corrupt("index block checksum mismatch".into()));

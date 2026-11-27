@@ -53,8 +53,6 @@ impl Stage {
         })
     }
     fn push(&mut self, change: Change) -> Result<()> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("stream.stage_entry");
         let key = match &change {
             Change::Put { stored } => &stored.document.key,
             Change::Delete { key } => key,
@@ -82,11 +80,7 @@ impl Stage {
         if self.key_bytes + cost > KEY_ALLOWANCE {
             return Err(Error::Invalid("streamed transaction key allowance".into()));
         }
-        let bytes = {
-            #[cfg(feature = "diagnostic-timing")]
-            let _encode = crate::timing::span("stream.encode_entry");
-            crate::binary_batch::entry(&change)?
-        };
+        let bytes = { crate::binary_batch::entry(&change)? };
         let deferred = if self.build_filters { 128 } else { 32 };
         if self.build_filters
             && self.rows.len() < deferred
@@ -157,8 +151,6 @@ impl Stage {
         Ok(())
     }
     fn finish(&mut self, sequence: u64) -> Result<()> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("stream.finish_frame_crc");
         let file = self.file.as_mut().unwrap();
         file.seek(SeekFrom::Start(HEADER as u64))?;
         file.write_all(&[0])?;
@@ -186,8 +178,6 @@ impl Stage {
         Ok(())
     }
     fn append(&mut self, wal: &mut File) -> Result<()> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("stream.wal_copy_and_sync");
         let file = self.file.as_mut().unwrap();
         file.seek(SeekFrom::Start(0))?;
         wal.seek(SeekFrom::End(0))?;
@@ -200,8 +190,6 @@ impl Stage {
             remaining -= n;
         }
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _sync = crate::timing::span("stream.wal_sync");
             wal.sync_all()?;
         }
         Ok(())
@@ -212,8 +200,6 @@ impl Stage {
             .rows
             .iter()
             .map(move |(key, &(offset, len, checksum, _, _))| {
-                #[cfg(feature = "diagnostic-timing")]
-                let _span = crate::timing::span("stream.read_decode_entry");
                 let mut bytes = vec![0; len];
                 crate::segment::read_at(&file, offset, &mut bytes)?;
                 if format::crc(&bytes) != checksum
@@ -258,8 +244,6 @@ impl Database {
     ) -> Result<u64> {
         let _writer = crate::access::WriterScope::enter();
         let _profile = super::profile::Scope::enter(&self.write_profile, self.sequence);
-        #[cfg(feature = "diagnostic-timing")]
-        let _total = crate::timing::span("stream.commit_total");
         self.healthy()?;
         self.ensure_sources()?;
         self.collect_finished_derived()?;
@@ -315,11 +299,7 @@ impl Database {
                     (key, guard)
                 }
             };
-            let old = {
-                #[cfg(feature = "diagnostic-timing")]
-                let _span = crate::timing::span("stream.guard_version");
-                self.version(key)?
-            };
+            let old = { self.version(key)? };
             if !match guard {
                 Guard::Any => true,
                 Guard::Missing => old.is_none(),
@@ -466,8 +446,6 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("stream.fallback_worker_drain");
             self.preempt_revision_work()?;
             self.drain_for_large_commit()?;
         }
@@ -478,8 +456,6 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("stream.fallback_delta_flush");
             self.flush()?;
         }
         {
@@ -489,8 +465,6 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("stream.fallback_post_flush_drain");
             self.drain_for_large_commit()?;
         }
         let intake = {
@@ -528,8 +502,6 @@ impl Database {
             self.drain_for_large_commit()?;
         }
         let result = (|| {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("stream.fallback_transaction_publish");
             {
                 let _phase = super::profile::phase(
                     self.write_profile.is_some(),

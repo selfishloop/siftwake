@@ -166,8 +166,6 @@ pub(crate) fn in_background_lane() -> bool {
 const PENDING_RUN_LIMIT: usize = 20;
 
 fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _wait = crate::timing::span("maintenance.source_workspace_wait");
     // One source-frame staging workspace per lane (writer, maintenance).
     static WORKSPACES: [std::sync::Mutex<()>; 2] =
         [std::sync::Mutex::new(()), std::sync::Mutex::new(())];
@@ -190,8 +188,6 @@ fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
 }
 
 fn builder_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _wait = crate::timing::span("maintenance.builder_workspace_wait");
     // One builder per lane (writer, maintenance).
     static WORKSPACES: [std::sync::Mutex<()>; 2] =
         [std::sync::Mutex::new(()), std::sync::Mutex::new(())];
@@ -398,8 +394,6 @@ fn open_source_built(dir: &Path, source: Source, index: DiskIndex) -> Result<Run
 /// verified result is then sealed for the next sealed open.
 fn open_source_sealed(dir: &Path, source: Source) -> Result<Run> {
     use crate::segment::seal;
-    #[cfg(feature = "diagnostic-timing")]
-    let _span = crate::timing::span("open.sealed_run");
     if source.kind != Kind::Run {
         return open_source_policy(dir, source, false, true);
     }
@@ -461,8 +455,6 @@ fn open_source_with(
     repair: bool,
     prebuilt: Option<DiskIndex>,
 ) -> Result<Run> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _open = crate::timing::maintenance::span("index_rewrite_open");
     let mut file =
         crate::segment::SourceLease::open(&source.path(dir, "fdb"), source.kind == Kind::Run)?;
     if source.kind == Kind::Run && file.metadata()?.len() != source.end {
@@ -486,10 +478,6 @@ fn open_source_with(
     };
     let already_checked = checked_sequence.is_some();
     let checksum = if !already_checked && (legacy_unknown || true) {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("open.source_crc");
-        #[cfg(feature = "diagnostic-timing")]
-        let _stage = crate::timing::maintenance::span("source_crc_verify");
         let checksum = format::prefix_crc(&mut file, source.end)?;
         if !legacy_unknown && checksum != source.checksum {
             return Err(Error::Corrupt("source checkpoint checksum mismatch".into()));
@@ -507,8 +495,6 @@ fn open_source_with(
         }
         Ok(index)
     } else {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("open.index");
         if !repair {
             DiskIndex::open_existing(&target, Some((source.end, checksum)))
         } else {
@@ -537,8 +523,6 @@ fn open_source_with(
     } else {
         None
     };
-    #[cfg(feature = "diagnostic-timing")]
-    let replay_start = crate::timing::span("open.source_replay");
     let sequence = if let Some(sequence) = checked_sequence
         .filter(|_| index.is_some())
         .or(rebuilt_sequence)
@@ -578,8 +562,6 @@ fn open_source_with(
             Ok(())
         })?
     };
-    #[cfg(feature = "diagnostic-timing")]
-    drop(replay_start);
     if let Some(b) = builder {
         index = Some(b.finish()?);
     }
@@ -793,16 +775,12 @@ impl Database {
 }
 
 fn verify_deferred_source(dir: &Path, source: &Source) -> Result<()> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _verify = crate::timing::span("source.verify_total");
     let mut file = File::open(source.path(dir, "fdb"))?;
     if file.metadata()?.len() != source.end {
         return Err(Error::Corrupt("immutable source length mismatch".into()));
     }
     let mut count = 0usize;
     let mut check_change = |seq: u64, change: Change| -> Result<()> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _validate = crate::timing::span("source.validate_document");
         count = count
             .checked_add(1)
             .ok_or_else(|| Error::Corrupt("source record count overflow".into()))?;
@@ -928,11 +906,7 @@ fn write_run_ready(
     changes: impl Iterator<Item = Result<Change>>,
     prepare: impl FnOnce(&Source) -> Result<Option<Run>>,
 ) -> Result<Run> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _run_stage = crate::timing::maintenance::span("index_rewrite_open");
     let _workspace = maintenance_workspace()?;
-    #[cfg(feature = "diagnostic-timing")]
-    let _run = crate::timing::span("run.write_source_rebuild");
     let mut source = Source {
         kind: Kind::Run,
         id,
@@ -947,19 +921,9 @@ fn write_run_ready(
         .create_new(true)
         .open(source.path(dir, "fdb"))?;
     file.write_all(format::MAGIC_V4)?;
-    #[cfg(feature = "diagnostic-timing")]
-    let copy = crate::timing::maintenance::span("source_copy_encode");
-    #[cfg(feature = "diagnostic-memory")]
-    let _origin = crate::memory::Scope::new(4);
     format::append_checkpoint_changes(&mut file, sequence, changes)?;
-    #[cfg(feature = "diagnostic-timing")]
-    drop(copy);
     source.end = file.metadata()?.len();
-    source.checksum = {
-        #[cfg(feature = "diagnostic-timing")]
-        let _crc = crate::timing::maintenance::span("source_crc_verify");
-        format::prefix_crc(&mut file, source.end)?
-    };
+    source.checksum = format::prefix_crc(&mut file, source.end)?;
     // Finish the writer lifetime before binding the immutable source fingerprint.
     drop(file);
     drop(_workspace);
@@ -1057,8 +1021,6 @@ impl Database {
         record_reads: bool,
         sealed: bool,
     ) -> Result<Self> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _open = crate::timing::span("open.total");
         if options.max_delta_keys == 0 || options.max_delta_bytes == 0 {
             return Err(Error::Invalid("delta watermarks must be positive".into()));
         }
@@ -1489,10 +1451,6 @@ impl Database {
         let _profile = profile::Scope::enter(&self.write_profile, self.sequence);
         self.light_flush_ready(true)?;
         self.preempt_revision_work()?;
-        #[cfg(feature = "diagnostic-timing")]
-        let _total = crate::timing::span("commit.total");
-        #[cfg(feature = "diagnostic-timing")]
-        let validation = crate::timing::span("commit.validate_guard");
         self.healthy()?;
         self.ensure_sources()?;
         if mutations.is_empty() || mutations.len() > 10_000 {
@@ -1504,8 +1462,6 @@ impl Database {
             .sequence
             .checked_add(1)
             .ok_or_else(|| Error::Invalid("sequence overflow".into()))?;
-        #[cfg(feature = "diagnostic-memory")]
-        crate::memory::observe("commit.input", seq);
         let mut seen = BTreeSet::new();
         let mut changes = vec![];
         let mut count = self.count;
@@ -1551,10 +1507,6 @@ impl Database {
             checkpoint: false,
             changes,
         };
-        #[cfg(feature = "diagnostic-memory")]
-        crate::memory::observe("commit.validated", seq);
-        #[cfg(feature = "diagnostic-timing")]
-        drop(validation);
         if large {
             self.mark_large_documents()?;
         }
@@ -1566,29 +1518,17 @@ impl Database {
         } else {
             Some(format::encode(seq, &batch)?)
         };
-        #[cfg(feature = "diagnostic-timing")]
-        let maintenance = crate::timing::span("commit.foreground_maintenance");
         self.poll_compaction()?;
         if self.runs.len() > 1 {
             self.schedule_background_revision()?;
         }
         if self.needs_flush() {
-            #[cfg(feature = "diagnostic-memory")]
-            crate::memory::observe("commit.before_flush", seq);
             self.flush()?;
-            #[cfg(feature = "diagnostic-memory")]
-            crate::memory::observe("commit.after_flush", seq);
         }
         let bytes = match bytes {
             Some(bytes) => bytes,
             None => format::encode(seq, &batch)?,
         };
-        #[cfg(feature = "diagnostic-memory")]
-        crate::memory::observe("commit.frame_ready", seq);
-        #[cfg(feature = "diagnostic-timing")]
-        drop(maintenance);
-        #[cfg(feature = "diagnostic-timing")]
-        let accounting = crate::timing::span("commit.delta_size_json");
         let mut delta_bytes = self.delta_bytes;
         for change in &batch.changes {
             let key = match change {
@@ -1606,8 +1546,6 @@ impl Database {
                 }
             }
         }
-        #[cfg(feature = "diagnostic-timing")]
-        drop(accounting);
         self.index.check_capacity(batch.changes.len())?;
         let appended = format::append(&mut self.log, &bytes);
         if let Err(e) = appended {
@@ -1617,34 +1555,24 @@ impl Database {
         // Durability has completed. The owned changes/locations remain; the
         // encoded frame is no longer needed during delta indexing.
         drop(bytes);
-        #[cfg(feature = "diagnostic-memory")]
-        crate::memory::observe("commit.frame_dropped", seq);
-        #[cfg(feature = "diagnostic-timing")]
-        let _apply = crate::timing::span("commit.apply_delta_index");
         for change in batch.changes {
             let key = match &change {
                 Change::Put { stored } => &stored.document.key,
                 Change::Delete { key } => key,
             };
-            #[cfg(feature = "diagnostic-memory")]
-            let _origin = crate::memory::Scope::new(3);
             if let Some(row) = self.light.remove(key) {
                 delta_bytes -= row.location.len as usize;
             }
             let shared_key = remember_delta_key(&mut self.shadow, key);
             let old = self.docs.remove(key);
-            if let Some(old) = old {
-                #[cfg(feature = "diagnostic-memory")]
-                let _index_origin = crate::memory::Scope::new(2);
-                if let Err(error) = self.index.change(&old, false) {
-                    self.poisoned = true;
-                    return Err(error);
-                }
+            if let Some(old) = old
+                && let Err(error) = self.index.change(&old, false)
+            {
+                self.poisoned = true;
+                return Err(error);
             }
             if let Change::Put { stored } = change {
                 {
-                    #[cfg(feature = "diagnostic-memory")]
-                    let _index_origin = crate::memory::Scope::new(2);
                     let indexed = self.index.change(&stored, true);
                     if let Err(error) = indexed {
                         self.poisoned = true;
@@ -1657,8 +1585,6 @@ impl Database {
         self.count = count;
         self.delta_bytes = delta_bytes;
         self.sequence = seq;
-        #[cfg(feature = "diagnostic-memory")]
-        crate::memory::observe("commit.applied", seq);
         self.refresh_snapshots()?;
         Ok(seq)
     }
@@ -1801,10 +1727,6 @@ impl Database {
         pool: &mut std::vec::IntoIter<String>,
     ) -> Result<Page> {
         let _reader = self.maintenance_activity.read();
-        #[cfg(feature = "diagnostic-timing")]
-        let _search = crate::timing::span("search.total");
-        #[cfg(feature = "diagnostic-timing")]
-        let candidates = crate::timing::span("search.filter_visibility_text");
         self.healthy()?;
         self.ensure_sources()?;
         validate_key(&Key::new(
@@ -1841,8 +1763,6 @@ impl Database {
         let reuse_checked = CAPTURE;
         let mut fallback_positions = Vec::new();
         for (n, run) in self.runs.iter().enumerate() {
-            #[cfg(feature = "diagnostic-timing")]
-            let visibility = crate::timing::span("query.visibility_mask");
             let mut mask = vec![0u64; run.index.len().div_ceil(64)];
             let (cached, shadow_included) = {
                 let cache = self
@@ -1869,8 +1789,6 @@ impl Database {
                 }
             }
             let hidden = |id: u32| mask[id as usize / 64] & (1u64 << (id % 64)) != 0;
-            #[cfg(feature = "diagnostic-timing")]
-            drop(visibility);
             let ids = if let Some(limit) = prefix_limit {
                 let (count, ids) = if reuse_checked {
                     run.index.prefix_matches_checked(
@@ -1896,10 +1814,6 @@ impl Database {
             };
             lists.push(ids);
         }
-        #[cfg(feature = "diagnostic-timing")]
-        drop(candidates);
-        #[cfg(feature = "diagnostic-timing")]
-        let _page = crate::timing::span("search.merge_page_hydration");
         let mut heap: BinaryHeap<Reverse<(Key, usize, usize)>> = BinaryHeap::new();
         for (n, ids) in lists.iter().enumerate() {
             if let Some(id) = ids.first() {
@@ -2200,8 +2114,6 @@ impl Database {
     pub fn flush(&mut self) -> Result<Stats> {
         let _writer = crate::access::WriterScope::enter();
         self.light_flush_ready(true)?;
-        #[cfg(feature = "diagnostic-timing")]
-        let _flush = crate::timing::span("flush.total");
         self.healthy()?;
         self.ensure_sources()?;
         self.poll_compaction()?;
@@ -2212,8 +2124,6 @@ impl Database {
         let light_index = if self.light.is_empty() {
             None
         } else {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("flush.light_index_prepare");
             let mut index = Index::default();
             for key in &self.shadow {
                 if let Some(stored) = self.get(key)? {
@@ -2233,8 +2143,6 @@ impl Database {
             })
         });
         let run = {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("flush.source_index_prepare");
             write_run_built(&self.dir, id, self.sequence, changes, |source| {
                 let records = self
                     .shadow
@@ -2250,8 +2158,6 @@ impl Database {
                 reused_builder(&self.dir, source)?.finish_delta(index, &records)
             })?
         };
-        #[cfg(feature = "diagnostic-timing")]
-        let publication = crate::timing::span("flush.active_manifest_publish");
         let id = self.allocate()?;
         let (log, active) = manifest::new_active(&self.dir, id, self.sequence)?;
         let mut runs = self.descriptors();
@@ -2267,8 +2173,6 @@ impl Database {
         self.log = log;
         self.active = active;
         self.runs.push(run);
-        #[cfg(feature = "diagnostic-timing")]
-        drop(publication);
         {
             *self
                 .mask_cache
@@ -2323,8 +2227,6 @@ impl Database {
     }
 
     fn start_normal_compaction(&mut self, automatic: bool) -> Result<bool> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _plan = crate::timing::maintenance::span("planning_metadata");
         self.healthy()?;
         self.ensure_sources()?;
         if self.job.is_some() {
@@ -2334,14 +2236,6 @@ impl Database {
             return Ok(false);
         };
         let inputs = self.runs[start..end].to_vec();
-        #[cfg(feature = "diagnostic-timing")]
-        {
-            crate::timing::count("merge.scheduled_jobs", 1);
-            crate::timing::count(
-                "merge.scheduled_input_records",
-                inputs.iter().map(|r| r.source.keys).sum(),
-            );
-        }
         let descriptors = inputs.iter().map(|r| r.source.clone()).collect();
         let dir = self.dir.clone();
         let id = self.allocate()?;
@@ -2350,14 +2244,8 @@ impl Database {
             #[cfg(test)]
             test_jobs::wait(&dir);
             let _writer = crate::access::WriterScope::enter();
-            #[cfg(feature = "diagnostic-timing")]
-            let _worker = crate::timing::maintenance::worker();
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("merge.worker");
             let sequence = inputs.last().unwrap().source.sequence;
             let maps = {
-                #[cfg(feature = "diagnostic-timing")]
-                let verify = crate::timing::span("merge.verify_sources_indexes");
                 for run in &inputs {
                     let mut file = File::open(run.source.path(&dir, "fdb"))?;
                     let actual = file.metadata()?.len();
@@ -2369,10 +2257,6 @@ impl Database {
                     }
                     run.index.verify_reuse()?;
                 }
-                #[cfg(feature = "diagnostic-timing")]
-                drop(verify);
-                #[cfg(feature = "diagnostic-timing")]
-                let _maps = crate::timing::span("merge.build_id_maps");
                 let mut maps: Vec<_> = inputs
                     .iter()
                     .map(|run| vec![u32::MAX; run.index.len()])
@@ -2433,12 +2317,6 @@ impl Database {
             self.active.id,
         );
         let _writer = crate::access::WriterScope::enter();
-        #[cfg(feature = "diagnostic-timing")]
-        let _install = crate::timing::maintenance::span("publication_reclaim");
-        #[cfg(feature = "diagnostic-timing")]
-        let join_stage = crate::timing::maintenance::span("join_wait");
-        #[cfg(feature = "diagnostic-timing")]
-        let join = crate::timing::span("merge.join_wait");
         let join_profile = profile::phase(
             self.write_profile.is_some(),
             "merge.join",
@@ -2450,10 +2328,6 @@ impl Database {
             .join()
             .map_err(|_| Error::Invalid("compaction worker panicked".into()))??;
         drop(join_profile);
-        #[cfg(feature = "diagnostic-timing")]
-        drop(join);
-        #[cfg(feature = "diagnostic-timing")]
-        drop(join_stage);
         self.install_output(&job.inputs, output, true)
     }
     fn install_output(
@@ -2608,8 +2482,6 @@ impl Database {
         self.refresh_snapshots()?;
         // The strict per-run check also seals runs that have no seal yet.
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("maintain.check_integrity");
             self.check_integrity_sealing(true)?;
         }
         crate::reclaim::collect_open_temporaries(&self.dir)?;
@@ -2620,14 +2492,6 @@ impl Database {
         // commits or polls, or wait with wait_for_derived_indexes.
         self.start_derived_background()?;
         self.stats()
-    }
-    /// Diagnostic owner identities only; no cache mutation or payload access.
-    #[cfg(feature = "diagnostic-timing")]
-    pub(crate) fn diagnostic_run_owners(&self) -> Vec<(u64, Option<u64>)> {
-        self.runs
-            .iter()
-            .map(|run| (run.source.id, run.index.diagnostic_term_owner()))
-            .collect()
     }
     pub fn stats(&self) -> Result<Stats> {
         self.healthy()?;

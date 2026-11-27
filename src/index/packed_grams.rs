@@ -28,8 +28,6 @@ pub(super) fn keys(text: &str) -> Vec<u64> {
     let mut pending = Vec::with_capacity(CACHE_LEN);
     let mut key = 0u64;
     let mut prefix = 0u8;
-    #[cfg(feature = "diagnostic-timing")]
-    let mut work = crate::timing::GramWork::default();
     for c in text.chars() {
         // A whitespace scalar breaks every crossing gram. Test it once rather
         // than retesting the preceding two scalars at each position.
@@ -43,16 +41,8 @@ pub(super) fn keys(text: &str) -> Vec<u64> {
             prefix += 1;
             continue;
         }
-        #[cfg(feature = "diagnostic-timing")]
-        {
-            work.windows += 1;
-        }
         let cached = &mut recent[bucket(key)];
         if *cached == key {
-            #[cfg(feature = "diagnostic-timing")]
-            {
-                work.hits += 1;
-            }
             continue;
         }
         *cached = key;
@@ -60,31 +50,15 @@ pub(super) fn keys(text: &str) -> Vec<u64> {
         if pending.len() == PENDING_LIMIT {
             pending.sort_unstable();
             pending.dedup();
-            #[cfg(feature = "diagnostic-timing")]
-            {
-                work.tree_probes += pending.len() as u64;
-            }
             unique.extend(pending.drain(..));
         }
     }
     pending.sort_unstable();
     pending.dedup();
     if unique.is_empty() {
-        #[cfg(feature = "diagnostic-timing")]
-        {
-            work.distinct = pending.len() as u64;
-        }
         return pending;
     }
-    #[cfg(feature = "diagnostic-timing")]
-    {
-        work.tree_probes += pending.len() as u64;
-    }
     unique.extend(pending);
-    #[cfg(feature = "diagnostic-timing")]
-    {
-        work.distinct = unique.len() as u64;
-    }
     unique.into_iter().collect()
 }
 

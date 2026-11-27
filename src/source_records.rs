@@ -96,8 +96,6 @@ impl Records {
         })
     }
     pub(crate) fn read(&self, id: u32, key: &Key, version: u64) -> Result<StoredDocument> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _read = crate::timing::span("source.record_get");
         let row = self
             .addresses
             .get(id as usize)

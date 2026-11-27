@@ -1,0 +1,11 @@
+old ingest: total 28518 ms, commits 18478 ms, maintain 10038 ms, peak private 19.47 MiB, idx 129583598 B
+new ingest: total 29694 ms, commits 19486 ms, maintain 10207 ms, peak private 18.95 MiB, idx 129583598 B
+
+label | arms | first-page p95 sum (ms) | sealed open (ms) | read peak private (MiB)
+old/prefix+full | 2 | 81.4 | 7.2 | 8.41
+old/substring+full | 2 | 171.9 | 6.6 | 9.55
+new/prefix+full | 2 | 92.7 | 7.5 | 8.11
+new/substring+full | 2 | 182.2 | 7.3 | 9.98
+
+prefix+full: new/old p95 sum 1.139 (within 5%: false); pages equal: true
+substring+full: new/old p95 sum 1.060 (within 5%: false); pages equal: true

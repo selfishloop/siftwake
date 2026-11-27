@@ -16,8 +16,6 @@ pub(super) fn check(file: &mut File, end: u64, expected: u32) -> Result<()> {
         crate::engine::maintenance::check()?;
         let n = remaining.min(buffer.len() as u64) as usize;
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("checksum.index_read");
             file.read_exact(&mut buffer[..n]).map_err(|e| {
                 if e.kind() == std::io::ErrorKind::UnexpectedEof {
                     Error::Corrupt("truncated segment checksum prefix".into())
@@ -27,8 +25,6 @@ pub(super) fn check(file: &mut File, end: u64, expected: u32) -> Result<()> {
             })?;
         }
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("checksum.index_compute");
             state = crate::format::crc_extend(state, &buffer[..n]);
         }
         remaining -= n as u64;

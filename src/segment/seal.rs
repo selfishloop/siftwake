@@ -248,8 +248,6 @@ impl DiskIndex {
     /// Open from a seal. Header, footer and the source binding are checked
     /// here; index blocks are checked as they are read (VFY01 is required).
     pub(crate) fn open_sealed(path: &Path, source: (u64, u32), seal_path: &Path) -> Result<Self> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("segment.open_sealed");
         let file = File::open(path)?;
         let metadata = file.metadata()?;
         let binding = index_binding(&file)?;

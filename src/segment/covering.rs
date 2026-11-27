@@ -113,8 +113,6 @@ impl Covering {
         self.authorized.store(true, Ordering::Release);
     }
     pub fn usable(&self, file: &File) -> Result<bool> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _guard = crate::timing::span("query.covering_guard");
         if !self.authorized.load(Ordering::Acquire) || self.modified.is_none() {
             return Ok(false);
         }
@@ -125,11 +123,7 @@ impl Covering {
             let Some(modified) = source.modified else {
                 return Ok(false);
             };
-            let metadata = {
-                #[cfg(feature = "diagnostic-timing")]
-                let _source = crate::timing::span("query.covering_source_metadata");
-                std::fs::metadata(&source.path)?
-            };
+            let metadata = { std::fs::metadata(&source.path)? };
             let Ok(current) = metadata.modified() else {
                 return Ok(false);
             };
@@ -139,11 +133,7 @@ impl Covering {
                 ));
             }
         }
-        let metadata = {
-            #[cfg(feature = "diagnostic-timing")]
-            let _index = crate::timing::span("query.covering_index_metadata");
-            file.metadata()?
-        };
+        let metadata = { file.metadata()? };
         let Ok(modified) = metadata.modified() else {
             return Ok(false);
         };

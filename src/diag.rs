@@ -240,10 +240,6 @@ pub trait DiagnosticInfo {
     fn snapshot_publication_stats(&self) -> Option<crate::SnapshotPublication>;
     fn start_write_profile(&mut self, capacity: usize) -> Result<()>;
     fn take_write_profile(&mut self) -> Option<crate::WriteTrace>;
-    #[cfg(feature = "diagnostic-timing")]
-    fn diagnostic_run_owners(&self) -> Vec<(u64, Option<u64>)>;
-    #[cfg(feature = "diagnostic-timing")]
-    fn diagnostic_mask_pair(&mut self, keys: &[crate::Key]) -> Result<crate::timing::mask::Sample>;
 }
 
 impl DiagnosticInfo for Database {
@@ -270,14 +266,6 @@ impl DiagnosticInfo for Database {
     }
     fn take_write_profile(&mut self) -> Option<crate::WriteTrace> {
         Database::take_write_profile(self)
-    }
-    #[cfg(feature = "diagnostic-timing")]
-    fn diagnostic_run_owners(&self) -> Vec<(u64, Option<u64>)> {
-        Database::diagnostic_run_owners(self)
-    }
-    #[cfg(feature = "diagnostic-timing")]
-    fn diagnostic_mask_pair(&mut self, keys: &[crate::Key]) -> Result<crate::timing::mask::Sample> {
-        Database::diagnostic_mask_pair(self, keys)
     }
 }
 

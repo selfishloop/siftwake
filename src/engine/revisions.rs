@@ -63,8 +63,6 @@ impl Database {
     /// source stays readable and pinned until normal manifest publication.
     pub(crate) fn start_revision_reclamation(&mut self) -> Result<bool> {
         let _writer = crate::access::WriterScope::enter();
-        #[cfg(feature = "diagnostic-timing")]
-        let _plan = crate::timing::maintenance::span("planning_metadata");
         self.healthy()?;
         self.ensure_sources()?;
         if self.job.is_some() || self.background_revision.pending() {
@@ -266,10 +264,6 @@ pub(super) fn rewrite(
     let _writer = crate::access::WriterScope::enter();
     let _scope = maintenance::Scope::enter(cancel.clone());
     let result = (|| -> Result<JobOutput> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _worker = crate::timing::maintenance::worker();
-        #[cfg(feature = "diagnostic-timing")]
-        let verify = crate::timing::maintenance::span("source_crc_verify");
         for run in inputs {
             maintenance::check()?;
             let mut file = File::open(run.source.path(dir, "fdb"))?;
@@ -282,8 +276,6 @@ pub(super) fn rewrite(
                 ));
             }
         }
-        #[cfg(feature = "diagnostic-timing")]
-        drop(verify);
         for run in inputs {
             run.index.verify_reuse()?;
         }
@@ -293,8 +285,6 @@ pub(super) fn rewrite(
         }
         let keep = |slot: usize| keep_mask[slot];
         let maps = {
-            #[cfg(feature = "diagnostic-timing")]
-            let _maps = crate::timing::maintenance::span("id_map_build");
             let mut map = vec![u32::MAX; input.index.len()];
             let mut output = 0u32;
             for (slot, mapped) in map.iter_mut().enumerate() {
@@ -330,8 +320,6 @@ pub(super) fn rewrite(
                     && (!responsive || cancel.as_ref().is_some_and(|c| c.readers_active()))
                 {
                     if let Some(delay) = target.checked_sub(began.elapsed()) {
-                        #[cfg(feature = "diagnostic-timing")]
-                        let _pace = crate::timing::maintenance::span("pacing_wait");
                         if let Some(control) = &cancel {
                             control.wait(delay)?;
                         } else {
@@ -345,8 +333,6 @@ pub(super) fn rewrite(
         {
             if responsive {
                 return write_run_ready(dir, id, input.source.sequence, changes, |source| {
-                    #[cfg(feature = "diagnostic-timing")]
-                    let _index = crate::timing::maintenance::span("index_rewrite_open");
                     // Pin BEFORE the final native CRC/schema validation;
                     // carry that same immutable handle into published reads.
                     let mut lease =

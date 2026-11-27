@@ -1,0 +1,17 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.51s
+CLIPPY_OK siftwake
+    Checking siftwake-capi v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb\capi)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.46s
+CLIPPY_OK workspace
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Checking siftwake-native-sqlite-bench v0.1.0 (C:\Users\Serkan\Documents\ChatGPT\fdb\tools\native_sqlite)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.90s
+CHECK_OK native_sqlite
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Checking siftwake-native-tantivy-bench v0.1.0 (C:\Users\Serkan\Documents\ChatGPT\fdb\tools\native_tantivy)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.19s
+CLIPPY_OK native_tantivy
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Checking siftwake-ram-text-probe v0.1.0 (C:\Users\Serkan\Documents\ChatGPT\fdb\tools\ram_text_probe)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.41s
+CHECK_OK ram_text_probe

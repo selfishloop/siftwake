@@ -60,8 +60,6 @@ impl Database {
             test_jobs::wait(&dir);
             let _writer = crate::access::WriterScope::enter();
             let _working = crate::write_budget::WorkingScope::builder()?;
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("light_flush.worker");
             // The index and source are generated from the same frozen keys,
             // checked locations and versions, one document at a time.
             let changes = || {
@@ -111,8 +109,6 @@ impl Database {
         {
             return Ok(false);
         }
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("light_flush.install");
         let pending = self.light_flush.take().unwrap();
         let _phase = profile::phase(
             self.write_profile.is_some(),

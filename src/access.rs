@@ -78,11 +78,7 @@ impl<T> TrackedMutex<T> {
                 let reader = READ.with(|r| r.borrow().is_some());
                 let at = reader.then(Instant::now);
                 let writer = self.writer.load(Ordering::Acquire);
-                #[cfg(feature = "diagnostic-timing")]
-                let profile = crate::timing::span("lock.cache_wait");
                 let g = self.inner.lock();
-                #[cfg(feature = "diagnostic-timing")]
-                drop(profile);
                 if let Some(at) = at {
                     let ns = at.elapsed().as_nanos() as u64;
                     READ.with(|r| {

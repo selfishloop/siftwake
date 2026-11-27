@@ -274,23 +274,9 @@ impl snapshot_common::View for BenchView {
     fn first(&self, q: &Query) -> Result<siftwake::Page> {
         let _reference = std::env::var_os("FDB_HYBRID_WAIT_REFERENCE")
             .map(|_| siftwake::Database::hybrid_wait_reference_for_diagnostics(true));
-        #[cfg(feature = "diagnostic-timing")]
-        let _limit = siftwake::timing::request::WorkerLimit::new(
-            std::env::var("FDB_HYBRID_WORKERS")
-                .ok()
-                .map(|s| s.parse::<usize>())
-                .transpose()?
-                .unwrap_or(4),
-        );
         Ok(self.0.search(q)?)
     }
     fn first_profiled(&self, q: &Query) -> Result<(siftwake::Page, Value)> {
-        #[cfg(feature = "diagnostic-timing")]
-        if std::env::var_os("FDB_QUERY_PROFILE").is_some() {
-            let request = siftwake::timing::request::Request::new();
-            let page = self.first(q)?;
-            return Ok((page, json!(request.finish())));
-        }
         Ok((self.first(q)?, Value::Null))
     }
     fn release(self) -> Result<siftwake::SnapshotRelease> {
@@ -314,19 +300,9 @@ impl snapshot_common::Writer for Engine {
             .take_write_profile()
             .map_or(Value::Null, |trace| json!(trace))
     }
-    fn reset_timing(&self) {
-        #[cfg(feature = "diagnostic-timing")]
-        let _ = siftwake::timing::take();
-    }
+    fn reset_timing(&self) {}
     fn take_timing(&self) -> Value {
-        #[cfg(feature = "diagnostic-timing")]
-        {
-            json!(siftwake::timing::take())
-        }
-        #[cfg(not(feature = "diagnostic-timing"))]
-        {
-            Value::Null
-        }
+        Value::Null
     }
     type Factory = BenchFactory;
     fn factory(&mut self) -> Result<Self::Factory> {
@@ -429,14 +405,8 @@ impl Backend for Engine {
             })
         }
     }
-    fn query_profile_reset(&self) {
-        #[cfg(feature = "diagnostic-timing")]
-        let _discard = siftwake::timing::take();
-    }
+    fn query_profile_reset(&self) {}
     fn query_profile_take(&self) -> Value {
-        #[cfg(feature = "diagnostic-timing")]
-        return json!(siftwake::timing::take());
-        #[cfg(not(feature = "diagnostic-timing"))]
         Value::Null
     }
     fn idle_notify(&mut self) -> Result<Value> {
@@ -475,10 +445,6 @@ impl Backend for Engine {
         })
     }
     fn maintain(&mut self) -> Result<Value> {
-        #[cfg(feature = "diagnostic-timing")]
-        let window = siftwake::timing::maintenance::window();
-        #[cfg(feature = "diagnostic-timing")]
-        let _discard = siftwake::timing::take();
         let before = serde_json::to_value(self.0.stats()?)?;
         self.0.flush()?;
         let mut completed = usize::from(self.0.wait_for_compaction()?);
@@ -487,11 +453,6 @@ impl Backend for Engine {
         }
         let mut result =
             json!({"before":before,"after":self.0.stats()?,"merge_completions":completed});
-        #[cfg(feature = "diagnostic-timing")]
-        {
-            result["cost_profile"] = window.finish();
-            result["cost_timing_counters"] = serde_json::to_value(siftwake::timing::take())?;
-        }
         Ok(result.take())
     }
     fn start_merge(&mut self) -> Result<bool> {
@@ -505,16 +466,6 @@ impl Backend for Engine {
     }
 }
 fn main() -> Result<()> {
-    let result = run();
-    #[cfg(feature = "diagnostic-timing")]
-    churn::emit(
-        json!({"phase":"term_cache_diagnostics","counters":siftwake::term_cache_diagnostics()}),
-    );
-    result
-}
-fn run() -> Result<()> {
-    #[cfg(feature = "diagnostic-timing")]
-    siftwake::timing::maintenance::enable();
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args
         .first()
@@ -572,8 +523,6 @@ fn run() -> Result<()> {
         churn::emit(
             json!({"phase":"first_result","mode":mode,"variant":std::env::var("FDB_FIRST_VARIANT").unwrap_or_else(|_|"cap-four".into()),"text":q.text,"session_ms":session_ms,"first_ms":first_ms,"full_validation_ms":full_ms,"after_session_wait_and_search_ms":first_ms-session_ms,"cpu_ms":cpu_ms,"returned":page.hits.len(),"total":page.total,"memory":churn::memory()}),
         );
-        #[cfg(feature = "diagnostic-timing")]
-        churn::emit(json!({"phase":"background_open_profile","counters":siftwake::timing::take()}));
         let mut corpus = Corpus::open()?;
         let model = churn::Model::load(state)?;
         let case = corpus
@@ -636,16 +585,6 @@ fn run() -> Result<()> {
     }
     if mode == "scale-long-cancel" {
         return long_cancel_probe(&engine, state);
-    }
-    if mode == "open-profile" {
-        #[cfg(feature = "diagnostic-timing")]
-        churn::emit(
-            json!({"phase":"strict_open_profile","counters":siftwake::timing::take(),"memory":churn::memory(),"stats":engine.stats()?}),
-        );
-        #[cfg(not(feature = "diagnostic-timing"))]
-        return Err("open-profile needs diagnostic-timing".into());
-        #[cfg(feature = "diagnostic-timing")]
-        return Ok(());
     }
     if mode.starts_with("scale-") {
         return block2_scale::run(&mut engine, mode, state, path);
@@ -711,7 +650,7 @@ fn run() -> Result<()> {
         engine.0.set_revision_reclamation(false);
         return snapshot_common::run(&mut engine, state, mode);
     }
-    if mode == "search-profile" || mode == "search-target-profile" || mode == "search-matrix" {
+    if mode == "search-matrix" {
         return revision_search::run(&engine, state, mode);
     }
     if mode == "cost-load" {

@@ -18,22 +18,13 @@ mod format;
 mod index;
 mod json_stream;
 mod manifest;
-#[cfg(feature = "diagnostic-memory")]
-pub mod memory;
 pub mod model;
 mod payload;
 mod query;
 mod reclaim;
 mod segment;
-/// Bounded volatile cache counters for the final K/A/D diagnostic experiment.
-#[cfg(feature = "diagnostic-timing")]
-pub fn term_cache_diagnostics() -> serde_json::Value {
-    segment::term_cache_diagnostics()
-}
 mod source_records;
 mod spill;
-#[cfg(feature = "diagnostic-timing")]
-pub mod timing;
 mod wal_delta;
 pub mod write_budget;
 pub use engine::WordIndexReport;

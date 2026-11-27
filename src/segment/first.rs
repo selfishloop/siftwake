@@ -57,13 +57,8 @@ impl<'a> Candidates<'a> {
         cancel: Option<&'a crate::CancelToken>,
         probe: bool,
     ) -> Result<Self> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _profile = crate::timing::span("first.posting_setup");
         crate::cancel::check(cancel)?;
         let terms = DiskIndex::query_terms(q);
-        #[cfg(feature = "diagnostic-timing")]
-        let _term_cancel =
-            term_pages::isolated::enabled().then(|| term_pages::isolated::cancel_scope(cancel));
         let mut groups = vec![match &q.collection {
             Some(c) => index.one(Term::Collection(q.scope.clone(), c.clone()))?,
             None => index.one(Term::Scope(q.scope.clone()))?,
@@ -221,8 +216,6 @@ impl<'a> Candidates<'a> {
             posting_pages::Pages::new(&self.groups, budget, self.index.live_records);
     }
     pub(crate) fn next(&mut self) -> Result<Option<u32>> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _profile = crate::timing::span("first.posting_intersection");
         crate::cancel::check(self.cancel)?;
         let mut scanned = 0usize;
         if self.word.is_some() {
@@ -256,8 +249,6 @@ impl<'a> Candidates<'a> {
                 continue;
             }
             self.previous = Some(id);
-            #[cfg(feature = "diagnostic-timing")]
-            crate::timing::count("first.seed_ids", 1);
             if self.index.deleted(id) || self.mask[id as usize / 64] & (1u64 << (id % 64)) != 0 {
                 continue;
             }
@@ -331,8 +322,6 @@ impl<'a> Verifier<'a> {
         if self.terms.is_empty() {
             return Ok(true);
         }
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("first.candidate_verify");
         if self.index.binary_payload {
             self.index.binary_matches_with_capture(
                 id,
@@ -400,11 +389,6 @@ impl<'a> Verifier<'a> {
                 self.scratch.read_len = len;
                 self.scratch.window_prefetched = false;
                 self.scratch.window_used = 0;
-                #[cfg(feature = "diagnostic-timing")]
-                {
-                    self.scratch.reads.requests += 1;
-                    self.scratch.reads.read_bytes += len as u64;
-                }
                 for &id in &ids[at..stop] {
                     matched.push(self.one(id)?);
                 }

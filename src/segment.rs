@@ -242,10 +242,6 @@ impl DiskIndex {
     }
 }
 
-#[cfg(feature = "diagnostic-timing")]
-pub(crate) fn term_cache_diagnostics() -> serde_json::Value {
-    term_pages::isolated::diagnostics()
-}
 type PostingOutput = posting_spool::Postings;
 fn posting_output(stem: &Path) -> Result<PostingOutput> {
     PostingOutput::new(stem)
@@ -276,8 +272,6 @@ struct QueryTextScratch {
     read_limit: Option<u64>,
     previous_end: Option<u64>,
     adjacent: u8,
-    #[cfg(feature = "diagnostic-timing")]
-    reads: crate::timing::PayloadReads,
     title: String,
     text: String,
     window: String,
@@ -288,8 +282,6 @@ struct QueryTextScratch {
 impl QueryTextScratch {
     fn crc_matches(&self, bytes: &[u8], expected: u32) -> bool {
         if self.reuse_crc {
-            #[cfg(feature = "diagnostic-timing")]
-            crate::timing::count("query.payload_crc_reused", 1);
             return true;
         }
         crc(bytes) == expected
@@ -311,8 +303,6 @@ impl QueryTextScratch {
         cache: &mut BTreeMap<String, String>,
         cached_bytes: &mut usize,
     ) -> bool {
-        #[cfg(feature = "diagnostic-timing")]
-        let _verify = crate::timing::span("query.verify_text");
         // Keep at most 128 KiB per scratch buffer between candidates. Large
         // documents may need larger temporary outputs, released on the next use.
         for buffer in [&mut self.title, &mut self.text] {
@@ -397,16 +387,12 @@ impl QueryTextScratch {
         cached_bytes: &mut usize,
     ) -> bool {
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _fold = crate::timing::span("query.fold.title");
             crate::index::fold_into(title, &mut self.title);
         }
         if terms.iter().all(|term| self.title.contains(term)) {
             return true;
         }
         if terms.iter().all(|term| short_ascii::eligible(term)) {
-            #[cfg(feature = "diagnostic-timing")]
-            let _scan = crate::timing::span("query.scan.raw_short");
             return terms
                 .iter()
                 .all(|term| self.title.contains(term) || short_ascii::contains(text, term));
@@ -426,8 +412,6 @@ impl QueryTextScratch {
             // Unicode/Turkish verifier. Short terms avoid a second broad scan.
             // The caller has already checked payload CRC, schema and identity.
             let proven = {
-                #[cfg(feature = "diagnostic-timing")]
-                let _probe = crate::timing::span("query.raw_ascii_probe");
                 terms
                     .iter()
                     .all(|term| self.title.contains(term) || ascii_case_proven(text, term))
@@ -442,8 +426,6 @@ impl QueryTextScratch {
                 self.raw_hits = 0;
             }
             if proven {
-                #[cfg(feature = "diagnostic-timing")]
-                let _proof = crate::timing::span("query.raw_ascii_proven");
                 return true;
             }
         }
@@ -456,8 +438,6 @@ impl QueryTextScratch {
             return self.matches_chunks(text, terms);
         }
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _fold = crate::timing::span("query.fold.body");
             crate::index::fold_into(text, &mut self.text);
         }
         if text.len() + self.text.len() <= 256 * 1024 - *cached_bytes {
@@ -490,14 +470,10 @@ impl QueryTextScratch {
                 end += 1;
             }
             {
-                #[cfg(feature = "diagnostic-timing")]
-                let _fold = crate::timing::span("query.fold.body");
                 crate::index::fold_into(&text[first..end], &mut self.text);
             }
             self.window.push_str(&self.text);
             {
-                #[cfg(feature = "diagnostic-timing")]
-                let _scan = crate::timing::span("query.scan.body");
                 for (found, term) in self.found.iter_mut().zip(terms) {
                     if !*found {
                         *found = self.window.contains(term);
@@ -977,10 +953,6 @@ impl Builder {
                 "source reference requires a validated entry".into(),
             ));
         }
-        #[cfg(feature = "diagnostic-memory")]
-        let _origin = crate::memory::Scope::new(6);
-        #[cfg(feature = "diagnostic-timing")]
-        let _add = crate::timing::span("builder.add");
         crate::validate_doc(&stored.document)?;
         if stored.version == 0 || stored.version > self.sequence {
             return Err(Error::Corrupt("invalid segment document version".into()));
@@ -1014,13 +986,9 @@ impl Builder {
 
     fn index_document(&mut self, stored: &StoredDocument, id: u32) -> Result<()> {
         let extracted = {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("builder.extract_terms");
             let body = self.body_cache.get(&stored.document.text);
             terms(stored, &body)
         };
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("builder.insert_postings");
         for term in extracted {
             self.postings.add(term, id)?;
         }
@@ -1049,10 +1017,6 @@ impl Builder {
     }
 
     pub fn finish(mut self) -> Result<DiskIndex> {
-        #[cfg(feature = "diagnostic-memory")]
-        let _origin = crate::memory::Scope::new(6);
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("builder.finish");
         let writer = self.writer.as_mut().unwrap();
         let postings = {
             let mut postings = posting_output(&self.temporary)?;
@@ -1078,10 +1042,6 @@ impl Builder {
     }
 
     pub(crate) fn finish_reused(mut self, inputs: &[(&DiskIndex, &[u32])]) -> Result<DiskIndex> {
-        #[cfg(feature = "diagnostic-timing")]
-        let posting_stage = crate::timing::maintenance::span("posting_remap_write");
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("builder.finish_reused");
         let postings = {
             let mut postings = posting_output(&self.temporary)?;
             reuse::merge_with(
@@ -1093,8 +1053,6 @@ impl Builder {
             )?;
             postings
         };
-        #[cfg(feature = "diagnostic-timing")]
-        drop(posting_stage);
         self.finish_directory(postings)
     }
 
@@ -1103,8 +1061,6 @@ impl Builder {
         index: &crate::index::Index,
         records: &BTreeMap<Key, u32>,
     ) -> Result<DiskIndex> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("builder.finish_delta");
         if records.len() != self.record_count() {
             return Err(Error::Corrupt("delta checkpoint record count".into()));
         }
@@ -1160,10 +1116,6 @@ impl Builder {
     }
 
     fn finish_directory(mut self, postings: PostingOutput) -> Result<DiskIndex> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _index_stage = crate::timing::maintenance::span("index_rewrite_open");
-        #[cfg(feature = "diagnostic-timing")]
-        let _directory = crate::timing::span("builder.finish_directory");
         let mut postings = postings;
         let writer = self.writer.as_mut().unwrap();
         let directory_offset = self.offset;
@@ -1211,11 +1163,7 @@ impl Builder {
         drop(postings);
         writer.flush()?;
         let end = directory_offset + directory_len;
-        let checksum = {
-            #[cfg(feature = "diagnostic-timing")]
-            let _crc = crate::timing::maintenance::span("index_crc_verify");
-            prefix_crc(writer.get_mut(), end)?
-        };
+        let checksum = { prefix_crc(writer.get_mut(), end)? };
         // prefix_crc changed the file position; flush already completed above.
         writer.get_mut().seek(SeekFrom::Start(end))?;
         let footer_magic = if self.source_references {
@@ -1235,10 +1183,6 @@ impl Builder {
             let _ = p.finish((end + FOOTER_SIZE, crc(&footer), self.sequence));
         }
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("builder.index_sync");
-            #[cfg(feature = "diagnostic-timing")]
-            let _sync = crate::timing::maintenance::span("fsync_publish");
             writer.get_ref().sync_all()?;
         }
         self.writer.take();
@@ -1367,10 +1311,6 @@ pub(crate) fn index_binding(path: &Path) -> Result<(u64, u32)> {
 
 // Positional I/O leaves the shared file cursor untouched and avoids unsafe mmap.
 pub(crate) fn read_at(file: &File, mut offset: u64, mut buffer: &mut [u8]) -> Result<()> {
-    #[cfg(feature = "diagnostic-timing")]
-    let _read = crate::timing::span("disk.read_at");
-    #[cfg(feature = "diagnostic-timing")]
-    crate::timing::count("disk.requested_read_bytes", buffer.len());
     while !buffer.is_empty() {
         #[cfg(windows)]
         let n = {
@@ -1394,14 +1334,6 @@ pub(crate) fn read_at(file: &File, mut offset: u64, mut buffer: &mut [u8]) -> Re
 type KeyParts<'a> = (&'a str, &'a str, &'a str);
 
 impl DiskIndex {
-    #[cfg(feature = "diagnostic-timing")]
-    pub(crate) fn diagnostic_term_owner(&self) -> Option<u64> {
-        {
-            self.term_pages
-                .as_ref()
-                .map(|pages| pages.diagnostic_owner())
-        }
-    }
     fn term_cursor(&self) -> TermCursor<'_> {
         if let Some(pages) = &self.term_pages {
             return TermCursor::Pages(pages.cursor());
@@ -1468,10 +1400,6 @@ impl DiskIndex {
         cache_only: bool,
         streamed: bool,
     ) -> Result<Self> {
-        #[cfg(feature = "diagnostic-memory")]
-        let _origin = crate::memory::Scope::new(7);
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("segment.open");
         let mut file = File::open(path)?;
         let metadata = file.metadata()?;
         let size = metadata.len();
@@ -1529,10 +1457,6 @@ impl DiskIndex {
             checks.verify(&file, 0, HEADER_SIZE as usize)?;
             checks.verify(&file, offset, len as usize)?;
         } else {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("open.index_crc");
-            #[cfg(feature = "diagnostic-timing")]
-            let _verify = crate::timing::maintenance::span("index_crc_verify");
             checksum::check(&mut file, size - FOOTER_SIZE, expected)?;
         }
         if streamed {
@@ -1681,8 +1605,6 @@ impl DiskIndex {
         Ok(self.metadata(id)?.version)
     }
     fn metadata(&self, id: u32) -> Result<PackedRecord> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("query.record_metadata");
         if let Some(paged) = &self.paged {
             let r = paged.record(id)?;
             return Ok(PackedRecord {
@@ -1850,8 +1772,6 @@ impl DiskIndex {
         }
     }
     pub(crate) fn read_document(&self, id: u32) -> Result<StoredDocument> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("payload.read_document");
         if let Some(paged) = &self.paged {
             let record = paged.record(id)?;
             let mut bytes = vec![0; record.len as usize];
@@ -1907,8 +1827,6 @@ impl DiskIndex {
 
     fn query_metadata(&self, id: u32, scratch: &mut QueryTextScratch) -> Result<PackedRecord> {
         if let Some(paged) = &self.paged {
-            #[cfg(feature = "diagnostic-timing")]
-            let _span = crate::timing::span("query.record_metadata");
             return paged.query_metadata(id, &mut scratch.record_cursor);
         }
         self.metadata(id)
@@ -1920,8 +1838,6 @@ impl DiskIndex {
         scratch: &mut QueryTextScratch,
         parts: (&str, &str, &str),
     ) -> Result<bool> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _span = crate::timing::span("query.record_identity");
         if let Some(paged) = &self.paged {
             return paged.query_identity(id, &mut scratch.record_cursor, parts);
         }
@@ -1940,34 +1856,18 @@ impl DiskIndex {
         capture: &mut impl FnMut(u32, &crate::payload::View<'_>, &[u8]),
     ) -> Result<bool> {
         let r = self.query_metadata(id, scratch)?;
-        #[cfg(feature = "diagnostic-timing")]
-        scratch.reads.observe(r.offset, u64::from(r.len));
         scratch.payload.resize(r.len as usize, 0);
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _read = crate::timing::span("query.payload_read");
             self.read_payload_at(r.offset, &mut scratch.payload)?;
         }
-        #[cfg(feature = "diagnostic-timing")]
         {
-            scratch.reads.requests += 1;
-            scratch.reads.read_bytes += r.len as u64;
-            scratch.reads.requested_bytes += r.len as u64;
-        }
-        {
-            #[cfg(feature = "diagnostic-timing")]
-            let _crc = crate::timing::span("query.payload_crc");
             if !scratch.crc_matches(&scratch.payload, r.checksum) {
                 return Err(Error::Corrupt("segment document checksum mismatch".into()));
             }
         }
         let bytes = std::mem::take(&mut scratch.payload);
         let result = (|| {
-            let view = {
-                #[cfg(feature = "diagnostic-timing")]
-                let _validation = crate::timing::span("query.payload_validation");
-                crate::payload::checked(&bytes)?
-            };
+            let view = { crate::payload::checked(&bytes)? };
             if !self.query_identity(id, scratch, view.key_parts())? || view.version() != r.version {
                 return Err(Error::Corrupt("segment document identity mismatch".into()));
             }
@@ -2045,15 +1945,7 @@ impl DiskIndex {
             scratch.read_len = 0;
             return self.binary_exact_matches(id, scratch, terms, cache, cached_bytes, capture);
         }
-        #[cfg(feature = "diagnostic-timing")]
-        scratch.reads.observe(r.offset, u64::from(r.len));
-        #[cfg(feature = "diagnostic-timing")]
         {
-            scratch.reads.requested_bytes += r.len as u64;
-        }
-        {
-            #[cfg(feature = "diagnostic-timing")]
-            let _read = crate::timing::span("query.payload_read");
             if !covered {
                 // A broad seed alone is insufficient: require three physically
                 // adjacent requested records before reading ahead. Sparse and
@@ -2073,16 +1965,6 @@ impl DiskIndex {
                 scratch.read_len = length;
                 scratch.window_used = 0;
                 scratch.window_prefetched = length > r.len as usize;
-                #[cfg(feature = "diagnostic-timing")]
-                {
-                    scratch.reads.requests += 1;
-                    scratch.reads.read_bytes += length as u64;
-                }
-            } else {
-                #[cfg(feature = "diagnostic-timing")]
-                {
-                    scratch.reads.hits += 1;
-                }
             }
         }
         scratch.window_used = scratch
@@ -2092,8 +1974,6 @@ impl DiskIndex {
         let start = (r.offset - scratch.read_base) as usize;
         let payload_range = start..start + r.len as usize;
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _crc = crate::timing::span("query.payload_crc");
             if !scratch.crc_matches(&scratch.payload[payload_range.clone()], r.checksum) {
                 return Err(Error::Corrupt("segment document checksum mismatch".into()));
             }
@@ -2101,11 +1981,7 @@ impl DiskIndex {
         // Take the reusable buffer so title/text can be borrowed while mutating fold scratch.
         let bytes = std::mem::take(&mut scratch.payload);
         let result = (|| {
-            let view = {
-                #[cfg(feature = "diagnostic-timing")]
-                let _validation = crate::timing::span("query.payload_validation");
-                crate::payload::checked(&bytes[payload_range.clone()])?
-            };
+            let view = { crate::payload::checked(&bytes[payload_range.clone()])? };
             if !self.query_identity(id, scratch, view.key_parts())? || view.version() != r.version {
                 return Err(Error::Corrupt("segment document identity mismatch".into()));
             }
@@ -2127,8 +2003,6 @@ impl DiskIndex {
     }
 
     fn decode_document(&self, id: u32, bytes: &[u8]) -> Result<StoredDocument> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _decode = crate::timing::span("payload.decode_crc_identity");
         let r = self.metadata(id)?;
         if bytes.len() != r.len as usize || crc(bytes) != r.checksum {
             return Err(Error::Corrupt("segment document checksum mismatch".into()));
@@ -2219,8 +2093,6 @@ impl DiskIndex {
             }
             scratch.resize(len, 0);
             {
-                #[cfg(feature = "diagnostic-timing")]
-                let _read = crate::timing::span("payload.result_read");
                 self.read_payload_at(offset, scratch)?;
             }
             stats.requests += 1;
@@ -2267,11 +2139,7 @@ impl DiskIndex {
         scratch: &mut QueryTextScratch,
         pool: &mut std::vec::IntoIter<String>,
     ) -> Result<StoredDocument> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _decode = crate::timing::span("payload.decode_crc_identity");
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _crc = crate::timing::span("payload.result_crc");
             if bytes.len() != record.len as usize || crc(bytes) != record.checksum {
                 return Err(Error::Corrupt("segment document checksum mismatch".into()));
             }
@@ -2283,8 +2151,6 @@ impl DiskIndex {
         };
         let key = &stored.document.key;
         {
-            #[cfg(feature = "diagnostic-timing")]
-            let _identity = crate::timing::span("payload.result_identity");
             if stored.version != record.version
                 || !self.query_identity(id, scratch, (&key.scope, &key.collection, &key.id))?
             {
@@ -2373,8 +2239,6 @@ impl DiskIndex {
         Ok(())
     }
     fn id_at(&self, p: Posting, slot: u32) -> Result<u32> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _probe = crate::timing::span("query.posting_probe");
         let mut bytes = [0; 4];
         self.read_at(p.offset + slot as u64 * 4, &mut bytes)?;
         let id = u32::from_le_bytes(bytes);
@@ -2420,8 +2284,6 @@ impl DiskIndex {
     }
 
     fn read_small_group(&self, group: &[Posting]) -> Result<Vec<u32>> {
-        #[cfg(feature = "diagnostic-timing")]
-        let _read = crate::timing::span("query.posting_cache_read");
         let mut ids = vec![];
         let mut one = Vec::new();
         for &p in group {
@@ -2560,8 +2422,6 @@ impl DiskIndex {
         hidden: impl Fn(u32) -> bool,
         prune: bool,
     ) -> Result<Vec<u32>> {
-        #[cfg(feature = "diagnostic-timing")]
-        let setup = crate::timing::span("query.posting_setup");
         let terms = Self::query_terms(q);
         let verification_terms = self.verification_terms(q, &terms)?;
         if self.required_gram_absent(q, &terms) {
@@ -2621,8 +2481,6 @@ impl DiskIndex {
         }
         // Query-local cache avoids repeated positional probes for small lists.
         // It is capped at 256 KiB and is released when this search returns.
-        #[cfg(feature = "diagnostic-timing")]
-        let mut work = crate::timing::QueryWork::default();
         let mut cache_budget = 256 * 1024usize;
         let mut posting_pages =
             posting_pages::Pages::new(&groups[1..], &mut cache_budget, self.live_records);
@@ -2632,13 +2490,7 @@ impl DiskIndex {
             if count <= 4096 && count * 4 <= cache_budget && count < self.len() {
                 let mut ids = self.read_small_group(group)?;
                 if prune {
-                    #[cfg(feature = "diagnostic-timing")]
-                    let original = ids.len();
                     ids.retain(|&id| !hidden(id) && !self.deleted(id));
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.cached_hidden_skipped += (original - ids.len()) as u64;
-                    }
                     if ids.is_empty() {
                         return Ok(vec![]);
                     }
@@ -2649,8 +2501,6 @@ impl DiskIndex {
                 cached.push(None);
             }
         }
-        #[cfg(feature = "diagnostic-timing")]
-        drop(setup);
         // Query-local reuse of identical content; bounded to 256 KiB. Titles
         // remain independently verified so cross-record text cannot leak.
         let mut folded_content = BTreeMap::<String, String>::new();
@@ -2666,26 +2516,12 @@ impl DiskIndex {
         for &p in &groups[0] {
             let mut ids = self.posting_stream(p)?;
             while let Some(id) = ids.next(self)? {
-                #[cfg(feature = "diagnostic-timing")]
-                {
-                    work.seed_ids += 1;
-                }
                 if hidden(id) {
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.hidden_skipped += 1;
-                    }
                     continue;
                 }
                 if self.deleted(id) {
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.deleted_skipped += 1;
-                    }
                     continue;
                 }
-                #[cfg(feature = "diagnostic-timing")]
-                let intersection_start = std::time::Instant::now();
                 let mut include = true;
                 for (group, cached) in groups[1..].iter().zip(&cached) {
                     let found = if let Some(ids) = cached {
@@ -2698,28 +2534,8 @@ impl DiskIndex {
                         break;
                     }
                 }
-                #[cfg(feature = "diagnostic-timing")]
-                {
-                    work.visible += 1;
-                    work.intersection_ns += intersection_start.elapsed().as_nanos() as u64;
-                }
-                if include && verification_terms.len() != terms.len() {
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.covered += 1;
-                    }
-                }
                 if include && !verification_terms.is_empty() {
-                    #[cfg(feature = "diagnostic-timing")]
-                    let _candidate = crate::timing::span("query.candidate_verify");
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.candidates += 1;
-                    }
-                    let overlay_match: Option<bool> = None;
-                    if let Some(result) = overlay_match {
-                        include = result;
-                    } else if self.binary_payload {
+                    if self.binary_payload {
                         include = self.binary_matches(
                             id,
                             &mut text_scratch,
@@ -2738,10 +2554,6 @@ impl DiskIndex {
                     }
                 }
                 if include {
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.accepted += 1;
-                    }
                     matched.push(id);
                 }
             }
@@ -2848,8 +2660,6 @@ impl DiskIndex {
         mut emit: impl FnMut(u32, usize),
         capture: &mut impl FnMut(u32, &crate::payload::View<'_>, &[u8]),
     ) -> Result<usize> {
-        #[cfg(feature = "diagnostic-timing")]
-        let setup = crate::timing::span("query.posting_setup");
         let (visible_total, prune) = visibility;
         let terms = Self::query_terms(q);
         let verification_terms = self.verification_terms(q, &terms)?;
@@ -2930,8 +2740,6 @@ impl DiskIndex {
         }
         // Query-local cache avoids repeated positional probes for small lists.
         // It is capped at 256 KiB and is released when this search returns.
-        #[cfg(feature = "diagnostic-timing")]
-        let mut work = crate::timing::QueryWork::default();
         let mut cache_budget = 256 * 1024usize;
         let mut posting_pages =
             posting_pages::Pages::new(&groups[1..], &mut cache_budget, self.live_records);
@@ -2941,13 +2749,7 @@ impl DiskIndex {
             if count <= 4096 && count * 4 <= cache_budget && count < self.len() {
                 let mut ids = self.read_small_group(group)?;
                 if prune && visible_total.is_none_or(|n| n < self.live_records) {
-                    #[cfg(feature = "diagnostic-timing")]
-                    let original = ids.len();
                     ids.retain(|&id| !hidden(id) && !self.deleted(id));
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.cached_hidden_skipped += (original - ids.len()) as u64;
-                    }
                     if ids.is_empty() {
                         return Ok(0);
                     }
@@ -2958,8 +2760,6 @@ impl DiskIndex {
                 cached.push(None);
             }
         }
-        #[cfg(feature = "diagnostic-timing")]
-        drop(setup);
         // Query-local reuse of identical content; bounded to 256 KiB. Titles
         // remain independently verified so cross-record text cannot leak.
         let mut folded_content = BTreeMap::<String, String>::new();
@@ -2975,26 +2775,12 @@ impl DiskIndex {
         for (n, &p) in groups[0].iter().enumerate() {
             let mut ids = self.posting_stream(p)?;
             while let Some(id) = ids.next(self)? {
-                #[cfg(feature = "diagnostic-timing")]
-                {
-                    work.seed_ids += 1;
-                }
                 if hidden(id) {
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.hidden_skipped += 1;
-                    }
                     continue;
                 }
                 if self.deleted(id) {
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.deleted_skipped += 1;
-                    }
                     continue;
                 }
-                #[cfg(feature = "diagnostic-timing")]
-                let intersection_start = std::time::Instant::now();
                 let mut include = true;
                 for (group, cached) in groups[1..].iter().zip(&cached) {
                     let found = if let Some(ids) = cached {
@@ -3007,28 +2793,8 @@ impl DiskIndex {
                         break;
                     }
                 }
-                #[cfg(feature = "diagnostic-timing")]
-                {
-                    work.visible += 1;
-                    work.intersection_ns += intersection_start.elapsed().as_nanos() as u64;
-                }
-                if include && verification_terms.len() != terms.len() {
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.covered += 1;
-                    }
-                }
                 if include && !verification_terms.is_empty() {
-                    #[cfg(feature = "diagnostic-timing")]
-                    let _candidate = crate::timing::span("query.candidate_verify");
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.candidates += 1;
-                    }
-                    let overlay_match: Option<bool> = None;
-                    if let Some(result) = overlay_match {
-                        include = result;
-                    } else if self.binary_payload {
+                    if self.binary_payload {
                         include = self.binary_matches_with_capture(
                             id,
                             &mut text_scratch,
@@ -3048,10 +2814,6 @@ impl DiskIndex {
                     }
                 }
                 if include {
-                    #[cfg(feature = "diagnostic-timing")]
-                    {
-                        work.accepted += 1;
-                    }
                     if COUNT {
                         total += 1;
                     }
