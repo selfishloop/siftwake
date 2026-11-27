@@ -1,5 +1,5 @@
-//! The builder path (packed keys, hashed chunks) emits exactly the terms and
-//! postings of the ordered-map path for the same documents.
+//! The builder path (packed keys, hashed chunks) emits exactly the grams of
+//! the folded title and body, with each document's slot in their postings.
 use super::*;
 use crate::{Document, Key};
 
@@ -36,7 +36,7 @@ fn terms(index: &mut Index) -> Vec<(String, Vec<u32>)> {
 }
 
 #[test]
-fn builder_and_ordered_paths_emit_the_same_dictionary() {
+fn builder_grams_match_the_folded_title_and_body() {
     let mut state = 0x9e37_79b9_7f4a_7c15u64;
     let mut next = move || {
         state ^= state << 13;
@@ -59,7 +59,7 @@ fn builder_and_ordered_paths_emit_the_same_dictionary() {
         "",
     ];
     let mut builder = Index::default();
-    let mut ordered = Index::default();
+    let mut expected: BTreeMap<(String, String), Vec<u32>> = BTreeMap::new();
     for id in 0..400u32 {
         let pick = |n: u64| words[(n % words.len() as u64) as usize];
         let title = format!("{} {}", pick(next()), pick(next()));
@@ -71,8 +71,27 @@ fn builder_and_ordered_paths_emit_the_same_dictionary() {
         }
         let stored = doc(id, &title, &text);
         builder.add_builder(&stored).unwrap();
-        ordered.change(&stored, true).unwrap();
+        let scope = &stored.document.key.scope;
+        for gram in grams(&fold(&title)).union(&grams(&fold_body(&text))) {
+            expected
+                .entry((scope.clone(), gram.clone()))
+                .or_default()
+                .push(id);
+        }
     }
     builder.seal_builder();
-    assert_eq!(terms(&mut builder), terms(&mut ordered));
+    let expected: Vec<_> = expected
+        .into_iter()
+        .map(|((scope, gram), ids)| {
+            (
+                format!("{:?}", crate::segment::Term::Gram(scope, gram)),
+                ids,
+            )
+        })
+        .collect();
+    let got: Vec<_> = terms(&mut builder)
+        .into_iter()
+        .filter(|(term, _)| term.starts_with("Gram("))
+        .collect();
+    assert_eq!(got, expected);
 }

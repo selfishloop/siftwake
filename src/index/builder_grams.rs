@@ -5,10 +5,8 @@
 //! live in fixed-size chunks (no reallocation copies) found through an
 //! open-addressing table of u32 indexes (std `RandomState` hashing, so crafted
 //! text cannot force long probe chains). Sealing drops the table and sorts a
-//! u32 order once. Postings receive ids in the same order as the ordered-map
-//! path, and byte accounting uses the gram's UTF-8 length, so the emitted
-//! dictionary and the allowance are unchanged.
-use super::{BTreeMap, Posting, packed_grams};
+//! u32 order once. Byte accounting uses the gram's UTF-8 length.
+use super::{Posting, packed_grams};
 use std::hash::BuildHasher;
 
 const EMPTY: u32 = u32::MAX;
@@ -44,7 +42,6 @@ impl Pending {
         }
         self.table = table;
     }
-    /// Same posting insert and byte accounting as the ordered-map path.
     pub(super) fn add(&mut self, key: u64, id: u32, bytes: &mut usize) {
         debug_assert!(self.order.is_none(), "add after seal");
         // Load factor at most 1/2; entries stay far below u32::MAX under the
@@ -71,7 +68,7 @@ impl Pending {
             if self.entry(i).0 == key {
                 let posting =
                     &mut self.chunks[(i >> CHUNK_BITS) as usize][i as usize & (CHUNK - 1)].1;
-                super::gram_insert::insert(posting, id, false, bytes);
+                insert(posting, id, bytes);
                 return;
             }
             at = (at + 1) & mask;
@@ -96,35 +93,28 @@ impl Pending {
             (packed_grams::string(*key), posting)
         })
     }
-    /// Merge into an ordered dictionary that already holds grams.
-    pub(super) fn seal_into(mut self, target: &mut BTreeMap<String, Posting>) {
-        self.seal();
-        let order = self.order.take().unwrap_or_default();
-        let mut slots: Vec<Option<(u64, Posting)>> =
-            self.chunks.into_iter().flatten().map(Some).collect();
-        for i in order {
-            let (key, posting) = slots[i as usize].take().expect("each entry once");
-            match target.entry(packed_grams::string(key)) {
-                std::collections::btree_map::Entry::Vacant(v) => {
-                    v.insert(posting);
-                }
-                std::collections::btree_map::Entry::Occupied(mut o) => {
-                    for id in posting.iter() {
-                        o.get_mut().insert(id);
-                    }
-                }
-            }
-        }
+}
+
+/// Inserts `id` and keeps `bytes` in step with the posting's heap size.
+fn insert(posting: &mut Posting, id: u32, bytes: &mut usize) {
+    let before = posting.heap_bytes();
+    posting.insert(id);
+    let after = posting.heap_bytes();
+    if after >= before {
+        *bytes += after - before;
+    } else {
+        *bytes -= before - after;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     fn ordered(map: &mut BTreeMap<String, Posting>, gram: &String, id: u32, bytes: &mut usize) {
         if let Some(posting) = map.get_mut(gram) {
-            super::super::gram_insert::insert(posting, id, false, bytes);
+            super::insert(posting, id, bytes);
         } else {
             let mut posting = Posting::default();
             posting.insert(id);
@@ -132,15 +122,6 @@ mod tests {
             *bytes += 96 + gram.len();
         }
     }
-    fn same(a: &BTreeMap<String, Posting>, b: &BTreeMap<String, Posting>) {
-        assert_eq!(a.len(), b.len());
-        for ((ak, av), (bk, bv)) in a.iter().zip(b) {
-            assert_eq!(ak, bk);
-            assert_eq!(av.iter().collect::<Vec<_>>(), bv.iter().collect::<Vec<_>>());
-            assert_eq!(av.heap_bytes(), bv.heap_bytes());
-        }
-    }
-
     #[test]
     fn packed_builder_grams_seal_to_the_ordered_dictionary() {
         let mut state = 0x2545_f491_4f6c_dd1du64;
@@ -185,24 +166,5 @@ mod tests {
             assert_eq!(av.iter().collect::<Vec<_>>(), bv.iter().collect::<Vec<_>>());
             assert_eq!(av.heap_bytes(), bv.heap_bytes());
         }
-        // Sealing into a dictionary that already has grams merges postings.
-        let mut target: BTreeMap<String, Posting> = BTreeMap::new();
-        let mut expect = BTreeMap::new();
-        let (mut bytes, mut seeded) = (0, 0);
-        for gram in ["aaa", "ort", "zzz"].map(str::to_owned) {
-            ordered(&mut target, &gram, 1, &mut seeded);
-            ordered(&mut expect, &gram, 1, &mut bytes);
-        }
-        let mut later = Pending::default();
-        let mut later_bytes = 0;
-        for gram in ["bbb", "ort", "zzz"].map(str::to_owned) {
-            later.add(packed_grams::key(&gram), 5, &mut later_bytes);
-            ordered(&mut expect, &gram, 5, &mut bytes);
-        }
-        later.seal_into(&mut target);
-        same(&expect, &target);
-        let mut empty = BTreeMap::new();
-        Pending::default().seal_into(&mut empty);
-        assert!(empty.is_empty());
     }
 }

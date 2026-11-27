@@ -681,8 +681,6 @@ impl Database {
             count: self.count,
             runs: self.runs.clone(),
             retired: Vec::new(),
-            docs: self.docs.clone(),
-            index: self.index.snapshot_clone(),
             shadow: self.shadow.clone(),
             delta_bytes: self.delta_bytes,
             options: self.options.clone(),

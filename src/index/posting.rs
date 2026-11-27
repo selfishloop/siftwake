@@ -1,4 +1,4 @@
-//! Adaptive RAM-only posting lists. IDs have no persistent meaning.
+//! Adaptive posting lists of a run being built. IDs are builder slots.
 #[derive(Clone)]
 pub(crate) enum Posting {
     Tiny { ids: [u32; 4], len: u8 },
@@ -26,18 +26,6 @@ impl Posting {
             Self::Tiny { len, .. } => *len as usize,
             Self::Sparse(ids) => ids.len(),
             Self::Dense { len, .. } => *len,
-        }
-    }
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-    pub fn contains(&self, id: &u32) -> bool {
-        match self {
-            Self::Tiny { ids, len } => ids[..*len as usize].binary_search(id).is_ok(),
-            Self::Sparse(ids) => ids.binary_search(id).is_ok(),
-            Self::Dense { words, .. } => words
-                .get(*id as usize / 64)
-                .is_some_and(|word| word & (1 << (*id % 64)) != 0),
         }
     }
     pub fn insert(&mut self, id: u32) {
@@ -98,42 +86,6 @@ impl Posting {
             }
         }
     }
-    pub fn remove(&mut self, id: &u32) {
-        match self {
-            Self::Tiny { ids, len } => {
-                if let Ok(pos) = ids[..*len as usize].binary_search(id) {
-                    ids.copy_within(pos + 1..*len as usize, pos);
-                    *len -= 1;
-                }
-            }
-            Self::Sparse(ids) => {
-                if let Ok(pos) = ids.binary_search(id) {
-                    ids.remove(pos);
-                }
-                if ids.len() <= 4 {
-                    let mut tiny = [0; 4];
-                    tiny[..ids.len()].copy_from_slice(ids);
-                    *self = Self::Tiny {
-                        ids: tiny,
-                        len: ids.len() as u8,
-                    };
-                }
-            }
-            Self::Dense { words, len } => {
-                if let Some(word) = words.get_mut(*id as usize / 64) {
-                    let bit = 1 << (*id % 64);
-                    if *word & bit != 0 {
-                        *word &= !bit;
-                        *len -= 1;
-                    }
-                }
-                if *len < 32 {
-                    let ids: Vec<_> = self.iter().collect();
-                    *self = Self::Sparse(ids);
-                }
-            }
-        }
-    }
     pub fn iter(&self) -> Iter<'_> {
         match self {
             Self::Tiny { ids, len } => Iter::Slice(ids[..*len as usize].iter()),
@@ -179,14 +131,6 @@ impl Iterator for Iter<'_> {
         }
     }
 }
-impl Extend<u32> for Posting {
-    fn extend<T: IntoIterator<Item = u32>>(&mut self, ids: T) {
-        for id in ids {
-            self.insert(id);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,35 +147,19 @@ mod tests {
                 expected.iter().copied().collect::<Vec<_>>()
             );
             assert_eq!(posting.len(), expected.len());
-            assert!(posting.contains(&id));
         }
         assert!(matches!(posting, Posting::Sparse(_)));
-        for id in expected.clone() {
-            posting.remove(&id);
-            expected.remove(&id);
-            assert!(!posting.contains(&id));
-            assert_eq!(
-                posting.iter().collect::<Vec<_>>(),
-                expected.iter().copied().collect::<Vec<_>>()
-            );
-        }
-        assert!(posting.is_empty());
     }
     #[test]
-    fn randomized_reuse_union_and_deletion_match_set() {
+    fn randomized_inserts_match_set() {
         let mut posting = Posting::default();
         let mut expected = BTreeSet::new();
         let mut seed = 7u64;
         for turn in 0..20_000 {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
             let id = (seed >> 32) as u32 % 2048;
-            if turn % 3 == 0 {
-                posting.remove(&id);
-                expected.remove(&id);
-            } else {
-                posting.insert(id);
-                expected.insert(id);
-            }
+            posting.insert(id);
+            expected.insert(id);
             if turn % 97 == 0 {
                 assert_eq!(posting.len(), expected.len());
                 assert_eq!(
@@ -241,12 +169,5 @@ mod tests {
             }
         }
         assert!(matches!(posting, Posting::Dense { .. }));
-        let copy = posting.clone();
-        posting.extend(copy.iter());
-        assert_eq!(posting.len(), expected.len());
-        for id in expected {
-            posting.remove(&id);
-        }
-        assert!(posting.is_empty());
     }
 }

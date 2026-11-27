@@ -1,0 +1,21 @@
+{
+  "step": "..\\paths-20261127\\delta-overall",
+  "started_utc": "2026-11-27T18:20:13.5441606Z",
+  "corpus_sha256": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+  "catalog_sha256": "1191BC106279D1C330C37BF0634EBE11369168A4CB0D3797280608098741CD96",
+  "old_sha256": "8CAF82C91523D3F5E99B688C2B9F5F8D7BF419144A9740E202E8BB235DD658DE",
+  "new_sha256": "50AE49CDEB2837E119F9479F8A397D1D6DFEB327FE71EDCE8BD982FB8CC62B17",
+  "old_engine": "a8fdda2",
+  "new_engine_head": "a8fdda2c2bc417b23930dfaeaded949fde5e43b7",
+  "new_engine_dirty": true,
+  "order": [
+    "old",
+    "new",
+    "new",
+    "old"
+  ],
+  "samples": 8,
+  "corpus_sha256_after": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+  "temporary_removed": true,
+  "finished_utc": "2026-11-27T18:22:18.8371806Z"
+}

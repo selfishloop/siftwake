@@ -102,8 +102,12 @@ pub struct Stats {
     pub log_bytes: u64,
     pub disk_index_bytes: u64,
     pub disk_posting_entries: u64,
+    /// Always 0: commits keep no documents in memory. Kept for protocol
+    /// compatibility.
     pub resident_documents: usize,
+    /// Always 0, like `resident_documents`.
     pub resident_text_bytes: usize,
+    /// Keys in the light WAL layer.
     pub delta_keys: usize,
     pub segments: usize,
     pub compaction_running: bool,
@@ -151,9 +155,9 @@ pub struct IndexMemoryLayout {
 
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// Maintenance happens before the next validated write after this watermark.
+    /// Keys of the light WAL layer before maintenance writes it as a run.
     pub max_delta_keys: usize,
-    /// Serialized live delta size, excluding the caller's batch and build memory.
+    /// WAL bytes of the light WAL layer before maintenance writes it as a run.
     pub max_delta_bytes: usize,
     /// Integer fields that `Sort::Field` may sort by, at most 8, each name
     /// 1..256 bytes, no duplicates; `open` rejects anything else.

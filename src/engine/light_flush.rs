@@ -16,10 +16,7 @@ pub(super) struct Pending {
 
 impl Database {
     pub(super) fn light_flush_can_start(&self) -> bool {
-        self.streamed_wal_layer
-            && self.light_flush.is_none()
-            && self.docs.is_empty()
-            && !self.shadow.is_empty()
+        self.streamed_wal_layer && self.light_flush.is_none() && !self.shadow.is_empty()
     }
 
     pub(super) fn start_light_flush(&mut self) -> Result<bool> {

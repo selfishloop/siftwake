@@ -281,7 +281,7 @@ impl Database {
         cap: Option<usize>,
     ) -> Result<Vec<Arc<Key>>> {
         let Some(token) = token else {
-            if self.docs.is_empty() && cap.is_some() {
+            if cap.is_some() {
                 return self.light_matches_prefix(q, cap);
             }
             let mut keys = self.delta_matches(q)?;

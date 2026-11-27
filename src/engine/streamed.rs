@@ -349,7 +349,6 @@ impl Database {
         if self.streamed_wal_layer
             && stage.rows.len() <= 128
             && stage.length <= 8 * 1024 * 1024
-            && self.docs.is_empty()
             && self.shadow.len() + stage.rows.len() <= 2048
             && self.log.metadata()?.len() + stage.length as u64 <= 64 * 1024 * 1024
             && !self.needs_flush()
@@ -602,6 +601,7 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::format::Batch;
     #[test]
     fn staged_frame_matches_existing_codec_torn_frames_are_atomic_and_entry_crc_is_checked() {
         let path = std::env::temp_dir().join(format!(

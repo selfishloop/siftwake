@@ -1,4 +1,4 @@
-use crate::format::{self, Batch, Change};
+use crate::format::{self, Change};
 use crate::index::Index;
 use crate::manifest::{self, Active, Kind, Manifest, Publication, Source};
 use crate::segment::{Builder, DiskIndex};
@@ -345,8 +345,6 @@ pub struct Database {
     count: usize,
     runs: Vec<Run>,
     retired: Vec<(Source, std::sync::Weak<DiskIndex>)>,
-    pub(crate) docs: BTreeMap<Key, StoredDocument>,
-    pub(crate) index: Index,
     shadow: BTreeSet<DeltaKey>,
     delta_bytes: usize,
     options: Options,
@@ -1117,8 +1115,6 @@ impl Database {
             .read(true)
             .write(true)
             .open(manifest::path(&dir, active.id, "fdb"))?;
-        #[allow(unused_mut)]
-        let mut docs = BTreeMap::new();
         let mut shadow = BTreeSet::new();
         #[allow(unused_mut)]
         let mut light: BTreeMap<Arc<Key>, light::LightRow> = BTreeMap::new();
@@ -1160,25 +1156,16 @@ impl Database {
             }
             Ok(())
         })?;
-        let mut count = docs.len();
+        let mut count = 0;
         let (mask_cache, run_documents) = open_masks::build(&runs, &shadow)?;
         {
             count += run_documents;
         }
-        let mut index = Index::default();
-        #[allow(unused_mut)]
-        let mut delta_bytes = 0;
-        {
-            delta_bytes += light
-                .values()
-                .map(|r| r.location.len as usize)
-                .sum::<usize>();
-            count += light.len();
-        }
-        for stored in docs.values() {
-            index.change(stored, true)?;
-            delta_bytes += crate::payload::encoded_len(&stored.document)?;
-        }
+        let delta_bytes = light
+            .values()
+            .map(|r| r.location.len as usize)
+            .sum::<usize>();
+        count += light.len();
         let sorted_fields: Arc<[String]> = std::mem::take(&mut options.sorted_fields).into();
         let revision_reclamation = options.revision_reclamation;
         let streamed_wal_layer = options.streamed_wal_layer;
@@ -1194,8 +1181,6 @@ impl Database {
             count,
             runs,
             retired: Vec::new(),
-            docs,
-            index,
             shadow,
             delta_bytes,
             options,
@@ -1381,9 +1366,6 @@ impl Database {
         if let Some(row) = self.light.get(key) {
             return Ok(Some(row.version));
         }
-        if let Some(s) = self.docs.get(key) {
-            return Ok(Some(s.version));
-        }
         if self.shadow.contains(key) {
             return Ok(None);
         }
@@ -1401,9 +1383,6 @@ impl Database {
         validate_key(key)?;
         if let Some(row) = self.light.get(key) {
             return row.read(&self.log, key).map(Some);
-        }
-        if let Some(s) = self.docs.get(key) {
-            return Ok(Some(s.clone()));
         }
         if self.shadow.contains(key) {
             return Ok(None);
@@ -1443,152 +1422,6 @@ impl Database {
         use crate::IntoMutation;
         self.commit_streamed(mutations.into_iter().map(IntoMutation::into_mutation))
     }
-    /// The owned batch path: the caller batch and the delta state it builds
-    /// stay in memory until the commit ends.
-    pub(crate) fn commit_owned(&mut self, mutations: Vec<Mutation>) -> Result<u64> {
-        let _writer = crate::access::WriterScope::enter();
-        self.collect_finished_derived()?;
-        let _profile = profile::Scope::enter(&self.write_profile, self.sequence);
-        self.light_flush_ready(true)?;
-        self.preempt_revision_work()?;
-        self.healthy()?;
-        self.ensure_sources()?;
-        if mutations.is_empty() || mutations.len() > 10_000 {
-            return Err(Error::Invalid(
-                "batch must contain 1..10000 mutations".into(),
-            ));
-        }
-        let seq = self
-            .sequence
-            .checked_add(1)
-            .ok_or_else(|| Error::Invalid("sequence overflow".into()))?;
-        let mut seen = BTreeSet::new();
-        let mut changes = vec![];
-        let mut count = self.count;
-        let mut large = false;
-        for mutation in mutations {
-            let (key, guard) = match &mutation {
-                Mutation::Put { document, guard } => {
-                    large |= validate_doc(document)? > crate::LEGACY_DOCUMENT_BYTES;
-                    (&document.key, guard)
-                }
-                Mutation::Delete { key, guard } => {
-                    validate_key(key)?;
-                    (key, guard)
-                }
-            };
-            if !seen.insert(key.clone()) {
-                return Err(Error::Invalid("duplicate batch key".into()));
-            }
-            let old = self.version(key)?;
-            if !match guard {
-                Guard::Any => true,
-                Guard::Missing => old.is_none(),
-                Guard::Version { version } => old == Some(*version),
-            } {
-                return Err(Error::Conflict(key.clone()));
-            }
-            match &mutation {
-                Mutation::Put { .. } if old.is_none() => count += 1,
-                Mutation::Delete { .. } if old.is_some() => count -= 1,
-                _ => {}
-            }
-            changes.push(match mutation {
-                Mutation::Put { document, .. } => Change::Put {
-                    stored: StoredDocument {
-                        document,
-                        version: seq,
-                    },
-                },
-                Mutation::Delete { key, .. } => Change::Delete { key },
-            });
-        }
-        let batch = Batch {
-            checkpoint: false,
-            changes,
-        };
-        if large {
-            self.mark_large_documents()?;
-        }
-        let bytes = if self.needs_flush() {
-            // Validate the frame limit before maintenance, but do not keep a
-            // full new WAL frame alive while flushing the previous delta.
-            crate::binary_batch::encoded_len(&batch)?;
-            None
-        } else {
-            Some(format::encode(seq, &batch)?)
-        };
-        self.poll_compaction()?;
-        if self.runs.len() > 1 {
-            self.schedule_background_revision()?;
-        }
-        if self.needs_flush() {
-            self.flush()?;
-        }
-        let bytes = match bytes {
-            Some(bytes) => bytes,
-            None => format::encode(seq, &batch)?,
-        };
-        let mut delta_bytes = self.delta_bytes;
-        for change in &batch.changes {
-            let key = match change {
-                Change::Put { stored } => &stored.document.key,
-                Change::Delete { key } => key,
-            };
-            if let Some(old) = self.docs.get(key) {
-                {
-                    delta_bytes -= crate::payload::encoded_len(&old.document)?;
-                }
-            }
-            if let Change::Put { stored } = change {
-                {
-                    delta_bytes += crate::payload::encoded_len(&stored.document)?;
-                }
-            }
-        }
-        self.index.check_capacity(batch.changes.len())?;
-        let appended = format::append(&mut self.log, &bytes);
-        if let Err(e) = appended {
-            self.poisoned = true;
-            return Err(e);
-        }
-        // Durability has completed. The owned changes/locations remain; the
-        // encoded frame is no longer needed during delta indexing.
-        drop(bytes);
-        for change in batch.changes {
-            let key = match &change {
-                Change::Put { stored } => &stored.document.key,
-                Change::Delete { key } => key,
-            };
-            if let Some(row) = self.light.remove(key) {
-                delta_bytes -= row.location.len as usize;
-            }
-            let shared_key = remember_delta_key(&mut self.shadow, key);
-            let old = self.docs.remove(key);
-            if let Some(old) = old
-                && let Err(error) = self.index.change(&old, false)
-            {
-                self.poisoned = true;
-                return Err(error);
-            }
-            if let Change::Put { stored } = change {
-                {
-                    let indexed = self.index.change(&stored, true);
-                    if let Err(error) = indexed {
-                        self.poisoned = true;
-                        return Err(error);
-                    }
-                }
-                self.docs.insert(shared_key, stored);
-            }
-        }
-        self.count = count;
-        self.delta_bytes = delta_bytes;
-        self.sequence = seq;
-        self.refresh_snapshots()?;
-        Ok(seq)
-    }
-
     /// One page hit: the whole document, or with `Hits::Keys` only its key
     /// and version, from the index record of a run or from the delta, so
     /// no document is read for the page.
@@ -2040,18 +1873,13 @@ impl Database {
             self.try_reclaim();
             return self.stats();
         }
-        let light_index = if self.light.is_empty() {
-            None
-        } else {
-            let mut index = Index::default();
-            for key in &self.shadow {
-                if let Some(stored) = self.get(key)? {
-                    index.add_builder(&stored)?;
-                }
+        let mut index = Index::default();
+        for key in &self.shadow {
+            if let Some(stored) = self.get(key)? {
+                index.add_builder(&stored)?;
             }
-            index.seal_builder();
-            Some(index)
-        };
+        }
+        index.seal_builder();
         let id = self.allocate()?;
         let changes = self.shadow.iter().map(|key| {
             Ok(match self.get(key)? {
@@ -2073,8 +1901,7 @@ impl Database {
                         Ok((own_delta_key(key), id))
                     })
                     .collect::<Result<std::collections::BTreeMap<_, _>>>()?;
-                let index = light_index.as_ref().unwrap_or(&self.index);
-                reused_builder(&self.dir, source)?.finish_delta(index, &records)
+                reused_builder(&self.dir, source)?.finish_delta(&index, &records)
             })?
         };
         let id = self.allocate()?;
@@ -2099,10 +1926,8 @@ impl Database {
                 .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))? =
                 MaskCache::default();
         }
-        self.docs.clear();
         self.light.clear();
         self.shadow.clear();
-        self.index = Index::default();
         self.delta_bytes = 0;
         self.refresh_snapshots()?;
         self.try_reclaim();
@@ -2421,13 +2246,8 @@ impl Database {
             log_bytes: self.log.metadata()?.len(),
             disk_index_bytes: self.runs.iter().map(|r| r.index.bytes).sum(),
             disk_posting_entries: self.runs.iter().map(|r| r.index.posting_entries).sum(),
-            resident_documents: self.docs.len(),
-            resident_text_bytes: self
-                .docs
-                .values()
-                .map(|s| s.document.title.len() + s.document.text.len())
-                .sum::<usize>()
-                + self.index.folded_bytes(),
+            resident_documents: 0,
+            resident_text_bytes: 0,
             delta_keys: self.shadow.len(),
             segments: self.runs.len(),
             compaction_running: self.job.is_some() || self.background_revision.pending(),

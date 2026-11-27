@@ -41,7 +41,7 @@ Other open-time settings:
 | `derived_indexes` | `true` | Maintenance builds word dictionaries and order caches for new runs |
 | `revision_reclamation` | `true` | Automatic stale-revision reclamation |
 | `streamed_wal_layer` | `false` | Opt-in small synced-WAL commits |
-| `max_delta_keys`, `max_delta_bytes` | 10,000, 16 MiB | Delta watermarks before a flush |
+| `max_delta_keys`, `max_delta_bytes` | 10,000, 16 MiB | Light WAL layer watermarks before a flush |
 
 ## Documents and keys
 
@@ -228,7 +228,7 @@ uses a new token. Cancellation timing depends on the current work unit.
 | `poll_maintenance(budget)` | One maintenance step between writes; returns `Idle`, `Progressed` or `Pending`. A zero budget only probes for work. |
 | `maintain_idle()` | While idle: flush, merge, publish, check, collect obsolete files, start derived cache builds. Can take much longer than a poll. |
 | `wait_for_derived_indexes()` | Wait until every run has its derived caches (tests, comparisons). |
-| `flush()` | Write the resident delta as a run now. |
+| `flush()` | Write the light WAL layer as a run now. |
 | `check_integrity()` | Full integrity pass; source bytes are never repaired. |
 | `stats()` | Counters, including derived cache bytes. |
 

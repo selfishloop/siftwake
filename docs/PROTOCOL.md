@@ -53,8 +53,10 @@ standartlaştırmalıdır. Null exact filtrelenir; array/object exact reddedilir
 Stats: `documents`, `sequence`, `generation`, `log_bytes`, `disk_index_bytes`,
 `disk_posting_entries`, `resident_documents`, `resident_text_bytes`, `delta_keys`,
 `segments`, `compaction_running`, `source_bytes`. Kaynak/cache baytları yalnız
-referans verilen dosyaları içerir; arşivler toplamına eşit değildir. Resident text
-sadece RAM delta metinlerini ölçer; toplam proses RAM'i değildir.
+referans verilen dosyaları içerir; arşivler toplamına eşit değildir.
+`resident_documents` ve `resident_text_bytes` her zaman 0: commit belgeleri
+bellekte tutmaz; alanlar uyumluluk için duruyor. `delta_keys` hafif WAL
+katmanındaki anahtarlardır.
 
 `flush` yalnız değişmiş anahtarları yeni disk segmentine yazar ve delta'yı boşaltır.
 `compact` flush yapar ve en fazla bir sınırlı birleştirmeyi arka planda başlatır;

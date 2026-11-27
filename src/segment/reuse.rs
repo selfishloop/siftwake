@@ -839,7 +839,7 @@ mod tests {
     }
 
     #[test]
-    fn delta_export_matches_reindex_after_slot_reuse_updates_and_tombstones() {
+    fn delta_export_matches_reindex_after_unsorted_intake_and_tombstones() {
         let dir = Temp(std::env::temp_dir().join(format!(
             "fdb-reuse-{}-{}",
             std::process::id(),
@@ -848,7 +848,7 @@ mod tests {
         std::fs::create_dir(&dir.0).unwrap();
         let mut index = crate::index::Index::default();
         let mut live = BTreeMap::new();
-        for id in ["d", "b", "a", "c"] {
+        for id in ["d", "c"] {
             let mut stored = doc(id, 1);
             stored.document.fields.extend([
                 ("negative".into(), serde_json::json!(-17)),
@@ -856,7 +856,7 @@ mod tests {
                 ("float".into(), serde_json::json!(1.25)),
                 ("list".into(), serde_json::json!([1, "x"])),
             ]);
-            index.change(&stored, true).unwrap();
+            index.add_builder(&stored).unwrap();
             live.insert(stored.document.key.clone(), stored);
         }
         // Dense posting representation, mixed scope/collection dictionaries.
@@ -871,18 +871,15 @@ mod tests {
                     target.scope = "private".into();
                 }
             }
-            index.change(&stored, true).unwrap();
+            index.add_builder(&stored).unwrap();
             live.insert(stored.document.key.clone(), stored);
-        }
-        for id in ["b", "a"] {
-            let old = live.remove(&doc(id, 1).document.key).unwrap();
-            index.change(&old, false).unwrap();
         }
         for id in ["z", "a"] {
             let stored = doc(id, 2);
-            index.change(&stored, true).unwrap();
+            index.add_builder(&stored).unwrap();
             live.insert(stored.document.key.clone(), stored);
         }
+        index.seal_builder();
         let keys: BTreeSet<_> = live
             .keys()
             .cloned()

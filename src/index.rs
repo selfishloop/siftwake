@@ -228,28 +228,18 @@ pub(crate) fn grams(text: &str) -> BTreeSet<String> {
 }
 
 mod builder_grams;
-mod gram_insert;
 mod packed_grams;
 
 pub(crate) type PostingKey = u32;
 mod posting;
 pub(crate) use posting::Posting;
-pub(crate) fn extend_posting(target: &mut Posting, source: &Posting) {
-    target.extend(source.iter());
-}
 type FieldKey = (String, String, String, String);
 type NumericKey = (String, String, String);
 
-type FoldedBody = String;
-
-type FoldedText = String;
-fn text_in(text: &FoldedText, term: &str, mode: crate::Match) -> bool {
-    term_in(text, term, mode)
-}
-
+/// Folded body and grams of one text.
 #[derive(Clone)]
 pub(crate) struct BodyTerms {
-    pub folded: FoldedBody,
+    pub folded: String,
     pub grams: BTreeSet<String>,
 }
 #[derive(Default)]
@@ -348,76 +338,36 @@ impl BodyCache {
     }
 }
 
-#[derive(Clone)]
-struct Slot {
-    key: Arc<Key>,
-    text: FoldedText,
-}
-
+/// The index of one run being written: built once by `add_builder`, read
+/// once in order by `visit_terms` when the run is written. Posting ids are
+/// insertion slots; `checkpoint_ids` maps them to the run's record ids.
 #[derive(Default)]
 pub(crate) struct Index {
     pub scopes: BTreeMap<String, Posting>,
     pub collections: BTreeMap<(String, String), Posting>,
     pub exact: BTreeMap<FieldKey, Posting>,
     pub numeric: BTreeMap<NumericKey, BTreeMap<i64, Posting>>,
-    // Scope is owned once per dictionary, not once per gram or update probe.
-    pub grams: BTreeMap<String, BTreeMap<String, Posting>>,
     pub links: BTreeMap<Key, Posting>,
     key_ids: BTreeMap<Arc<Key>, u32>,
-    slots: Vec<Option<Slot>>,
-    free: Vec<u32>,
-    body_cache: BodyCache,
+    slots: Vec<Arc<Key>>,
     builder_gram_bytes: usize,
-    /// Builder-only grams per scope until `seal_builder`.
+    /// Grams per scope; sealed by `seal_builder`.
     pending_grams: BTreeMap<String, builder_grams::Pending>,
 }
 
-fn change<K: Ord>(map: &mut BTreeMap<K, Posting>, index_key: K, key: &PostingKey, add: bool) {
-    if add {
-        let key = *key;
-        map.entry(index_key).or_default().insert(key);
-    } else if let Some(p) = map.get_mut(&index_key) {
-        p.remove(key);
-        if p.is_empty() {
-            map.remove(&index_key);
-        }
-    }
+fn add<K: Ord>(map: &mut BTreeMap<K, Posting>, index_key: K, key: PostingKey) {
+    map.entry(index_key).or_default().insert(key);
 }
 
 impl Index {
-    pub(crate) fn snapshot_clone(&self) -> Self {
-        Self {
-            scopes: self.scopes.clone(),
-            collections: self.collections.clone(),
-            exact: self.exact.clone(),
-            numeric: self.numeric.clone(),
-            grams: self.grams.clone(),
-            links: self.links.clone(),
-            key_ids: self.key_ids.clone(),
-            slots: self.slots.clone(),
-            free: self.free.clone(),
-            body_cache: BodyCache::default(),
-            builder_gram_bytes: self.builder_gram_bytes,
-            pending_grams: {
-                debug_assert!(self.pending_grams.is_empty(), "unsealed builder index");
-                BTreeMap::new()
-            },
-        }
-    }
-    /// Move builder grams into the ordered dictionary. Call once after the
-    /// last `add_builder` and before the index is read.
+    /// Sort the grams. Call once after the last `add_builder` and before
+    /// the index is read.
     pub(crate) fn seal_builder(&mut self) {
-        let scopes: Vec<String> = self.pending_grams.keys().cloned().collect();
-        for scope in scopes {
-            if self.grams.get(&scope).is_some_and(|g| !g.is_empty()) {
-                let pending = self.pending_grams.remove(&scope).unwrap();
-                pending.seal_into(self.grams.get_mut(&scope).unwrap());
-            } else {
-                self.pending_grams.get_mut(&scope).unwrap().seal();
-            }
+        for pending in self.pending_grams.values_mut() {
+            pending.seal();
         }
     }
-    // Export the already-built delta dictionary without scanning document text.
+    // Export the built dictionary without scanning document text.
     pub(crate) fn visit_terms(
         &self,
         mut emit: impl FnMut(crate::segment::Term, &Posting) -> crate::Result<()>,
@@ -451,21 +401,9 @@ impl Index {
                 )?;
             }
         }
-        {
-            // Sealed builder scopes never also hold ordered grams.
-            let scopes: BTreeSet<&String> =
-                self.grams.keys().chain(self.pending_grams.keys()).collect();
-            for scope in scopes {
-                if let Some(grams) = self.grams.get(scope) {
-                    for (gram, posting) in grams {
-                        emit(Term::Gram(scope.clone(), gram.clone()), posting)?;
-                    }
-                }
-                if let Some(pending) = self.pending_grams.get(scope) {
-                    for (gram, posting) in pending.sorted() {
-                        emit(Term::Gram(scope.clone(), gram), posting)?;
-                    }
-                }
+        for (scope, pending) in &self.pending_grams {
+            for (gram, posting) in pending.sorted() {
+                emit(Term::Gram(scope.clone(), gram), posting)?;
             }
         }
         for (key, posting) in &self.links {
@@ -481,37 +419,21 @@ impl Index {
         records: &BTreeMap<Key, u32>,
     ) -> crate::Result<Vec<u32>> {
         let mut ids = Vec::with_capacity(posting.len());
-        let mut add = |id: &PostingKey| -> crate::Result<()> {
+        for id in posting.iter() {
             let key = self
                 .slots
-                .get(*id as usize)
-                .and_then(Option::as_ref)
-                .ok_or_else(|| crate::Error::Corrupt("invalid delta posting slot".into()))?
-                .key
-                .as_ref();
-            ids.push(*records.get(key).ok_or_else(|| {
+                .get(id as usize)
+                .ok_or_else(|| crate::Error::Corrupt("invalid delta posting slot".into()))?;
+            ids.push(*records.get(key.as_ref()).ok_or_else(|| {
                 crate::Error::Corrupt("delta posting absent from checkpoint".into())
             })?);
-            Ok(())
-        };
-        for id in posting.iter() {
-            add(&id)?;
         }
-        // Recycled RAM slot IDs have no persistent/key-order meaning.
         ids.sort_unstable();
-        if ids.windows(2).any(|pair| pair[0] >= pair[1]) {
-            return Err(crate::Error::Corrupt(
-                "duplicate delta checkpoint posting".into(),
-            ));
-        }
         Ok(ids)
     }
 
     pub fn check_capacity(&self, additions: usize) -> crate::Result<()> {
-        let required = self
-            .slots
-            .len()
-            .checked_add(additions.saturating_sub(self.free.len()));
+        let required = self.slots.len().checked_add(additions);
         if required.is_none_or(|count| count as u128 > u32::MAX as u128 + 1) {
             return Err(crate::Error::Invalid(
                 "delta posting ID capacity exceeded".into(),
@@ -520,67 +442,27 @@ impl Index {
         Ok(())
     }
 
-    pub fn change(&mut self, stored: &StoredDocument, add: bool) -> crate::Result<()> {
-        self.change_with_key(stored, add, None)
-    }
-
-    fn change_with_key(
-        &mut self,
-        stored: &StoredDocument,
-        add: bool,
-        provided: Option<Arc<Key>>,
-    ) -> crate::Result<()> {
-        self.change_impl(stored, add, provided, true)
-    }
     pub(crate) fn add_builder(&mut self, stored: &StoredDocument) -> crate::Result<()> {
-        self.change_impl(stored, true, None, false)
-    }
-    fn change_impl(
-        &mut self,
-        stored: &StoredDocument,
-        add: bool,
-        provided: Option<Arc<Key>>,
-        retain_text: bool,
-    ) -> crate::Result<()> {
         let doc = &stored.document;
-        let (shared, posting_key) = if add {
-            if self.key_ids.contains_key(&doc.key) {
-                return Err(crate::Error::Corrupt("duplicate delta index key".into()));
-            }
-            self.check_capacity(1)?;
-            let id = match self.free.pop() {
-                Some(id) => id,
-                None => {
-                    let id = u32::try_from(self.slots.len()).map_err(|_| {
-                        crate::Error::Invalid("delta posting ID capacity exceeded".into())
-                    })?;
-                    self.slots.push(None);
-                    id
-                }
-            };
-            let key = provided.unwrap_or_else(|| Arc::new(doc.key.clone()));
-            self.key_ids.insert(key.clone(), id);
-            (key, id)
-        } else {
-            let (key, id) = self
-                .key_ids
-                .get_key_value(&doc.key)
-                .ok_or_else(|| crate::Error::Corrupt("missing delta index key".into()))?;
-            (key.clone(), *id)
-        };
-        let key = &shared;
-        change(&mut self.scopes, key.scope.clone(), &posting_key, add);
-        change(
+        if self.key_ids.contains_key(&doc.key) {
+            return Err(crate::Error::Corrupt("duplicate delta index key".into()));
+        }
+        self.check_capacity(1)?;
+        let posting_key = u32::try_from(self.slots.len())
+            .map_err(|_| crate::Error::Invalid("delta posting ID capacity exceeded".into()))?;
+        let key = Arc::new(doc.key.clone());
+        self.key_ids.insert(key.clone(), posting_key);
+        add(&mut self.scopes, key.scope.clone(), posting_key);
+        add(
             &mut self.collections,
             (key.scope.clone(), key.collection.clone()),
-            &posting_key,
-            add,
+            posting_key,
         );
         for (name, value) in &doc.fields {
             if value.is_array() || value.is_object() {
                 continue;
             }
-            change(
+            add(
                 &mut self.exact,
                 (
                     key.scope.clone(),
@@ -588,127 +470,35 @@ impl Index {
                     name.clone(),
                     value.to_string(),
                 ),
-                &posting_key,
-                add,
+                posting_key,
             );
             if let Some(n) = value.as_i64() {
                 let nk = (key.scope.clone(), key.collection.clone(), name.clone());
-                if add {
-                    change(self.numeric.entry(nk).or_default(), n, &posting_key, true);
-                } else if let Some(values) = self.numeric.get_mut(&nk) {
-                    change(values, n, &posting_key, false);
-                    if values.is_empty() {
-                        self.numeric.remove(&nk);
-                    }
-                }
+                add(self.numeric.entry(nk).or_default(), n, posting_key);
             }
         }
         for target in &doc.links {
-            change(&mut self.links, target.clone(), &posting_key, add);
+            add(&mut self.links, target.clone(), posting_key);
         }
         let title = fold(&doc.title);
-        let builder = add && !retain_text;
-        // The builder path needs neither gram strings nor the folded text.
-        let packed = builder.then(|| builder_keys(&title, &doc.text));
-        let (title_grams, body) = if builder {
-            (
-                BTreeSet::new(),
-                Cow::Owned(BodyTerms {
-                    folded: FoldedBody::default(),
-                    grams: BTreeSet::new(),
-                }),
-            )
-        } else {
-            (grams(&title), self.body_cache.get(&doc.text))
+        let packed = builder_keys(&title, &doc.text);
+        let pending = match self.pending_grams.get_mut(&key.scope) {
+            Some(pending) => pending,
+            None => {
+                self.builder_gram_bytes += 96 + key.scope.len();
+                self.pending_grams.entry(key.scope.clone()).or_default()
+            }
         };
-        if !retain_text
-            && !self.grams.contains_key(&key.scope)
-            && !self.pending_grams.contains_key(&key.scope)
-        {
-            self.builder_gram_bytes += 96 + key.scope.len();
+        for gram in packed {
+            pending.add(gram, posting_key, &mut self.builder_gram_bytes);
         }
-        if let Some(packed) = packed {
-            let pending = match self.pending_grams.get_mut(&key.scope) {
-                Some(pending) => pending,
-                None => self.pending_grams.entry(key.scope.clone()).or_default(),
-            };
-            for key in packed {
-                pending.add(key, posting_key, &mut self.builder_gram_bytes);
-            }
-        }
-        let scope_grams = if builder {
-            None
-        } else if add {
-            Some(self.grams.entry(key.scope.clone()).or_default())
-        } else {
-            self.grams.get_mut(&key.scope)
-        };
-        if let Some(scope_grams) = scope_grams {
-            let batched = add
-                && gram_insert::try_add(
-                    scope_grams,
-                    &title_grams,
-                    &body.grams,
-                    posting_key,
-                    retain_text,
-                    &mut self.builder_gram_bytes,
-                );
-            if !batched {
-                for gram in title_grams.union(&body.grams) {
-                    if add {
-                        let posting = scope_grams.get_mut(gram);
-                        if let Some(posting) = posting {
-                            let before = posting.heap_bytes();
-                            posting.insert(posting_key);
-                            if !retain_text {
-                                let after = posting.heap_bytes();
-                                if after >= before {
-                                    self.builder_gram_bytes += after - before;
-                                } else {
-                                    self.builder_gram_bytes -= before - after;
-                                }
-                            }
-                        } else {
-                            change(scope_grams, gram.clone(), &posting_key, true);
-                            if !retain_text {
-                                self.builder_gram_bytes += 96 + gram.len();
-                            }
-                        }
-                    } else if let Some(posting) = scope_grams.get_mut(gram) {
-                        posting.remove(&posting_key);
-                        if posting.is_empty() {
-                            scope_grams.remove(gram);
-                        }
-                    }
-                }
-            }
-        }
-        if !add && self.grams.get(&key.scope).is_some_and(BTreeMap::is_empty) {
-            self.grams.remove(&key.scope);
-        }
-        if add {
-            let text = if retain_text {
-                format!("{title}\n{}", body.folded)
-            } else {
-                String::new()
-            };
-            {
-                self.slots[posting_key as usize] = Some(Slot { key: shared, text });
-            }
-        } else {
-            {
-                self.key_ids.remove(key);
-                self.slots[posting_key as usize] = None;
-                self.free.push(posting_key);
-            }
-        }
+        self.slots.push(key);
         Ok(())
     }
     pub(crate) fn builder_memory_bytes(&self) -> usize {
         let post = |p: &Posting| p.heap_bytes();
         let key = |k: &Key| k.scope.capacity() + k.collection.capacity() + k.id.capacity();
-        self.body_cache.bytes
-            + self.builder_gram_bytes
+        self.builder_gram_bytes
             + self
                 .scopes
                 .iter()
@@ -742,128 +532,32 @@ impl Index {
                 .map(|(k, p)| 144 + key(k) + post(p))
                 .sum::<usize>()
             + self.key_ids.keys().map(|k| 144 + key(k)).sum::<usize>()
-            + self.slots.capacity() * std::mem::size_of::<Option<Slot>>()
-    }
-
-    fn texts(&self) -> impl Iterator<Item = &FoldedText> {
-        {
-            self.slots
-                .iter()
-                .filter_map(|slot| slot.as_ref().map(|slot| &slot.text))
-        }
-    }
-    pub fn posting_key(&self, id: &PostingKey) -> Arc<Key> {
-        {
-            self.slots[*id as usize]
-                .as_ref()
-                .expect("live posting slot")
-                .key
-                .clone()
-        }
-    }
-    pub fn text_contains(&self, id: &PostingKey, term: &str, mode: crate::Match) -> bool {
-        {
-            text_in(
-                &self.slots[*id as usize]
-                    .as_ref()
-                    .expect("live posting slot")
-                    .text,
-                term,
-                mode,
-            )
-        }
-    }
-    pub fn folded_bytes(&self) -> usize {
-        self.texts().map(String::len).sum()
-    }
-
-    pub fn text_postings(&self, scope: &str, text: &str) -> Vec<Option<&Posting>> {
-        grams(text)
-            .into_iter()
-            .map(|g| self.grams.get(scope).and_then(|grams| grams.get(&g)))
-            .collect()
+            + self.slots.capacity() * std::mem::size_of::<Option<(Arc<Key>, String)>>()
     }
 }
 
 #[cfg(test)]
-mod compact_tests {
+mod builder_tests {
     use super::*;
     use crate::model::Document;
-    fn doc(id: usize, text: &str) -> StoredDocument {
-        StoredDocument {
-            version: 1,
-            document: Document {
-                key: Key::new("shared", "records", &id.to_string()),
-                title: id.to_string(),
-                text: text.into(),
-                fields: [("day".into(), serde_json::json!(id % 3))].into(),
-                links: vec![Key::new("shared", "target", "a")],
-            },
-        }
-    }
-    fn live_postings(index: &Index) {
-        let lists = index
-            .scopes
-            .values()
-            .chain(index.collections.values())
-            .chain(index.exact.values())
-            .chain(index.grams.values().flat_map(BTreeMap::values))
-            .chain(index.links.values())
-            .chain(index.numeric.values().flat_map(|values| values.values()));
-        for list in lists {
-            let ids = list.iter();
-            for id in ids {
-                let slot = index.slots[id as usize].as_ref().unwrap();
-                assert_eq!(index.key_ids[&slot.key], id);
-            }
-        }
-    }
-    #[test]
-    fn slots_recycle_without_stale_terms_or_growth_across_updates() {
-        let mut index = Index::default();
-        let mut docs: Vec<_> = (0..50).map(|id| doc(id, "old body")).collect();
-        for stored in docs.iter().rev() {
-            index.change(stored, true).unwrap();
-        }
-        for turn in 0..1000 {
-            let id = turn % docs.len();
-            index.change(&docs[id], false).unwrap();
-            live_postings(&index);
-            docs[id] = doc(
-                id,
-                if turn % 2 == 0 {
-                    "new body"
-                } else {
-                    "other body"
-                },
-            );
-            index.change(&docs[id], true).unwrap();
-            assert_eq!(index.slots.len(), 50);
-            assert!(index.free.is_empty());
-        }
-        assert!(index.text_postings("shared", "old")[0].is_none());
-        live_postings(&index);
-        for stored in &docs {
-            index.change(stored, false).unwrap();
-        }
-        assert!(index.slots.iter().all(Option::is_none));
-        assert_eq!(index.free.len(), 50);
-        assert!(index.key_ids.is_empty());
-        assert!(index.scopes.is_empty() && index.grams.is_empty() && index.links.is_empty());
-    }
     #[test]
     fn capacity_and_duplicate_checks_leave_index_unchanged() {
         let mut index = Index::default();
-        let stored = doc(0, "test");
-        index.change(&stored, true).unwrap();
+        let stored = StoredDocument {
+            version: 1,
+            document: Document {
+                key: Key::new("shared", "records", "0"),
+                title: "0".into(),
+                text: "test".into(),
+                fields: [("day".into(), serde_json::json!(0))].into(),
+                links: vec![Key::new("shared", "target", "a")],
+            },
+        };
+        index.add_builder(&stored).unwrap();
         assert!(index.check_capacity(usize::MAX).is_err());
-        assert!(index.change(&stored, true).is_err());
+        assert!(index.add_builder(&stored).is_err());
         assert_eq!(index.slots.len(), 1);
         assert_eq!(index.scopes["shared"].len(), 1);
-        index.change(&stored, false).unwrap();
-        assert!(index.change(&stored, false).is_err());
-        assert_eq!(index.free.len(), 1);
-        live_postings(&index);
     }
 }
 

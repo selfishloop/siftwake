@@ -1,4 +1,4 @@
-//! One checked RAM-slot to checkpoint-ID mapping for an entire flush.
+//! One checked builder-slot to checkpoint-ID mapping for an entire run.
 //! Persistent IDs, term ordering and posting bytes retain their existing form.
 use super::{Index, Key, Posting};
 use crate::{Error, Result};
@@ -11,10 +11,9 @@ pub(crate) struct CheckpointIds {
 impl Index {
     pub(crate) fn checkpoint_ids(&self, records: &BTreeMap<Key, u32>) -> Result<CheckpointIds> {
         let mut slots = vec![u32::MAX; self.slots.len()];
-        for (slot, stored) in self.slots.iter().enumerate() {
-            let Some(stored) = stored else { continue };
+        for (slot, key) in self.slots.iter().enumerate() {
             let id = *records
-                .get(stored.key.as_ref())
+                .get(key.as_ref())
                 .ok_or_else(|| Error::Corrupt("delta posting absent from checkpoint".into()))?;
             if id as usize >= records.len() {
                 return Err(Error::Corrupt("delta checkpoint posting bounds".into()));
@@ -37,7 +36,7 @@ impl CheckpointIds {
                 .ok_or_else(|| Error::Corrupt("invalid delta posting slot".into()))?;
             ids.push(id);
         }
-        // RAM slots can be recycled in a different order from persistent IDs.
+        // Insertion slots are not in key order; record ids are.
         ids.sort_unstable();
         if ids.windows(2).any(|pair| pair[0] >= pair[1]) {
             return Err(Error::Corrupt("duplicate delta checkpoint posting".into()));
@@ -65,27 +64,24 @@ mod tests {
     }
 
     #[test]
-    fn checkpoint_ids_match_key_lookup_after_deletes_recycling_and_unsorted_intake() {
+    fn checkpoint_ids_match_key_lookup_after_unsorted_intake() {
         let mut index = Index::default();
-        let mut live: BTreeMap<_, _> = (0..90).map(|id| (id, document(id))).collect();
+        let live: BTreeMap<_, _> = (0..90)
+            .filter(|id| id % 3 != 0)
+            .chain(90..110)
+            .map(|id| (id, document(id)))
+            .collect();
         for stored in live.values().rev() {
-            index.change(stored, true).unwrap();
+            index.add_builder(stored).unwrap();
         }
-        for id in (0..90).step_by(3) {
-            index.change(&live.remove(&id).unwrap(), false).unwrap();
-        }
-        for id in 90..110 {
-            let stored = document(id);
-            index.change(&stored, true).unwrap();
-            live.insert(id, stored);
-        }
+        index.seal_builder();
         let records: BTreeMap<_, _> = live
             .values()
             .enumerate()
             .map(|(id, s)| (s.document.key.clone(), id as u32))
             .collect();
         let remap = index.checkpoint_ids(&records).unwrap();
-        assert_eq!(remap.slots.len(), 90);
+        assert_eq!(remap.slots.len(), live.len());
         index
             .visit_terms(|_, posting| {
                 assert_eq!(remap.disk_ids(posting)?, index.disk_ids(posting, &records)?);
@@ -96,10 +92,7 @@ mod tests {
         let mut with_tombstone = records.clone();
         with_tombstone.insert(document(200).document.key, records.len() as u32);
         assert!(index.checkpoint_ids(&with_tombstone).is_ok());
-        let free = index.free[0];
         let mut invalid = Posting::default();
-        invalid.insert(free);
-        assert!(remap.disk_ids(&invalid).is_err());
         invalid.insert(99999);
         assert!(remap.disk_ids(&invalid).is_err());
         let mut missing = records.clone();

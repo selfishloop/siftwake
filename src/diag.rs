@@ -269,18 +269,6 @@ impl DiagnosticReader for crate::SnapshotReader {
     }
 }
 
-/// The owned batch commit path, for measurements comparing it with the
-/// default streamed path of `Database::commit`.
-pub trait DiagnosticWrite {
-    fn commit_owned(&mut self, mutations: Vec<crate::Mutation>) -> Result<u64>;
-}
-
-impl DiagnosticWrite for Database {
-    fn commit_owned(&mut self, mutations: Vec<crate::Mutation>) -> Result<u64> {
-        Database::commit_owned(self, mutations)
-    }
-}
-
 /// Estimated index-builder bytes for one document, as the streamed commit
 /// admission counts them (the large-document measurement uses it).
 pub fn builder_cost(document: &crate::Document) -> Result<usize> {
