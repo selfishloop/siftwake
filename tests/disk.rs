@@ -350,15 +350,6 @@ fn v01_checkpoint_fixture_opens_without_rewriting_authoritative_bytes() {
             db.search(&q).unwrap().hits,
             db.search(&exact_count(&q)).unwrap().hits
         );
-        let e = siftwake::SearchExecution {
-            verification_workers: 4,
-            coalesce_gap_bytes: 8192,
-            reuse_validated_source_crc: true,
-        };
-        assert_eq!(
-            db.search_with_execution(&q, e).unwrap().hits,
-            db.search(&exact_count(&q)).unwrap().hits
-        );
         q.limit = 51;
         assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
         assert_eq!(fs::read(&log).unwrap(), original);

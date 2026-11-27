@@ -1,3 +1,4 @@
+use crate::CancelToken;
 use crate::format::{self, Change};
 use crate::index::Index;
 use crate::manifest::{self, Active, Kind, Manifest, Publication, Source};
@@ -1291,18 +1292,28 @@ impl Database {
         self.search_routed(query, None)
     }
 
-    /// Key order, exact count, any offset: the checked full path.
-    pub(crate) fn search_exact(&self, query: &Query) -> Result<Page> {
-        self.grouped_slots_page(query)
+    /// Key order, exact count, any offset: the one exact path of `search`
+    /// and `search_cancellable`. With a token, it stops at cancellation
+    /// within 256 candidates of a run's scan and between page reads.
+    pub(crate) fn search_exact(&self, query: &Query, token: Option<&CancelToken>) -> Result<Page> {
+        self.grouped_slots_page(query, token)
     }
 
-    /// Opt-in run/slot hydration with identical query semantics.
-    pub(crate) fn direct_slots_page(&self, query: &Query) -> Result<Page> {
-        self.search_impl(query, 1)
+    /// Run/slot hydration with identical query semantics.
+    pub(crate) fn direct_slots_page(
+        &self,
+        query: &Query,
+        token: Option<&CancelToken>,
+    ) -> Result<Page> {
+        self.search_impl(query, 1, token)
     }
 
-    /// Opt-in bounded, grouped payload reads from visible run/slot selections.
-    pub(crate) fn grouped_slots_page(&self, query: &Query) -> Result<Page> {
+    /// Bounded, grouped payload reads from visible run/slot selections.
+    pub(crate) fn grouped_slots_page(
+        &self,
+        query: &Query,
+        token: Option<&CancelToken>,
+    ) -> Result<Page> {
         // Keep the measured deep-offset regression out of the grouped path.
         // Ranked cursors will replace the full-ID fallback in a later stage.
         if query
@@ -1310,17 +1321,22 @@ impl Database {
             .checked_add(query.limit)
             .is_some_and(|n| n <= 4096)
         {
-            self.search_impl(query, 2)
+            self.search_impl(query, 2, token)
         } else {
-            self.direct_slots_page(query)
+            self.direct_slots_page(query, token)
         }
     }
 
-    fn search_impl(&self, query: &Query, hydration: u8) -> Result<Page> {
+    fn search_impl(
+        &self,
+        query: &Query,
+        hydration: u8,
+        token: Option<&CancelToken>,
+    ) -> Result<Page> {
         if Self::captures_checked_page(query, hydration) {
-            return self.search_impl_mode::<true>(query, hydration);
+            return self.search_impl_mode::<true>(query, hydration, token);
         }
-        self.search_impl_mode::<false>(query, hydration)
+        self.search_impl_mode::<false>(query, hydration, token)
     }
 
     fn captures_checked_page(query: &Query, hydration: u8) -> bool {
@@ -1334,7 +1350,13 @@ impl Database {
                 .any(|term| term.chars().nth(3).is_some())
     }
 
-    fn search_impl_mode<const CAPTURE: bool>(&self, query: &Query, hydration: u8) -> Result<Page> {
+    fn search_impl_mode<const CAPTURE: bool>(
+        &self,
+        query: &Query,
+        hydration: u8,
+        token: Option<&CancelToken>,
+    ) -> Result<Page> {
+        crate::cancel::check(token)?;
         let _reader = self.maintenance_activity.read();
         self.healthy()?;
         self.ensure_sources()?;
@@ -1372,6 +1394,7 @@ impl Database {
         let reuse_checked = CAPTURE;
         let mut fallback_positions = Vec::new();
         for (n, run) in self.runs.iter().enumerate() {
+            crate::cancel::check(token)?;
             let mut mask = vec![0u64; run.index.len().div_ceil(64)];
             let (cached, shadow_included) = {
                 let cache = self
@@ -1400,15 +1423,24 @@ impl Database {
             let hidden = |id: u32| mask[id as usize / 64] & (1u64 << (id % 64)) != 0;
             let ids = if let Some(limit) = prefix_limit {
                 let (count, ids) = if reuse_checked {
-                    run.index
-                        .prefix_matches_checked(query, &mask, limit, n, &mut checked_page)?
+                    run.index.prefix_matches_checked(
+                        query,
+                        &mask,
+                        limit,
+                        n,
+                        &mut checked_page,
+                        token,
+                    )?
                 } else {
-                    run.index.prefix_matches(query, &mask, limit)?
+                    run.index.prefix_matches(query, &mask, limit, token)?
                 };
                 total += count;
                 ids
             } else {
-                let ids = run.index.matches(query, hidden)?;
+                let ids = run
+                    .index
+                    .matches(query, crate::segment::hide_after_cancel(token, hidden))?;
+                crate::cancel::check(token)?;
                 total += ids.len();
                 ids
             };
@@ -1438,7 +1470,12 @@ impl Database {
         };
         let mut page_size = 0;
         let mut position = 0;
+        let mut steps = 0usize;
         while let Some(Reverse((key, n, slot))) = heap.pop() {
+            steps += 1;
+            if steps.is_multiple_of(64) {
+                crate::cancel::check(token)?;
+            }
             if position < query.offset {
                 // Lists are already sorted and visibility-resolved. Skip the
                 // range preceding the next competing run in logarithmic reads.
@@ -1571,6 +1608,7 @@ impl Database {
             // One bounded window is reused across all selected runs.
             let mut scratch = Vec::new();
             for (run, slots) in by_run {
+                crate::cancel::check(token)?;
                 self.runs[run]
                     .index
                     .read_selected_batch(&slots, &mut scratch, &mut hydrated)?;

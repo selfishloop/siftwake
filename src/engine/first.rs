@@ -365,8 +365,8 @@ impl Database {
         self.ensure_sources()?;
         crate::cancel::check(token)
     }
-    /// `search` that stops at the token's cancellation. Needs sources that
-    /// are already verified.
+    /// `search` that stops at the token's cancellation: the same paths and
+    /// limits, with cooperative checks during scans and page reads.
     pub fn search_cancellable(&self, q: &Query, token: &CancelToken) -> Result<Page> {
         self.search_routed(q, Some(token))
     }
@@ -384,10 +384,7 @@ impl Database {
                         token,
                     );
                 }
-                match token {
-                    Some(t) => self.exact_with_execution(q, SearchExecution::default(), Some(t)),
-                    None => self.search_exact(q),
-                }
+                self.search_exact(q, token)
             }
             Sort::Field { name, order } => {
                 if q.count == Count::Exact {
@@ -588,17 +585,6 @@ impl Database {
         })
     }
 
-    /// Key order and exact count with explicit execution settings.
-    pub(crate) fn exact_with_execution(
-        &self,
-        q: &Query,
-        e: SearchExecution,
-        token: Option<&CancelToken>,
-    ) -> Result<Page> {
-        validate(q, e, false)?;
-        let (total, hits) = self.execute_prefixes(q, e, None, token)?;
-        Ok(Page::exact(total, self.sequence, hits))
-    }
     fn first_parallel(
         &self,
         q: &Query,
@@ -1065,19 +1051,11 @@ mod tests {
         ) -> Result<Page> {
             self.db().first_cancellable(q, e, token)
         }
-        fn search_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
-            self.db().exact_with_execution(q, e, None)
-        }
-        fn search_exact_cancellable(
-            &self,
-            q: &Query,
-            e: SearchExecution,
-            token: &CancelToken,
-        ) -> Result<Page> {
-            self.db().exact_with_execution(q, e, Some(token))
+        fn search_exact_cancellable(&self, q: &Query, token: &CancelToken) -> Result<Page> {
+            self.db().search_exact(q, Some(token))
         }
         fn exact(&self, q: &Query) -> Result<Page> {
-            self.db().search_exact(q)
+            self.db().search_exact(q, None)
         }
     }
     impl Paths for Database {
@@ -1135,9 +1113,7 @@ mod tests {
                     expected.hits
                 );
                 assert_eq!(
-                    db.search_exact_cancellable(&query, e, &token)
-                        .unwrap()
-                        .total,
+                    db.search_exact_cancellable(&query, &token).unwrap().total,
                     expected.total
                 );
                 assert_eq!(
@@ -1152,11 +1128,6 @@ mod tests {
                     } else {
                         MatchTotal::Exact(expected.total.count())
                     }
-                );
-                let checked = db.search_with_execution(&query, e).unwrap();
-                assert_eq!(
-                    serde_json::to_value(checked).unwrap(),
-                    serde_json::to_value(expected.clone()).unwrap()
                 );
             }
         }
@@ -1235,7 +1206,7 @@ mod tests {
         assert!(db.search_first(&q).is_err());
         q.limit = 50;
         assert!(
-            db.search_with_execution(
+            db.search_first_with_execution(
                 &q,
                 SearchExecution {
                     verification_workers: 5,
@@ -1244,6 +1215,39 @@ mod tests {
             )
             .is_err()
         );
+    }
+    /// The one exact path stops at cancellation on both of its branches
+    /// (grouped pages up to offset + limit 4096, direct slots above), and a
+    /// cancelled scan hides every later candidate instead of verifying it.
+    #[test]
+    fn exact_search_stops_at_cancellation_on_grouped_and_direct_pages() {
+        let t = Temp::new();
+        let mut db = Database::open(&t.0).unwrap();
+        db.commit((0..600).map(|n| put(n, "needle fox")).collect::<Vec<_>>())
+            .unwrap();
+        db.flush().unwrap();
+        let cancelled = CancelToken::new();
+        cancelled.cancel();
+        for offset in [0, 5000] {
+            let mut q = Query::new("shared");
+            q.text = "needle".into();
+            q.count = Count::Exact;
+            q.offset = offset;
+            q.limit = 50;
+            assert!(matches!(
+                db.search_cancellable(&q, &cancelled),
+                Err(Error::Cancelled)
+            ));
+            let live = db.search_cancellable(&q, &CancelToken::new()).unwrap();
+            assert_eq!(live.total, db.search(&q).unwrap().total);
+            assert_eq!(live.hits, db.search(&q).unwrap().hits);
+        }
+        let hidden = crate::segment::hide_after_cancel(Some(&cancelled), |_| false);
+        assert!(!(0..255).any(&hidden), "checked every 256 calls");
+        assert!((0..10).all(&hidden), "hides everything once cancelled");
+        let live = CancelToken::new();
+        let visible = crate::segment::hide_after_cancel(Some(&live), |id| id == 7);
+        assert!((0..1000).filter(|id| visible(*id)).eq([7]));
     }
     #[test]
     fn cancelled_request_is_sticky_not_poisoned_and_cancels_admission() {
@@ -1263,7 +1267,7 @@ mod tests {
             Err(Error::Cancelled)
         ));
         assert!(matches!(
-            db.search_exact_cancellable(&q, SearchExecution::default(), &token),
+            db.search_exact_cancellable(&q, &token),
             Err(Error::Cancelled)
         ));
         assert_eq!(
@@ -1327,7 +1331,7 @@ mod tests {
                 q.exact.insert("f".into(), value);
                 let expected = db.exact(&q).unwrap();
                 let actual = db
-                    .search_exact_cancellable(&q, SearchExecution::default(), &CancelToken::new())
+                    .search_exact_cancellable(&q, &CancelToken::new())
                     .unwrap();
                 assert_eq!(actual.total, expected.total, "light={light}");
                 assert_eq!(actual.hits, expected.hits);

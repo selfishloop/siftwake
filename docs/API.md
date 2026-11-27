@@ -184,10 +184,9 @@ derived: a missing or damaged one is never used and is rebuilt.
 ### Diagnostics
 
 `siftwake::diag::DiagnosticSearch` exposes execution settings and internal
-read paths for measurements: `search_with_execution`,
-`search_first_with_execution`, their cancellable forms, `search_into`
-(caller-owned page buffers), `search_direct_slots` and
-`search_grouped_slots`. `DiagnosticSnapshot::search_with_waits` reports a
+read paths for measurements: `search_first_with_execution` and its
+cancellable form (first page with explicit workers), `search_direct_slots`
+and `search_grouped_slots`. `DiagnosticSnapshot::search_with_waits` reports a
 snapshot read with its writer waits. They are key order only and are not
 needed by applications.
 
@@ -214,8 +213,8 @@ snapshots promptly so obsolete source files can be collected.
 ## Cancellation
 
 Create one `CancelToken` per search request. Give a clone to the controller
-and pass the token to `search_cancellable`. A cancellable search needs
-sources that are already verified. Calling `cancel()` is sticky
+and pass the token to `search_cancellable`, which returns the same pages as
+`search` (same code, same limits). Calling `cancel()` is sticky
 and causes cooperative checks to return `Error::Cancelled`. A new request
 uses a new token. Cancellation timing depends on the current work unit.
 

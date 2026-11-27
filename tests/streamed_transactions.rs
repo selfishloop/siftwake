@@ -310,14 +310,7 @@ fn covered_query_never_accepts_corrupt_source_with_valid_index_cache() {
                     ));
                     assert!(matches!(db.search(&query), Err(Error::Corrupt(_))));
                     assert!(matches!(
-                        db.search_with_execution(
-                            &query,
-                            siftwake::SearchExecution {
-                                verification_workers: 4,
-                                coalesce_gap_bytes: 8192,
-                                reuse_validated_source_crc: true
-                            }
-                        ),
+                        db.search_cancellable(&exact_count(&query), &siftwake::CancelToken::new()),
                         Err(Error::Corrupt(_))
                     ));
                 }
@@ -678,9 +671,6 @@ fn streamed_process_kill_before_ack_during_wal_publication_and_after_ack() {
             let capped = db.search_first_with_execution(&q, e).unwrap();
             assert_eq!(capped.hits, exact.hits);
             assert_eq!(capped.sequence, exact.sequence);
-            let checked = db.search_with_execution(&q, e).unwrap();
-            assert_eq!(checked.hits, exact.hits);
-            assert_eq!(checked.total, exact.total);
         }
         db.check_integrity().unwrap();
     }

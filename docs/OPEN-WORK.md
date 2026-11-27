@@ -5,7 +5,8 @@
 - Adım 2 yapıldı: bir commit belgelenen 10.000 mutasyonu gerçekten alıyor (önce ~1.900'de reddediliyordu); 10.000'lik commit tepe RAM 8,1–8,7 MiB. SEG05 repack test aracı olarak kaldı.
 - Adım 3 yapıldı: `commit_owned` ve bellekteki delta silindi (−1.116 satır). 50k: okuma medyan toplamı 0,963, sayfalar ve indeks baytları aynı; ingest +%2,3 gürültü sınırında.
 - Adım 4 yapıldı: `Check::Deferred`, `record_reads` ve REF01 adres haritaları silindi (−1.047 satır); `Check` artık `Sealed`/`Strict`. 50k: okuma medyan toplamı 1,010, ingest aynı, sayfalar ve indeks baytları aynı.
-- **Sıradaki:** `search_cancellable`'ın tek tam arama yoluna inmesi; `docs/PATHS.md` yol tablosu; ardından büyük belge kıyası (Siftwake / Tantivy / SQLite) ve sürüm.
+- Adım 5 yapıldı: tek tam arama yolu. `search_cancellable` (C ABI) tam sayımda 6,6–9,1× yavaş ayrı bir yol kullanıyordu ve 4096 üstü ofsetleri reddediyordu; artık `search` ile aynı kod, iptal destekli. 50k: tam sayım ve ilk sayfa aynı (0,992), sayfalar aynı.
+- **Sıradaki:** `docs/PATHS.md` yol tablosu; ardından büyük belge kıyası (Siftwake / Tantivy / SQLite) ve sürüm.
 - **Karar bekliyor:** her zaman 0 olan `Stats::resident_documents` / `resident_text_bytes` sürümden önce silinsin mi?
 
 25 Kasım — **Kod temizliği başladı** ([plan](CLEANUP-PLAN-20261125.md), [ilerleme](CLEANUP-20261125.md)).

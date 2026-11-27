@@ -220,6 +220,11 @@ fn queries() -> Vec<Query> {
                 (Count::Fast, 0, 200),
                 (Count::Exact, 0, 5),
                 (Count::Exact, 3, 7),
+                (Count::Exact, 2, 1000),
+                // offset + limit above 4096: the direct-slot exact path, which
+                // the cancellable search once refused.
+                (Count::Exact, 4095, 2),
+                (Count::Fast, 5000, 1000),
             ] {
                 for hits in [Hits::Full, Hits::Keys] {
                     let mut q = Query::new("shared");

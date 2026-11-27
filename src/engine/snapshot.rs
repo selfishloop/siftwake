@@ -292,7 +292,7 @@ impl Snapshot {
         query: &Query,
     ) -> Result<(crate::Page, crate::SnapshotReadWait)> {
         let tracking = crate::access::ReadScope::enter();
-        let page = self.view().search_exact(query)?;
+        let page = self.view().search_exact(query, None)?;
         Ok((page, tracking.finish()))
     }
     /// Ordinary Drop has identical cleanup semantics. Explicit release exposes

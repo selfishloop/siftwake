@@ -188,7 +188,7 @@ impl<'a> View<'a> {
     }
 
     fn exact(self, q: &Query) -> Result<crate::Page> {
-        self.db().search_exact(q)
+        self.db().search_exact(q, None)
     }
 
     /// Serial first page, or the hybrid one with a budget of 2 so the

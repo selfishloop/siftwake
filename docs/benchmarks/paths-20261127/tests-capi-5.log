@@ -1,0 +1,19 @@
+   Compiling siftwake-capi v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb\capi)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.82s
+     Running unittests src\lib.rs (target\debug\deps\siftwake_capi-a681ceb3d588b56b.exe)
+
+running 9 tests
+test tests::abi_crash_child ... ignored, subprocess helper
+test tests::layouts_and_bad_arguments ... ok
+
+running 1 test
+test tests::process_kill_reopens_abi_commit ... ok
+test tests::panic_poison_and_corrupt_profile_or_source ... ok
+test tests::timeout_and_concurrent_close_discard_search_results ... ok
+test tests::abi_model_after_prefix_merge_revision_and_gc ... ok
+test tests::atomic_batches_capped_search_and_stats ... ok
+test tests::concurrent_reader_sees_whole_abi_batch ... ok
+test tests::random_abi_batches_match_model ... ok
+
+test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 24.46s
+

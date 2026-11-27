@@ -91,7 +91,11 @@ fn long_cancel_probe(engine: &Engine, state: &str) -> Result<()> {
                         let result = if variant == "hybrid" {
                             engine.0.search_cancellable(q, t).map(|p| p.hits)
                         } else if variant == "exact-four" {
-                            engine.0.search_exact_cancellable(q, e, t).map(|p| p.hits)
+                            {
+                                let mut q = q.clone();
+                                q.count = siftwake::Count::Exact;
+                                engine.0.search_cancellable(&q, t).map(|p| p.hits)
+                            }
                         } else {
                             engine.0.search_first_cancellable(q, e, t).map(|p| p.hits)
                         };
@@ -186,7 +190,11 @@ fn cancel_probe(engine: &Engine, state: &str) -> Result<()> {
                             let result = if variant == "hybrid" {
                                 engine.0.search_cancellable(q, t).map(|p| p.hits)
                             } else if variant == "exact-four" {
-                                engine.0.search_exact_cancellable(q, e, t).map(|p| p.hits)
+                                {
+                                    let mut q = q.clone();
+                                    q.count = siftwake::Count::Exact;
+                                    engine.0.search_cancellable(&q, t).map(|p| p.hits)
+                                }
                             } else {
                                 engine.0.search_first_cancellable(q, e, t).map(|p| p.hits)
                             };
@@ -397,7 +405,9 @@ impl Backend for Engine {
         if variant.starts_with("cap") {
             Ok(self.0.search_first_with_execution(&q, e)?)
         } else {
-            let p = self.0.search_with_execution(&q, e)?;
+            let mut q = q;
+            q.count = siftwake::Count::Exact;
+            let p = self.0.search(&q)?;
             Ok(siftwake::Page {
                 total: siftwake::MatchTotal::Exact(p.total.count()),
                 sequence: p.sequence,

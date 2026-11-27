@@ -5,7 +5,7 @@
 //!
 //! ```ignore
 //! use siftwake::diag::DiagnosticSearch;
-//! let page = db.search_with_execution(&query, execution)?;
+//! let page = db.search_first_with_execution(&query, execution)?;
 //! ```
 use crate::{CancelToken, SearchExecution};
 use crate::{Database, Error, Page, Query, Result, Snapshot, Sort};
@@ -18,15 +18,6 @@ fn key_order(q: &Query) -> Result<()> {
 }
 
 pub trait DiagnosticSearch {
-    /// Key order, exact count, with explicit execution settings.
-    fn search_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page>;
-    /// `search_with_execution` that stops at the token's cancellation.
-    fn search_exact_cancellable(
-        &self,
-        q: &Query,
-        e: SearchExecution,
-        token: &CancelToken,
-    ) -> Result<Page>;
     /// Key-order first page (offset 0, limit 1..200, `Count::Fast`) with
     /// explicit execution settings; serial unless `e` asks for workers.
     fn search_first_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page>;
@@ -44,19 +35,6 @@ pub trait DiagnosticSearch {
 }
 
 impl DiagnosticSearch for Database {
-    fn search_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
-        key_order(q)?;
-        self.exact_with_execution(q, e, None)
-    }
-    fn search_exact_cancellable(
-        &self,
-        q: &Query,
-        e: SearchExecution,
-        token: &CancelToken,
-    ) -> Result<Page> {
-        key_order(q)?;
-        self.exact_with_execution(q, e, Some(token))
-    }
     fn search_first_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
         key_order(q)?;
         self.first_with_execution(q, e)
@@ -72,26 +50,15 @@ impl DiagnosticSearch for Database {
     }
     fn search_direct_slots(&self, q: &Query) -> Result<Page> {
         key_order(q)?;
-        self.direct_slots_page(q)
+        self.direct_slots_page(q, None)
     }
     fn search_grouped_slots(&self, q: &Query) -> Result<Page> {
         key_order(q)?;
-        self.grouped_slots_page(q)
+        self.grouped_slots_page(q, None)
     }
 }
 
 impl DiagnosticSearch for Snapshot {
-    fn search_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
-        self.view().search_with_execution(q, e)
-    }
-    fn search_exact_cancellable(
-        &self,
-        q: &Query,
-        e: SearchExecution,
-        token: &CancelToken,
-    ) -> Result<Page> {
-        self.view().search_exact_cancellable(q, e, token)
-    }
     fn search_first_with_execution(&self, q: &Query, e: SearchExecution) -> Result<Page> {
         self.view().search_first_with_execution(q, e)
     }

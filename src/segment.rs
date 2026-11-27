@@ -2511,8 +2511,9 @@ impl DiskIndex {
         q: &Query,
         mask: &[u64],
         limit: usize,
+        token: Option<&crate::CancelToken>,
     ) -> Result<(usize, Vec<u32>)> {
-        self.prefix_matches_with_capture(q, mask, limit, &mut |_, _, _| {})
+        self.prefix_matches_with_capture(q, mask, limit, token, &mut |_, _, _| {})
     }
 
     pub(crate) fn prefix_matches_checked(
@@ -2522,8 +2523,9 @@ impl DiskIndex {
         limit: usize,
         run: usize,
         page: &mut CheckedPage,
+        token: Option<&crate::CancelToken>,
     ) -> Result<(usize, Vec<u32>)> {
-        self.prefix_matches_with_capture(q, mask, limit, &mut |id, view, bytes| {
+        self.prefix_matches_with_capture(q, mask, limit, token, &mut |id, view, bytes| {
             page.retain(run, id, view, bytes);
         })
     }
@@ -2533,10 +2535,14 @@ impl DiskIndex {
         q: &Query,
         mask: &[u64],
         limit: usize,
+        token: Option<&crate::CancelToken>,
         capture: &mut impl FnMut(u32, &crate::payload::View<'_>, &[u8]),
     ) -> Result<(usize, Vec<u32>)> {
+        crate::cancel::check(token)?;
         let visible = self.visible_count(mask)?;
-        let hidden = |id: u32| mask[id as usize / 64] & (1u64 << (id % 64)) != 0;
+        let hidden = hide_after_cancel(token, |id: u32| {
+            mask[id as usize / 64] & (1u64 << (id % 64)) != 0
+        });
         let mut ids = BinaryHeap::with_capacity(limit.min(self.len()));
         let mut group = None;
         let mut capture_ids = true;
@@ -2566,6 +2572,7 @@ impl DiskIndex {
             },
             capture,
         )?;
+        crate::cancel::check(token)?;
         Ok((total, ids.into_sorted_vec()))
     }
 
@@ -2750,5 +2757,29 @@ impl TermCursor<'_> {
             Self::Memory(values) => Ok(values.next().map(|(t, p)| (t.clone(), *p))),
             Self::Pages(values) => values.next(),
         }
+    }
+}
+
+/// `hidden` that hides every candidate once `token` is cancelled (checked
+/// every 256 calls), so a scan drains without verifying more documents. The
+/// caller checks the token after the scan; its counts are then discarded.
+pub(crate) fn hide_after_cancel<'a>(
+    token: Option<&'a crate::CancelToken>,
+    hidden: impl Fn(u32) -> bool + 'a,
+) -> impl Fn(u32) -> bool + 'a {
+    let calls = std::cell::Cell::new(0u32);
+    let cancelled = std::cell::Cell::new(false);
+    move |id| {
+        if let Some(token) = token {
+            let n = calls.get().wrapping_add(1);
+            calls.set(n);
+            if n.is_multiple_of(256) && token.is_cancelled() {
+                cancelled.set(true);
+            }
+            if cancelled.get() {
+                return true;
+            }
+        }
+        hidden(id)
     }
 }
