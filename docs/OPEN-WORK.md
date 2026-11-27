@@ -8,7 +8,8 @@
 - Adım 5 yapıldı: tanı bayrakları ve modülleri silindi (2.316 satır); Cargo bayrağı kalmadı.
 - Adım 6 yapıldı: `search_into` (sonuç tamponu) ve `query_visibility_pruning` deneyleri silindi.
 - **Toplam:** `src` 39.752 → 33.815 satır; Cargo bayrağı 45 → 0; test profili 5 → 2. Her adımda gerileme yok, sayfalar aynı.
-- **Açık kalan:** başlangıç–son hız karşılaştırması bugün makine dalgalı olduğu için temiz ölçülemedi, tekrar edilmeli. ARCHITECTURE.md sadeleştirmesi ve "opt-in" işaretli ayarlar (`streamed_wal_layer`, light WAL, SEG05 repack) için karar ayrı iş.
+- 27 Kasım, başlangıç–son okuma kıyası (`7a89dd8` → `5d2b263`): 16 kollu üç koşuda medyan toplamı 1,014 / 1,001 / 0,975, fark yok, sayfalar aynı. p95 toplamı o gün makine takılmaları yüzünden 0,946–1,101 arasında oynadı.
+- **Açık kalan:** başlangıç–son ingest kıyası; makine ölçüm boyunca yavaşladı (aynı ingest 23 → 32 s), sabit hızda tekrar edilmeli. ARCHITECTURE.md sadeleştirmesi ve "opt-in" işaretli ayarlar (`streamed_wal_layer`, light WAL, SEG05 repack) için karar ayrı iş.
 
 25 Kasım — **Uygulandı ve ölçüldü: `Prefix` ve `Word` terimleri sözlükten.**
 - Disk biçimi aynı. İki harfli terimler ve noktalamadan sonra başlayan

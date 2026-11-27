@@ -1,0 +1,3 @@
+overall-reads: p95 sum old 106.1 new 116.8 (1.101); median sum old 72.9 new 74.0 (1.014); median-sum spread old 68.9-77.1 new 70.3-79.2; pages equal: true
+overall-reads-repeat: p95 sum old 119.7 new 113.3 (0.946); median sum old 77.8 new 77.9 (1.001); median-sum spread old 70.6-85.2 new 74.2-83.0; pages equal: true
+overall-reads-3: p95 sum old 119.3 new 122.7 (1.029); median sum old 80.1 new 78.2 (0.975); median-sum spread old 74.1-97.4 new 73.0-83.6; pages equal: true
