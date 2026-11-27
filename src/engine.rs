@@ -1272,8 +1272,10 @@ impl Database {
         }
         Ok(())
     }
-    /// Explicit SEG05 cache experiment, consuming this handle before callers
-    /// reopen it. Normal source writes and index builders still emit SEG04.
+    /// Rewrites every run's index cache in an older layout, consuming this
+    /// handle before callers reopen it. A test tool: it produces the layouts
+    /// that older databases hold, so their read paths stay tested. Writers
+    /// emit SEG06 with source references.
     pub(crate) fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()> {
         self.healthy()?;
         if self.job.is_some()

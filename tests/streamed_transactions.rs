@@ -819,3 +819,51 @@ fn substring_query(scope: &str) -> siftwake::Query {
     q.matching = siftwake::Match::Substring;
     q
 }
+
+/// One commit takes the documented 10,000 mutations with ordinary keys. The
+/// key allowance counts key string bytes (1 MiB), so only long keys reach it.
+/// Small documents keep the separate 4 MiB index estimate out of the way.
+#[test]
+fn a_commit_takes_ten_thousand_mutations_and_bounds_key_bytes() {
+    let t = Temp::new();
+    let mut db = Database::open(&t.0).unwrap();
+    let small = |n: usize| Document {
+        key: Key::new("shared", "files", &format!("{n:05}")),
+        title: String::new(),
+        text: "x".into(),
+        fields: BTreeMap::new(),
+        links: vec![],
+    };
+    let puts = |range: std::ops::Range<usize>| {
+        range
+            .map(|n| Mutation::Put {
+                document: small(n),
+                guard: Guard::Any,
+            })
+            .collect::<Vec<_>>()
+    };
+    db.commit(puts(0..10_000)).unwrap();
+    assert_eq!(db.stats().unwrap().documents, 10_000);
+    assert!(matches!(
+        db.commit(puts(10_000..20_001)),
+        Err(Error::Invalid(_))
+    ));
+    // 1,100 keys of 1,000 id bytes are over the 1 MiB key allowance.
+    let long = (0..1_100)
+        .map(|n| {
+            let mut d = small(n);
+            d.key.id = format!("{n:04}{}", "k".repeat(996));
+            Mutation::Put {
+                document: d,
+                guard: Guard::Any,
+            }
+        })
+        .collect::<Vec<_>>();
+    let before = db.stats().unwrap();
+    assert!(matches!(db.commit(long), Err(Error::Invalid(_))));
+    let after = db.stats().unwrap();
+    assert_eq!(
+        (after.documents, after.sequence, after.log_bytes),
+        (before.documents, before.sequence, before.log_bytes)
+    );
+}

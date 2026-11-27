@@ -90,8 +90,9 @@ frame and memory admission limits. **Each encoded document is at most
 32 MiB** (`MAX_DOCUMENT_BYTES`, about 15,000 pages of Turkish text); a larger
 one is `Invalid` with its key and size in the message, and nothing of the
 commit is written. The WAL frame limit is 64 MiB per commit, so at most two
-near-limit documents fit in one. Key and index-builder allowances can reject
-a batch before that frame limit. These constraints should be handled as input
+near-limit documents fit in one. Key strings are limited to 1 MiB per commit
+and the estimated index-builder memory to 4 MiB (24 MiB with large
+documents); either can reject a batch before the frame limit. These constraints should be handled as input
 errors. See [Limits](ENGINE.md#limits).
 
 `commit_chunked` is an explicitly non-atomic helper. It targets at most 32

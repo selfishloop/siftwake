@@ -40,9 +40,11 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// Version of the linked storage and search engine.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Explicit, reversible cache conversion. Native bounded writers use
-/// BinarySourceReferences by default; readable older caches remain supported.
-/// Repacking never changes the authoritative FDBLOG04/ready files.
+/// Index cache layouts for
+/// [`crate::diag::DiagnosticMaintenance::repack_index_cache`], a test tool
+/// that produces the layouts older databases hold. Writers use
+/// `BinarySourceReferences`; every layout stays readable. Repacking never
+/// changes the authoritative FDBLOG04/ready files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IndexCacheLayout {
     JsonPayloadCopy,

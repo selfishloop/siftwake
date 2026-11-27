@@ -4,6 +4,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 
 /// One encoded entry: a document up to `MAX_DOCUMENT_BYTES` and its header.
 const INPUT_ENTRY_LIMIT: usize = crate::MAX_DOCUMENT_BYTES + 64;
+/// Key string bytes of one commit.
 const KEY_ALLOWANCE: usize = 1024 * 1024;
 /// Estimated index-builder bytes ordinary documents of one commit share.
 const INDEX_ALLOWANCE: usize = 4 * 1024 * 1024;
@@ -74,9 +75,10 @@ impl Stage {
                 format::MAX_FRAME / (1024 * 1024)
             )));
         }
-        // Key strings and a conservative map-node allowance. This is admission,
-        // not an allocator/RSS measurement; caller-created input is outside it.
-        let cost = key.scope.len() + key.collection.len() + key.id.len() + 512;
+        // Key string bytes of one commit. The per-row map cost is bounded by
+        // the 10,000-mutation limit, not by this allowance. Admission, not an
+        // allocator/RSS measurement; caller-created input is outside it.
+        let cost = key.scope.len() + key.collection.len() + key.id.len();
         if self.key_bytes + cost > KEY_ALLOWANCE {
             return Err(Error::Invalid("streamed transaction key allowance".into()));
         }

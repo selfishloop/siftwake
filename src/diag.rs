@@ -140,6 +140,8 @@ pub trait DiagnosticMaintenance {
     fn prepare_word_indexes(&mut self) -> Result<crate::WordIndexReport>;
     fn prepare_open_checks(&self) -> Result<()>;
     fn prepare_record_reads(&self) -> Result<()>;
+    /// Test tool: rewrite the index caches in an older layout, as older
+    /// databases hold them, so their read paths can be tested.
     fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()>
     where
         Self: Sized;
