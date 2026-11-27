@@ -141,7 +141,7 @@ impl Database {
 
     /// The run lacks a derived cache that `wanted` asks for.
     fn missing(&self, run: &Run, wanted: &Wanted) -> bool {
-        if run.source.kind != Kind::Run || run.deferred.is_some() {
+        if run.source.kind != Kind::Run {
             return false;
         }
         {

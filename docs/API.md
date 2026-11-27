@@ -22,7 +22,6 @@ let db = Database::open_with_options("data/db", Options {
 | --- | --- | --- |
 | `Sealed` (default) | source length and manifest identity, index header/footer, seal | index blocks, term pages, document checksum and identity |
 | `Strict` | full source CRC/native check, full index CRC, directory and record metadata | document checksum and identity |
-| `Deferred` | indexes and the active WAL | immutable sources before their first use |
 
 `Sealed` uses a per-run seal written by an earlier verified open. A missing,
 stale or damaged seal makes that run open strictly and writes a new seal.
@@ -37,7 +36,6 @@ Other open-time settings:
 | `Options` field | Default | Meaning |
 | --- | --- | --- |
 | `sorted_fields` | `["mtime"]` | Fields `Sort::Field` may use; see [Sorted fields](#sorted-fields) |
-| `record_reads` | `false` | Checked source-record reads through address maps; needs `Check::Deferred` |
 | `derived_indexes` | `true` | Maintenance builds word dictionaries and order caches for new runs |
 | `revision_reclamation` | `true` | Automatic stale-revision reclamation |
 | `streamed_wal_layer` | `false` | Opt-in small synced-WAL commits |

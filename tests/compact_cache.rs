@@ -55,7 +55,6 @@ impl Temp {
     }
     fn verify(&self) {
         let db = Database::open(&self.0).unwrap();
-        assert_eq!(db.pending_source_checks().unwrap(), 0);
         let a = db.get(&Key::new("shared", "texts", "a")).unwrap().unwrap();
         assert_eq!(a.document.text, "İSTANBUL 🦀 quixote");
         assert_eq!(a.document.fields["nested"][2], serde_json::json!(u64::MAX));
@@ -196,29 +195,16 @@ fn native_layout_roundtrip_query_get_maintenance_and_source_bytes() {
             .repack_index_cache(layout)
             .unwrap();
         t.verify();
-        // SEG05 also exercises the resident metadata fallback used by these
-        // opt-in APIs; strict open above uses the independently checked pages.
-        for record_reads in [false, true] {
-            let db = if record_reads {
-                Database::open_with_options(
-                    &t.0,
-                    siftwake::Options {
-                        check: siftwake::Check::Deferred,
-                        record_reads: true,
-                        ..siftwake::Options::default()
-                    },
-                )
-                .unwrap()
-            } else {
-                Database::open_with_options(
-                    &t.0,
-                    siftwake::Options {
-                        check: siftwake::Check::Deferred,
-                        ..siftwake::Options::default()
-                    },
-                )
-                .unwrap()
-            };
+        // Both open checks read every repacked layout.
+        for check in [siftwake::Check::Sealed, siftwake::Check::Strict] {
+            let db = Database::open_with_options(
+                &t.0,
+                siftwake::Options {
+                    check,
+                    ..siftwake::Options::default()
+                },
+            )
+            .unwrap();
             assert_eq!(
                 db.get(&Key::new("shared", "texts", "a"))
                     .unwrap()
@@ -231,7 +217,6 @@ fn native_layout_roundtrip_query_get_maintenance_and_source_bytes() {
             q.collection = Some("texts".into());
             q.text = "quixote".into();
             assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
-            assert_eq!(db.pending_source_checks().unwrap(), 0);
         }
         assert_eq!(source_files(&t), source);
     }

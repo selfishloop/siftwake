@@ -1385,18 +1385,14 @@ impl DiskIndex {
         Self::open_with_mode(path, binding, true)
     }
     pub(crate) fn open_existing(path: &Path, binding: Option<(u64, u32)>) -> Result<Self> {
-        Self::open_checked(path, binding, false, true, true)
+        Self::open_checked(path, binding, true, true)
     }
     fn open_with_mode(path: &Path, binding: Option<(u64, u32)>, streamed: bool) -> Result<Self> {
-        Self::open_checked(path, binding, false, false, streamed)
-    }
-    pub(crate) fn open_deferred(path: &Path, binding: Option<(u64, u32)>) -> Result<Self> {
-        Self::open_checked(path, binding, true, false, false)
+        Self::open_checked(path, binding, false, streamed)
     }
     fn open_checked(
         path: &Path,
         binding: Option<(u64, u32)>,
-        blocks: bool,
         cache_only: bool,
         streamed: bool,
     ) -> Result<Self> {
@@ -1448,17 +1444,8 @@ impl DiskIndex {
         }
         let expected = u32::from_le_bytes(footer[24..28].try_into().unwrap());
         let source_references = compact_directory && compact::flags(&file, offset)?;
-        let verification = if blocks {
-            block_check::Checks::load(path, size - FOOTER_SIZE, expected).ok()
-        } else {
-            None
-        };
-        if let Some(checks) = &verification {
-            checks.verify(&file, 0, HEADER_SIZE as usize)?;
-            checks.verify(&file, offset, len as usize)?;
-        } else {
-            checksum::check(&mut file, size - FOOTER_SIZE, expected)?;
-        }
+        checksum::check(&mut file, size - FOOTER_SIZE, expected)?;
+        let verification: Option<block_check::Checks> = None;
         if streamed {
             let prepare = if cache_only {
                 paged::prepare_existing
@@ -1627,15 +1614,6 @@ impl DiskIndex {
     pub(crate) fn payload_binding(&self, id: u32) -> Result<(u32, u32, u64, bool)> {
         let row = self.metadata(id)?;
         Ok((row.len, row.checksum, row.version, row.deleted))
-    }
-    pub(crate) fn checksum_binding(&self) -> Result<u32> {
-        let size = self.file.metadata()?.len();
-        let mut footer = [0; FOOTER_SIZE as usize];
-        read_at(&self.file, size - FOOTER_SIZE, &mut footer)?;
-        if crc(&footer[..28]) != u32::from_le_bytes(footer[28..].try_into().unwrap()) {
-            return Err(Error::Corrupt("invalid segment footer".into()));
-        }
-        Ok(u32::from_le_bytes(footer[24..28].try_into().unwrap()))
     }
     fn record(&self, id: u32) -> Result<Record> {
         if let Some(paged) = &self.paged {

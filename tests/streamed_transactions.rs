@@ -131,17 +131,7 @@ fn covered_grams_preserve_unicode_mixed_terms_visibility_and_numbered_pages() {
     expected[0].version = 3;
     check(&db, &expected);
     drop(db);
-    check(
-        &Database::open_with_options(
-            &temp.0,
-            siftwake::Options {
-                check: siftwake::Check::Deferred,
-                ..siftwake::Options::default()
-            },
-        )
-        .unwrap(),
-        &expected,
-    );
+    check(&Database::open(&temp.0).unwrap(), &expected);
 }
 
 #[test]
@@ -248,22 +238,11 @@ fn short_coverage_and_isolated_short_fallback_match_independent_oracle() {
     rows.remove(0);
     check(&db, &rows);
     drop(db);
-    check(
-        &Database::open_with_options(
-            &temp.0,
-            siftwake::Options {
-                check: siftwake::Check::Deferred,
-                record_reads: true,
-                ..siftwake::Options::default()
-            },
-        )
-        .unwrap(),
-        &rows,
-    );
+    check(&Database::open(&temp.0).unwrap(), &rows);
 }
 
 #[test]
-fn covered_query_never_accepts_corrupt_source_with_valid_index_and_address_caches() {
+fn covered_query_never_accepts_corrupt_source_with_valid_index_cache() {
     use std::io::{Read, Seek, SeekFrom, Write};
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
@@ -275,7 +254,6 @@ fn covered_query_never_accepts_corrupt_source_with_valid_index_and_address_cache
     })])
     .unwrap();
     db.flush().unwrap();
-    db.prepare_record_reads().unwrap();
     drop(db);
     let mut sources: Vec<_> = std::fs::read_dir(&temp.0)
         .unwrap()
@@ -314,25 +292,14 @@ fn covered_query_never_accepts_corrupt_source_with_valid_index_and_address_cache
     query.text = "the man".into();
     assert!(Database::open(&temp.0).is_err());
     // Each reader owns the DB lock in turn; a lock error is not corruption proof.
-    for record_reads in [false, true] {
-        let opened = if record_reads {
-            Database::open_with_options(
-                &temp.0,
-                siftwake::Options {
-                    check: siftwake::Check::Deferred,
-                    record_reads: true,
-                    ..siftwake::Options::default()
-                },
-            )
-        } else {
-            Database::open_with_options(
-                &temp.0,
-                siftwake::Options {
-                    check: siftwake::Check::Deferred,
-                    ..siftwake::Options::default()
-                },
-            )
-        };
+    for check in [siftwake::Check::Sealed, siftwake::Check::Strict] {
+        let opened = Database::open_with_options(
+            &temp.0,
+            siftwake::Options {
+                check,
+                ..siftwake::Options::default()
+            },
+        );
         match opened {
             Ok(db) => {
                 for text in ["the man", "he"] {

@@ -23,7 +23,6 @@ mod payload;
 mod query;
 mod reclaim;
 mod segment;
-mod source_records;
 mod spill;
 mod wal_delta;
 pub mod write_budget;
@@ -170,10 +169,6 @@ pub struct Options {
     pub sorted_fields: Vec<String>,
     /// How much `open` checks before it returns; see [`Check`].
     pub check: Check,
-    /// Checked source-record reads through REF01 address maps. Search,
-    /// negative lookups and writes keep complete source verification;
-    /// missing or stale maps fall back. Needs `Check::Deferred`.
-    pub record_reads: bool,
     /// Maintenance builds the derived caches (word dictionary, order caches)
     /// of new runs in the background. Default `true`.
     pub derived_indexes: bool,
@@ -196,10 +191,6 @@ pub enum Check {
     /// Full source CRC/native check, full index CRC, directory and MET04
     /// comparison for every run before `open` returns.
     Strict,
-    /// Indexes and the active WAL are checked at open; immutable sources
-    /// before their first use. A successful open does not mean a full
-    /// integrity check has completed.
-    Deferred,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -215,7 +206,6 @@ impl Options {
             max_delta_bytes,
             sorted_fields: vec!["mtime".into()],
             check: Check::default(),
-            record_reads: false,
             derived_indexes: true,
             revision_reclamation: true,
             streamed_wal_layer: false,

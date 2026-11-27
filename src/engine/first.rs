@@ -362,11 +362,6 @@ impl Database {
     fn first_ready(&self, token: Option<&CancelToken>) -> Result<()> {
         crate::cancel::check(token)?;
         self.healthy()?;
-        if token.is_some() && self.pending_source_checks()? != 0 {
-            return Err(Error::Invalid(
-                "cancellable search requires already verified sources".into(),
-            ));
-        }
         self.ensure_sources()?;
         crate::cancel::check(token)
     }

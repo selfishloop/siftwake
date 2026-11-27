@@ -139,7 +139,6 @@ pub trait DiagnosticMaintenance {
     /// Write missing word dictionaries now; used after the next open.
     fn prepare_word_indexes(&mut self) -> Result<crate::WordIndexReport>;
     fn prepare_open_checks(&self) -> Result<()>;
-    fn prepare_record_reads(&self) -> Result<()>;
     /// Test tool: rewrite the index caches in an older layout, as older
     /// databases hold them, so their read paths can be tested.
     fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()>
@@ -177,9 +176,6 @@ impl DiagnosticMaintenance for Database {
     fn prepare_open_checks(&self) -> Result<()> {
         Database::prepare_open_checks(self)
     }
-    fn prepare_record_reads(&self) -> Result<()> {
-        Database::prepare_record_reads(self)
-    }
     fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()> {
         Database::repack_index_cache(self, layout)
     }
@@ -216,7 +212,6 @@ impl DiagnosticSettings for Database {
 pub trait DiagnosticInfo {
     fn segment_liveness(&self) -> Result<Vec<crate::SegmentLiveness>>;
     fn index_memory_layout(&self) -> Result<Vec<crate::IndexMemoryLayout>>;
-    fn pending_source_checks(&self) -> Result<usize>;
     /// Cheap publication counters (the C ABI stats).
     fn content_stats(&self) -> Result<crate::ContentStats>;
     /// Publication counters with logical disk totals (scans the folder).
@@ -232,9 +227,6 @@ impl DiagnosticInfo for Database {
     }
     fn index_memory_layout(&self) -> Result<Vec<crate::IndexMemoryLayout>> {
         Database::index_memory_layout(self)
-    }
-    fn pending_source_checks(&self) -> Result<usize> {
-        Database::pending_source_checks(self)
     }
     fn content_stats(&self) -> Result<crate::ContentStats> {
         Database::content_stats(self)

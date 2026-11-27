@@ -50,8 +50,6 @@ fn own_delta_key(key: &DeltaKey) -> Key {
 struct Run {
     source: Source,
     index: Arc<DiskIndex>,
-    deferred: Option<Arc<std::sync::Mutex<bool>>>,
-    source_records: Option<Arc<crate::source_records::Records>>,
 }
 
 fn load_runs_parallel<T: Send>(
@@ -440,8 +438,6 @@ fn sealed_run(dir: &Path, source: &Source, seal_path: &Path) -> Result<Option<Ru
     Ok(Some(Run {
         source: source.clone(),
         index: Arc::new(index),
-        deferred: None,
-        source_records: None,
     }))
 }
 
@@ -590,8 +586,6 @@ fn open_source_with(
     Ok(Run {
         source,
         index: Arc::new(index),
-        deferred: None,
-        source_records: None,
     })
 }
 
@@ -771,88 +765,6 @@ impl Database {
     }
 }
 
-fn verify_deferred_source(dir: &Path, source: &Source) -> Result<()> {
-    let mut file = File::open(source.path(dir, "fdb"))?;
-    if file.metadata()?.len() != source.end {
-        return Err(Error::Corrupt("immutable source length mismatch".into()));
-    }
-    let mut count = 0usize;
-    let mut check_change = |seq: u64, change: Change| -> Result<()> {
-        count = count
-            .checked_add(1)
-            .ok_or_else(|| Error::Corrupt("source record count overflow".into()))?;
-        match change {
-            Change::Put { stored } => {
-                validate_doc(&stored.document).map_err(|e| Error::Corrupt(e.to_string()))?;
-                if stored.version == 0 || stored.version > seq {
-                    return Err(Error::Corrupt("invalid checkpoint version".into()));
-                }
-            }
-            Change::Delete { key } => {
-                validate_key(&key).map_err(|e| Error::Corrupt(e.to_string()))?
-            }
-        }
-        Ok(())
-    };
-    let sequence = {
-        if format::prefix_crc(&mut file, source.end)? != source.checksum {
-            return Err(Error::Corrupt("source checkpoint checksum mismatch".into()));
-        }
-        format::replay_prefix_changes(&mut file, source.end, |seq, change| {
-            if let Some(change) = change {
-                check_change(seq, change)?;
-            }
-            Ok(())
-        })?
-    };
-    if count != source.keys || sequence != source.sequence {
-        return Err(Error::Corrupt("manifest/source identity mismatch".into()));
-    }
-    Ok(())
-}
-
-// Existing cache CRC/grammar is checked eagerly. Authoritative source validation
-// is deferred only for current immutable runs; unsupported/missing cache falls back.
-fn open_source_deferred(dir: &Path, source: Source) -> Result<Run> {
-    if source.kind != Kind::Run {
-        return open_source(dir, source, false);
-    }
-    let file = crate::segment::SourceLease::open(&source.path(dir, "fdb"), true)?;
-    if file.metadata()?.len() != source.end {
-        return Err(Error::Corrupt("immutable source length mismatch".into()));
-    }
-    let mut magic = [0; 8];
-    crate::segment::read_at(&file, 0, &mut magic)?;
-    if &magic != format::MAGIC_V4 {
-        return open_source(dir, source, false);
-    }
-    let index = match DiskIndex::open_deferred(
-        &source.path(dir, "idx"),
-        Some((source.end, source.checksum)),
-    ) {
-        Ok(index) => index,
-        Err(Error::Corrupt(_)) => return open_source(dir, source, false),
-        Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-            return open_source(dir, source, false);
-        }
-        Err(e) => return Err(e),
-    };
-    if index.len() != source.keys || index.sequence != source.sequence {
-        return Err(Error::Corrupt("manifest/index identity mismatch".into()));
-    }
-    let index = {
-        let mut index = index;
-        index.bind_text_source(source.path(dir, "fdb"), file)?;
-        index
-    };
-    Ok(Run {
-        source,
-        index: Arc::new(index),
-        deferred: Some(Arc::new(std::sync::Mutex::new(false))),
-        source_records: None,
-    })
-}
-
 fn reused_builder(dir: &Path, source: &Source) -> Result<Builder> {
     let mut file = File::open(source.path(dir, "fdb"))?;
     let (builder, found) = Builder::from_native(
@@ -999,25 +911,10 @@ impl Database {
     }
     /// Open with `options`; see [`Options`] and [`crate::Check`].
     pub fn open_with_options(dir: impl AsRef<Path>, options: Options) -> Result<Self> {
-        use crate::Check;
-        if options.record_reads && options.check != Check::Deferred {
-            return Err(Error::Invalid("record_reads needs Check::Deferred".into()));
-        }
-        let (deferred, sealed) = match options.check {
-            Check::Strict => (false, false),
-            Check::Deferred => (true, false),
-            Check::Sealed => (false, true),
-        };
-        let record_reads = options.record_reads;
-        Self::open_policy(dir, options, deferred, record_reads, sealed)
+        let sealed = options.check == crate::Check::Sealed;
+        Self::open_policy(dir, options, sealed)
     }
-    fn open_policy(
-        dir: impl AsRef<Path>,
-        mut options: Options,
-        deferred: bool,
-        record_reads: bool,
-        sealed: bool,
-    ) -> Result<Self> {
+    fn open_policy(dir: impl AsRef<Path>, mut options: Options, sealed: bool) -> Result<Self> {
         if options.max_delta_keys == 0 || options.max_delta_bytes == 0 {
             return Err(Error::Invalid("delta watermarks must be positive".into()));
         }
@@ -1086,27 +983,13 @@ impl Database {
                 (vec![run], active, true)
             }
             Publication::Current(m) => {
-                let load = |s: Source| {
-                    if deferred {
-                        let mut run = open_source_deferred(&dir, s)?;
-                        if record_reads && run.deferred.is_some() {
-                            run.source_records =
-                                crate::source_records::Records::load(&dir, &run.source, &run.index)
-                                    .ok()
-                                    .map(Arc::new);
-                        }
-                        Ok(run)
-                    } else {
-                        if sealed {
-                            return open_source_sealed(&dir, s);
-                        }
-                        open_source_policy(&dir, s, false, true)
-                    }
-                };
-                let runs = if !deferred && !sealed {
-                    load_strict_runs(&dir, m.runs)?
+                let runs = if sealed {
+                    m.runs
+                        .into_iter()
+                        .map(|s| open_source_sealed(&dir, s))
+                        .collect::<Result<Vec<_>>>()?
                 } else {
-                    m.runs.into_iter().map(load).collect::<Result<Vec<_>>>()?
+                    load_strict_runs(&dir, m.runs)?
                 };
                 (runs, m.active, false)
             }
@@ -1205,9 +1088,7 @@ impl Database {
             sorted_fields,
             large_documents,
         };
-        if !deferred {
-            crate::reclaim::collect_open_temporaries(&db.dir)?;
-        }
+        crate::reclaim::collect_open_temporaries(&db.dir)?;
         // Recovery can flush a full delta and spawn a new merge worker. Scratch
         // scavenging must finish BEFORE that worker can create live build files.
         if db.needs_flush() {
@@ -1215,21 +1096,12 @@ impl Database {
         }
         // A sealed open has not verified every source, so it removes no old
         // generation; the next publication or a strict open reclaims them.
-        if !deferred && !sealed {
+        if !sealed {
             db.try_reclaim();
         }
         Ok(db)
     }
     fn ensure_run(&self, run: &Run) -> Result<()> {
-        if let Some(state) = &run.deferred {
-            let mut checked = state
-                .lock()
-                .map_err(|_| Error::Corrupt("source verification mutex poisoned".into()))?;
-            if !*checked {
-                verify_deferred_source(&self.dir, &run.source)?;
-                *checked = true;
-            }
-        }
         run.index.authorize_text_covering();
         Ok(())
     }
@@ -1246,14 +1118,6 @@ impl Database {
         for run in &self.runs {
             run.index
                 .prepare_open_checks(&run.source.path(&self.dir, "idx"))?;
-        }
-        Ok(())
-    }
-    /// Explicitly prepare REF01 address maps and VFY01 source block checks.
-    pub(crate) fn prepare_record_reads(&self) -> Result<()> {
-        self.check_integrity()?;
-        for run in &self.runs {
-            crate::source_records::Records::prepare(&self.dir, &run.source, &run.index)?;
         }
         Ok(())
     }
@@ -1277,21 +1141,6 @@ impl Database {
                 .repack(&run.source.path(&self.dir, "idx"), layout)?;
         }
         Ok(())
-    }
-    /// Number of immutable sources still awaiting their first full verification.
-    /// Stats/count are provisional until these sources have been verified.
-    pub(crate) fn pending_source_checks(&self) -> Result<usize> {
-        self.healthy()?;
-        let mut count = 0;
-        for run in &self.runs {
-            if let Some(state) = &run.deferred {
-                count +=
-                    usize::from(!*state.lock().map_err(|_| {
-                        Error::Corrupt("source verification mutex poisoned".into())
-                    })?);
-            }
-        }
-        Ok(count)
     }
     /// Explicit full integrity pass, including sources verified earlier this session.
     /// Corrupt/missing derived indexes may be rebuilt; source bytes are never repaired.
@@ -1317,12 +1166,6 @@ impl Database {
                 {
                     let _ = verified.index.write_seal(&path);
                 }
-            }
-            if let Some(state) = &run.deferred {
-                *state
-                    .lock()
-                    .map_err(|_| Error::Corrupt("source verification mutex poisoned".into()))? =
-                    true;
             }
         }
         let mut log = self.log.try_clone()?;
@@ -1388,14 +1231,6 @@ impl Database {
             return Ok(None);
         }
         for run in self.runs.iter().rev() {
-            if let Some(records) = &run.source_records
-                && let Some(slot) = run.index.find(key)?
-            {
-                let (_, _, version, deleted) = run.index.payload_binding(slot)?;
-                if !deleted {
-                    return records.read(slot, key, version).map(Some);
-                }
-            }
             self.ensure_run(run)?;
             if run.index.contains_key(key)? {
                 return run.index.get(key);

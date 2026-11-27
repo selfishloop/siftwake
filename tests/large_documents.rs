@@ -217,7 +217,7 @@ fn large_documents_match_a_model_through_merge_and_every_open() {
     drop(snapshot);
     drop(reader);
     drop(db);
-    for check_mode in [Check::Sealed, Check::Strict, Check::Deferred] {
+    for check_mode in [Check::Sealed, Check::Strict] {
         let db = Database::open_with_options(
             &t.0,
             Options {

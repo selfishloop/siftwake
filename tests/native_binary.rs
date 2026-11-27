@@ -188,19 +188,6 @@ fn intact_binary_cache_never_hides_cut_or_corrupt_published_source() {
     changed[28..32].copy_from_slice(&header_crc.to_le_bytes());
     assert_ne!(ieee_crc(&changed), ieee_crc(&bytes));
     fs::write(&path, changed).unwrap();
-    {
-        let deferred = Database::open_with_options(
-            &temp.0,
-            siftwake::Options {
-                check: siftwake::Check::Deferred,
-                ..siftwake::Options::default()
-            },
-        )
-        .unwrap();
-        assert!(
-            matches!(deferred.get(&Key::new("shared", "texts", "a")), Err(Error::Corrupt(message)) if message == "source checkpoint checksum mismatch")
-        );
-    }
     assert!(
         matches!(Database::open(&temp.0), Err(Error::Corrupt(message)) if message == "source checkpoint checksum mismatch")
     );
@@ -219,135 +206,10 @@ fn intact_binary_cache_never_hides_cut_or_corrupt_published_source() {
 }
 
 #[test]
-fn deferred_open_checks_source_before_reads_searches_and_writes() {
-    let temp = Temp::new();
-    let mut db = Database::open(&temp.0).unwrap();
-    let expected = document("a");
-    db.commit(vec![put(expected.clone())]).unwrap();
-    db.compact().unwrap();
-    drop(db);
-    let source = immutable_source(&temp.0);
-    let original = fs::read(&source).unwrap();
-    let cache = fs::read(source.with_extension("idx")).unwrap();
-    let mut q = Query::new("shared");
-    q.text = "missing".into();
-    let mut changed = original.clone();
-    let position = changed
-        .windows(5)
-        .position(|part| part == b"bilan")
-        .unwrap();
-    changed[position] ^= 1;
-    fs::write(&source, &changed).unwrap();
-    let mut db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(db.pending_source_checks().unwrap(), 1);
-    assert!(matches!(db.get(&expected.key), Err(Error::Corrupt(_))));
-    assert!(matches!(
-        db.get(&Key::new("shared", "texts", "missing")),
-        Err(Error::Corrupt(_))
-    ));
-    assert!(matches!(
-        db.search(&exact_count(&q)),
-        Err(Error::Corrupt(_))
-    ));
-    assert!(matches!(db.check_integrity(), Err(Error::Corrupt(_))));
-    let snapshot: BTreeMap<_, _> = fs::read_dir(&temp.0)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|path| path.file_name().is_some_and(|name| name != "LOCK"))
-        .map(|path| (path.clone(), fs::read(path).unwrap()))
-        .collect();
-    assert!(matches!(
-        db.commit(vec![put(document("b"))]),
-        Err(Error::Corrupt(_))
-    ));
-    assert!(matches!(db.flush(), Err(Error::Corrupt(_))));
-    assert!(matches!(db.start_compaction(), Err(Error::Corrupt(_))));
-    for (path, bytes) in snapshot {
-        assert_eq!(fs::read(path).unwrap(), bytes);
-    }
-    assert_eq!(db.pending_source_checks().unwrap(), 1);
-    drop(db);
-    assert_eq!(fs::read(source.with_extension("idx")).unwrap(), cache);
-
-    fs::write(&source, &original).unwrap();
-    let db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(db.get(&expected.key).unwrap().unwrap().document, expected);
-    assert_eq!(db.pending_source_checks().unwrap(), 0);
-    // Explicit full checks revisit previously verified sources.
-    #[cfg(windows)]
-    let db = {
-        assert!(fs::write(&source, &changed).is_err());
-        db.check_integrity().unwrap();
-        drop(db);
-        fs::write(&source, &changed).unwrap();
-        Database::open_with_options(
-            &temp.0,
-            siftwake::Options {
-                check: siftwake::Check::Deferred,
-                ..siftwake::Options::default()
-            },
-        )
-        .unwrap()
-    };
-    #[cfg(not(windows))]
-    fs::write(&source, &changed).unwrap();
-    assert!(matches!(db.check_integrity(), Err(Error::Corrupt(_))));
-    drop(db);
-    fs::write(&source, &original).unwrap();
-    fs::remove_file(source.with_extension("idx")).unwrap();
-    let db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(db.pending_source_checks().unwrap(), 0);
-    db.check_integrity().unwrap();
-    assert!(source.with_extension("idx").exists());
-    assert_eq!(fs::read(&source).unwrap(), original);
-    drop(db);
-    let mut db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
-    db.commit(vec![put(document("b"))]).unwrap();
-    db.check_integrity().unwrap();
-    db.flush().unwrap();
-    db.check_integrity().unwrap();
-}
-
-#[test]
 fn explicit_log_check_rejects_partial_tail_without_repairing_it() {
     use std::io::Write;
     let temp = Temp::new();
-    let db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
+    let db = Database::open(&temp.0).unwrap();
     db.check_integrity().unwrap();
     let active = fs::read_dir(&temp.0)
         .unwrap()
@@ -384,28 +246,14 @@ fn block_cache_is_optional_and_does_not_hide_bad_sources_or_change_seg04() {
     assert_eq!(fs::read(&idx).unwrap(), before_index);
     for bytes in [&cache[..7], &cache[..cache.len() - 1], cache.as_slice()] {
         fs::write(source.with_extension("vfy"), bytes).unwrap();
-        let db = Database::open_with_options(
-            &temp.0,
-            siftwake::Options {
-                check: siftwake::Check::Deferred,
-                ..siftwake::Options::default()
-            },
-        )
-        .unwrap();
+        let db = Database::open(&temp.0).unwrap();
         assert_eq!(db.get(&expected.key).unwrap().unwrap().document, expected);
     }
     let mut corrupt = before_source.clone();
     let n = corrupt.windows(5).position(|w| w == b"bilan").unwrap();
     corrupt[n] ^= 1;
     fs::write(&source, &corrupt).unwrap();
-    let db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
+    let db = Database::open(&temp.0).unwrap();
     assert!(matches!(db.get(&expected.key), Err(Error::Corrupt(_))));
     drop(db);
     fs::write(&source, &before_source).unwrap();
@@ -414,21 +262,14 @@ fn block_cache_is_optional_and_does_not_hide_bad_sources_or_change_seg04() {
     assert_eq!(db.get(&expected.key).unwrap().unwrap().document, expected);
     drop(db);
     fs::remove_file(source.with_extension("vfy")).unwrap();
-    let db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
+    let db = Database::open(&temp.0).unwrap();
     assert_eq!(db.get(&expected.key).unwrap().unwrap().document, expected);
     assert_eq!(fs::read(&source).unwrap(), before_source);
     assert_eq!(fs::read(&idx).unwrap(), before_index);
 }
 
 #[test]
-fn deferred_index_rejects_an_unopened_payload_block_before_returning_document() {
+fn sealed_index_rejects_an_unopened_payload_block_before_returning_document() {
     let temp = Temp::new();
     let mut expected = document("large");
     expected.text = "x".repeat(700 * 1024);
@@ -450,15 +291,7 @@ fn deferred_index_rejects_an_unopened_payload_block_before_returning_document() 
     let mut bytes = fs::read(&idx).unwrap();
     bytes[300 * 1024] ^= 1;
     fs::write(&idx, bytes).unwrap();
-    let db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(db.pending_source_checks().unwrap(), 1);
+    let db = Database::open(&temp.0).unwrap();
     assert!(
         matches!(db.get(&expected.key), Err(Error::Corrupt(message)) if message == "index block checksum mismatch")
     );
@@ -474,194 +307,6 @@ fn deferred_index_rejects_an_unopened_payload_block_before_returning_document() 
     .unwrap();
     assert_eq!(db.get(&expected.key).unwrap().unwrap().document, expected);
     assert_eq!(fs::read(&source).unwrap(), source_bytes);
-}
-
-#[test]
-fn source_record_addresses_check_actual_source_and_fall_back_for_bad_caches() {
-    let temp = Temp::new();
-    let mut large = document("z");
-    large.text = "x".repeat(700 * 1024);
-    let first = document("a");
-    let mut db = Database::open(&temp.0).unwrap();
-    db.commit(vec![put(first.clone()), put(large.clone())])
-        .unwrap();
-    db.compact().unwrap();
-    db.prepare_open_checks().unwrap();
-    db.prepare_record_reads().unwrap();
-    drop(db);
-    let source = immutable_source(&temp.0);
-    let original = fs::read(&source).unwrap();
-    let idx = fs::read(source.with_extension("idx")).unwrap();
-    let map = fs::read(source.with_extension("rmp")).unwrap();
-    let checks = fs::read(source.with_extension("svfy")).unwrap();
-    assert_eq!(&map[..8], b"FDBREF01");
-    let db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            record_reads: true,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(db.pending_source_checks().unwrap(), 1);
-    assert_eq!(db.get(&first.key).unwrap().unwrap().document, first);
-    assert_eq!(db.pending_source_checks().unwrap(), 1);
-    assert_eq!(db.get(&large.key).unwrap().unwrap().document, large);
-    db.check_integrity().unwrap();
-    drop(db);
-    let mut corrupt = original.clone();
-    corrupt[300 * 1024] ^= 1;
-    fs::write(&source, &corrupt).unwrap();
-    let mut db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            record_reads: true,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
-    // An untouched unrelated block is not claimed verified by a successful read.
-    assert_eq!(db.get(&first.key).unwrap().unwrap().document, first);
-    assert_eq!(db.pending_source_checks().unwrap(), 1);
-    assert!(matches!(db.get(&large.key), Err(Error::Corrupt(_))));
-    assert!(matches!(
-        db.get(&Key::new("shared", "texts", "absent")),
-        Err(Error::Corrupt(_))
-    ));
-    let mut q = Query::new("shared");
-    q.text = "notfound".into();
-    assert!(matches!(
-        db.search(&exact_count(&q)),
-        Err(Error::Corrupt(_))
-    ));
-    assert!(matches!(
-        db.commit(vec![put(document("b"))]),
-        Err(Error::Corrupt(_))
-    ));
-    drop(db);
-    fs::write(&source, &original).unwrap();
-    // Cache framing, CRC and source/index identity are all checked before use.
-    for extension in ["rmp", "svfy"] {
-        let full = if extension == "rmp" { &map } else { &checks };
-        for cut in 0..full.len() {
-            fs::write(source.with_extension(extension), &full[..cut]).unwrap();
-            let db = Database::open_with_options(
-                &temp.0,
-                siftwake::Options {
-                    check: siftwake::Check::Deferred,
-                    record_reads: true,
-                    ..siftwake::Options::default()
-                },
-            )
-            .unwrap();
-            assert_eq!(db.get(&first.key).unwrap().unwrap().document, first);
-            assert_eq!(db.pending_source_checks().unwrap(), 0);
-        }
-        for position in 0..full.len() {
-            let mut changed = full.clone();
-            changed[position] ^= 1;
-            fs::write(source.with_extension(extension), changed).unwrap();
-            let db = Database::open_with_options(
-                &temp.0,
-                siftwake::Options {
-                    check: siftwake::Check::Deferred,
-                    record_reads: true,
-                    ..siftwake::Options::default()
-                },
-            )
-            .unwrap();
-            assert_eq!(db.get(&first.key).unwrap().unwrap().document, first);
-            assert_eq!(db.pending_source_checks().unwrap(), 0);
-        }
-        fs::write(source.with_extension(extension), full).unwrap();
-    }
-    // A CRC-valid but wrong byte address must not return index-cached payload.
-    let mut wrong = map.clone();
-    let offset = u64::from_le_bytes(wrong[36..44].try_into().unwrap());
-    wrong[36..44].copy_from_slice(&(offset + 1).to_le_bytes());
-    let end = wrong.len() - 4;
-    let mut state = !0u32;
-    for byte in &wrong[..end] {
-        state ^= *byte as u32;
-        for _ in 0..8 {
-            state = (state >> 1) ^ (0xedb88320 & 0u32.wrapping_sub(state & 1));
-        }
-    }
-    wrong[end..].copy_from_slice(&(!state).to_le_bytes());
-    fs::write(source.with_extension("rmp"), wrong).unwrap();
-    let db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            record_reads: true,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
-    assert!(matches!(db.get(&first.key), Err(Error::Corrupt(_))));
-    drop(db);
-    fs::remove_file(source.with_extension("rmp")).unwrap();
-    let db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            record_reads: true,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(db.get(&first.key).unwrap().unwrap().document, first);
-    drop(db);
-    let db = Database::open(&temp.0).unwrap();
-    assert_eq!(db.get(&large.key).unwrap().unwrap().document, large);
-    assert_eq!(fs::read(&source).unwrap(), original);
-    assert_eq!(fs::read(source.with_extension("idx")).unwrap(), idx);
-}
-
-#[test]
-fn source_record_maps_preserve_newer_versions_and_tombstones() {
-    let temp = Temp::new();
-    let a = document("a");
-    let b = document("b");
-    let c = document("c");
-    let mut db = Database::open(&temp.0).unwrap();
-    db.commit(vec![put(a.clone()), put(b.clone()), put(c.clone())])
-        .unwrap();
-    db.flush().unwrap();
-    let mut updated = a.clone();
-    updated.text = "updated source".into();
-    db.commit(vec![
-        put(updated.clone()),
-        Mutation::Delete {
-            key: b.key.clone(),
-            guard: Guard::Any,
-        },
-    ])
-    .unwrap();
-    db.flush().unwrap();
-    db.prepare_open_checks().unwrap();
-    db.prepare_record_reads().unwrap();
-    drop(db);
-    let db = Database::open_with_options(
-        &temp.0,
-        siftwake::Options {
-            check: siftwake::Check::Deferred,
-            record_reads: true,
-            ..siftwake::Options::default()
-        },
-    )
-    .unwrap();
-    let stored = db.get(&a.key).unwrap().unwrap();
-    assert_eq!(stored.version, 2);
-    assert_eq!(stored.document, updated);
-    assert_eq!(db.get(&b.key).unwrap(), None);
-    let stored = db.get(&c.key).unwrap().unwrap();
-    assert_eq!(stored.version, 1);
-    assert_eq!(stored.document, c);
-    db.check_integrity().unwrap();
-    assert_eq!(db.pending_source_checks().unwrap(), 0);
 }
 
 #[test]

@@ -1,0 +1,6 @@
+    Checking siftwake v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.17s
+CLIPPY_OK
+    Checking siftwake-capi v0.1.5-preview (C:\Users\Serkan\Documents\ChatGPT\fdb\capi)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.56s
+CLIPPY_WS_OK

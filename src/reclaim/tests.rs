@@ -329,32 +329,17 @@ fn deferred_open_preserves_old_files_until_explicit_full_check() {
     let db = seed(&t);
     drop(db);
     garbage(&t.0);
-    let mut db = Database::open_with_options(
-        &t.0,
-        crate::Options {
-            check: crate::Check::Deferred,
-            ..crate::Options::default()
-        },
-    )
-    .unwrap();
+    let mut db = Database::open(&t.0).unwrap();
     assert!(t.0.join("generation-0000000000000001.fdb").exists());
     let stats = db.reclaim_obsolete().unwrap();
     assert_eq!(stats.removed_files, 6);
-    assert_eq!(db.pending_source_checks().unwrap(), 0);
     assert_eq!(db.reclaim_obsolete().unwrap(), ReclaimStats::default());
 }
 #[test]
 #[ignore = "subprocess helper for reclaim process kill"]
 fn reclaim_child() {
     let path = std::env::var_os("FDB_TEST_RECLAIM_ROOT").unwrap();
-    let mut db = Database::open_with_options(
-        path,
-        crate::Options {
-            check: crate::Check::Deferred,
-            ..crate::Options::default()
-        },
-    )
-    .unwrap();
+    let mut db = Database::open(path).unwrap();
     db.set_revision_reclamation(false); // Isolate cleanup after normal publication.
     if std::env::var_os("FDB_TEST_RECLAIM_FLUSH").is_some() {
         db.commit(vec![put("c")]).unwrap();

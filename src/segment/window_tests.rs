@@ -15,6 +15,7 @@ impl Drop for Temp {
             &self.0,
             &self.0.with_extension("vfy"),
             &self.0.with_extension("records04.idx"),
+            &self.0.with_extension("seal"),
         ] {
             let _ = std::fs::remove_file(path);
         }
@@ -251,12 +252,14 @@ fn large_document_keeps_exact_read_and_record_validation() {
     assert!(scratch.read_len > 256 * 1024);
 }
 #[test]
-fn read_window_never_uses_a_valid_vfy_to_hide_corrupt_index_blocks_or_cuts() {
+fn sealed_read_window_rejects_corrupt_index_blocks_and_cuts() {
     let temp = Temp::new();
     let index = build(&temp);
+    let seal = temp.0.with_extension("seal");
     index.prepare_open_checks(&temp.0).unwrap();
+    index.write_seal(&seal).unwrap();
     drop(index);
-    let index = DiskIndex::open_deferred(&temp.0, Some((40, 0))).unwrap();
+    let index = DiskIndex::open_sealed(&temp.0, (40, 0), &seal).unwrap();
     let target = index.metadata(40).unwrap();
     let mut file = OpenOptions::new().write(true).open(&temp.0).unwrap();
     file.seek(SeekFrom::Start(target.offset + 80)).unwrap();

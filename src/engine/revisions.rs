@@ -367,8 +367,6 @@ pub(super) fn rewrite(
                     Ok(Some(Run {
                         source,
                         index: Arc::new(index),
-                        deferred: None,
-                        source_records: None,
                     }))
                 })
                 .map(JobOutput::Replace);

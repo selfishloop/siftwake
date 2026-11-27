@@ -71,14 +71,8 @@ fn every_check_mode_opens_the_same_data() {
     }
     let want = ids(&Database::open(&t.0).unwrap(), "kartal");
     assert_eq!(want.0, 31);
-    let mut modes = vec![with(Check::Strict), with(Check::Deferred)];
-    modes.push(Options {
-        record_reads: true,
-        ..with(Check::Deferred)
-    });
-    modes.push(with(Check::Sealed));
-    for options in modes {
-        let label = format!("{:?} record_reads={}", options.check, options.record_reads);
+    for options in [with(Check::Strict), with(Check::Sealed)] {
+        let label = format!("{:?}", options.check);
         let db = Database::open_with_options(&t.0, options).unwrap();
         assert_eq!(ids(&db, "kartal"), want, "{label}");
     }
@@ -87,19 +81,6 @@ fn every_check_mode_opens_the_same_data() {
 #[test]
 fn invalid_option_combinations_are_refused() {
     let t = Temp::new();
-    for check in [Check::Strict, Check::Sealed] {
-        let options = Options {
-            record_reads: true,
-            ..with(check)
-        };
-        assert!(
-            matches!(
-                Database::open_with_options(&t.0, options),
-                Err(Error::Invalid(_))
-            ),
-            "record_reads with {check:?}"
-        );
-    }
     assert!(Database::open_with_options(&t.0, with(Check::Sealed)).is_ok());
     let delta = Options {
         max_delta_keys: 0,
@@ -115,9 +96,7 @@ fn invalid_option_combinations_are_refused() {
 fn the_default_check_is_sealed() {
     assert_eq!(Options::default().check, Check::Sealed);
     let o = Options::default();
-    assert!(
-        !o.record_reads && o.derived_indexes && o.revision_reclamation && !o.streamed_wal_layer
-    );
+    assert!(o.derived_indexes && o.revision_reclamation && !o.streamed_wal_layer);
 }
 
 #[test]
