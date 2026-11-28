@@ -2119,8 +2119,6 @@ impl Database {
             log_bytes: self.log.metadata()?.len(),
             disk_index_bytes: self.runs.iter().map(|r| r.index.bytes).sum(),
             disk_posting_entries: self.runs.iter().map(|r| r.index.posting_entries).sum(),
-            resident_documents: 0,
-            resident_text_bytes: 0,
             delta_keys: self.shadow.len(),
             segments: self.runs.len(),
             compaction_running: self.job.is_some() || self.background_revision.pending(),

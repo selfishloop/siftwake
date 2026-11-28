@@ -51,12 +51,11 @@ standartlaştırmalıdır. Null exact filtrelenir; array/object exact reddedilir
 ```
 
 Stats: `documents`, `sequence`, `generation`, `log_bytes`, `disk_index_bytes`,
-`disk_posting_entries`, `resident_documents`, `resident_text_bytes`, `delta_keys`,
-`segments`, `compaction_running`, `source_bytes`. Kaynak/cache baytları yalnız
-referans verilen dosyaları içerir; arşivler toplamına eşit değildir.
-`resident_documents` ve `resident_text_bytes` her zaman 0: commit belgeleri
-bellekte tutmaz; alanlar uyumluluk için duruyor. `delta_keys` hafif WAL
-katmanındaki anahtarlardır.
+`disk_posting_entries`, `delta_keys`, `segments`, `compaction_running`,
+`source_bytes`. Kaynak/cache baytları yalnız referans verilen dosyaları içerir;
+arşivler toplamına eşit değildir.
+`delta_keys` hafif WAL katmanındaki anahtarlardır. Her zaman 0 olan
+`resident_documents` ve `resident_text_bytes` 0.2.0 ile kaldırıldı.
 
 `flush` yalnız değişmiş anahtarları yeni disk segmentine yazar ve delta'yı boşaltır.
 `compact` flush yapar ve en fazla bir sınırlı birleştirmeyi arka planda başlatır;

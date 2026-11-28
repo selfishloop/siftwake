@@ -171,8 +171,6 @@ mod tests {
         db.set_streamed_wal_layer(true).unwrap();
         let reader = db.snapshot_reader().unwrap();
         db.commit((0..20).map(|id| Ok(put(id)))).unwrap();
-        assert_eq!(db.stats().unwrap().resident_text_bytes, 0);
-        assert_eq!(db.stats().unwrap().resident_documents, 0);
         assert_eq!(db.light.len(), 20);
         let old = reader.acquire().unwrap();
         let mut q = Query::new("shared");
@@ -256,7 +254,6 @@ mod tests {
         drop(db);
         let db = Database::open(&t.0).unwrap();
         assert_eq!(db.stats().unwrap().documents, 80);
-        assert_eq!(db.stats().unwrap().resident_text_bytes, 0);
     }
     #[test]
     fn small_commit_does_not_drain_blocked_normal_worker() {

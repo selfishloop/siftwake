@@ -453,7 +453,6 @@ fn atomic_streamed_input_filters_delete_update_reopen_and_normal_interop() {
         1
     );
     assert_eq!(db.stats().unwrap().delta_keys, 0);
-    assert_eq!(db.stats().unwrap().resident_documents, 0);
     for id in [0, 127, 179] {
         let s = db.get(&doc(id).key).unwrap().unwrap();
         assert_eq!(s.document, doc(id));

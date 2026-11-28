@@ -69,8 +69,6 @@ fn committed_content_is_not_resident() {
     db.commit(vec![put(doc("a", &"teknoloji ".repeat(100_000)))])
         .unwrap();
     let stats = db.stats().unwrap();
-    assert_eq!(stats.resident_documents, 0);
-    assert_eq!(stats.resident_text_bytes, 0);
     assert_eq!(stats.delta_keys, 0);
     assert!(stats.disk_posting_entries > 0);
     assert_eq!(
@@ -84,7 +82,6 @@ fn committed_content_is_not_resident() {
     );
     drop(db);
     let db = Database::open(&temp.0).unwrap();
-    assert_eq!(db.stats().unwrap().resident_text_bytes, 0);
     let mut q = Query::new("shared");
     q.text = "TEKNOLOJİ".into();
     assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 1);
@@ -189,7 +186,6 @@ fn missing_corrupt_and_wrong_generation_segments_rebuild_from_log() {
     fs::write(&target, old).unwrap();
     let db = Database::open(&temp.0).unwrap();
     assert_eq!(db.stats().unwrap().documents, 1);
-    assert_eq!(db.stats().unwrap().resident_documents, 0);
 }
 
 #[test]
@@ -339,7 +335,6 @@ fn v01_checkpoint_fixture_opens_without_rewriting_authoritative_bytes() {
     .unwrap();
     let mut db = Database::open(&temp.0).unwrap();
     assert_eq!(db.stats().unwrap().documents, 4);
-    assert_eq!(db.stats().unwrap().resident_documents, 0);
     assert_eq!(fs::read(&log).unwrap(), original);
     let mut q = Query::new("shared");
     q.text = "TEKNOLOJİ yatırımları".into();

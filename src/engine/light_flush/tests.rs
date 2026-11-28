@@ -69,8 +69,6 @@ fn hundred_entry_streamed_epochs_use_wal_proofs_without_resident_payloads() {
                 .count(),
             100
         );
-        assert_eq!(db.stats().unwrap().resident_documents, 0);
-        assert_eq!(db.stats().unwrap().resident_text_bytes, 0);
     }
     let mut q = Query::new("shared");
     q.text = "oldmarker".into();

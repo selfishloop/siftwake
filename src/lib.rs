@@ -101,11 +101,6 @@ pub struct Stats {
     pub log_bytes: u64,
     pub disk_index_bytes: u64,
     pub disk_posting_entries: u64,
-    /// Always 0: commits keep no documents in memory. Kept for protocol
-    /// compatibility.
-    pub resident_documents: usize,
-    /// Always 0, like `resident_documents`.
-    pub resident_text_bytes: usize,
     /// Keys in the light WAL layer.
     pub delta_keys: usize,
     pub segments: usize,

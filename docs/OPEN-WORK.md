@@ -7,7 +7,7 @@
 - Adım 4 yapıldı: `Check::Deferred`, `record_reads` ve REF01 adres haritaları silindi (−1.047 satır); `Check` artık `Sealed`/`Strict`. 50k: okuma medyan toplamı 1,010, ingest aynı, sayfalar ve indeks baytları aynı.
 - Adım 5 yapıldı: tek tam arama yolu. `search_cancellable` (C ABI) tam sayımda 6,6–9,1× yavaş ayrı bir yol kullanıyordu ve 4096 üstü ofsetleri reddediyordu; artık `search` ile aynı kod, iptal destekli. 50k: tam sayım ve ilk sayfa aynı (0,992), sayfalar aynı.
 - Adım 6 yapıldı: kalıcı yol tablosu [PATHS.md](PATHS.md) — her çağrının varsayılan yolu ve onu sınayan testler. Kapsanmayanlar: iptal gecikmesi, eşzamanlı yük ölçümü, C ABI `tests/paths.rs` dışında.
-- **Karar bekliyor:** her zaman 0 olan `Stats::resident_documents` / `resident_text_bytes` sürümden önce silinsin mi?
+- Her zaman 0 olan `Stats::resident_documents` / `resident_text_bytes` silindi (kullanıcı kararı); protokol `stats` çıktısında artık yoklar. Sürüm notunda kırıcı değişiklik olarak yazılacak.
 
 28 Kasım — **Büyük belge kıyası (Prefix, Word) yapıldı** ([plan](LARGE-COMPARISON-PLAN-20261128.md), [rapor](LARGE-COMPARISON-50K-20261128.md)).
 - Prefix ve Word aramada Tantivy ~2 kat önde (Prefix ilk sayfa medyan toplamı 59,1'e karşı 33,2 ms). Fark iki kelimeli sorgularda (Siftwake ~2 ms taban, Tantivy 0,1–0,6 ms) ve çok sık kelimede tam sayımda ("ve" 8,3'e karşı 1,7 ms). **Yapılacak:** posting kesişimi ve sayım.
