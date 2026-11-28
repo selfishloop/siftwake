@@ -147,6 +147,38 @@ impl ReadView {
         }
     }
 
+    /// One probe call: (total, hits). `full == false` returns keys only.
+    fn probe_search(
+        &self,
+        text: &str,
+        limit: usize,
+        capped: bool,
+        full: bool,
+    ) -> Result<(usize, usize)> {
+        match self {
+            Self::Fdb(view) => {
+                let mut query = query(text, 0, limit);
+                if !capped {
+                    query.count = siftwake::Count::Exact;
+                }
+                if !full {
+                    query.hits = siftwake::Hits::Keys;
+                }
+                let page = view.search(&query)?;
+                let total = match page.total {
+                    MatchTotal::Exact(n) | MatchTotal::AtLeast(n) => n,
+                };
+                let total = if capped { total.min(limit) } else { total };
+                Ok((total, page.hits.len()))
+            }
+            Self::Tantivy(fields, searcher) => {
+                let page =
+                    tantivy_arm::search_with(searcher, *fields, text, 0, limit, capped, full)?;
+                Ok((page.total, page.hits.len()))
+            }
+        }
+    }
+
     fn segments(&self) -> Option<usize> {
         match self {
             Self::Fdb(_) => None,
@@ -753,6 +785,71 @@ fn large_maintain(arm: Arm, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Stage breakdown by variation: for each probe query, first page or exact
+/// count, full documents or keys only, page size 1 or 50. `reps` calls per
+/// variant after one warm-up; medians and p95 are computed by the reader.
+fn probe(arm: Arm, path: &Path, reps: usize) -> Result<()> {
+    const TEXTS: [&str; 10] = [
+        "büyük",
+        "olduğu",
+        "sanat",
+        "joseph",
+        "furlong",
+        "kısım dişli",
+        "ilçesine köyleri",
+        "kendisine çıkacağını",
+        "ve",
+        "id",
+    ];
+    let (reader, db) = ReadView::open(arm, path)?;
+    let runs = match &db {
+        Some(db) => db.stats()?.segments,
+        None => reader.segments().unwrap_or(0),
+    };
+    for text in TEXTS {
+        for capped in [true, false] {
+            for full in [true, false] {
+                for limit in [1, LIMIT] {
+                    let first = reader.probe_search(text, limit, capped, full)?;
+                    let mut ms_all = Vec::with_capacity(reps);
+                    for _ in 0..reps {
+                        let start = Instant::now();
+                        let got = reader.probe_search(text, limit, capped, full)?;
+                        ms_all.push(ms(start));
+                        assert_eq!(got, first);
+                    }
+                    emit(
+                        json!({"mode":"probe","arm":arm.name(),"runs":runs,"text":text,
+                        "capped":capped,"full":full,"limit":limit,"total":first.0,"hits":first.1,
+                        "ms":ms_all}),
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Repeat bounded merges until the run count stops falling.
+fn merge_all(path: &Path) -> Result<()> {
+    use siftwake::diag::DiagnosticMaintenance;
+    let mut db = Database::open(path)?;
+    let mut runs = vec![db.stats()?.segments];
+    for _ in 0..32 {
+        db.compact()?;
+        db.wait_for_compaction()?;
+        db.maintain_idle()?;
+        let n = db.stats()?.segments;
+        runs.push(n);
+        if n >= runs[runs.len() - 2] && runs.len() > 3 {
+            break;
+        }
+    }
+    db.wait_for_derived_indexes()?;
+    emit(json!({"mode":"merge_all","runs":runs}));
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     assert!(
@@ -775,6 +872,8 @@ fn main() -> Result<()> {
         "visibility" => visibility(arm, path, args.get(3).map_or(Ok(0), |arg| arg.parse())?),
         "large" => large(arm, path, args[3].parse()?),
         "large-maintain" => large_maintain(arm, path),
+        "probe" => probe(arm, path, args[3].parse()?),
+        "merge-all" => merge_all(path),
         _ => Err("unknown mode".into()),
     }
 }

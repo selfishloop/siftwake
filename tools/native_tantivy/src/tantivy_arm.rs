@@ -252,6 +252,20 @@ pub fn search(
     limit: usize,
     capped: bool,
 ) -> Result<Page> {
+    search_with(searcher, fields, text, offset, limit, capped, true)
+}
+
+/// `full == false`: hits carry only the key (no stored document is read),
+/// like Siftwake's `Hits::Keys`. Word and prefix runs only.
+pub fn search_with(
+    searcher: &Searcher,
+    fields: Fields,
+    text: &str,
+    offset: usize,
+    limit: usize,
+    capped: bool,
+    full: bool,
+) -> Result<Page> {
     let terms: Vec<_> = text.split_whitespace().map(churn::fold).collect();
     let (query, verify) = match (fields.grams, fields.words) {
         (Some(grams), _) => (candidate_query(&terms, grams), true),
@@ -293,7 +307,15 @@ pub fn search(
             }
             ok
         } else {
-            if wanted {
+            if wanted && !full {
+                hits.push(Document {
+                    key: churn::key(id as usize),
+                    title: String::new(),
+                    text: String::new(),
+                    fields: BTreeMap::new(),
+                    links: vec![],
+                });
+            } else if wanted {
                 let stored: TantivyDocument = searcher.doc(DocAddress::new(i as u32, doc))?;
                 let (title, text) = text_values(&stored, fields)?;
                 hits.push(materialize(fields, id as usize, &stored, title, text)?);

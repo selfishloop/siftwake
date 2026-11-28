@@ -629,6 +629,11 @@ kurar, `search_recent` aynı sayfayı bütün eşleşmeleri sıralayarak verir.
 Diskteki önbellekler her iki durumda kullanılır.
 [Ölçüm](RECENT-ORDER-50K-20261122.md).
 
+2026-11-28: sözlük SWWRD003. Kelime, katlanmış metnin harf/rakam dizisidir
+(SWWRD002 boşluktan bölüyordu); sözlük yalnız harf/rakamdan oluşan terimleri
+cevaplar, diğerleri trigram yolundadır. SWWRD002 dosyaları yok sayılır ve
+bakımda yeniden kurulur. [Ölçüm](WORD-DICTIONARY-50K-20261128.md).
+
 2026-11-21 kullanıcı kararıyla sözlük (`word-dictionary`, SWWRD002) ve
 sıralama (`mtime-order`, SWORD001) da varsayılandır. İkisi türetilmiş
 önbellektir: `maintain_idle` sonrası arka planda kurulur, kaynaktan yeniden

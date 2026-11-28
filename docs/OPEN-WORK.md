@@ -15,7 +15,13 @@
 - Disk (301'e karşı 128 MB) ve yükleme (22–23'e karşı 10,8 s) açığı sürüyor.
 - Karar 4 verisi: hafif WAL katmanı tekli güncellemeyi 40 ms'den 1,7 ms'ye indiriyor; 8–32 MiB'lık belgelerde flush maliyeti var. Varsayılan olup olmayacağı kullanıcı kararı.
 - Ölçülmedi: SQLite, soğuk cache, eşzamanlı yazma altında arama.
-- **Sıradaki:** sürüm (0.2.0) kararı.
+- Döküm ([rapor](QUERY-BREAKDOWN-50K-20261128.md)): fark belge okumadan değil, her sorguda eşleşme sayısıyla büyüyen sabit işten geliyor (tek sonuç bile 0,7–2,2 ms; Tantivy 0,03–0,4 ms). Sözlük slot listeleri bütünüyle çıkarılıyor ve sayfa dolunca durulmuyor. Belge okumada Siftwake daha hızlı. **Yapılacak:** tembel kesişim, kapsanan terimde trigram kontrolünü atlamak, sayım hızı.
+- Karar verildi: `Stats::resident_*` sürümden önce silinecek. Hafif WAL katmanı şimdilik opt-in (kullanıcı emin değil).
+- Aşama ölçümü: asıl maliyet sözlükteki küçük okumalar (sorgu başına 500–1.300, sürenin %70–85'i); kesişim önemsiz. Toplu okuma + pencereli önek araması ile okuma 140–550'ye indi; probe varyantlarında %20–55 hızlanma, ilk sayfa+50 belge medyan toplamı 53,2 → 38,2 ms, sonuçlar aynı. Tantivy hâlâ önde (limit 1: 0,02–0,4 ms'ye karşı 0,1–2,2 ms).
+- Kelime sözlüğü (SWWRD003) yapıldı ([plan](WORD-DICTIONARY-PLAN-20261128.md), [rapor](WORD-DICTIONARY-50K-20261128.md)): Prefix ilk sayfa+50 belge toplamı 35,4 → 16,0 ms, Word 34,1 → 12,6; aynı oturumda Tantivy 23,1 ms — Siftwake önde. Tek sonuç/anahtar sorgularında Tantivy hâlâ önde (0,02–0,11'e karşı 0,07–0,36 ms). Disk 301 → 270 MB (Tantivy 128). Sonuçlar üç modda aynı.
+- Büyük belge kıyası SWWRD003 ile yeniden koşuldu (aynı oturum, makine sabahtan yavaş): 41 sorgu ilk sayfa toplamı Prefix 27,5 / Tantivy 38,8 ms, Word 24,7 / 34,6 (sabah 59,1/33,2 ve 57,7/26,7); büyük belgelerle 460 / 1.109 ms. Siftwake önde olduğu vaka Prefix 60/82, Word 52/82.
+- Açık: noktalamalı terimler trigram yoluna düşüyor (ölçülmedi); disk açığı; yükleme 2× yavaş; eşzamanlı yük ve soğuk cache ölçülmedi.
+- **Sıradaki:** commit ve 0.2.0 — kullanıcı kararı.
 
 25 Kasım — **Kod temizliği başladı** ([plan](CLEANUP-PLAN-20261125.md), [ilerleme](CLEANUP-20261125.md)).
 - Adım 1 yapıldı: 5 deney bayrağı, 18 eski bayrak adı ve `rkyv` bağımlılığı silindi (3.005 satır). Varsayılan motorun makine kodu aynı.

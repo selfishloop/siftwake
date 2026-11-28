@@ -50,8 +50,9 @@ adds cooperative cancellation checks; the paths and limits are the same.
 | `Sort::Field`, `Count::Fast`, offset 0, limit 1..200 | Field order; a run without its order cache is ranked exhaustively | `search_ranked` |
 | `Sort::Field` with `Count::Exact`, or a field not in `Options::sorted_fields` | `Invalid` | `search_routed` |
 
-Inside each run, terms are found through the word dictionary (`Word`/`Prefix`,
-≥2 characters, when the run has one), trigrams or short-term coverage;
+Inside each run, terms made of letters and digits are found through the word
+dictionary (SWWRD003, when the run has one: `Word`/`Prefix` ≥2 characters,
+`Substring` ≥3), other terms through trigrams or short-term coverage;
 candidates that need it are checked against the document text. The light WAL
 layer is searched next to the runs.
 

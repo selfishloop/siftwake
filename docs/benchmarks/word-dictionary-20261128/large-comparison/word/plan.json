@@ -1,0 +1,20 @@
+{
+  "utc_start": "2026-11-28T12:37:30.4815157+00:00",
+  "match": "word",
+  "arms": [
+    "fdb",
+    "tantivy"
+  ],
+  "blocks": 2,
+  "samples": 12,
+  "source_sha256": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+  "catalog_sha256": "1191BC106279D1C330C37BF0634EBE11369168A4CB0D3797280608098741CD96",
+  "binary_sha256": "575DACB749B96D37604F45790DE2113E606FAC1182ED05E86FE2C3F39703646B",
+  "engine_head": "d8bd4993fe101c56cb93933ec1f2104bff7feaa6",
+  "logical_processors": 16,
+  "slots": {
+    "fdb": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\data\\benchmark-work\\fdb\\large-comparison",
+    "tantivy": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\data\\benchmark-work\\tantivy",
+    "fdb-layer": "C:\\Users\\Serkan\\Documents\\ChatGPT\\fdb\\data\\benchmark-work\\fdb\\large-comparison"
+  }
+}

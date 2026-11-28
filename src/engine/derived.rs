@@ -538,6 +538,81 @@ mod bounded_builder_tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A dictionary with thousands of tokens: prefix ranges found with
+    /// windows equal plain bisection, and scattered candidate tokens read in
+    /// shared windows give the slots of a document scan.
+    #[test]
+    fn windowed_dictionary_reads_match_bisection_and_a_scan() {
+        let dir = std::env::temp_dir().join(format!("siftwake-windows-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut db = Database::open(&dir).unwrap();
+        db.set_derived_indexes(false);
+        let mut batch = Vec::new();
+        for n in 0..3000u32 {
+            // Plain tokens, tokens with an inner word start, and one long
+            // posting list so some records are large.
+            let mut text = format!(
+                "w{n:04}a (w{:04}b x-w{:03} kara{}",
+                n * 7 % 3000,
+                n % 900,
+                n % 50
+            );
+            if n % 3 == 0 {
+                text.push_str(" ortak");
+            }
+            batch.push(put(&format!("{n:05}"), "", &text));
+        }
+        db.commit(batch).unwrap();
+        db.flush().unwrap();
+        let terms = [
+            "w", "w0", "w00", "w012", "w0123", "w1999a", "w2999", "w3", "wz", "kara", "kara4",
+            "ortak", "ort", "a", "zz", "x", "(w", "w05", "w2",
+        ];
+        let mut checked = 0;
+        for run in &db.runs {
+            if run.source.kind != Kind::Run {
+                continue;
+            }
+            let binding = word_binding(&run.source, &run.index);
+            let path = dir.join("check.words.idx");
+            crate::segment::words::build_in_memory(&run.index, &path, binding).unwrap();
+            let w = crate::segment::words::WordIndex::load(&path, binding).unwrap();
+            for term in terms {
+                assert_eq!(
+                    w.prefix_range(term).unwrap(),
+                    w.prefix_range_bisect(term).unwrap(),
+                    "{term:?}"
+                );
+            }
+            for mode in [crate::Match::Word, crate::Match::Prefix] {
+                for term in terms {
+                    let Some(plan) = w.plan_for(term, mode).unwrap() else {
+                        continue;
+                    };
+                    let mut want = Vec::new();
+                    for id in 0..run.index.len() as u32 {
+                        let d = run.index.read_document(id).unwrap().document;
+                        if [&d.title, &d.text]
+                            .iter()
+                            .any(|f| crate::index::term_in(&crate::index::fold(f), term, mode))
+                        {
+                            want.push(id);
+                        }
+                    }
+                    let got = w.term_slots(term, &plan, None, mode).unwrap();
+                    assert_eq!(got, want, "{mode:?} {term:?}");
+                    checked += 1;
+                }
+            }
+            drop(w);
+            std::fs::remove_file(&path).unwrap();
+        }
+        assert!(checked > 20, "{checked}");
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn bounded_builder_output_equals_in_memory_builder_byte_for_byte() {
         let dir = std::env::temp_dir().join(format!("siftwake-bounded-{}", std::process::id()));

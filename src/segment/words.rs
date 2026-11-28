@@ -1,16 +1,19 @@
-//! Experimental derived word dictionary (SWWRD002) for one immutable run.
-//! Version 2 adds a fence table: the first gram of every 128-entry directory
-//! chunk, so one positional read finds a gram. Other versions are ignored.
+//! Derived word dictionary (SWWRD003) for one immutable run. A fence table
+//! holds the first gram of every 128-entry directory chunk, so one positional
+//! read finds a gram. Other versions (SWWRD002 split on whitespace) are
+//! ignored and rebuilt.
 //!
 //! The file is a disposable cache. It is bound to the manifest identity of
 //! its run and never replaces source or index validation. A missing, stale or
 //! unreadable header simply leaves the run on the existing trigram path.
 //!
-//! Query terms are split on Unicode whitespace and folding never creates or
-//! removes whitespace, so a folded term occurs in a folded field exactly when
-//! it occurs inside one whitespace-separated token of that field. The
-//! dictionary stores each folded token once with its sorted slot list, plus a
-//! trigram index over the tokens themselves.
+//! A word is a maximal run of letters and digits (`char::is_alphanumeric`)
+//! of the folded title or text. The dictionary stores each word once with its
+//! sorted slot list, plus a trigram index over the words themselves. It
+//! answers only terms made of letters and digits: such a term starts a word
+//! (Prefix) exactly when some word starts with it, is a word (Word) when some
+//! word equals it, and occurs in the text (Substring) exactly when it occurs
+//! inside one word. Any other term stays on the trigram path.
 use super::{DiskIndex, Error, File, Path, Result, read_at};
 use crate::access::TrackedMutex as Mutex;
 use crate::format::crc;
@@ -20,8 +23,8 @@ use std::collections::HashMap;
 #[cfg(test)]
 use std::io::Write;
 
-pub(super) const MAGIC: &[u8; 8] = b"SWWRD002";
-pub(super) const VERSION: u32 = 2;
+pub(super) const MAGIC: &[u8; 8] = b"SWWRD003";
+pub(super) const VERSION: u32 = 3;
 pub(super) const BLOCK: u64 = 64 * 1024;
 pub(super) const HEADER: u64 = 128;
 pub(super) const GRAM_ENTRY: u64 = 32;
@@ -37,27 +40,57 @@ const MAX_RAREST_GRAM_TOKENS: u32 = 65536;
 /// A first page for a single dictionary term uses the dictionary only when at
 /// most this many candidate tokens remain; broader terms keep early exit.
 pub(crate) const FIRST_PAGE_SINGLE_TOKENS: u32 = 64;
-/// Word and prefix plans read tokens that start with the term in one pass
-/// and check the rest one by one; a first page uses the dictionary while
-/// both stay below these limits.
-pub(crate) const FIRST_PAGE_BOUNDARY_TOKENS: usize = 512;
+/// Word and prefix plans read the words that start with the term in one
+/// pass; a first page uses the dictionary while their records stay below
+/// this size.
 pub(crate) const FIRST_PAGE_RANGE_BYTES: u64 = 64 * 1024;
-/// A word or prefix plan with at most this many trigram candidates reads
-/// them one by one instead of searching for the prefix range.
-const SMALL_PLAN: usize = 32;
 /// Token texts met in the first levels of the prefix-range search are kept;
 /// every search passes through them.
 const CACHED_PROBE_LEVELS: u32 = 10;
 /// Token records read per pass over a prefix range.
 const RANGE_WINDOW: u64 = 256 * 1024;
 const RANGE_TOKENS: u32 = 4096;
+/// Scattered candidate tokens at most this many ids apart share one offsets
+/// read, and records at most this many bytes apart share one record read.
+const SCATTER_ID_GAP: u32 = 1024;
+const SCATTER_BYTE_GAP: u64 = 4 * 1024;
 
-/// Candidate tokens for one query term.
+/// Prefix-range searches finish in one window once at most this many
+/// tokens remain.
+const WINDOW_TOKENS: u32 = 1024;
+/// Record bytes per prefix-range window, and windows per search.
+const PROBE_WINDOW: u64 = 32 * 1024;
+const PROBE_WINDOWS: u32 = 4;
+
+/// Consecutive token records read at once by `token_window`.
+#[derive(Default)]
+struct TokenWindow {
+    first: u32,
+    len: u32,
+    offsets: Vec<u8>,
+    records: Vec<u8>,
+}
+impl TokenWindow {
+    /// Text of the `k`-th token of the window.
+    fn text(&self, k: u32) -> Result<&[u8]> {
+        debug_assert!(k < self.len, "token {} of window at {}", k, self.first);
+        let at = |k: u32| u32_at(&self.offsets, k as usize * 4) as usize;
+        let record = &self.records[at(k) - at(0)..at(k + 1) - at(0)];
+        let mut pos = 0;
+        let len = usize::try_from(varint(record, &mut pos)?).unwrap_or(usize::MAX);
+        pos.checked_add(len)
+            .and_then(|end| record.get(pos..end))
+            .ok_or_else(|| Error::Corrupt("word dictionary token bounds".into()))
+    }
+}
+
+/// Candidate words for one query term.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
-    /// Sorted token ids outside `range`, read and checked one by one.
+    /// Sorted word ids from the trigram plan (substring plans only).
     pub(crate) tokens: Vec<u32>,
-    /// Tokens that start with the term (word and prefix plans only).
+    /// Words that start with the term (prefix), or the word equal to it
+    /// (word). Word and prefix plans only.
     pub(crate) range: std::ops::Range<u32>,
     /// Record bytes of `range`.
     pub(crate) range_bytes: u64,
@@ -76,31 +109,11 @@ impl Plan {
     /// the trigram path's early exit.
     pub(crate) fn fits_first_page(&self) -> bool {
         if self.boundary {
-            self.tokens.len() <= FIRST_PAGE_BOUNDARY_TOKENS
-                && self.range_bytes <= FIRST_PAGE_RANGE_BYTES
+            self.range_bytes <= FIRST_PAGE_RANGE_BYTES
         } else {
             self.tokens.len() <= FIRST_PAGE_SINGLE_TOKENS as usize
         }
     }
-}
-
-/// Grams that start with a character other than a letter or digit, followed
-/// by a letter or digit, keyed by their last two characters. A word that
-/// starts inside a token ("(ve", "x-if") follows such a character, so these
-/// name every token where a two-character term starts a word after the
-/// token's own start.
-struct InnerStarts {
-    keys: Vec<u64>,
-    entries: Vec<u32>,
-}
-
-fn pair_key(pair: &str) -> Option<u64> {
-    let b = pair.as_bytes();
-    (b.len() <= 8).then(|| {
-        let mut k = [0u8; 8];
-        k[..b.len()].copy_from_slice(b);
-        u64::from_be_bytes(k)
-    })
 }
 
 /// Manifest identity of the run the dictionary was derived from.
@@ -144,8 +157,6 @@ pub(crate) struct WordIndex {
     decisions: std::sync::Mutex<Vec<Decision>>,
     /// First gram of each directory chunk, read and checked on first use.
     fences: std::sync::OnceLock<Vec<Box<[u8]>>>,
-    /// Built on the first two-character word or prefix term.
-    inner_starts: std::sync::OnceLock<InnerStarts>,
     /// Token texts by id, from the top levels of the prefix-range search.
     probes: Mutex<HashMap<u32, Box<[u8]>>>,
     pub(crate) bytes: u64,
@@ -234,6 +245,13 @@ fn put_sorted(out: &mut Vec<u8>, values: &[u32]) {
     }
 }
 
+/// Words of a folded field: maximal runs of letters and digits.
+pub(super) fn words_of(folded: &str) -> impl Iterator<Item = &str> {
+    folded
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+}
+
 pub(super) fn token_grams(token: &str) -> Vec<String> {
     crate::index::grams(token).into_iter().collect()
 }
@@ -314,7 +332,6 @@ impl WordIndex {
             checked: Mutex::new(vec![false; blocks as usize]),
             decisions: std::sync::Mutex::new(Vec::new()),
             fences: std::sync::OnceLock::new(),
-            inner_starts: std::sync::OnceLock::new(),
             probes: Mutex::new(HashMap::new()),
             bytes: size,
         })
@@ -478,44 +495,27 @@ impl WordIndex {
         Ok(None)
     }
 
-    /// Candidate tokens for `term` under `mode`.
+    /// Candidate words for `term` under `mode`; `None` leaves the term on
+    /// the trigram path. Only terms made of letters and digits are answered.
     ///
-    /// Substring, and terms that do not start with a letter or digit: the
-    /// trigram plan. Word and prefix: a match starts a word, so it starts
-    /// either a token (the sorted prefix range) or follows a character other
-    /// than a letter or digit inside one (the remaining candidates).
+    /// Word: the word equal to the term. Prefix: the sorted range of words
+    /// that start with it. Substring: the words that contain it, from the
+    /// trigram index over words (three characters or more).
     pub(crate) fn plan_for(&self, term: &str, mode: crate::Match) -> Result<Option<Plan>> {
-        let mut chars = term.chars();
-        let boundary = mode != crate::Match::Substring
-            && chars.next().is_some_and(char::is_alphanumeric)
-            && chars.next().is_some()
-            && !term.chars().any(char::is_whitespace);
-        if !boundary {
+        if term.is_empty() || !term.chars().all(char::is_alphanumeric) {
+            return Ok(None);
+        }
+        if mode == crate::Match::Substring || term.chars().nth(1).is_none() {
             return Ok(self.plan(term)?.map(|tokens| Plan {
                 tokens,
                 ..Plan::default()
             }));
         }
-        let mut tokens = if term.chars().count() >= 3 {
-            match self.plan(term)? {
-                Some(tokens) if tokens.len() <= SMALL_PLAN => {
-                    return Ok(Some(Plan {
-                        tokens,
-                        boundary: true,
-                        ..Plan::default()
-                    }));
-                }
-                Some(tokens) => tokens,
-                None => return Ok(None),
-            }
+        let range = if mode == crate::Match::Word {
+            self.exact_word(term)?
         } else {
-            self.inner_start_tokens(term)?
+            self.prefix_range(term)?
         };
-        let range = self.prefix_range(term)?;
-        tokens.retain(|t| !range.contains(t));
-        if tokens.len() as u32 > MAX_TERM_TOKENS {
-            return Ok(None);
-        }
         let range_bytes = if range.is_empty() {
             0
         } else {
@@ -524,110 +524,29 @@ impl WordIndex {
             end - start
         };
         Ok(Some(Plan {
-            tokens,
+            tokens: Vec::new(),
             range,
             range_bytes,
             boundary: true,
         }))
     }
 
-    /// Tokens where the two-character `term` follows a character other
-    /// than a letter or digit.
-    fn inner_start_tokens(&self, term: &str) -> Result<Vec<u32>> {
-        let Some(pair) = pair_key(term) else {
-            return Err(Error::Invalid("word dictionary term pair".into()));
-        };
-        let starts = self.inner_starts()?;
-        let first = starts.keys.partition_point(|k| *k < pair);
-        let last = first + starts.keys[first..].partition_point(|k| *k == pair);
-        let mut tokens = Vec::new();
-        let mut list = Vec::new();
-        for &n in &starts.entries[first..last] {
-            let mut bytes = [0u8; GRAM_ENTRY as usize];
-            self.read(
-                self.header.off_gram_directory + u64::from(n) * GRAM_ENTRY,
-                &mut bytes,
-            )?;
-            self.gram_tokens(self.entry(&bytes)?.1, &mut list)?;
-            tokens.extend_from_slice(&list);
+    /// The word equal to `term`, as a range of zero or one word.
+    fn exact_word(&self, term: &str) -> Result<std::ops::Range<u32>> {
+        let t = term.as_bytes();
+        let tokens = self.header.tokens as u32;
+        let mut window = TokenWindow::default();
+        let start = self.token_bound(0, tokens, &mut window, &|s| s < t)?;
+        if start == tokens {
+            return Ok(start..start);
         }
-        tokens.sort_unstable();
-        tokens.dedup();
-        Ok(tokens)
-    }
-
-    /// One directory entry: its gram and checked posting bounds.
-    fn entry<'b>(&self, entry: &'b [u8]) -> Result<(&'b [u8], GramEntry)> {
-        let len = entry[0] as usize;
-        if len == 0 || len > MAX_GRAM_BYTES {
-            return Err(Error::Corrupt("word dictionary gram entry".into()));
-        }
-        let found = GramEntry {
-            offset: u64_at(entry, 16),
-            len: u32_at(entry, 24),
-            count: u32_at(entry, 28),
-        };
-        let span = self.header.off_gram_directory - self.header.off_gram_postings;
-        if found.count == 0
-            || u64::from(found.count) > self.header.tokens
-            || found
-                .offset
-                .checked_add(u64::from(found.len))
-                .is_none_or(|e| e > span)
-        {
-            return Err(Error::Corrupt("word dictionary gram bounds".into()));
-        }
-        Ok((&entry[1..1 + len], found))
-    }
-
-    fn inner_starts(&self) -> Result<&InnerStarts> {
-        if let Some(s) = self.inner_starts.get() {
-            return Ok(s);
-        }
-        let mut pairs: Vec<(u64, u32)> = Vec::new();
-        let mut previous: Vec<u8> = Vec::new();
-        let mut bytes = Vec::new();
-        let mut first = 0u64;
-        while first < self.header.grams {
-            let count = (CHUNK * 16).min(self.header.grams - first);
-            bytes.resize((count * GRAM_ENTRY) as usize, 0);
-            self.read(
-                self.header.off_gram_directory + first * GRAM_ENTRY,
-                &mut bytes,
-            )?;
-            for (n, raw) in bytes
-                .as_chunks::<{ GRAM_ENTRY as usize }>()
-                .0
-                .iter()
-                .enumerate()
-            {
-                let (gram, _) = self.entry(raw)?;
-                if !previous.is_empty() && previous.as_slice() >= gram {
-                    return Err(Error::Corrupt("word dictionary gram order".into()));
-                }
-                previous.clear();
-                previous.extend_from_slice(gram);
-                let text = std::str::from_utf8(gram)
-                    .map_err(|_| Error::Corrupt("word dictionary gram UTF-8".into()))?;
-                let mut chars = text.chars();
-                let Some(c) = chars.next() else { continue };
-                let rest = chars.as_str();
-                if c.is_alphanumeric() || !rest.chars().next().is_some_and(char::is_alphanumeric) {
-                    continue;
-                }
-                if let Some(k) = pair_key(rest) {
-                    pairs.push((k, (first + n as u64) as u32));
-                }
-            }
-            first += count;
-        }
-        pairs.sort_unstable();
-        let starts = InnerStarts {
-            keys: pairs.iter().map(|p| p.0).collect(),
-            entries: pairs.iter().map(|p| p.1).collect(),
-        };
-        let _ = self.inner_starts.set(starts);
-        Ok(self.inner_starts.get().unwrap())
+        let mut text = Vec::new();
+        self.token_text(start, &mut text)?;
+        Ok(if text == t {
+            start..start + 1
+        } else {
+            start..start
+        })
     }
 
     /// Record start and end of one token, relative to the record section.
@@ -662,8 +581,141 @@ impl WordIndex {
         Ok(())
     }
 
+    /// Records of tokens `lo..` read with one offsets read and one record
+    /// read: as many as fit in `PROBE_WINDOW` bytes, at most `hi - lo`.
+    /// Returns how many were read; 0 when the first record alone is larger.
+    fn token_window(&self, lo: u32, hi: u32, window: &mut TokenWindow) -> Result<u32> {
+        let n = hi - lo;
+        window.first = lo;
+        window.offsets.resize((n + 1) as usize * 4, 0);
+        self.read(
+            self.header.off_offsets + u64::from(lo) * 4,
+            &mut window.offsets,
+        )?;
+        let at = |k: u32| u64::from(u32_at(&window.offsets, k as usize * 4));
+        let mut fit = 0;
+        while fit < n {
+            if at(fit) >= at(fit + 1) || HEADER + at(fit + 1) > self.header.off_offsets {
+                return Err(Error::Corrupt("word dictionary token offsets".into()));
+            }
+            if at(fit + 1) - at(0) > PROBE_WINDOW {
+                break;
+            }
+            fit += 1;
+        }
+        if fit > 0 {
+            window.records.resize((at(fit) - at(0)) as usize, 0);
+            self.read(HEADER + at(0), &mut window.records)?;
+        }
+        window.len = fit;
+        Ok(fit)
+    }
+
+    /// Lowest token in `lo..hi` for which `before` is false; `before` must
+    /// hold for a prefix of the sorted list. Single probes until at most
+    /// `WINDOW_TOKENS` remain; then up to `PROBE_WINDOWS` windows are read in
+    /// order and searched in memory, and single probes finish the rest.
+    fn token_bound(
+        &self,
+        mut lo: u32,
+        mut hi: u32,
+        window: &mut TokenWindow,
+        before: &dyn Fn(&[u8]) -> bool,
+    ) -> Result<u32> {
+        let mut text = Vec::new();
+        let mut level = 0;
+        let mut windows = PROBE_WINDOWS;
+        while lo < hi {
+            if hi - lo <= WINDOW_TOKENS && windows > 0 {
+                windows -= 1;
+                let n = self.token_window(lo, hi, window)?;
+                if n == 0 {
+                    windows = 0;
+                    continue;
+                }
+                if before(window.text(n - 1)?) {
+                    lo += n;
+                    continue;
+                }
+                let (mut a, mut b) = (0, n);
+                while a < b {
+                    let mid = a + (b - a) / 2;
+                    if before(window.text(mid)?) {
+                        a = mid + 1;
+                    } else {
+                        b = mid;
+                    }
+                }
+                return Ok(lo + a);
+            }
+            let mid = lo + (hi - lo) / 2;
+            let cached = self
+                .probes
+                .lock()
+                .ok()
+                .and_then(|p| p.get(&mid).map(|t| t.to_vec()));
+            match cached {
+                Some(t) => text = t,
+                None => {
+                    self.token_text(mid, &mut text)?;
+                    if level < CACHED_PROBE_LEVELS
+                        && let Ok(mut p) = self.probes.lock()
+                    {
+                        p.insert(mid, text.as_slice().into());
+                    }
+                }
+            }
+            level += 1;
+            if before(&text) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        Ok(lo)
+    }
+
     /// Tokens that start with `term`: a contiguous range of the sorted list.
-    fn prefix_range(&self, term: &str) -> Result<std::ops::Range<u32>> {
+    /// The end is first looked for in one window after the start; past it,
+    /// galloping probes bound the end and a search finds it.
+    pub(crate) fn prefix_range(&self, term: &str) -> Result<std::ops::Range<u32>> {
+        let t = term.as_bytes();
+        let tokens = self.header.tokens as u32;
+        let mut window = TokenWindow::default();
+        let start = self.token_bound(0, tokens, &mut window, &|s| s < t)?;
+        let hi = tokens.min(start.saturating_add(WINDOW_TOKENS));
+        let n = if start < hi {
+            self.token_window(start, hi, &mut window)?
+        } else {
+            0
+        };
+        for k in 0..n {
+            if !window.text(k)?.starts_with(t) {
+                return Ok(start..start + k);
+            }
+        }
+        // A longer range: gallop to a token past its end, then search.
+        let mut lo = start + n;
+        let mut step = WINDOW_TOKENS;
+        let mut text = Vec::new();
+        let hi = loop {
+            let probe = lo.saturating_add(step);
+            if probe >= tokens {
+                break tokens;
+            }
+            self.token_text(probe, &mut text)?;
+            if !text.starts_with(t) {
+                break probe;
+            }
+            lo = probe + 1;
+            step = step.saturating_mul(2);
+        };
+        let end = self.token_bound(lo, hi, &mut window, &|s| s.starts_with(t))?;
+        Ok(start..end)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn prefix_range_bisect(&self, term: &str) -> Result<std::ops::Range<u32>> {
         let t = term.as_bytes();
         let mut text = Vec::new();
         let mut search =
@@ -758,16 +810,16 @@ impl WordIndex {
     ) -> Result<Vec<u32>> {
         let mut slots = Vec::new();
         let mut record = Vec::new();
-        for (n, &t) in plan.tokens.iter().enumerate() {
-            if n % 64 == 0 {
-                crate::cancel::check(cancel)?;
-            }
-            let (start, end) = self.token_bounds(t)?;
-            record.resize((end - start) as usize, 0);
-            self.read(HEADER + start, &mut record)?;
-            self.record_slots(&record, term, mode, false, &mut slots)?;
-        }
         let mut offsets = Vec::new();
+        self.scattered_slots(
+            &plan.tokens,
+            term,
+            mode,
+            cancel,
+            &mut offsets,
+            &mut record,
+            &mut slots,
+        )?;
         let mut first = plan.range.start;
         while first < plan.range.end {
             crate::cancel::check(cancel)?;
@@ -801,6 +853,71 @@ impl WordIndex {
         slots.sort_unstable();
         slots.dedup();
         Ok(slots)
+    }
+
+    /// Slots of sorted, scattered `tokens` outside a prefix range. Nearby
+    /// tokens share one offsets read and one record read: a positional read
+    /// costs far more than the few unused bytes between them.
+    #[allow(clippy::too_many_arguments)]
+    fn scattered_slots(
+        &self,
+        tokens: &[u32],
+        term: &str,
+        mode: crate::Match,
+        cancel: Option<&crate::CancelToken>,
+        offsets: &mut Vec<u8>,
+        record: &mut Vec<u8>,
+        slots: &mut Vec<u32>,
+    ) -> Result<()> {
+        let records_end = self.header.off_offsets - HEADER;
+        let mut i = 0;
+        while i < tokens.len() {
+            crate::cancel::check(cancel)?;
+            let first = tokens[i];
+            let mut j = i + 1;
+            while j < tokens.len()
+                && tokens[j] - first < RANGE_TOKENS
+                && tokens[j] - tokens[j - 1] <= SCATTER_ID_GAP
+            {
+                j += 1;
+            }
+            // Offsets of tokens[i..j] and the end of the last record.
+            let last = tokens[j - 1] + 1;
+            if u64::from(last) > self.header.tokens {
+                return Err(Error::Corrupt("word dictionary token id".into()));
+            }
+            offsets.resize((last - first + 1) as usize * 4, 0);
+            self.read(self.header.off_offsets + u64::from(first) * 4, offsets)?;
+            let at = |n: u32| u64::from(u32_at(offsets, (n - first) as usize * 4));
+            let mut previous_end = 0;
+            for &t in &tokens[i..j] {
+                if at(t) < previous_end || at(t) >= at(t + 1) || at(t + 1) > records_end {
+                    return Err(Error::Corrupt("word dictionary token offsets".into()));
+                }
+                previous_end = at(t + 1);
+            }
+            let mut k = i;
+            while k < j {
+                let mut m = k + 1;
+                while m < j
+                    && at(tokens[m] + 1) - at(tokens[k]) <= RANGE_WINDOW
+                    && at(tokens[m]) - at(tokens[m - 1] + 1) <= SCATTER_BYTE_GAP
+                {
+                    m += 1;
+                }
+                crate::cancel::check(cancel)?;
+                let base = at(tokens[k]);
+                record.resize((at(tokens[m - 1] + 1) - base) as usize, 0);
+                self.read(HEADER + base, record)?;
+                for &t in &tokens[k..m] {
+                    let r = &record[(at(t) - base) as usize..(at(t + 1) - base) as usize];
+                    self.record_slots(r, term, mode, false, slots)?;
+                }
+                k = m;
+            }
+            i = j;
+        }
+        Ok(())
     }
 
     /// Adds one token record's slots when its text matches. A token is a
@@ -875,7 +992,7 @@ pub(crate) fn build_in_memory(
         stats.documents += 1;
         for field in [&stored.document.title, &stored.document.text] {
             crate::index::fold_into(field, &mut folded);
-            for token in folded.split_whitespace() {
+            for token in words_of(&folded) {
                 let slots = words.entry_ref_or_insert(token);
                 if slots.last() != Some(&id) {
                     slots.push(id);

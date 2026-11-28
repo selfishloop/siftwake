@@ -1,4 +1,4 @@
-//! Bounded-memory builder for the SWWRD002 word dictionary.
+//! Bounded-memory builder for the SWWRD003 word dictionary.
 //!
 //! (token, slot) pairs collect in a fixed buffer, are sorted and spilled to
 //! scratch files, then merged as a stream. Each merged token writes its record
@@ -443,7 +443,7 @@ pub(crate) fn build(
         // occurrence, at the cost of one more sort.
         let mut tokens: Vec<&str> = Vec::new();
         let mut unique = 0;
-        for token in title.split_whitespace().chain(text.split_whitespace()) {
+        for token in super::words::words_of(&title).chain(super::words::words_of(&text)) {
             tokens.push(token);
             if tokens.len() >= 2 * unique + TOKEN_ROUND {
                 tokens.sort_unstable();

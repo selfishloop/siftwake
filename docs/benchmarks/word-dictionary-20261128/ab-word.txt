@@ -1,0 +1,81 @@
+büyük                  first full L1     1.23 ->   0.17 ms   -86%
+büyük                  first full L50    1.81 ->   0.78 ms   -57%
+büyük                  first keys L1     1.15 ->   0.10 ms   -91%
+büyük                  first keys L50    1.20 ->   0.15 ms   -88%
+büyük                  exact full L1     1.31 ->   0.24 ms   -82%
+büyük                  exact full L50    1.94 ->   0.86 ms   -56%
+büyük                  exact keys L1     1.31 ->   0.22 ms   -83%
+büyük                  exact keys L50    1.42 ->   0.28 ms   -80%
+olduğu                 first full L1     0.85 ->   0.11 ms   -87%
+olduğu                 first full L50    1.52 ->   0.78 ms   -49%
+olduğu                 first keys L1     0.81 ->   0.10 ms   -87%
+olduğu                 first keys L50    0.87 ->   0.14 ms   -84%
+olduğu                 exact full L1     0.91 ->   0.21 ms   -77%
+olduğu                 exact full L50    1.54 ->   0.83 ms   -46%
+olduğu                 exact keys L1     0.94 ->   0.21 ms   -78%
+olduğu                 exact keys L50    0.99 ->   0.27 ms   -73%
+sanat                  first full L1     1.12 ->   0.08 ms   -93%
+sanat                  first full L50    1.98 ->   0.92 ms   -54%
+sanat                  first keys L1     1.12 ->   0.07 ms   -94%
+sanat                  first keys L50    1.12 ->   0.12 ms   -89%
+sanat                  exact full L1     1.12 ->   0.11 ms   -90%
+sanat                  exact full L50    1.90 ->   0.83 ms   -57%
+sanat                  exact keys L1     1.11 ->   0.12 ms   -89%
+sanat                  exact keys L50    1.16 ->   0.15 ms   -87%
+joseph                 first full L1     0.56 ->   0.07 ms   -87%
+joseph                 first full L50    1.26 ->   0.74 ms   -41%
+joseph                 first keys L1     0.54 ->   0.07 ms   -88%
+joseph                 first keys L50    0.61 ->   0.12 ms   -80%
+joseph                 exact full L1     0.55 ->   0.08 ms   -85%
+joseph                 exact full L50    1.28 ->   0.74 ms   -43%
+joseph                 exact keys L1     0.55 ->   0.07 ms   -87%
+joseph                 exact keys L50    0.62 ->   0.14 ms   -78%
+furlong                first full L1     0.11 ->   0.07 ms   -42%
+furlong                first full L50    0.15 ->   0.09 ms   -43%
+furlong                first keys L1     0.14 ->   0.06 ms   -57%
+furlong                first keys L50    0.11 ->   0.06 ms   -44%
+furlong                exact full L1     0.12 ->   0.07 ms   -48%
+furlong                exact full L50    0.14 ->   0.09 ms   -39%
+furlong                exact keys L1     0.11 ->   0.06 ms   -45%
+furlong                exact keys L50    0.11 ->   0.08 ms   -28%
+kısım dişli            first full L1     1.11 ->   0.13 ms   -88%
+kısım dişli            first full L50    1.08 ->   0.13 ms   -88%
+kısım dişli            first keys L1     1.12 ->   0.12 ms   -89%
+kısım dişli            first keys L50    1.18 ->   0.13 ms   -89%
+kısım dişli            exact full L1     1.17 ->   0.13 ms   -89%
+kısım dişli            exact full L50    1.11 ->   0.14 ms   -87%
+kısım dişli            exact keys L1     1.10 ->   0.13 ms   -89%
+kısım dişli            exact keys L50    1.09 ->   0.13 ms   -88%
+ilçesine köyleri       first full L1     0.84 ->   0.15 ms   -83%
+ilçesine köyleri       first full L50    1.27 ->   0.59 ms   -53%
+ilçesine köyleri       first keys L1     0.82 ->   0.14 ms   -83%
+ilçesine köyleri       first keys L50    0.84 ->   0.19 ms   -77%
+ilçesine köyleri       exact full L1     0.82 ->   0.15 ms   -81%
+ilçesine köyleri       exact full L50    1.25 ->   0.52 ms   -59%
+ilçesine köyleri       exact keys L1     0.83 ->   0.15 ms   -82%
+ilçesine köyleri       exact keys L50    0.86 ->   0.21 ms   -76%
+kendisine çıkacağını   first full L1     1.23 ->   0.17 ms   -86%
+kendisine çıkacağını   first full L50    1.57 ->   0.50 ms   -68%
+kendisine çıkacağını   first keys L1     1.20 ->   0.15 ms   -87%
+kendisine çıkacağını   first keys L50    1.23 ->   0.17 ms   -86%
+kendisine çıkacağını   exact full L1     1.21 ->   0.16 ms   -86%
+kendisine çıkacağını   exact full L50    1.53 ->   0.34 ms   -78%
+kendisine çıkacağını   exact keys L1     1.18 ->   0.15 ms   -87%
+kendisine çıkacağını   exact keys L50    1.21 ->   0.17 ms   -86%
+ve                     first full L1     0.50 ->   0.22 ms   -57%
+ve                     first full L50    1.54 ->   0.84 ms   -46%
+ve                     first keys L1     0.50 ->   0.20 ms   -60%
+ve                     first keys L50    1.00 ->   0.25 ms   -75%
+ve                     exact full L1     4.87 ->   0.61 ms   -88%
+ve                     exact full L50    5.71 ->   1.05 ms   -82%
+ve                     exact keys L1     5.12 ->   0.59 ms   -88%
+ve                     exact keys L50    4.96 ->   0.66 ms   -87%
+id                     first full L1     1.82 ->   0.07 ms   -96%
+id                     first full L50    2.75 ->   0.88 ms   -68%
+id                     first keys L1     1.77 ->   0.06 ms   -97%
+id                     first keys L50    1.99 ->   0.13 ms   -94%
+id                     exact full L1     1.78 ->   0.07 ms   -96%
+id                     exact full L50    2.76 ->   0.97 ms   -65%
+id                     exact keys L1     1.77 ->   0.06 ms   -96%
+id                     exact keys L50    1.83 ->   0.13 ms   -93%
+sum of full/50 medians: 34.11 -> 12.59 ms
