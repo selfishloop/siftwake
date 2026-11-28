@@ -7,99 +7,138 @@
 
 **Document storage. Content search.**
 
-An embedded document database and content search engine, written in Rust.
+Siftwake is an embedded document database with full-text search, written in
+Rust. It runs inside your application: no server, no external engine. You
+store documents with text and metadata, and search them by word, word start
+or substring while the database keeps taking writes.
 
-Siftwake combines indexed text and metadata, atomic updates and consistent
-snapshot readers in a compact engine that runs directly inside your application.
+**0.2.0** · MIT license · APIs may still change before 1.0 ·
+[Release notes](docs/RELEASE-0.2.0.md)
 
-**Current version — 0.2.0.** APIs may still change before 1.0.
-[Release notes](docs/RELEASE-0.2.0.md) ·
-[Version history](docs/VERSIONING.md)
+## Highlights
 
-## Why Siftwake
+- **Search as you type.** Word-start matching by default: `kitap` finds
+  *kitaplarımızdan*, `ankara` finds *Ankara'nın*. Whole-word and substring
+  matching are one option away. Unicode lowercase and Turkish folding
+  (`İ/ı → i`, `ş → s`, `ğ → g`, …) are built in.
+- **Fast first pages.** A first page returns as soon as it is full, with a
+  proved lower bound on the total ("50+"). Exact counts, key order or an
+  integer field such as `mtime`, and cancellation are part of the query.
+- **Small memory footprint.** About 20 MiB peak while ingesting 50,000
+  documents, about 2 MiB idle. Documents up to 32 MiB each.
+- **Atomic, durable writes.** Each commit is one synced WAL frame with up to
+  10,000 puts and deletes, with optional "missing" or version guards.
+- **Consistent readers.** Snapshots keep a committed view while new commits
+  and background maintenance continue.
+- **Crash-safe by construction.** Checksummed source records, WAL replay and
+  immutable runs. Indexes are derived from those sources, and an intact
+  index never vouches for a damaged source.
 
-- **Fast interactive search.** First-page results, query cancellation, word,
-  prefix and substring matching, and Turkish character normalization.
-- **Documents with structure.** Scoped keys, JSON metadata, links and
-  atomic updates with conflict detection.
-- **Streaming ingestion.** Feed documents incrementally while the engine builds
-  indexes and manages background maintenance.
-- **Consistent reads during updates.** Snapshot readers keep a committed view
-  while the writer processes incoming changes.
+The storage engine, WAL, recovery and indexes are implemented in this
+repository. No other database or search engine is embedded.
 
-The storage engine, WAL, recovery, immutable segments and indexes are implemented
-in this repository. The runtime uses general serialization and checksum
-libraries. Separate tools under `tools/` contain benchmark comparators.
+## Quick start
 
-## Start locally
+Add the dependency (Rust 1.89 or newer):
 
-The manifest targets Rust 1.89 or newer. Build and validation instructions are
-in [Getting started](docs/GETTING-STARTED.md).
+```toml
+[dependencies]
+siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.2.0" }
+```
+
+Store a document and search it:
+
+```rust
+use siftwake::{Database, Document, Guard, Key, Mutation, Query};
+
+fn main() -> siftwake::Result<()> {
+    let mut db = Database::open("data/notes")?;
+    db.commit([Mutation::Put {
+        document: Document {
+            key: Key::new("shared", "notes", "kickoff"),
+            title: "Kickoff notes".into(),
+            text: "Ankara'nın kitaplarımızdan seçtiği raporlar".into(),
+            fields: Default::default(),
+            links: vec![],
+        },
+        guard: Guard::Missing,
+    }])?;
+
+    let mut query = Query::new("shared");
+    query.text = "kitap ankara".into(); // every term must match a word start
+    for hit in db.search(&query)?.hits {
+        println!("{} v{}", hit.key.id, hit.version); // kickoff v1
+    }
+    Ok(())
+}
+```
+
+### Command line
+
+The `siftwake` binary speaks JSON Lines on standard input, one request per
+line:
 
 ```powershell
 cargo build --release --bin siftwake
-.\target\release\siftwake.exe data/mydb --stdio
+.\target\release\siftwake.exe data/notes --stdio
 ```
-
-Send one UTF-8 JSON request per line. For example, insert a document and search
-its content.
 
 ```json
-{"op":"commit","mutations":[{"op":"put","guard":{"kind":"missing"},"document":{"key":{"scope":"shared","collection":"documents","id":"readme"},"title":"Project notes","text":"An embedded document search engine","fields":{},"links":[]}}]}
-{"op":"search","query":{"scope":"shared","collection":"documents","text":"document engine","limit":50}}
+{"op":"commit","mutations":[{"op":"put","guard":{"kind":"missing"},"document":{"key":{"scope":"shared","collection":"notes","id":"kickoff"},"title":"Kickoff notes","text":"Ankara'nın kitaplarımızdan seçtiği raporlar","fields":{},"links":[]}}]}
+{"op":"search","query":{"scope":"shared","text":"kitap ankara","limit":10}}
 ```
 
-For embedded applications, use the Rust API. The CLI and the C ABI use the same
-streamed `commit`. [Getting started](docs/GETTING-STARTED.md) ·
-[Rust API](docs/API.md) · [CLI](docs/CLI.md)
+A C ABI for Windows x64 (C and .NET P/Invoke) lives in [`capi`](capi/README.md).
 
-## Design
+## Searching
 
-| Area | Contract |
-| --- | --- |
-| Identity | A unique `(scope, collection, id)` key |
-| Writes | Atomic batches with optional existence or version guards |
-| Search | AND terms across title and text as words, prefixes (default) or substrings; key order or a declared integer field |
-| Totals | Exact count or a fast first page with a proved lower bound |
-| Readers | Consistent snapshots with pinned storage |
-| Recovery | Checksummed source records and WAL replay |
-| Maintenance | Background compaction and revision reclamation with host polling |
+Terms separated by spaces are combined with AND; each term may match the
+title or the text. A word is a run of letters and digits; punctuation and
+apostrophes are boundaries.
 
-Applications provide extracted UTF-8 text, file watching and user authorization.
-Siftwake's scope field is an application-supplied data partition.
+| `Match` | A term matches | Example |
+| --- | --- | --- |
+| `Prefix` (default) | the start of a word | `kitap` → *kitaplarımızdan* |
+| `Word` | a whole word | `kartal` → *(kartal),* but not *kartallar* |
+| `Substring` | anywhere, inside words too | `tal` → *kartal* |
+
+Queries can also filter by exact JSON field values, integer ranges and
+reverse links, return whole documents or keys only, and sort by key or by a
+declared integer field.
 
 ## Benchmarks
 
-**Faster first pages than Tantivy and SQLite FTS5 in 32 of 41 word-start
-queries, at less than half of Tantivy's ingest memory.** Same session, same
-harness, same 50,000 Turkish cap200k documents, streamed ingest with 500
-documents per commit, 28 November 2026.
-[Configurations and complete results](docs/THREE-ENGINE-50K-20261128.md)
+Siftwake 0.2.0, Tantivy 0.27.0 and SQLite FTS5, measured in one session with
+one harness on the same 50,000 Turkish Wikipedia documents, 500 documents per
+commit, warm cache. Every result page of every engine was checked against an
+independent model.
 
-| Measurement | Siftwake 0.2.0 | Tantivy 0.27.0 | SQLite FTS5 |
+| | Siftwake 0.2.0 | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
-| 41 queries, first 50 results, sum of medians | **22.8 ms** | 32.9 ms | 63.8 ms |
-| 41 queries, exact count + 50 results, sum of medians | **26.0 ms** | 36.9 ms | 97.9 ms |
-| Same with large documents (2–32 MiB) in the results | **270.5 ms** | 782.0 ms | 943.9 ms |
-| Ingest + maintenance, two runs | 20.4–21.5 s | **10.0–10.2 s** | 10.7–10.8 s |
-| Retained disk after maintenance | 270.5 MB | **128.4 MB** | 223.3 MB |
-| Ingest peak private commit | 18.0–20.6 MiB | 42.4–43.2 MiB | **17.8 MiB** |
-| Idle private commit | 2.3 MiB | 1.0–1.1 MiB | **0.8 MiB** |
-| Warm open to first result, p50 | 26.0 ms | 6.1 ms | **5.2 ms** |
-| Single update until visible, p50 (opt-in light WAL) | 34.1 ms (**1.6 ms**) | 42.9 ms | 1.7 ms |
-| 32 MiB document: commit / engine peak share | **0.70 s / 38 MiB** | 0.82 s / 250 MiB | 1.10 s / 141 MiB |
+| 41 queries, first 50 results (sum of medians) | **22.8 ms** | 32.9 ms | 63.8 ms |
+| 41 queries, exact count + 50 results | **26.0 ms** | 36.9 ms | 97.9 ms |
+| Same, with 2–32 MiB documents in the results | **271 ms** | 782 ms | 944 ms |
+| Ingest + maintenance | 20.4–21.5 s | **10.0–10.2 s** | 10.7–10.8 s |
+| Disk after maintenance | 270.5 MB | **128.4 MB** | 223.3 MB |
+| Peak memory while ingesting | 18.0–20.6 MiB | 42.4–43.2 MiB | **17.8 MiB** |
+| Idle memory | 2.3 MiB | 1.0–1.1 MiB | **0.8 MiB** |
+| Open to first result (p50) | 26.0 ms | 6.1 ms | **5.2 ms** |
+| Single update until searchable (p50) | 34.1 ms, **1.6 ms** with the light WAL | 42.9 ms | 1.7 ms |
 
-Queries use word-start matching (the default), full documents and key order;
-every page of every engine was checked against an independent model.
-Siftwake also keeps its substring (trigram) index, so the same database answers
-substring queries too; the Tantivy and SQLite indexes in this run hold words
-only, which is part of the ingest and disk difference. Private commit is the
-OS process measurement. Siftwake ingest is about 2× slower than
-both, and its disk footprint is 2.1× Tantivy's; see
-[open work](docs/OPEN-WORK.md).
+- Siftwake returned the fastest first page in 32 of the 41 queries; where it
+  trails, by at most 0.17 ms.
+- Ingest is about 2× slower and the disk footprint larger. Part of the
+  difference is that Siftwake also keeps a substring (trigram) index, so the
+  same database answers substring queries; the Tantivy and SQLite indexes in
+  this run hold words only.
+- Memory is the operating system's private commit for the whole benchmark
+  process. Cold-cache and concurrent-load performance were not measured.
+
+[Full report and configurations](docs/THREE-ENGINE-50K-20261128.md) ·
+[Raw logs](docs/benchmarks/three-engine-20261128/)
 
 <details>
-<summary>All 41 warm queries — first 50 results, median in milliseconds</summary>
+<summary>Per-query results — first 50 results, median in milliseconds</summary>
 
 | Query | Siftwake | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
@@ -147,39 +186,47 @@ both, and its disk footprint is 2.1× Tantivy's; see
 
 </details>
 
-[Three-engine report](docs/THREE-ENGINE-50K-20261128.md) ·
-[Commit size](docs/COMMIT-SIZE-50K-20261128.md) ·
-[Earlier results](docs/PERFORMANCE.md#earlier-results)
+## How it works
 
-Cold-cache results use the 50k churn layout of 15 November and measure
-open-start to the first 50 `olduğu` results.
+Each commit is written to a checksummed write-ahead log and then to an
+immutable run: the documents plus their indexes (trigram postings, a sorted
+word dictionary and per-field order caches). Background maintenance merges
+small runs and reclaims replaced revisions while readers keep their snapshot
+of the published runs. On open, Siftwake checks each run against a seal
+written by an earlier full verification (or verifies it fully when the seal
+is missing), replays the WAL, and verifies index blocks and documents as they
+are read. `Check::Strict` verifies everything before `open` returns.
 
-| Cold-cache measurement | Siftwake | SQLite FTS5 trigram | Tantivy |
-| --- | ---: | ---: | ---: |
-| Open to first result, two trials | 885–909 ms | 6,663–6,696 ms | — |
+The application supplies extracted UTF-8 text (not raw PDF or DOCX bytes),
+file watching and access control; `scope` is a data partition chosen by the
+application.
 
-The Tantivy cold-cache result is unmeasured; the 0.2.0 engine has not been
-cold-measured.
-[Cold-cache evidence](docs/COLD-OPEN-PAIRED-50K-20261115.md)
+## Status
 
-Use Siftwake through its Rust API or local JSON Lines process in desktop tools,
-local services and document-search applications. Follow ongoing development
-in the [roadmap](docs/OPEN-WORK.md).
+0.2.0 is a pre-1.0 release; APIs and the on-disk format may still change,
+with version checks and compatibility tests for every format change. Known
+limits:
+
+- Ingest is about 2× slower than Tantivy and SQLite FTS5 at the same commit
+  size, and the disk footprint is larger.
+- Opening a database takes ~25 ms warm against ~4–6 ms.
+- The light WAL layer for very fast single updates is opt-in.
+- One process owns a database directory; other processes use the JSON Lines
+  interface of that process.
 
 ## Documentation
 
-[Documentation index](docs/README.md) · [Engine contracts](docs/ENGINE.md) ·
-[Limits](docs/ENGINE.md#limits) ·
-[Brand guide](docs/BRAND.md) · [Historical engineering notes](docs/ARCHITECTURE.md) ·
-[Archived development README](docs/README-FDB-HISTORY.md)
+- [Getting started](docs/GETTING-STARTED.md): build, test and first use
+- [Rust API](docs/API.md) and [CLI](docs/CLI.md)
+- [Engine contracts](docs/ENGINE.md) and [limits](docs/ENGINE.md#limits)
+- [Performance](docs/PERFORMANCE.md) and [release notes](docs/RELEASE-0.2.0.md)
+- [Documentation index](docs/README.md) · [Brand guide](docs/BRAND.md)
 
-```powershell
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test --lib --tests
-```
+Contributors: run `cargo fmt --check`, `cargo clippy --all-targets -- -D
+warnings` and `cargo test --lib --tests`, and read [AGENTS.md](AGENTS.md)
+before running corpus or performance tooling.
 
-Read [AGENTS.md](AGENTS.md) before running corpus or performance tooling.
+## License
 
-The Cargo manifest declares the MIT license. Logo typography and its font
-license are documented in the [brand assets](assets/brand/README.md).
+MIT, see [LICENSE](LICENSE). The logo typography and its font license are
+described in the [brand assets](assets/brand/README.md).
