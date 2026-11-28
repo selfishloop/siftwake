@@ -5,10 +5,12 @@ mod tantivy_arm;
 
 use churn::{Case, Corpus, Result, Row, cpu_ms, emit, key, memory};
 use serde_json::json;
-use siftwake::{Database, Document, Guard, MatchTotal, Mutation, Query, Snapshot};
+use siftwake::{Database, Document, Guard, MatchTotal, Mutation, Options, Query, Snapshot};
 use std::{
+    collections::{BTreeMap, BTreeSet},
     env, fs,
     path::Path,
+    sync::OnceLock,
     thread,
     time::{Duration, Instant},
 };
@@ -27,9 +29,38 @@ struct Page {
     hits: Vec<Document>,
 }
 
+/// Text matching of this run, from `BENCH_MATCH` (default: substring, the
+/// earlier comparisons).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Matching {
+    Substring,
+    Word,
+    Prefix,
+}
+
+pub fn matching() -> Matching {
+    static MODE: OnceLock<Matching> = OnceLock::new();
+    *MODE.get_or_init(|| match env::var("BENCH_MATCH").as_deref() {
+        Err(_) | Ok("substring") => Matching::Substring,
+        Ok("word") => Matching::Word,
+        Ok("prefix") => Matching::Prefix,
+        Ok(other) => panic!("unknown BENCH_MATCH {other}"),
+    })
+}
+
+/// Large documents follow the 50k corpus: ids N, N+1, N+2.
+const LARGE_TARGETS: [usize; 3] = [2 << 20, 8 << 20, (32 << 20) - (64 << 10)];
+
+/// `BENCH_LARGE=1`: the large documents are committed; the oracle includes them.
+fn large_present() -> bool {
+    env::var_os("BENCH_LARGE").is_some()
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Arm {
     Fdb,
+    /// Siftwake with `streamed_wal_layer` for every write after the seed.
+    FdbLayer,
     Tantivy,
 }
 
@@ -37,9 +68,23 @@ impl Arm {
     fn name(self) -> &'static str {
         match self {
             Self::Fdb => "fdb",
+            Self::FdbLayer => "fdb-layer",
             Self::Tantivy => "tantivy",
         }
     }
+    fn is_fdb(self) -> bool {
+        self != Self::Tantivy
+    }
+}
+
+fn open_db(arm: Arm, path: &Path) -> Result<Database> {
+    Ok(Database::open_with_options(
+        path,
+        Options {
+            streamed_wal_layer: arm == Arm::FdbLayer,
+            ..Options::default()
+        },
+    )?)
 }
 
 enum ReadView {
@@ -53,15 +98,18 @@ fn query(text: &str, offset: usize, limit: usize) -> Query {
     query.text = text.to_owned();
     query.offset = offset;
     query.limit = limit;
-    // Earlier comparisons used substring matching; keep it.
-    query.matching = siftwake::Match::Substring;
+    query.matching = match matching() {
+        Matching::Substring => siftwake::Match::Substring,
+        Matching::Word => siftwake::Match::Word,
+        Matching::Prefix => siftwake::Match::Prefix,
+    };
     query
 }
 
 impl ReadView {
     fn open(arm: Arm, path: &Path) -> Result<(Self, Option<Database>)> {
         match arm {
-            Arm::Fdb => {
+            Arm::Fdb | Arm::FdbLayer => {
                 let mut db = Database::open(path)?;
                 let view = db.snapshot_reader()?.acquire()?;
                 Ok((Self::Fdb(view), Some(db)))
@@ -153,7 +201,7 @@ fn seed(arm: Arm, path: &Path) -> Result<()> {
     let start = Instant::now();
     let mut derived_ms = 0.0;
     let (write_ms, segments) = match arm {
-        Arm::Fdb => {
+        Arm::Fdb | Arm::FdbLayer => {
             let mut db = Database::open(path)?;
             for first in (0..N).step_by(BATCH) {
                 let at = Instant::now();
@@ -182,7 +230,7 @@ fn seed(arm: Arm, path: &Path) -> Result<()> {
             (write_ms, stats.segments)
         }
         Arm::Tantivy => {
-            let (index, fields) = tantivy_arm::create(path)?;
+            let (index, fields) = tantivy_arm::create(path, matching())?;
             let mut writer = index.writer_with_num_threads(1, tantivy_arm::WRITER_BYTES)?;
             for first in (0..N).step_by(BATCH) {
                 let at = Instant::now();
@@ -217,7 +265,7 @@ fn seed(arm: Arm, path: &Path) -> Result<()> {
 fn checked(arm: Arm, path: &Path) -> Result<()> {
     let mut corpus = corpus()?;
     match arm {
-        Arm::Fdb => {
+        Arm::Fdb | Arm::FdbLayer => {
             let db = Database::open(path)?;
             let stats = db.stats()?;
             assert_eq!(stats.documents, N);
@@ -243,25 +291,154 @@ fn checked(arm: Arm, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Bodies joined into large document `i`, from the catalog's text lengths.
+fn large_range(corpus: &Corpus, i: usize) -> std::ops::Range<usize> {
+    let mut start = 0;
+    let mut out = 0..0;
+    for target in &LARGE_TARGETS[..=i] {
+        let mut end = start;
+        let mut bytes = 0;
+        while bytes + corpus.index.entries[end].text_bytes < *target {
+            bytes += corpus.index.entries[end].text_bytes + 1;
+            end += 1;
+        }
+        out = start..end;
+        start = end;
+    }
+    out
+}
+
+fn large_document(corpus: &mut Corpus, i: usize) -> Result<Document> {
+    let mut text = String::with_capacity(LARGE_TARGETS[i]);
+    for body in large_range(corpus, i) {
+        let doc = original(corpus, body)?;
+        assert_eq!(doc.text.len(), corpus.index.entries[body].text_bytes);
+        text.push_str(&doc.text);
+        text.push('\n');
+    }
+    assert!(text.len() <= LARGE_TARGETS[i]);
+    Ok(Document {
+        key: key(N + i),
+        title: format!("large {i}"),
+        text,
+        fields: BTreeMap::new(),
+        links: vec![],
+    })
+}
+
+fn document(corpus: &mut Corpus, id: usize) -> Result<Document> {
+    if id < N {
+        original(corpus, id)
+    } else {
+        large_document(corpus, id - N)
+    }
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+}
+
+/// Matching ids per case base, from an independent scan of the corpus.
+/// Substring uses the catalog mask; word and prefix read every document once
+/// and cache the result in `BENCH_ORACLE`.
+fn oracle(corpus: &mut Corpus) -> Result<&'static Vec<Vec<usize>>> {
+    static ORACLE: OnceLock<Vec<Vec<usize>>> = OnceLock::new();
+    if let Some(o) = ORACLE.get() {
+        return Ok(o);
+    }
+    let cases = corpus.index.cases.clone();
+    let bases = cases.iter().map(|c| c.base).max().unwrap() + 1;
+    let mut texts = vec![String::new(); bases];
+    for case in &cases {
+        texts[case.base] = case.text.clone();
+    }
+    let mut ids: Vec<Vec<usize>> = match matching() {
+        Matching::Substring => (0..bases)
+            .map(|base| {
+                corpus
+                    .index
+                    .entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, row)| row.mask & (1 << base) != 0)
+                    .map(|(id, _)| id)
+                    .collect()
+            })
+            .collect(),
+        mode => {
+            let cache = env::var("BENCH_ORACLE").map_err(|_| "BENCH_ORACLE is required")?;
+            if let Ok(bytes) = fs::read(&cache) {
+                serde_json::from_slice(&bytes)?
+            } else {
+                let terms: Vec<Vec<String>> = texts
+                    .iter()
+                    .map(|t| t.split_whitespace().map(churn::fold).collect())
+                    .collect();
+                let mut out = vec![Vec::new(); bases];
+                for id in 0..N {
+                    let doc = original(corpus, id)?;
+                    let folded = [churn::fold(&doc.title), churn::fold(&doc.text)];
+                    let set: BTreeSet<&str> = folded.iter().flat_map(|t| words(t)).collect();
+                    for (base, terms) in terms.iter().enumerate() {
+                        let hit = terms.iter().all(|term| match mode {
+                            Matching::Word => set.contains(term.as_str()),
+                            _ => set
+                                .range(term.as_str()..)
+                                .next()
+                                .is_some_and(|w| w.starts_with(term.as_str())),
+                        });
+                        if hit {
+                            out[base].push(id);
+                        }
+                    }
+                }
+                fs::write(&cache, serde_json::to_vec(&out)?)?;
+                out
+            }
+        }
+    };
+    if large_present() {
+        // Each term may come from a different joined body, so check the
+        // large document's own words.
+        for i in 0..LARGE_TARGETS.len() {
+            let doc = large_document(corpus, i)?;
+            let folded = [churn::fold(&doc.title), churn::fold(&doc.text)];
+            let set: BTreeSet<&str> = folded.iter().flat_map(|t| words(t)).collect();
+            for (base, list) in ids.iter_mut().enumerate() {
+                let hit =
+                    texts[base]
+                        .split_whitespace()
+                        .map(churn::fold)
+                        .all(|term| match matching() {
+                            Matching::Word => set.contains(term.as_str()),
+                            Matching::Prefix => set
+                                .range(term.as_str()..)
+                                .next()
+                                .is_some_and(|w| w.starts_with(term.as_str())),
+                            Matching::Substring => folded.iter().any(|t| t.contains(&term)),
+                        });
+                if hit {
+                    list.push(N + i);
+                }
+            }
+        }
+    }
+    Ok(ORACLE.get_or_init(|| ids))
+}
+
 fn expected(corpus: &mut Corpus, case: &Case, capped: bool) -> Result<Page> {
     let (offset, limit) = if capped {
         (0, LIMIT)
     } else {
         (case.offset, case.limit)
     };
-    let ids: Vec<_> = corpus
-        .index
-        .entries
-        .iter()
-        .enumerate()
-        .filter(|(_, row)| row.mask & (1 << case.base) != 0)
-        .map(|(id, _)| id)
-        .collect();
+    let ids = oracle(corpus)?[case.base].clone();
     let hits = ids
         .iter()
         .skip(offset)
         .take(limit)
-        .map(|id| original(corpus, *id))
+        .map(|id| document(corpus, *id))
         .collect::<Result<_>>()?;
     Ok(Page {
         total: if capped {
@@ -322,12 +499,24 @@ fn matrix(arm: Arm, path: &Path, block: usize, samples: usize) -> Result<()> {
             } else {
                 (case.offset, case.limit)
             };
-            assert!(
-                reader.search(&case.text, offset, limit, capped)?
-                    == oracle[capped as usize][case_id],
-                "warmup oracle {} {capped}",
-                case.text
-            );
+            let got = reader.search(&case.text, offset, limit, capped)?;
+            let want = &oracle[capped as usize][case_id];
+            if got != *want {
+                let keys = |p: &Page| p.hits.iter().map(|d| d.key.id.clone()).collect::<Vec<_>>();
+                let (g, w) = (keys(&got), keys(want));
+                let first = g.iter().zip(&w).position(|(a, b)| a != b);
+                panic!(
+                    "warmup oracle {} {capped}: total {} vs {}, hits {} vs {}, first differing hit {:?}: {:?} vs {:?}",
+                    case.text,
+                    got.total,
+                    want.total,
+                    g.len(),
+                    w.len(),
+                    first,
+                    first.map(|i| &g[i]),
+                    first.map(|i| &w[i])
+                );
+            }
         }
     }
     for round in 0..samples {
@@ -376,8 +565,8 @@ enum Writer {
 impl Writer {
     fn open(arm: Arm, path: &Path) -> Result<Self> {
         match arm {
-            Arm::Fdb => {
-                let mut db = Database::open(path)?;
+            Arm::Fdb | Arm::FdbLayer => {
+                let mut db = open_db(arm, path)?;
                 let reader = db.snapshot_reader()?;
                 Ok(Self::Fdb(db, reader))
             }
@@ -394,6 +583,22 @@ impl Writer {
             Self::Fdb(_, reader) => Ok(ReadView::Fdb(reader.acquire()?)),
             Self::Tantivy(fields, reader, _) => Ok(ReadView::Tantivy(*fields, reader.searcher())),
         }
+    }
+
+    fn insert(&mut self, id: usize, document: Document) -> Result<()> {
+        match self {
+            Self::Fdb(db, _) => {
+                db.commit(std::iter::once(Ok(Mutation::Put {
+                    document,
+                    guard: Guard::Missing,
+                })))?;
+            }
+            Self::Tantivy(fields, _, writer) => {
+                writer.add_document(tantivy_arm::encode(*fields, id, document)?)?;
+                writer.commit()?;
+            }
+        }
+        Ok(())
     }
 
     fn replace(&mut self, id: usize, document: Document, version: u64) -> Result<()> {
@@ -496,6 +701,58 @@ fn visibility(arm: Arm, path: &Path, start_at: usize) -> Result<()> {
     Ok(())
 }
 
+/// Commit large document `i` in its own process. Memory: after the document
+/// is built (the caller's copy) and after the commit (OS lifetime peak).
+fn large(arm: Arm, path: &Path, i: usize) -> Result<()> {
+    let mut corpus = corpus()?;
+    let bytes_before = size(path)?;
+    let document = large_document(&mut corpus, i)?;
+    let text_bytes = document.text.len();
+    let built = memory();
+    let mut writer = Writer::open(arm, path)?;
+    let opened = memory();
+    let start = Instant::now();
+    writer.insert(N + i, document)?;
+    let commit_ms = ms(start);
+    let committed = memory();
+    writer.publish()?;
+    let finish = Instant::now();
+    writer.finish()?;
+    let finish_ms = ms(finish);
+    emit(
+        json!({"mode":"large","arm":arm.name(),"doc":i,"text_bytes":text_bytes,
+        "commit_ms":commit_ms,"finish_ms":finish_ms,"memory_built":built,"memory_opened":opened,
+        "memory_committed":committed,"memory":memory(),
+        "bytes_before":bytes_before,"bytes_after":size(path)?}),
+    );
+    Ok(())
+}
+
+/// Maintenance after the large documents: Siftwake merge, publish and derived
+/// caches; Tantivy merges.
+fn large_maintain(arm: Arm, path: &Path) -> Result<()> {
+    let bytes_before = size(path)?;
+    let start = Instant::now();
+    let segments = if arm.is_fdb() {
+        let mut db = open_db(arm, path)?;
+        let stats = db.maintain_idle()?;
+        db.wait_for_derived_indexes()?;
+        assert_eq!(stats.documents, N + LARGE_TARGETS.len());
+        stats.segments
+    } else {
+        let (index, _, _) = tantivy_arm::open_index(path)?;
+        let writer: tantivy::IndexWriter =
+            index.writer_with_num_threads(1, tantivy_arm::WRITER_BYTES)?;
+        writer.wait_merging_threads()?;
+        index.searchable_segment_ids()?.len()
+    };
+    emit(
+        json!({"mode":"large_maintain","arm":arm.name(),"ms":ms(start),"segments":segments,
+        "bytes_before":bytes_before,"bytes_after":size(path)?,"memory":memory()}),
+    );
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     assert!(
@@ -504,6 +761,7 @@ fn main() -> Result<()> {
     );
     let arm = match args[0].as_str() {
         "fdb" => Arm::Fdb,
+        "fdb-layer" => Arm::FdbLayer,
         "tantivy" => Arm::Tantivy,
         _ => return Err("unknown arm".into()),
     };
@@ -515,6 +773,8 @@ fn main() -> Result<()> {
         "idle" => idle(arm, path),
         "matrix" => matrix(arm, path, args[3].parse()?, args[4].parse()?),
         "visibility" => visibility(arm, path, args.get(3).map_or(Ok(0), |arg| arg.parse())?),
+        "large" => large(arm, path, args[3].parse()?),
+        "large-maintain" => large_maintain(arm, path),
         _ => Err("unknown mode".into()),
     }
 }

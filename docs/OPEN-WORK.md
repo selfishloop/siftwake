@@ -7,8 +7,15 @@
 - Adım 4 yapıldı: `Check::Deferred`, `record_reads` ve REF01 adres haritaları silindi (−1.047 satır); `Check` artık `Sealed`/`Strict`. 50k: okuma medyan toplamı 1,010, ingest aynı, sayfalar ve indeks baytları aynı.
 - Adım 5 yapıldı: tek tam arama yolu. `search_cancellable` (C ABI) tam sayımda 6,6–9,1× yavaş ayrı bir yol kullanıyordu ve 4096 üstü ofsetleri reddediyordu; artık `search` ile aynı kod, iptal destekli. 50k: tam sayım ve ilk sayfa aynı (0,992), sayfalar aynı.
 - Adım 6 yapıldı: kalıcı yol tablosu [PATHS.md](PATHS.md) — her çağrının varsayılan yolu ve onu sınayan testler. Kapsanmayanlar: iptal gecikmesi, eşzamanlı yük ölçümü, C ABI `tests/paths.rs` dışında.
-- **Sıradaki:** büyük belge kıyası (Siftwake / Tantivy / SQLite), hafif WAL katmanı ölçümü (karar 4) dahil; ardından sürüm.
 - **Karar bekliyor:** her zaman 0 olan `Stats::resident_documents` / `resident_text_bytes` sürümden önce silinsin mi?
+
+28 Kasım — **Büyük belge kıyası (Prefix, Word) yapıldı** ([plan](LARGE-COMPARISON-PLAN-20261128.md), [rapor](LARGE-COMPARISON-50K-20261128.md)).
+- Prefix ve Word aramada Tantivy ~2 kat önde (Prefix ilk sayfa medyan toplamı 59,1'e karşı 33,2 ms). Fark iki kelimeli sorgularda (Siftwake ~2 ms taban, Tantivy 0,1–0,6 ms) ve çok sık kelimede tam sayımda ("ve" 8,3'e karşı 1,7 ms). **Yapılacak:** posting kesişimi ve sayım.
+- Büyük belge içeren sayfalarda Siftwake 2,4 kat önde; 32 MiB'lık belge yazarken motor payı 37 MiB'a karşı 250 MiB.
+- Disk (301'e karşı 128 MB) ve yükleme (22–23'e karşı 10,8 s) açığı sürüyor.
+- Karar 4 verisi: hafif WAL katmanı tekli güncellemeyi 40 ms'den 1,7 ms'ye indiriyor; 8–32 MiB'lık belgelerde flush maliyeti var. Varsayılan olup olmayacağı kullanıcı kararı.
+- Ölçülmedi: SQLite, soğuk cache, eşzamanlı yazma altında arama.
+- **Sıradaki:** sürüm (0.2.0) kararı.
 
 25 Kasım — **Kod temizliği başladı** ([plan](CLEANUP-PLAN-20261125.md), [ilerleme](CLEANUP-20261125.md)).
 - Adım 1 yapıldı: 5 deney bayrağı, 18 eski bayrak adı ve `rkyv` bağımlılığı silindi (3.005 satır). Varsayılan motorun makine kodu aynı.

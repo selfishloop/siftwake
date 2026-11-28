@@ -1,0 +1,15 @@
+{"arm":"tantivy","commit_ms":41.8647,"id":25,"mode":"visibility","ready_ms":43.8433,"sample":9,"text_bytes":4421,"visible_ms":44.0506}
+{"arm":"tantivy","commit_ms":34.611000000000004,"id":29,"mode":"visibility","ready_ms":39.2034,"sample":10,"text_bytes":6654,"visible_ms":39.3449}
+{"arm":"tantivy","commit_ms":35.3649,"id":38,"mode":"visibility","ready_ms":41.09610000000001,"sample":11,"text_bytes":7182,"visible_ms":41.2303}
+{"arm":"tantivy","commit_ms":41.5013,"id":2,"mode":"visibility","ready_ms":47.223,"sample":12,"text_bytes":27559,"visible_ms":47.4105}
+{"arm":"tantivy","commit_ms":42.624500000000005,"id":10,"mode":"visibility","ready_ms":51.4442,"sample":13,"text_bytes":40888,"visible_ms":51.6965}
+{"arm":"tantivy","commit_ms":55.1964,"id":14,"mode":"visibility","ready_ms":60.128099999999996,"sample":14,"text_bytes":31255,"visible_ms":60.3649}
+{"arm":"tantivy","commit_ms":39.6361,"id":18,"mode":"visibility","ready_ms":45.457,"sample":15,"text_bytes":17283,"visible_ms":45.6686}
+{"arm":"tantivy","commit_ms":40.443,"id":32,"mode":"visibility","ready_ms":46.1574,"sample":16,"text_bytes":41511,"visible_ms":46.485899999999994}
+{"arm":"tantivy","commit_ms":52.224199999999996,"id":77,"mode":"visibility","ready_ms":57.884699999999995,"sample":17,"text_bytes":52673,"visible_ms":58.1192}
+{"arm":"tantivy","commit_ms":44.594300000000004,"id":30,"mode":"visibility","ready_ms":48.986399999999996,"sample":18,"text_bytes":89715,"visible_ms":49.3213}
+{"arm":"tantivy","commit_ms":41.946200000000005,"id":1101,"mode":"visibility","ready_ms":46.41,"sample":19,"text_bytes":79290,"visible_ms":46.7184}
+{"arm":"tantivy","commit_ms":42.656800000000004,"id":1271,"mode":"visibility","ready_ms":47.262,"sample":20,"text_bytes":76071,"visible_ms":47.5439}
+{"arm":"tantivy","commit_ms":42.209700000000005,"id":2289,"mode":"visibility","ready_ms":47.0934,"sample":21,"text_bytes":67144,"visible_ms":47.3572}
+{"arm":"tantivy","commit_ms":45.911100000000005,"id":3693,"mode":"visibility","ready_ms":52.1,"sample":22,"text_bytes":76198,"visible_ms":52.3843}
+{"arm":"tantivy","commit_ms":43.2525,"id":5108,"mode":"visibility","ready_ms":46.6116,"sample":23,"text_bytes":76744,"visible_ms":46.908199999999994}

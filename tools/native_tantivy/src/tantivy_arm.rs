@@ -1,5 +1,5 @@
-use crate::Page;
 use crate::churn::{self, Result};
+use crate::{Matching, Page};
 use siftwake::{Document, Key};
 use std::borrow::Cow;
 use std::cmp::Reverse;
@@ -7,12 +7,14 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::path::Path;
 use tantivy::columnar::Column;
 use tantivy::index::{IndexSettings, IndexSortByField, Order, SegmentReader};
-use tantivy::query::{AllQuery, BooleanQuery, EnableScoring, Occur, Query, Scorer, TermQuery};
+use tantivy::query::{
+    AllQuery, BooleanQuery, EnableScoring, Occur, PhrasePrefixQuery, Query, Scorer, TermQuery,
+};
 use tantivy::schema::{
     BytesOptions, FAST, Field, INDEXED, IndexRecordOption, STORED, Schema, TextFieldIndexing,
     TextOptions, Value,
 };
-use tantivy::tokenizer::NgramTokenizer;
+use tantivy::tokenizer::{LowerCaser, NgramTokenizer, SimpleTokenizer, TextAnalyzer};
 use tantivy::{
     DocAddress, DocSet, Index, IndexReader, ReloadPolicy, Searcher, TERMINATED, TantivyDocument,
     Term,
@@ -27,7 +29,10 @@ pub struct Fields {
     title: Field,
     text: Field,
     attributes: Field,
-    grams: Field,
+    /// Substring runs: all trigrams of the folded text.
+    grams: Option<Field>,
+    /// Word and prefix runs: words of the folded text.
+    words: Option<Field>,
 }
 
 type Attributes = (BTreeMap<String, serde_json::Value>, Vec<Key>);
@@ -36,20 +41,33 @@ fn register(index: &Index) -> Result<()> {
     index
         .tokenizers()
         .register("all_trigrams", NgramTokenizer::all_ngrams(3, 3)?);
+    // Siftwake's word: a run of letters and digits (char::is_alphanumeric)
+    // in the folded text. The input is folded before indexing; no length
+    // filter, no positions.
+    index.tokenizers().register(
+        "folded_words",
+        TextAnalyzer::builder(SimpleTokenizer::default())
+            .filter(LowerCaser)
+            .build(),
+    );
     Ok(())
 }
 
-pub fn create(path: &Path) -> Result<(Index, Fields)> {
+pub fn create(path: &Path, matching: Matching) -> Result<(Index, Fields)> {
     let mut schema = Schema::builder();
     schema.add_u64_field(KEY, FAST | INDEXED);
     schema.add_text_field("title", STORED);
     schema.add_text_field("text", STORED);
     schema.add_bytes_field("attributes", BytesOptions::default().set_stored());
+    let (name, tokenizer) = match matching {
+        Matching::Substring => ("grams", "all_trigrams"),
+        Matching::Word | Matching::Prefix => ("words", "folded_words"),
+    };
     schema.add_text_field(
-        "grams",
+        name,
         TextOptions::default().set_indexing_options(
             TextFieldIndexing::default()
-                .set_tokenizer("all_trigrams")
+                .set_tokenizer(tokenizer)
                 .set_fieldnorms(false)
                 .set_index_option(IndexRecordOption::Basic),
         ),
@@ -77,7 +95,8 @@ fn fields(index: &Index) -> Result<Fields> {
         title: schema.get_field("title")?,
         text: schema.get_field("text")?,
         attributes: schema.get_field("attributes")?,
-        grams: schema.get_field("grams")?,
+        grams: schema.get_field("grams").ok(),
+        words: schema.get_field("words").ok(),
     })
 }
 
@@ -108,8 +127,10 @@ pub fn encode(fields: Fields, id: usize, doc: Document) -> Result<TantivyDocumen
     assert_eq!(doc.key, churn::key(id));
     let mut out = TantivyDocument::new();
     out.add_u64(fields.id, id as u64);
-    out.add_text(fields.grams, normalized(&doc.title).as_ref());
-    out.add_text(fields.grams, normalized(&doc.text).as_ref());
+    for field in [fields.grams, fields.words].into_iter().flatten() {
+        out.add_text(field, normalized(&doc.title).as_ref());
+        out.add_text(field, normalized(&doc.text).as_ref());
+    }
     out.add_text(fields.title, &doc.title);
     out.add_text(fields.text, &doc.text);
     out.add_bytes(
@@ -142,7 +163,7 @@ impl Cursor<'_> {
     }
 }
 
-fn candidate_query(terms: &[String], fields: Fields) -> Box<dyn Query> {
+fn candidate_query(terms: &[String], grams_field: Field) -> Box<dyn Query> {
     let mut grams = BTreeSet::new();
     for term in terms {
         let chars: Vec<_> = term.chars().collect();
@@ -159,13 +180,39 @@ fn candidate_query(terms: &[String], fields: Fields) -> Box<dyn Query> {
         grams
             .into_iter()
             .map(|gram| {
-                let term = Term::from_field_text(fields.grams, &gram);
+                let term = Term::from_field_text(grams_field, &gram);
                 let query: Box<dyn Query> =
                     Box::new(TermQuery::new(term, IndexRecordOption::Basic));
                 (Occur::Must, query)
             })
             .collect(),
     ))
+}
+
+/// Every term must be a word (Word) or start a word (Prefix). The word
+/// field is exact, so no stored document is read to check a match.
+fn word_query(terms: &[String], words: Field, prefix: bool) -> Result<Box<dyn Query>> {
+    if terms.is_empty() {
+        return Ok(Box::new(AllQuery));
+    }
+    let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+    for term in terms {
+        if term.is_empty() || !term.chars().all(char::is_alphanumeric) {
+            return Err(format!("query term {term:?} is not one word").into());
+        }
+        let t = Term::from_field_text(words, term);
+        let q: Box<dyn Query> = if prefix {
+            // A single-term phrase prefix is a term-range scan. Its default
+            // max_expansions (50 words) drops matches; Siftwake returns all.
+            let mut q = PhrasePrefixQuery::new(vec![t]);
+            q.set_max_expansions(u32::MAX);
+            Box::new(q)
+        } else {
+            Box::new(TermQuery::new(t, IndexRecordOption::Basic))
+        };
+        clauses.push((Occur::Must, q));
+    }
+    Ok(Box::new(BooleanQuery::new(clauses)))
 }
 
 fn materialize(
@@ -206,7 +253,14 @@ pub fn search(
     capped: bool,
 ) -> Result<Page> {
     let terms: Vec<_> = text.split_whitespace().map(churn::fold).collect();
-    let query = candidate_query(&terms, fields);
+    let (query, verify) = match (fields.grams, fields.words) {
+        (Some(grams), _) => (candidate_query(&terms, grams), true),
+        (None, Some(words)) => (
+            word_query(&terms, words, crate::matching() == Matching::Prefix)?,
+            false,
+        ),
+        (None, None) => return Err("index has no search field".into()),
+    };
     let weight = query.weight(EnableScoring::disabled_from_searcher(searcher))?;
     let mut cursors = Vec::new();
     let mut heap = BinaryHeap::new();
@@ -225,17 +279,28 @@ pub fn search(
     let mut hits = Vec::new();
     let end = offset + limit;
     while let Some(Reverse((id, i, doc))) = heap.pop() {
-        let stored: TantivyDocument = searcher.doc(DocAddress::new(i as u32, doc))?;
-        let (title, text) = text_values(&stored, fields)?;
-        let title_folded = normalized(title);
-        let text_folded = normalized(text);
-        if terms
-            .iter()
-            .all(|term| title_folded.contains(term) || text_folded.contains(term))
-        {
-            if (offset..end).contains(&total) {
+        let wanted = (offset..end).contains(&total);
+        let matched = if verify {
+            let stored: TantivyDocument = searcher.doc(DocAddress::new(i as u32, doc))?;
+            let (title, text) = text_values(&stored, fields)?;
+            let title_folded = normalized(title);
+            let text_folded = normalized(text);
+            let ok = terms
+                .iter()
+                .all(|term| title_folded.contains(term) || text_folded.contains(term));
+            if ok && wanted {
                 hits.push(materialize(fields, id as usize, &stored, title, text)?);
             }
+            ok
+        } else {
+            if wanted {
+                let stored: TantivyDocument = searcher.doc(DocAddress::new(i as u32, doc))?;
+                let (title, text) = text_values(&stored, fields)?;
+                hits.push(materialize(fields, id as usize, &stored, title, text)?);
+            }
+            true
+        };
+        if matched {
             total += 1;
             if capped && total == end {
                 break;
