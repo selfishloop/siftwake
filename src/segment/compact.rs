@@ -108,6 +108,49 @@ impl Builder {
     ) -> Result<(Self, u64)> {
         Self::from_native(target, file, end, checksum, false)
     }
+    /// Build references from the entries a source writer just wrote, instead
+    /// of reading the source back. The writer checked that each frame read
+    /// back from the file equals the bytes written and computed the source
+    /// CRC from the file; the entries were validated before they were written.
+    pub(crate) fn from_written(
+        target: &Path,
+        sequence: u64,
+        end: u64,
+        checksum: u32,
+        entries: Vec<Written>,
+    ) -> Result<Self> {
+        let mut builder = Self::new_layout(target, sequence, end, checksum, true)?;
+        for entry in entries {
+            match entry {
+                Written::Put {
+                    key,
+                    offset,
+                    len,
+                    checksum,
+                    version,
+                } => {
+                    if builder.last_record_key().is_some_and(|last| last >= &key) {
+                        return Err(Error::Corrupt(
+                            "checkpoint keys must be strictly sorted".into(),
+                        ));
+                    }
+                    if version == 0 || version > sequence {
+                        return Err(Error::Corrupt("invalid checkpoint version".into()));
+                    }
+                    builder.push_record(Record {
+                        key,
+                        offset,
+                        len,
+                        checksum,
+                        version,
+                        deleted: false,
+                    })?;
+                }
+                Written::Delete { key } => builder.add_delete(&key)?,
+            }
+        }
+        Ok(builder)
+    }
     /// Build references only from checked native entry boundaries. Nothing is
     /// published until the visitor has checked the complete source/frame CRCs.
     pub(crate) fn from_native(

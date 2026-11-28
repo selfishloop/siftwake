@@ -243,11 +243,30 @@ pub(crate) fn replay_located(
     )
 }
 
-/// Only unpublished immutable run sources; transaction WAL retains atomic encode.
+#[cfg(test)]
+thread_local! {
+    /// Flips one entry byte on disk after the next frame is written.
+    pub(crate) static READ_BACK_FAULT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
 pub(crate) fn append_checkpoint_changes(
     file: &mut File,
     sequence: u64,
     changes: impl Iterator<Item = Result<Change>>,
+) -> Result<()> {
+    append_checkpoint_changes_with(file, sequence, changes, |_, _, _| Ok(()))
+}
+
+/// Only unpublished immutable run sources; transaction WAL retains atomic encode.
+/// `written` sees each entry as it is written: the file offset of its payload,
+/// the change, and the payload bytes.
+/// Each frame's bytes read back from the file must match the bytes written.
+pub(crate) fn append_checkpoint_changes_with(
+    file: &mut File,
+    sequence: u64,
+    changes: impl Iterator<Item = Result<Change>>,
+    mut written: impl FnMut(u64, &Change, &[u8]) -> Result<()>,
 ) -> Result<()> {
     use std::io::BufWriter;
     let mut changes = changes.peekable();
@@ -258,6 +277,8 @@ pub(crate) fn append_checkpoint_changes(
         file.write_all(&[0; HEADER])?;
         let mut len = 5usize;
         let mut count = 0u32;
+        // CRC of the entries as written, without the frame head.
+        let mut entries = !0u32;
         {
             let mut writer = BufWriter::with_capacity(lease.bytes, &mut *file);
             writer.write_all(&[1, 0, 0, 0, 0])?;
@@ -280,12 +301,24 @@ pub(crate) fn append_checkpoint_changes(
                 if count != 0 && len + entry_len > 8 * 1024 * 1024 {
                     break;
                 }
-                let entry = crate::binary_batch::entry(&changes.next().unwrap()?)?;
+                let change = changes.next().unwrap()?;
+                let entry = crate::binary_batch::entry(&change)?;
                 writer.write_all(&entry)?;
+                written(start + (HEADER + len + 5) as u64, &change, &entry[5..])?;
+                entries = crc_extend(entries, &entry);
                 len += entry.len();
                 count += 1;
             }
             writer.flush()?;
+        }
+        #[cfg(test)]
+        if READ_BACK_FAULT.with(|f| f.replace(false)) {
+            // A byte that differs on disk from the byte written.
+            file.seek(SeekFrom::Start(start + HEADER as u64 + 5))?;
+            let mut byte = [0];
+            file.read_exact(&mut byte)?;
+            file.seek(SeekFrom::Start(start + HEADER as u64 + 5))?;
+            file.write_all(&[byte[0] ^ 1])?;
         }
         // Count is known only after streaming. Patch it, then checksum in 64 KiB blocks.
         file.seek(SeekFrom::Start(start + HEADER as u64 + 1))?;
@@ -300,6 +333,11 @@ pub(crate) fn append_checkpoint_changes(
             file.read_exact(&mut buffer[..n])?;
             state = crc_extend(state, &buffer[..n]);
             remaining -= n;
+        }
+        let mut head = [1, 0, 0, 0, 0];
+        head[1..].copy_from_slice(&count.to_le_bytes());
+        if crc_combine(crc(&head), !entries, (len - 5) as u64) != !state {
+            return Err(Error::Corrupt("checkpoint frame read back differs".into()));
         }
         file.write_all(FOOTER)?;
         let mut header = [0; HEADER];

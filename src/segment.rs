@@ -797,6 +797,22 @@ struct Record {
     deleted: bool,
 }
 
+/// One entry a run source writer wrote, for `Builder::from_written`.
+pub(crate) enum Written {
+    Put {
+        key: Key,
+        /// File offset of the entry payload.
+        offset: u64,
+        len: u32,
+        /// CRC of the payload bytes.
+        checksum: u32,
+        version: u64,
+    },
+    Delete {
+        key: Key,
+    },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "RawPosting", into = "RawPosting")]
 struct Posting {

@@ -20,6 +20,8 @@
 - Aşama ölçümü: asıl maliyet sözlükteki küçük okumalar (sorgu başına 500–1.300, sürenin %70–85'i); kesişim önemsiz. Toplu okuma + pencereli önek araması ile okuma 140–550'ye indi; probe varyantlarında %20–55 hızlanma, ilk sayfa+50 belge medyan toplamı 53,2 → 38,2 ms, sonuçlar aynı. Tantivy hâlâ önde (limit 1: 0,02–0,4 ms'ye karşı 0,1–2,2 ms).
 - Kelime sözlüğü (SWWRD003) yapıldı ([plan](WORD-DICTIONARY-PLAN-20261128.md), [rapor](WORD-DICTIONARY-50K-20261128.md)): Prefix ilk sayfa+50 belge toplamı 35,4 → 16,0 ms, Word 34,1 → 12,6; aynı oturumda Tantivy 23,1 ms — Siftwake önde. Tek sonuç/anahtar sorgularında Tantivy hâlâ önde (0,02–0,11'e karşı 0,07–0,36 ms). Disk 301 → 270 MB (Tantivy 128). Sonuçlar üç modda aynı.
 - Büyük belge kıyası SWWRD003 ile yeniden koşuldu (aynı oturum, makine sabahtan yavaş): 41 sorgu ilk sayfa toplamı Prefix 27,5 / Tantivy 38,8 ms, Word 24,7 / 34,6 (sabah 59,1/33,2 ve 57,7/26,7); büyük belgelerle 460 / 1.109 ms. Siftwake önde olduğu vaka Prefix 60/82, Word 52/82.
+- Yükleme aşamaları ölçüldü ([rapor](INGEST-STAGES-50K-20261128.md)): 21 Kasım motoruna göre regresyon yok (aynı oturumda 29,1 → 26,6 s). Yazmanın ~%60ı her commit için trigram indeksi kurup yazmak (add_builder 5,4 s + finish_delta 5,9 s); arka planda 34 merge 15,7 s. Yavaşlama makine durumundan.
+- Commit kaynağı artık yeniden okunmuyor (kayıtlar yazılırken toplanıyor, çerçeve CRCsi yazılanla karşılaştırılıyor): 50k yazma 14,65 → 13,71 s (−%6,4), disk aynı. Kalan: yazılan indeksin yeniden açılması 1,34 s (bağımsız kontrol, kullanıcı kararı); merge politikası.
 - Açık: noktalamalı terimler trigram yoluna düşüyor (ölçülmedi); disk açığı; yükleme 2× yavaş; eşzamanlı yük ve soğuk cache ölçülmedi.
 - **Sıradaki:** commit ve 0.2.0 — kullanıcı kararı.
 

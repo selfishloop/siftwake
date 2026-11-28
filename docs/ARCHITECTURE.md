@@ -634,6 +634,13 @@ Diskteki önbellekler her iki durumda kullanılır.
 cevaplar, diğerleri trigram yolundadır. SWWRD002 dosyaları yok sayılır ve
 bakımda yeniden kurulur. [Ölçüm](WORD-DICTIONARY-50K-20261128.md).
 
+2026-11-28: commit, delta flush ve WAL prefix flush'ı run builder kayıtlarını
+kaynağı yazarken toplar (`write_run_recorded`); kaynağı geri okuyup
+ayrıştırmaz. Her kaynak çerçevesi diskten geri okunup CRC'si yazılan
+baytlarınkiyle karşılaştırılır. Merge ve revizyonlar RAM sınırı için
+`reused_builder` ile kaynağı okur. Dosyalar aynıdır.
+[Ölçüm](INGEST-STAGES-50K-20261128.md).
+
 2026-11-21 kullanıcı kararıyla sözlük (`word-dictionary`, SWWRD002) ve
 sıralama (`mtime-order`, SWORD001) da varsayılandır. İkisi türetilmiş
 önbellektir: `maintain_idle` sonrası arka planda kurulur, kaynaktan yeniden

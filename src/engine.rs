@@ -809,6 +809,44 @@ fn write_run_prepared(
     })
 }
 
+/// Like write_run_built, for commits and delta flushes (at most 10,000
+/// entries): the builder's records come from the entries as they are written,
+/// so the new source is not read back and parsed a second time.
+fn write_run_recorded(
+    dir: &Path,
+    id: u64,
+    sequence: u64,
+    changes: impl Iterator<Item = Result<Change>>,
+    prepare: impl FnOnce(&Source, Builder) -> Result<DiskIndex>,
+) -> Result<Run> {
+    let mut entries = Vec::new();
+    let source = write_source(dir, id, sequence, changes, |offset, change, payload| {
+        entries.push(match change {
+            Change::Put { stored } => crate::segment::Written::Put {
+                key: stored.document.key.clone(),
+                offset,
+                len: u32::try_from(payload.len())
+                    .map_err(|_| Error::Invalid("checkpoint entry too large".into()))?,
+                checksum: format::crc(payload),
+                version: stored.version,
+            },
+            Change::Delete { key } => crate::segment::Written::Delete { key: key.clone() },
+        });
+        Ok(())
+    })?;
+    let _builder_working = crate::write_budget::WorkingScope::builder()?;
+    let _builder_workspace = builder_workspace()?;
+    let builder = Builder::from_written(
+        &source.path(dir, "idx"),
+        sequence,
+        source.end,
+        source.checksum,
+        entries,
+    )?;
+    let index = prepare(&source, builder)?;
+    open_source_built(dir, source, index)
+}
+
 fn write_run_ready(
     dir: &Path,
     id: u64,
@@ -816,6 +854,26 @@ fn write_run_ready(
     changes: impl Iterator<Item = Result<Change>>,
     prepare: impl FnOnce(&Source) -> Result<Option<Run>>,
 ) -> Result<Run> {
+    let source = write_source(dir, id, sequence, changes, |_, _, _| Ok(()))?;
+    // The large source Batch/encode buffers have been dropped before waiting.
+    // Per lane, one source writer and one builder may overlap, never two of either.
+    let _builder_working = crate::write_budget::WorkingScope::builder()?;
+    let _builder_workspace = builder_workspace()?;
+    // Authoritative source is complete before its derived index is constructed.
+    if let Some(run) = prepare(&source)? {
+        return Ok(run);
+    }
+    open_source(dir, source, true)
+}
+
+/// Writes and syncs one unpublished run source; its CRC is read from the file.
+fn write_source(
+    dir: &Path,
+    id: u64,
+    sequence: u64,
+    changes: impl Iterator<Item = Result<Change>>,
+    written: impl FnMut(u64, &Change, &[u8]) -> Result<()>,
+) -> Result<Source> {
     let _workspace = maintenance_workspace()?;
     let mut source = Source {
         kind: Kind::Run,
@@ -831,21 +889,12 @@ fn write_run_ready(
         .create_new(true)
         .open(source.path(dir, "fdb"))?;
     file.write_all(format::MAGIC_V4)?;
-    format::append_checkpoint_changes(&mut file, sequence, changes)?;
+    format::append_checkpoint_changes_with(&mut file, sequence, changes, written)?;
     source.end = file.metadata()?.len();
     source.checksum = format::prefix_crc(&mut file, source.end)?;
     // Finish the writer lifetime before binding the immutable source fingerprint.
     drop(file);
-    drop(_workspace);
-    // The large source Batch/encode buffers have been dropped before waiting.
-    // Per lane, one source writer and one builder may overlap, never two of either.
-    let _builder_working = crate::write_budget::WorkingScope::builder()?;
-    let _builder_workspace = builder_workspace()?;
-    // Authoritative source is complete before its derived index is constructed.
-    if let Some(run) = prepare(&source)? {
-        return Ok(run);
-    }
-    open_source(dir, source, true)
+    Ok(source)
 }
 
 struct MergeKeys<'a> {
@@ -1763,7 +1812,7 @@ impl Database {
             })
         });
         let run = {
-            write_run_built(&self.dir, id, self.sequence, changes, |source| {
+            write_run_recorded(&self.dir, id, self.sequence, changes, |_, builder| {
                 let records = self
                     .shadow
                     .iter()
@@ -1774,7 +1823,7 @@ impl Database {
                         Ok((own_delta_key(key), id))
                     })
                     .collect::<Result<std::collections::BTreeMap<_, _>>>()?;
-                reused_builder(&self.dir, source)?.finish_delta(&index, &records)
+                builder.finish_delta(&index, &records)
             })?
         };
         let id = self.allocate()?;
@@ -2154,3 +2203,6 @@ mod strict_open_tests;
 
 #[cfg(test)]
 mod sealed_tests;
+
+#[cfg(test)]
+mod recorded_tests;
