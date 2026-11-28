@@ -27,7 +27,8 @@ may still change the API.
 - **One commit.** `commit` streams 1–10,000 mutations into a synced WAL frame
   and writes a run; documents up to 32 MiB on every path. `commit_chunked`
   splits larger inputs into non-atomic chunks.
-- **C ABI v1** (`capi`, `sw_content_*`) for content search from C and Swift.
+- **C ABI v1** (`capi`, `sw_content_*`): a Windows x64 DLL for content search
+  from C and .NET P/Invoke.
 - **Smaller and faster writes.** SEG06 packed postings, a bounded-memory
   dictionary builder, merges that overlap large commits, and commit runs built
   without reading their source back.
