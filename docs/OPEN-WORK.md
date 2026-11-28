@@ -23,6 +23,8 @@
 - Yükleme aşamaları ölçüldü ([rapor](INGEST-STAGES-50K-20261128.md)): 21 Kasım motoruna göre regresyon yok (aynı oturumda 29,1 → 26,6 s). Yazmanın ~%60ı her commit için trigram indeksi kurup yazmak (add_builder 5,4 s + finish_delta 5,9 s); arka planda 34 merge 15,7 s. Yavaşlama makine durumundan.
 - Commit kaynağı artık yeniden okunmuyor (kayıtlar yazılırken toplanıyor, çerçeve CRCsi yazılanla karşılaştırılıyor): 50k yazma 14,65 → 13,71 s (−%6,4), disk aynı. Kalan: yazılan indeksin yeniden açılması 1,34 s (bağımsız kontrol, kullanıcı kararı); merge politikası.
 - Merge politikası denendi ([rapor](MERGE-POLICY-50K-20261128.md)): 8li birleştirme ve 128 MiB sınır; fark makine gürültüsünün içinde (aynı ayar 18–28 s), varsayılan değişmedi. 128 MiB sınırı 2 run bırakıyor, aramayı %7–12 hızlandırıyor ama sözlük kurulumu 3,6 → 6,5 s uzuyor. Önce ölçüm ortamı sabitlenmeli (fiş, Yüksek performans planı).
+- Commit boyu denendi ([rapor](COMMIT-SIZE-50K-20261128.md)): 1.000 belgelik commit 500e göre yüklemeyi %29 kısaltıyor (20,5 → 14,6 s), RAM aynı, mevcut 4 MiB bütçeye sığıyor; 2.000/5.000 daha hızlı değil. Tantivy büyük committen daha çok kazanıyor (9,7 → 5,4 s). Karar: kıyas hangi commit boyunda yapılacak; commit_chunked parça boyu (32) toplu yükleme için küçük.
+- Dizin kayıtlarını bellekte tutma (RAM bütçesi) denendi, geri alındı (kullanıcı kararı): yazma −%10,5 ama tepe RAM 19 → 29 MiB (4 MiB bütçe), 39 MiB (16 MiB). Yeniden denenirse: tek bayt tamponu, gerçek bellek = bütçe ([rapor](COMMIT-SIZE-50K-20261128.md#ek-commit-boyu-aynı-ram-bütçesi-büyük)).
 - Açık: noktalamalı terimler trigram yoluna düşüyor (ölçülmedi); disk açığı; yükleme 2× yavaş; eşzamanlı yük ve soğuk cache ölçülmedi.
 - **Sıradaki:** commit ve 0.2.0 — kullanıcı kararı.
 

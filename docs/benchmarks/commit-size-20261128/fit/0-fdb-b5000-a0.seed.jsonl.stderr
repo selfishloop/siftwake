@@ -1,0 +1,1 @@
+Error: Invalid("commit index estimate is 4.0 MiB at shared/texts/0000001118; the limits are 4 MiB for ordinary documents and 24 MiB in total")

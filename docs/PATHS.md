@@ -2,6 +2,7 @@
 
 Which code path each public call takes, which one is the default, and which
 tests exercise it. Update this file with every change to a path.
+All public functions and options on one page: [API-MAP.md](API-MAP.md).
 
 State: commit `134217d` (28 November 2026). The cleanup that led here is in
 [PATHS-PLAN-20261127.md](PATHS-PLAN-20261127.md) and
