@@ -22,6 +22,7 @@
 - Büyük belge kıyası SWWRD003 ile yeniden koşuldu (aynı oturum, makine sabahtan yavaş): 41 sorgu ilk sayfa toplamı Prefix 27,5 / Tantivy 38,8 ms, Word 24,7 / 34,6 (sabah 59,1/33,2 ve 57,7/26,7); büyük belgelerle 460 / 1.109 ms. Siftwake önde olduğu vaka Prefix 60/82, Word 52/82.
 - Yükleme aşamaları ölçüldü ([rapor](INGEST-STAGES-50K-20261128.md)): 21 Kasım motoruna göre regresyon yok (aynı oturumda 29,1 → 26,6 s). Yazmanın ~%60ı her commit için trigram indeksi kurup yazmak (add_builder 5,4 s + finish_delta 5,9 s); arka planda 34 merge 15,7 s. Yavaşlama makine durumundan.
 - Commit kaynağı artık yeniden okunmuyor (kayıtlar yazılırken toplanıyor, çerçeve CRCsi yazılanla karşılaştırılıyor): 50k yazma 14,65 → 13,71 s (−%6,4), disk aynı. Kalan: yazılan indeksin yeniden açılması 1,34 s (bağımsız kontrol, kullanıcı kararı); merge politikası.
+- Merge politikası denendi ([rapor](MERGE-POLICY-50K-20261128.md)): 8li birleştirme ve 128 MiB sınır; fark makine gürültüsünün içinde (aynı ayar 18–28 s), varsayılan değişmedi. 128 MiB sınırı 2 run bırakıyor, aramayı %7–12 hızlandırıyor ama sözlük kurulumu 3,6 → 6,5 s uzuyor. Önce ölçüm ortamı sabitlenmeli (fiş, Yüksek performans planı).
 - Açık: noktalamalı terimler trigram yoluna düşüyor (ölçülmedi); disk açığı; yükleme 2× yavaş; eşzamanlı yük ve soğuk cache ölçülmedi.
 - **Sıradaki:** commit ve 0.2.0 — kullanıcı kararı.
 
