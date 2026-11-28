@@ -1,35 +1,42 @@
 # Engine contracts
 
-Siftwake `0.1.5-preview` provides an embedded Rust engine with a single database
+Siftwake `0.2.0` provides an embedded Rust engine with a single database
 owner, versioned documents, consistent snapshots and derived search indexes.
 
 ## Data and ordering
 
 `(scope, collection, id)` identifies one visible document. Updates replace
 the complete value. Deletes shadow previous revisions. Search results are
-ordered lexicographically by the full key. Numeric or chronological ID order
-can be encoded with fixed-width keys at the application layer.
+ordered lexicographically by the full key, or by an integer field declared in
+`Options::sorted_fields` (default `mtime`) with ties by key.
 
-The text index produces candidates from character trigrams. Candidate title
-and text are checked for the normalized substring predicate. Queries containing
-only terms shorter than three characters can scan a large portion of the
-document set.
+Text terms match as a whole word (`Word`), a word start (`Prefix`, the
+default) or anywhere (`Substring`). A word is a run of letters and digits in
+the folded text. Terms made only of letters and digits are answered from each
+run's word dictionary; other terms use character trigrams or short-term
+coverage, and candidates are checked against the folded title and text.
+Substring queries with only one- or two-character terms can scan a large part
+of the document set.
 
 Scalar metadata equality, inclusive `i64` ranges and reverse same-scope links
 are supported. Applications choose a consistent numeric representation.
-The signed-zero behavior difference between owned and light paths remains
-an open issue. [Open work](OPEN-WORK.md)
+The owned write path is removed; signed-zero metadata has not been re-checked
+between the light WAL layer and runs. [Open work](OPEN-WORK.md)
 
 ## Source and derived data
 
 The WAL and immutable `.fdb` sources, selected by the `.ready` manifest, define
 the committed state. Search index files such as `.idx` are derived caches.
-Strict open checks authoritative sources and index relationships before
-returning. An intact cache cannot establish the integrity of a damaged source.
+The default `Check::Sealed` open trusts each run's seal and verifies index
+blocks and documents when they are read; `Check::Strict` checks authoritative
+sources and index relationships before returning. An intact cache cannot
+establish the integrity of a damaged source.
 
-The current source, manifest and cache formats retain their existing identifiers,
-including FDBLOG04 and SEG05. Product version changes are independent of storage
-format identifiers.
+Sources and the WAL use FDBLOG04. New runs write SEG06 packed postings; SEG05
+runs still open. Derived caches are MET04 record pages, seals, word
+dictionaries (SWWRD003; older SWWRD002 files are ignored and rebuilt), mtime
+order (SWORD001) and field order (SWSRT001). Product version changes are
+independent of storage format identifiers.
 
 ## Publication and readers
 

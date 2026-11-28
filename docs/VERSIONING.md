@@ -18,6 +18,7 @@ for selected development checkpoints.
 | `v0.1.3` | `51f96e2` | Snapshot readers and bounded commits |
 | `v0.1.4` | `a2d9e08` | Background reclaim release, formerly `v0.4.0` |
 | `v0.1.5-preview` | Branding and documentation release commit | Siftwake identity and public preview |
+| `v0.2.0` | Release commit | Word dictionary, word/prefix matching, sealed open, one search and one commit API |
 
 Historical commit contents keep their original package versions. Reports,
 fixture names, source hashes and format markers retain their recorded identity.
@@ -28,7 +29,7 @@ The new tags establish the Siftwake sequence retrospectively.
 | Surface | Name |
 | --- | --- |
 | Product and repository identity | Siftwake |
-| Public preview version | `0.1.5-preview` |
+| Current version | `0.2.0` |
 | Cargo package, crate and CLI | `siftwake` |
 | Local application dependency | `siftwake = { path = "../siftwake" }` |
 | Source and cache format identifiers | Existing FDB/MAN/SEG/MET identifiers |
@@ -36,11 +37,16 @@ The new tags establish the Siftwake sequence retrospectively.
 The package, Rust import, CLI, importer and Python client use the Siftwake name.
 Registry publication is a separate distribution step.
 
-## Preview policy
+## Release policy
 
-Preview releases may change the public API. A patch number records the
+Releases before 1.0 may change the public API; release notes list breaking
+changes. A patch number records the
 selected project milestone, while storage format versions are independent.
 Compatibility and migration tests accompany changes to persistent formats.
+
+`VALIDATION-0.2.md`, `VALIDATION-0.3.md` and `VALIDATION-0.3.1.md` are
+historical FDB engineering stages, not Siftwake releases. The Siftwake 0.2.0
+record is `VALIDATION-0.2.0.md`.
 
 This renumbering applies to local tags. The repository had no configured
 remote when the mapping was prepared.

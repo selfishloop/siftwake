@@ -1,6 +1,6 @@
 # Siftwake documentation
 
-Siftwake `0.1.5-preview` is an embedded document database and content search
+Siftwake `0.2.0` is an embedded document database and content search
 engine. The Cargo package, Rust crate and executable are named `siftwake`.
 
 | Start here | Purpose |
@@ -9,6 +9,7 @@ engine. The Cargo package, Rust crate and executable are named `siftwake`.
 | [Rust API](API.md) | Updates, snapshots, cancellation and maintenance |
 | [CLI](CLI.md) | JSON Lines operations and process behavior |
 | [Engine contracts](ENGINE.md) | Storage, ordering, recovery and limits |
+| [API map](API-MAP.md) | Every public function and option on one page (Turkish) |
 | [Paths](PATHS.md) | Default write, open and read paths and the tests that cover them |
 | [Performance](PERFORMANCE.md) | Current measured results and their limits |
 | [Open work](OPEN-WORK.md) | Outstanding measurements and improvements |
@@ -18,15 +19,17 @@ engine. The Cargo package, Rust crate and executable are named `siftwake`.
 | [Brand guide](BRAND.md) | Positioning, logo, colors and typography |
 | [Brand files](../assets/brand/README.md) | SVG, PNG, ICO and size-specific icons |
 | [Versioning](VERSIONING.md) | Public version and historical local tag mapping |
-| [Preview release notes](RELEASE-0.1.5-preview.md) | Identity, interfaces and current limits |
-| [Preview validation](VALIDATION-0.1.5-preview.md) | Build, tests, examples and artifact checks |
+| [Release notes 0.2.0](RELEASE-0.2.0.md) | Changes since the preview, measured results and limits |
+| [Validation 0.2.0](VALIDATION-0.2.0.md) | Build, tests and checks for this release |
+| [Three engines, 50k](THREE-ENGINE-50K-20261128.md) | Siftwake, Tantivy and SQLite FTS5 in one session and harness |
+| [Preview release notes](RELEASE-0.1.5-preview.md) | Identity, interfaces and limits of 0.1.5-preview |
 
 ## Engineering evidence
 
 [Architecture history](ARCHITECTURE.md) records earlier implementation stages.
 [The archived FDB README](README-FDB-HISTORY.md) preserves the development
 timeline. Historical defaults and version numbers describe the recorded stage.
-The contracts in [Engine contracts](ENGINE.md) describe the current preview.
+The contracts in [Engine contracts](ENGINE.md) describe the current release.
 
 - [Background reclamation default](BACKGROUND-RECLAIM-DEFAULT-50K-20261112.md)
 - [WAL prefix publication oracle](WAL-PREFIX-PUBLICATION-ORACLE-20261114.md)

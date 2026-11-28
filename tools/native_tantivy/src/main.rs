@@ -1,6 +1,7 @@
 #[allow(dead_code)]
 #[path = "../../bench_support/churn.rs"]
 mod churn;
+mod sqlite_arm;
 mod tantivy_arm;
 
 use churn::{Case, Corpus, Result, Row, cpu_ms, emit, key, memory};
@@ -10,6 +11,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
     path::Path,
+    rc::Rc,
     sync::OnceLock,
     thread,
     time::{Duration, Instant},
@@ -62,6 +64,8 @@ enum Arm {
     /// Siftwake with `streamed_wal_layer` for every write after the seed.
     FdbLayer,
     Tantivy,
+    /// SQLite FTS5 (word and prefix runs only).
+    Sqlite,
 }
 
 impl Arm {
@@ -70,10 +74,11 @@ impl Arm {
             Self::Fdb => "fdb",
             Self::FdbLayer => "fdb-layer",
             Self::Tantivy => "tantivy",
+            Self::Sqlite => "sqlite",
         }
     }
     fn is_fdb(self) -> bool {
-        self != Self::Tantivy
+        matches!(self, Self::Fdb | Self::FdbLayer)
     }
 }
 
@@ -90,6 +95,7 @@ fn open_db(arm: Arm, path: &Path) -> Result<Database> {
 enum ReadView {
     Fdb(Snapshot),
     Tantivy(Fields, Searcher),
+    Sqlite(Rc<rusqlite::Connection>),
 }
 
 fn query(text: &str, offset: usize, limit: usize) -> Query {
@@ -118,6 +124,7 @@ impl ReadView {
                 let (_, fields, reader) = tantivy_arm::open_index(path)?;
                 Ok((Self::Tantivy(fields, reader.searcher()), None))
             }
+            Arm::Sqlite => Ok((Self::Sqlite(Rc::new(sqlite_arm::connect(path)?)), None)),
         }
     }
 
@@ -144,6 +151,7 @@ impl ReadView {
             Self::Tantivy(fields, searcher) => {
                 tantivy_arm::search(searcher, *fields, text, offset, limit, capped)
             }
+            Self::Sqlite(db) => sqlite_arm::search_with(db, text, offset, limit, capped, true),
         }
     }
 
@@ -176,12 +184,16 @@ impl ReadView {
                     tantivy_arm::search_with(searcher, *fields, text, 0, limit, capped, full)?;
                 Ok((page.total, page.hits.len()))
             }
+            Self::Sqlite(db) => {
+                let page = sqlite_arm::search_with(db, text, 0, limit, capped, full)?;
+                Ok((page.total, page.hits.len()))
+            }
         }
     }
 
     fn segments(&self) -> Option<usize> {
         match self {
-            Self::Fdb(_) => None,
+            Self::Fdb(_) | Self::Sqlite(_) => None,
             Self::Tantivy(_, searcher) => Some(searcher.segment_readers().len()),
         }
     }
@@ -285,6 +297,25 @@ fn seed(arm: Arm, path: &Path) -> Result<()> {
             writer.wait_merging_threads()?;
             (write_ms, index.searchable_segment_ids()?.len())
         }
+        Arm::Sqlite => {
+            let mut db = sqlite_arm::create(path)?;
+            for first in (0..N).step_by(BATCH) {
+                let at = Instant::now();
+                let tx = db.transaction()?;
+                for id in first..first + BATCH {
+                    sqlite_arm::insert(&tx, id, &original(&mut corpus, id)?)?;
+                }
+                tx.commit()?;
+                commits.push(ms(at));
+                if first % 5000 == 0 {
+                    size(path)?;
+                }
+            }
+            let write_ms = ms(start);
+            sqlite_arm::maintain(&db)?;
+            assert_eq!(sqlite_arm::count(&db)?, N);
+            (write_ms, 0)
+        }
     };
     emit(
         json!({"mode":"seed","arm":arm.name(),"documents":N,"segments":segments,
@@ -317,6 +348,10 @@ fn checked(arm: Arm, path: &Path) -> Result<()> {
             let searcher = reader.searcher();
             assert_eq!(searcher.num_docs(), N as u64);
             tantivy_arm::verify_all(&searcher, fields, |id| original(&mut corpus, id))?;
+        }
+        Arm::Sqlite => {
+            let db = sqlite_arm::connect(path)?;
+            sqlite_arm::verify_all(&db, |id| original(&mut corpus, id))?;
         }
     }
     emit(json!({"mode":"verify_all","arm":arm.name(),"documents":N,"oracle":true}));
@@ -512,6 +547,9 @@ fn idle(arm: Arm, path: &Path) -> Result<()> {
 
 fn matrix(arm: Arm, path: &Path, block: usize, samples: usize) -> Result<()> {
     let (reader, _db) = ReadView::open(arm, path)?;
+    if let ReadView::Sqlite(db) = &reader {
+        emit(json!({"mode":"plan","arm":arm.name(),"plan":sqlite_arm::plan(db)?}));
+    }
     let mut corpus = corpus()?;
     let cases = corpus.index.cases.clone();
     let mut oracle = Vec::new();
@@ -592,6 +630,13 @@ fn matrix(arm: Arm, path: &Path, block: usize, samples: usize) -> Result<()> {
 enum Writer {
     Fdb(Database, siftwake::SnapshotReader),
     Tantivy(Fields, IndexReader, tantivy::IndexWriter),
+    /// Writer connection and a shared reader connection (autocommit, so each
+    /// statement sees the latest commit).
+    Sqlite(
+        rusqlite::Connection,
+        Rc<rusqlite::Connection>,
+        std::path::PathBuf,
+    ),
 }
 
 impl Writer {
@@ -607,6 +652,25 @@ impl Writer {
                 let writer = index.writer_with_num_threads(1, tantivy_arm::WRITER_BYTES)?;
                 Ok(Self::Tantivy(fields, reader, writer))
             }
+            Arm::Sqlite => Ok(Self::Sqlite(
+                sqlite_arm::connect(path)?,
+                Rc::new(sqlite_arm::connect(path)?),
+                path.to_owned(),
+            )),
+        }
+    }
+
+    /// A view that keeps its state while later commits land. Siftwake and
+    /// Tantivy views are snapshots; SQLite needs an open read transaction on
+    /// its own connection.
+    fn snapshot(&self) -> Result<ReadView> {
+        match self {
+            Self::Sqlite(_, _, path) => {
+                let db = sqlite_arm::connect(path)?;
+                db.execute_batch("BEGIN")?;
+                Ok(ReadView::Sqlite(Rc::new(db)))
+            }
+            _ => self.view(),
         }
     }
 
@@ -614,6 +678,7 @@ impl Writer {
         match self {
             Self::Fdb(_, reader) => Ok(ReadView::Fdb(reader.acquire()?)),
             Self::Tantivy(fields, reader, _) => Ok(ReadView::Tantivy(*fields, reader.searcher())),
+            Self::Sqlite(_, reader, _) => Ok(ReadView::Sqlite(reader.clone())),
         }
     }
 
@@ -628,6 +693,11 @@ impl Writer {
             Self::Tantivy(fields, _, writer) => {
                 writer.add_document(tantivy_arm::encode(*fields, id, document)?)?;
                 writer.commit()?;
+            }
+            Self::Sqlite(db, _, _) => {
+                let tx = db.transaction()?;
+                sqlite_arm::insert(&tx, id, &document)?;
+                tx.commit()?;
             }
         }
         Ok(())
@@ -645,6 +715,11 @@ impl Writer {
                 writer.delete_term(tantivy_arm::id_term(*fields, id));
                 writer.add_document(tantivy_arm::encode(*fields, id, document)?)?;
                 writer.commit()?;
+            }
+            Self::Sqlite(db, _, _) => {
+                let tx = db.transaction()?;
+                sqlite_arm::replace(&tx, id, &document)?;
+                tx.commit()?;
             }
         }
         Ok(())
@@ -692,7 +767,11 @@ fn visibility(arm: Arm, path: &Path, start_at: usize) -> Result<()> {
         let mut document = original(&mut corpus, id)?;
         document.text.push(' ');
         document.text.push_str(&marker);
-        let initial = writer.view()?;
+        let initial = if i == 0 {
+            writer.snapshot()?
+        } else {
+            writer.view()?
+        };
         let before = initial.search(&marker, 0, LIMIT, true)?;
         if before.total != 0 {
             assert!(arm == Arm::Tantivy && start_at != 0 && i == start_at);
@@ -771,6 +850,11 @@ fn large_maintain(arm: Arm, path: &Path) -> Result<()> {
         db.wait_for_derived_indexes()?;
         assert_eq!(stats.documents, N + LARGE_TARGETS.len());
         stats.segments
+    } else if arm == Arm::Sqlite {
+        let db = sqlite_arm::connect(path)?;
+        sqlite_arm::maintain(&db)?;
+        assert_eq!(sqlite_arm::count(&db)?, N + LARGE_TARGETS.len());
+        0
     } else {
         let (index, _, _) = tantivy_arm::open_index(path)?;
         let writer: tantivy::IndexWriter =
@@ -860,6 +944,7 @@ fn main() -> Result<()> {
         "fdb" => Arm::Fdb,
         "fdb-layer" => Arm::FdbLayer,
         "tantivy" => Arm::Tantivy,
+        "sqlite" => Arm::Sqlite,
         _ => return Err("unknown arm".into()),
     };
     let path = Path::new(&args[2]);

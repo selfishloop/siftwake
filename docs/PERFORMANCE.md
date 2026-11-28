@@ -3,9 +3,93 @@
 Results describe the named corpus, implementation, settings, physical layout
 and session. The reports preserve failed runs and known limitations.
 
-## Siftwake, SQLite and Tantivy, 50k
+## Siftwake 0.2.0, Tantivy and SQLite FTS5, 50k (28 November 2026)
 
-The README summary uses the paired 16 November Siftwake/Tantivy measurements
+Same session and harness for all three engines, same first 50,000 documents
+of the audited cap200k Turkish corpus (SHA `881756DA…CF12`), 500 documents per
+commit, two blocks with reversed arm order, 12 warm samples per query and
+block. Every page of every engine was checked against an independent model
+that scans the corpus word by word.
+
+| Measurement (prefix matching) | Siftwake 0.2.0 | Siftwake + light WAL | Tantivy 0.27.0 | SQLite FTS5 |
+| --- | ---: | ---: | ---: | ---: |
+| 41 queries, first page, sum of medians (p95) | 22.8 (29.0) ms | 22.6 (28.7) ms | 32.9 (41.4) ms | 63.8 (71.5) ms |
+| 41 queries, exact count, sum of medians | 26.0 ms | 25.3 ms | 36.9 ms | 97.9 ms |
+| Word matching, first page / exact | 19.1 / 20.3 ms | — | 27.8 / 30.7 ms | 34.2 / 39.9 ms |
+| With large documents, first page | 270.5 ms | 268.5 ms | 782.0 ms | 943.9 ms |
+| Ingest + maintenance | 20.4–21.5 s | 20.3–20.5 s | 10.0–10.2 s | 10.7–10.8 s |
+| Retained disk | 270.5 MB | 270.5 MB | 128.4 MB | 223.3 MB |
+| Ingest peak private commit | 18.0–20.6 MiB | 18.4–18.5 MiB | 42.4–43.2 MiB | 17.8 MiB |
+| Idle private commit | 2.3 MiB | 2.3 MiB | 1.0–1.1 MiB | 0.8 MiB |
+| Reader ready to first result, p50 | 26.0 ms | 26.1 ms | 6.1 ms | 5.2 ms |
+| Single update until visible, p50 / p95 | 34.1 / 52.4 ms | 1.6 / 2.9 ms | 42.9 / 72.2 ms | 1.7 / 9.6 ms |
+| 32 MiB document: commit / engine peak share | 695–709 ms / 38 MiB | 1,192 ms / 97 MiB | 818–826 ms / 250 MiB | 1,101–1,110 ms / 141 MiB |
+
+- Siftwake had the fastest first page in 32 of 41 prefix and 31 of 41 word
+  queries; where it trails, the gap is at most 0.17 ms per query.
+- Siftwake also keeps its substring (trigram) index; the Tantivy and SQLite
+  indexes of this run hold words only and cannot answer substring queries.
+- Tantivy: one writer thread, 32 MB arena, a word field (`SimpleTokenizer` +
+  `LowerCaser`), no positions or field norms, LZ4 doc store,
+  `set_max_expansions(u32::MAX)` for prefix queries.
+- SQLite: WAL, `synchronous=FULL`, 2 MiB cache, a documents table and a
+  contentless FTS5 table (`detail=none`, no prefix index) over the same words
+  as the oracle; `optimize` and a truncating checkpoint after ingest.
+- Not measured: cold cache for 0.2.0, concurrent writes during search, terms
+  with punctuation, SQLite with a prefix index.
+
+[Report](THREE-ENGINE-50K-20261128.md) ·
+[Logs](benchmarks/three-engine-20261128/) ·
+[Ingest stages](INGEST-STAGES-50K-20261128.md) ·
+[Commit size](COMMIT-SIZE-50K-20261128.md)
+
+## Earlier results
+
+The first section below is an earlier session of the same 0.2.0 engine; the
+sections after it describe earlier implementations and the substring matching
+default of 0.1.5-preview.
+
+### Siftwake 0.2.0 and Tantivy, afternoon session (28 November)
+
+A slower session of the same day, before the three-engine run above.
+
+Same session, same first 50,000 documents of the audited cap200k Turkish corpus
+(SHA `881756DA…CF12`), 500 documents per commit, two blocks with alternating
+arm order, 12 warm samples per query and block. Every page was checked against
+an independent model that scans the corpus word by word.
+
+| Measurement | Siftwake 0.2.0 | Siftwake + light WAL | Tantivy 0.27.0 |
+| --- | ---: | ---: | ---: |
+| 41 queries, first page, sum of medians (p95) | 27.5 (38.6) ms | 27.9 (37.8) ms | 38.8 (49.2) ms |
+| 41 queries, exact count, sum of medians | 30.2 ms | 30.4 ms | 42.5 ms |
+| Word matching, first page / exact | 24.7 / 25.2 ms | — | 34.6 / 37.3 ms |
+| With large documents, first page | 460 ms | 406 ms | 1,109 ms |
+| Ingest + maintenance | 30.2–31.6 s | 29.5–30.6 s | 15.3–15.4 s |
+| Retained disk | 270.5 MB | 270.5 MB | 128.4 MB |
+| Ingest peak private commit | 19.6 MiB | 19.3–20.3 MiB | 42.9 MiB |
+| Reader ready, p50 / p95 | 26.2 / 30.3 ms | 27.2 / 38.0 ms | 4.3 / 5.1 ms |
+| Single update until visible, p50 / p95 | 49.1 / 76.4 ms | 2.2 / 3.9 ms | 59.7 / 95.0 ms |
+| 32 MiB document: commit / engine peak share | 763–879 ms / 37.6 MiB | 1,327–1,423 ms / 97 MiB | 1,076–1,199 ms / 250 MiB |
+
+- Siftwake was faster in 30 of 41 first-page and 30 of 41 exact cases
+  (prefix matching); the remaining Tantivy leads are at most 0.6 ms per case.
+- The machine was slower in this session: the same Tantivy ingest took 10.8 s
+  that morning. In a steadier session with the same settings Siftwake took
+  20.5 s and Tantivy 9.2–10.1 s; with 1,000 documents per commit Siftwake took
+  13.5–15.7 s and Tantivy 7.8–8.0 s. [Commit size](COMMIT-SIZE-50K-20261128.md)
+- Tantivy settings: one writer thread, 32 MB arena, a word field
+  (`SimpleTokenizer` + `LowerCaser`), no positions or field norms, LZ4 doc
+  store, `set_max_expansions(u32::MAX)` for prefix queries.
+- Not measured in this session: SQLite (measured in the three-engine session
+  above), cold cache, concurrent writes during search.
+
+[Report](WORD-DICTIONARY-50K-20261128.md) ·
+[Logs](benchmarks/word-dictionary-20261128/large-comparison/) ·
+[Ingest stages](INGEST-STAGES-50K-20261128.md)
+
+### Siftwake, SQLite and Tantivy, 50k (16 November)
+
+The 0.1.5-preview README summary used the paired 16 November Siftwake/Tantivy measurements
 and the 29 October SQLite baseline on the same cap200k 50k prefix.
 The SQLite column comes from a separate session with its recorded settings.
 The complete 41-case first-page table is included in the README.
@@ -45,7 +129,7 @@ These process memory values include the specified harness state.
 [All query timings](benchmarks/tantivy-comparison-50k-20261116/query-matrix.md) ·
 [Raw samples](benchmarks/tantivy-comparison-50k-20261116/summary.json)
 
-## Cold open against SQLite
+### Cold open against SQLite
 
 The recorded 15 November run used the existing 50k churn layout with 39 Siftwake
 runs. Four ETW-supported cold trials produced Siftwake open-to-first-result

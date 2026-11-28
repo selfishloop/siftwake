@@ -12,13 +12,14 @@ An embedded document database and content search engine, written in Rust.
 Siftwake combines indexed text and metadata, atomic updates and consistent
 snapshot readers in a compact engine that runs directly inside your application.
 
-**Current version — 0.1.5-preview.** APIs are under development.
+**Current version — 0.2.0.** APIs may still change before 1.0.
+[Release notes](docs/RELEASE-0.2.0.md) ·
 [Version history](docs/VERSIONING.md)
 
 ## Why Siftwake
 
-- **Fast interactive search.** First-page results, query cancellation, Unicode
-  substring matching and Turkish character normalization.
+- **Fast interactive search.** First-page results, query cancellation, word,
+  prefix and substring matching, and Turkish character normalization.
 - **Documents with structure.** Scoped keys, JSON metadata, links and
   atomic updates with conflict detection.
 - **Streaming ingestion.** Feed documents incrementally while the engine builds
@@ -48,8 +49,8 @@ its content.
 {"op":"search","query":{"scope":"shared","collection":"documents","text":"document engine","limit":50}}
 ```
 
-For embedded applications, use the Rust API and streamed writes. The CLI exposes
-the owned batch API. [Getting started](docs/GETTING-STARTED.md) ·
+For embedded applications, use the Rust API. The CLI and the C ABI use the same
+streamed `commit`. [Getting started](docs/GETTING-STARTED.md) ·
 [Rust API](docs/API.md) · [CLI](docs/CLI.md)
 
 ## Design
@@ -58,8 +59,8 @@ the owned batch API. [Getting started](docs/GETTING-STARTED.md) ·
 | --- | --- |
 | Identity | A unique `(scope, collection, id)` key |
 | Writes | Atomic batches with optional existence or version guards |
-| Search | AND substring matching across title and text, results in key order |
-| Totals | Exact search or an explicit first-page lower bound |
+| Search | AND terms across title and text as words, prefixes (default) or substrings; key order or a declared integer field |
+| Totals | Exact count or a fast first page with a proved lower bound |
 | Readers | Consistent snapshots with pinned storage |
 | Recovery | Checksummed source records and WAL replay |
 | Maintenance | Background compaction and revision reclamation with host polling |
@@ -69,87 +70,96 @@ Siftwake's scope field is an application-supplied data partition.
 
 ## Benchmarks
 
-**Lower query p95 in 39 of 41 first-page cases and 40 of 41 exact cases
-against the configured Tantivy comparator.** Siftwake indexed 50,000 documents
-at approximately **18 MiB peak private commit**.
+**Faster first pages than Tantivy and SQLite FTS5 in 32 of 41 word-start
+queries, at less than half of Tantivy's ingest memory.** Same session, same
+harness, same 50,000 Turkish cap200k documents, streamed ingest with 500
+documents per commit, 28 November 2026.
+[Configurations and complete results](docs/THREE-ENGINE-50K-20261128.md)
 
-The tables collect benchmark runs on the same 50,000-document Turkish cap200k
-corpus, using streamed ingest with 500 documents per commit.
-[Configurations and complete results](docs/PERFORMANCE.md)
-
-| Measurement | Siftwake | SQLite FTS5 trigram | Tantivy 0.27.0 |
+| Measurement | Siftwake 0.2.0 | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
-| Ingest + maintenance, two runs | 39.61–46.43 s | 49.55–50.11 s | 16.44–16.79 s |
-| Retained disk after maintenance | 300.84 MB | 421.74 MB | 137.82 MB |
-| Ingest peak private commit | 17.85–17.86 MiB | 17.95–18.01 MiB | 37.42–38.40 MiB |
-| Ingest peak working set | 21.93–27.84 MiB | 19.90–19.94 MiB | 68.89–74.56 MiB |
-| Idle private commit | 2.37–2.38 MiB | 3.02 MiB | 1.10–1.11 MiB |
-| Warm open to first result p95, `olduğu` | 217.93 ms | 252.42 ms | 12.43 ms |
+| 41 queries, first 50 results, sum of medians | **22.8 ms** | 32.9 ms | 63.8 ms |
+| 41 queries, exact count + 50 results, sum of medians | **26.0 ms** | 36.9 ms | 97.9 ms |
+| Same with large documents (2–32 MiB) in the results | **270.5 ms** | 782.0 ms | 943.9 ms |
+| Ingest + maintenance, two runs | 20.4–21.5 s | **10.0–10.2 s** | 10.7–10.8 s |
+| Retained disk after maintenance | 270.5 MB | **128.4 MB** | 223.3 MB |
+| Ingest peak private commit | 18.0–20.6 MiB | 42.4–43.2 MiB | **17.8 MiB** |
+| Idle private commit | 2.3 MiB | 1.0–1.1 MiB | **0.8 MiB** |
+| Warm open to first result, p50 | 26.0 ms | 6.1 ms | **5.2 ms** |
+| Single update until visible, p50 (opt-in light WAL) | 34.1 ms (**1.6 ms**) | 42.9 ms | 1.7 ms |
+| 32 MiB document: commit / engine peak share | **0.70 s / 38 MiB** | 0.82 s / 250 MiB | 1.10 s / 141 MiB |
 
-Private commit and working set are OS process measurements. Siftwake uses
-strict open. Query results contain full documents in key order.
-[Settings and evidence](docs/PERFORMANCE.md)
+Queries use word-start matching (the default), full documents and key order;
+every page of every engine was checked against an independent model.
+Siftwake also keeps its substring (trigram) index, so the same database answers
+substring queries too; the Tantivy and SQLite indexes in this run hold words
+only, which is part of the ingest and disk difference. Private commit is the
+OS process measurement. Siftwake ingest is about 2× slower than
+both, and its disk footprint is 2.1× Tantivy's; see
+[open work](docs/OPEN-WORK.md).
 
 <details>
-<summary>All 41 warm queries — first 50 results, p95 in milliseconds</summary>
+<summary>All 41 warm queries — first 50 results, median in milliseconds</summary>
 
-| Query | Siftwake | SQLite FTS5 trigram | Tantivy 0.27.0 |
+| Query | Siftwake | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
-| olduğu | 1.850 | 360.281 | 4.004 |
-| büyük | 1.582 | 345.915 | 4.025 |
-| ayrıca | 1.834 | 422.913 | 3.391 |
-| arasında | 2.192 | 553.408 | 4.023 |
-| birlikte | 2.166 | 382.420 | 4.543 |
-| sanat | 2.734 | 371.881 | 5.298 |
-| görenler | 5.065 | 368.515 | 7.950 |
-| millî | 1.753 | 110.818 | 2.947 |
-| ikinci | 2.764 | 434.531 | 4.877 |
-| toplam | 2.131 | 312.824 | 5.026 |
-| isimli | 5.311 | 442.418 | 10.721 |
-| öldürür | 19.680 | 198.867 | 32.385 |
-| ölümü | 2.404 | 333.069 | 5.125 |
-| akarsu | 11.449 | 143.657 | 18.354 |
-| demokratik | 4.053 | 70.846 | 5.326 |
-| çalışmalarıyla | 58.994 | 280.753 | 68.135 |
-| üreticisi | 23.877 | 216.947 | 39.057 |
-| joseph | 1.662 | 45.236 | 3.661 |
-| leyla | 37.446 | 301.401 | 61.639 |
-| protest | 5.322 | 116.706 | 10.652 |
-| furlong | 5.713 | 9.698 | 10.583 |
-| korkaklığa | 22.323 | 37.477 | 40.347 |
-| ormanların | 82.899 | 361.930 | 133.160 |
-| yanıklarda | 86.421 | 269.177 | 382.200 |
-| külliyatı | 76.970 | 233.332 | 303.440 |
-| timmy | 11.535 | 21.975 | 22.297 |
-| yüklük | 15.473 | 201.590 | 26.307 |
-| ilçesine köyleri | 3.823 | 98.630 | 4.959 |
-| geldiği buldu | 26.043 | 245.433 | 40.127 |
-| chicago studio | 5.292 | 13.236 | 9.533 |
-| kısım dişli | 92.164 | 294.378 | 187.835 |
-| güzeli zafer | 25.668 | 41.669 | 45.454 |
-| İnternetten hazinem | 58.688 | 128.193 | 126.172 |
-| oyuncudur atlanta | 42.154 | 69.294 | 89.867 |
-| kendisine çıkacağını | 72.279 | 219.625 | 291.662 |
-| ve | 0.699 | 546.692 | 2.337 |
-| if | 1.541 | 682.061 | 3.925 |
-| id | 1.098 | 625.513 | 2.700 |
-| zx | 97.019 | 621.388 | 1028.157 |
-| qzxkvwnever | 0.416 | 0.423 | 0.108 |
-| transubstantiationz | 1.485 | 3.290 | 0.475 |
+| olduğu | **0.88** | 0.93 | 2.83 |
+| büyük | **0.84** | 1.18 | 3.05 |
+| ayrıca | **0.69** | 0.88 | 2.49 |
+| arasında | **0.81** | 1.00 | 2.84 |
+| birlikte | **0.64** | 1.21 | 2.32 |
+| sanat | **0.78** | 1.14 | 2.16 |
+| görenler | 0.55 | **0.51** | 1.02 |
+| millî | **0.58** | 0.87 | 1.36 |
+| ikinci | **0.68** | 1.14 | 2.27 |
+| toplam | **0.64** | 1.07 | 1.94 |
+| isimli | **0.60** | 1.00 | 1.40 |
+| öldürür | **0.80** | 1.13 | 1.56 |
+| ölümü | **0.66** | 0.99 | 1.65 |
+| akarsu | **0.58** | 0.76 | 1.20 |
+| demokratik | **0.59** | 0.72 | 1.02 |
+| çalışmalarıyla | **0.62** | 1.16 | 1.29 |
+| üreticisi | **0.64** | 0.76 | 1.00 |
+| joseph | **0.59** | 0.78 | 1.09 |
+| leyla | **0.75** | 0.81 | 0.81 |
+| protest | **0.73** | 1.17 | 1.78 |
+| furlong | 0.14 | 0.10 | **0.09** |
+| korkaklığa | **0.12** | 0.15 | 0.17 |
+| ormanların | **0.83** | 1.05 | 1.37 |
+| yanıklarda | 0.19 | **0.12** | 0.20 |
+| külliyatı | **0.53** | 0.72 | 0.98 |
+| timmy | **0.25** | 0.26 | 0.45 |
+| yüklük | **0.15** | 0.18 | 0.23 |
+| ilçesine köyleri | 0.57 | **0.43** | 0.93 |
+| geldiği buldu | **1.09** | 2.14 | 3.21 |
+| chicago studio | **0.63** | 0.80 | 1.21 |
+| kısım dişli | **0.41** | 0.61 | 1.14 |
+| güzeli zafer | 0.50 | **0.42** | 0.93 |
+| İnternetten hazinem | 0.16 | **0.04** | 0.10 |
+| oyuncudur atlanta | 0.29 | **0.20** | 0.42 |
+| kendisine çıkacağını | **0.39** | 0.62 | 1.02 |
+| ve | **1.01** | 2.99 | 11.16 |
+| if | **0.70** | 1.19 | 1.86 |
+| id | **0.81** | 1.33 | 2.74 |
+| zx | **0.25** | 0.29 | 0.45 |
+| qzxkvwnever | 0.08 | **0.03** | **0.03** |
+| transubstantiationz | 0.09 | **0.02** | 0.04 |
 
 </details>
 
-[Siftwake/Tantivy report](docs/TANTIVY-COMPARISON-50K-20261116.md) ·
-[SQLite baseline](docs/TRWIKI-CAP200K-SCALE-20261029.md)
+[Three-engine report](docs/THREE-ENGINE-50K-20261128.md) ·
+[Commit size](docs/COMMIT-SIZE-50K-20261128.md) ·
+[Earlier results](docs/PERFORMANCE.md#earlier-results)
 
-Cold-cache results use the 50k churn layout and measure open-start to the
-first 50 `olduğu` results.
+Cold-cache results use the 50k churn layout of 15 November and measure
+open-start to the first 50 `olduğu` results.
 
 | Cold-cache measurement | Siftwake | SQLite FTS5 trigram | Tantivy |
 | --- | ---: | ---: | ---: |
 | Open to first result, two trials | 885–909 ms | 6,663–6,696 ms | — |
 
-The Tantivy cold-cache result is unmeasured.
+The Tantivy cold-cache result is unmeasured; the 0.2.0 engine has not been
+cold-measured.
 [Cold-cache evidence](docs/COLD-OPEN-PAIRED-50K-20261115.md)
 
 Use Siftwake through its Rust API or local JSON Lines process in desktop tools,
