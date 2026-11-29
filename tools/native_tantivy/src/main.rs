@@ -934,6 +934,84 @@ fn merge_all(path: &Path) -> Result<()> {
     Ok(())
 }
 
+
+/// Compression probe: each document's JSON payload compressed alone, or in
+/// blocks of 4, 16 and 64 KiB, with LZ4 (lz4_flex). Reports bytes, compress
+/// time, and the time to read one document and a 50-document page.
+fn compress_probe() -> Result<()> {
+    let mut corpus = corpus()?;
+    let mut docs = Vec::with_capacity(N);
+    for id in 0..N {
+        docs.push(serde_json::to_vec(&original(&mut corpus, id)?)?);
+    }
+    let raw: usize = docs.iter().map(Vec::len).sum();
+    // 50-document pages: ascending ids from a spread of starting points.
+    let pages: Vec<Vec<usize>> = (0..200).map(|p| (0..50).map(|i| (p * 241 + i * 7) % N).collect()).collect();
+    // Per document.
+    let start = Instant::now();
+    let single: Vec<Vec<u8>> = docs.iter().map(|d| lz4_flex::block::compress_prepend_size(d)).collect();
+    let compress_ms = ms(start);
+    let packed: usize = single.iter().map(Vec::len).sum();
+    let start = Instant::now();
+    let mut check = 0usize;
+    for page in &pages {
+        for &id in page {
+            check += lz4_flex::block::decompress_size_prepended(&single[id]).unwrap().len();
+        }
+    }
+    let page_ms = ms(start) / pages.len() as f64;
+    emit(json!({"mode":"compress","layout":"document","raw":raw,"packed":packed,"ratio":raw as f64/packed as f64,"compress_ms":compress_ms,"page50_ms":page_ms,"check":check}));
+    for block in [4 << 10, 16 << 10, 64 << 10] {
+        // Documents fill a block until it reaches the size; a larger
+        // document is a block of its own.
+        let mut blocks: Vec<Vec<u8>> = Vec::new();
+        let mut place = vec![(0usize, 0usize, 0usize); N];
+        let mut current: Vec<u8> = Vec::new();
+        let mut members: Vec<usize> = Vec::new();
+        let start = Instant::now();
+        let flush = |current: &mut Vec<u8>, members: &mut Vec<usize>, blocks: &mut Vec<Vec<u8>>, place: &mut Vec<(usize, usize, usize)>| {
+            if current.is_empty() { return; }
+            let b = blocks.len();
+            for m in members.iter() { place[*m].0 = b; }
+            blocks.push(lz4_flex::block::compress_prepend_size(current));
+            current.clear();
+            members.clear();
+        };
+        for (id, d) in docs.iter().enumerate() {
+            place[id] = (0, current.len(), d.len());
+            current.extend_from_slice(d);
+            members.push(id);
+            if current.len() >= block {
+                flush(&mut current, &mut members, &mut blocks, &mut place);
+            }
+        }
+        flush(&mut current, &mut members, &mut blocks, &mut place);
+        let compress_ms = ms(start);
+        let packed: usize = blocks.iter().map(Vec::len).sum();
+        let start = Instant::now();
+        let mut check = 0usize;
+        for page in &pages {
+            for &id in page {
+                let (b, at, len) = place[id];
+                let bytes = lz4_flex::block::decompress_size_prepended(&blocks[b]).unwrap();
+                check += bytes[at..at + len].len();
+            }
+        }
+        let page_ms = ms(start) / pages.len() as f64;
+        emit(json!({"mode":"compress","layout":format!("block{}k", block >> 10),"raw":raw,"packed":packed,"ratio":raw as f64/packed as f64,"compress_ms":compress_ms,"page50_ms":page_ms,"blocks":blocks.len(),"check":check}));
+    }
+    // Uncompressed: copying the same documents.
+    let start = Instant::now();
+    let mut check = 0usize;
+    for page in &pages {
+        for &id in page {
+            check += docs[id].to_vec().len();
+        }
+    }
+    emit(json!({"mode":"compress","layout":"none","raw":raw,"packed":raw,"ratio":1.0,"compress_ms":0.0,"page50_ms":ms(start) / pages.len() as f64,"check":check}));
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     assert!(
@@ -959,6 +1037,7 @@ fn main() -> Result<()> {
         "large-maintain" => large_maintain(arm, path),
         "probe" => probe(arm, path, args[3].parse()?),
         "merge-all" => merge_all(path),
+        "compress-probe" => compress_probe(),
         _ => Err("unknown mode".into()),
     }
 }
