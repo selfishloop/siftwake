@@ -244,3 +244,43 @@ hatası WAL'dan önce duruyor; yarıda kalan commit geçici dosya bırakmıyor.
 - Arama: önek ilk sayfa Tantivy'den %31, SQLite'tan %64 kısa; kelime %33 ve
   %45 kısa. Bütün sayfalar modelle aynı, 8 kolda tam kontrol geçti.
 - Disk: Tantivy'nin 1,8 katı, SQLite'tan %3 büyük (kaynak sıkıştırmasız).
+
+## Ek: bakım ve merge dökümü, sözlük birleştirmeyi hızlandırma
+
+Sayaçlar ([maint](benchmarks/commit-profile-20261129/maint/), betikler
+`instr-fixed.mjs` + `instr-maint.mjs`), motor `504a77b`, 2 seed (toplam
+12,0 / 11,9 s):
+
+| Aşama | Süre |
+| --- | ---: |
+| `maintain_idle`: son merge'leri bekleme | 2,98 / 3,01 s |
+| `maintain_idle`: bütünlük kontrolü + mühür | 0,17 s |
+| `maintain_idle`: çalışan merge'ü bekleme | 0,32 / 0,08 s |
+| Merge işleri (34, arka plan): sözlükleri birleştirme | **2,49 / 2,52 s** |
+| ├ kaynağı yeniden yazma (belge okuma 0,88 s dahil) | 1,82 / 1,83 s |
+| ├ posting birleştirme + indeks | 1,39 / 1,38 s |
+| ├ yeni kaynağı geri okuma | 0,81 / 0,84 s |
+| └ yazılan indeksi yeniden açma | 0,61 / 0,60 s |
+
+Sözlük birleştirme kelime başına birkaç bellek ayırıyordu (kelime ve slot
+kopyaları, en küçük kelimenin kopyası). Artık her girdi kendi tamponunu
+yeniden kullanıyor; tek girdiden gelen kelimede sıralama atlanıyor. 302 test,
+fmt, clippy temiz.
+
+50k, aynı oturum, 2 tur ([merge-words-20261129](benchmarks/merge-words-20261129/)).
+Makine bu oturumda yavaştı (Tantivy 10,4 → 11,9 s):
+
+| | `504a77b` | + sözlük birleştirme | Tantivy 0.27.0 |
+| --- | ---: | ---: | ---: |
+| Yükleme + bakım + türetilmiş | 15,34 / 14,98 s | **14,42 / 14,45 s** | 11,95 / 11,88 s |
+| Ön plan yazma | 10,10 / 9,45 s | 9,28 / 9,64 s | 11,87 / 11,76 s |
+| Bakım | 4,20 / 4,48 s | 3,80 / 4,10 s | 0,08 / 0,12 s |
+| Süreç CPU | 22,2 / 22,0 s | 21,0 / 20,8 s | 21,0 / 21,1 s |
+| Tepe private commit | 22,4–22,9 MiB | 23,3–23,5 MiB | 42,9–45,7 MiB |
+| Commit p50 | 95–100 ms | 93–98 ms | 117–118 ms |
+
+- Toplam −0,7 s (−%5), bakım −0,4 s, CPU −1,2 s. Tantivy'ye oran 1,28 → 1,21.
+- Tepe RAM bu oturumda iki Siftwake kolunda da daha yüksek (22,4–23,5 MiB;
+  önceki oturumda 21,4–21,7); fark kollar arasında küçük, oturum farkı
+  ölçülmedi.
+- Arama aynı; bütün sayfalar modelle aynı, 6 kolda tam kontrol geçti.

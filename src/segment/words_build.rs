@@ -1368,85 +1368,108 @@ impl WordGroups for MappedGroups<'_> {
 }
 
 /// Merge of several runs' dictionaries: words in order, each input's slots
-/// mapped through its merge map (`u32::MAX`: not in the output).
+/// mapped through its merge map (`u32::MAX`: not in the output). Every input
+/// reuses its own buffers; nothing is allocated per word.
 pub(crate) struct MergedWords<'a> {
-    inputs: Vec<(super::words::Records<'a>, &'a [u32])>,
-    /// Current word of each live input, in `inputs` order.
-    heads: Vec<Option<(Vec<u8>, Vec<u32>)>>,
+    inputs: Vec<MergeInput<'a>>,
     word: Vec<u8>,
     slots: Vec<u32>,
+}
+
+struct MergeInput<'a> {
+    records: super::words::Records<'a>,
+    map: &'a [u32],
+    word: Vec<u8>,
+    /// Mapped slots of `word`, ascending (merge maps keep key order).
+    slots: Vec<u32>,
+    live: bool,
+}
+
+impl MergeInput<'_> {
+    fn read(&mut self) -> Result<()> {
+        let Some((word, slots)) = self.records.next()? else {
+            self.live = false;
+            return Ok(());
+        };
+        if !self.word.is_empty() && word <= self.word.as_slice() {
+            return Err(Error::Corrupt("merge word order".into()));
+        }
+        self.word.clear();
+        self.word.extend_from_slice(word);
+        self.slots.clear();
+        for &slot in slots {
+            let id = *self
+                .map
+                .get(slot as usize)
+                .ok_or_else(|| Error::Corrupt("merge word slot".into()))?;
+            if id != u32::MAX {
+                self.slots.push(id);
+            }
+        }
+        Ok(())
+    }
 }
 
 impl<'a> MergedWords<'a> {
     pub(crate) fn new(inputs: Vec<(super::words::Records<'a>, &'a [u32])>) -> Result<Self> {
         let mut merged = Self {
-            heads: Vec::with_capacity(inputs.len()),
-            inputs,
+            inputs: inputs
+                .into_iter()
+                .map(|(records, map)| MergeInput {
+                    records,
+                    map,
+                    word: Vec::new(),
+                    slots: Vec::new(),
+                    live: true,
+                })
+                .collect(),
             word: Vec::new(),
             slots: Vec::new(),
         };
-        for n in 0..merged.inputs.len() {
-            let head = merged.read(n)?;
-            merged.heads.push(head);
+        for input in &mut merged.inputs {
+            input.read()?;
         }
         Ok(merged)
-    }
-    fn read(&mut self, n: usize) -> Result<Option<(Vec<u8>, Vec<u32>)>> {
-        let (records, map) = &mut self.inputs[n];
-        match records.next()? {
-            None => Ok(None),
-            Some((word, slots)) => {
-                let mut mapped = Vec::with_capacity(slots.len());
-                for &slot in slots {
-                    let id = *map
-                        .get(slot as usize)
-                        .ok_or_else(|| Error::Corrupt("merge word slot".into()))?;
-                    if id != u32::MAX {
-                        mapped.push(id);
-                    }
-                }
-                Ok(Some((word.to_vec(), mapped)))
-            }
-        }
     }
 }
 
 impl WordGroups for MergedWords<'_> {
     fn advance(&mut self) -> Result<bool> {
         loop {
-            let Some(least) = self
-                .heads
-                .iter()
-                .flatten()
-                .map(|(w, _)| w.as_slice())
-                .min()
-                .map(<[u8]>::to_vec)
-            else {
-                return Ok(false);
-            };
-            self.slots.clear();
-            for n in 0..self.heads.len() {
-                if self.heads[n].as_ref().is_some_and(|(w, _)| *w == least) {
-                    let (_, ids) = self.heads[n].take().unwrap();
-                    self.slots.extend_from_slice(&ids);
-                    let next = self.read(n)?;
-                    if next
-                        .as_ref()
-                        .is_some_and(|(w, _)| w.as_slice() <= least.as_slice())
-                    {
-                        return Err(Error::Corrupt("merge word order".into()));
-                    }
-                    self.heads[n] = next;
+            // The least word among the live inputs (few inputs: a scan).
+            let mut least: Option<usize> = None;
+            for (n, input) in self.inputs.iter().enumerate() {
+                if input.live
+                    && least.is_none_or(|l| input.word.as_slice() < self.inputs[l].word.as_slice())
+                {
+                    least = Some(n);
                 }
             }
-            self.word = least;
+            let Some(least) = least else {
+                return Ok(false);
+            };
+            self.word.clear();
+            self.word.extend_from_slice(&self.inputs[least].word);
+            self.slots.clear();
+            let mut contributors = 0;
+            for n in 0..self.inputs.len() {
+                let input = &mut self.inputs[n];
+                if input.live && input.word == self.word {
+                    self.slots.extend_from_slice(&input.slots);
+                    contributors += 1;
+                    input.read()?;
+                }
+            }
             // A word only in deleted or replaced documents leaves the output.
             if self.slots.is_empty() {
                 continue;
             }
-            self.slots.sort_unstable();
-            if self.slots.windows(2).any(|w| w[0] == w[1]) {
-                return Err(Error::Corrupt("merge word duplicate slot".into()));
+            // One input's mapped slots are already ascending.
+            if contributors > 1 {
+                self.slots.sort_unstable();
+                if self.slots.windows(2).any(|w| w[0] == w[1]) {
+                    return Err(Error::Corrupt("merge word duplicate slot".into()));
+                }
             }
             return Ok(true);
         }
