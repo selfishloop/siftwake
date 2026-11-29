@@ -272,10 +272,12 @@ fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
 /// One run of 200 documents: "ortak" has two packed blocks and a table.
 fn single_seg06_run(t: &Temp) -> (Model, PathBuf, Vec<u8>) {
     let mut model = Model::new();
+    // No word dictionary, so probes read the run's postings.
     let mut db = Database::open_with_options(
         &t.0,
         siftwake::Options {
             check: siftwake::Check::Strict,
+            derived_indexes: false,
             ..siftwake::Options::default()
         },
     )
@@ -393,8 +395,10 @@ fn crc_valid_packed_posting_damage_fails_closed() {
             std::fs::write(&path, &bytes).unwrap();
             let db = match Database::open_with_options(
                 &t.0,
+                // Queries must read the damaged postings, not a word dictionary.
                 siftwake::Options {
                     check: siftwake::Check::Strict,
+                    derived_indexes: false,
                     ..siftwake::Options::default()
                 },
             ) {

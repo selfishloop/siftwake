@@ -323,7 +323,7 @@ impl Pages {
         }
         Ok(result)
     }
-    // A definite miss can reject an AND query before any directory page is read.
+    #[cfg(test)]
     pub fn may_contain(&self, term: &Term) -> bool {
         if !self.bloom.contains(term) {
             return false;

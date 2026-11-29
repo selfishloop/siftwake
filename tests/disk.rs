@@ -35,6 +35,11 @@ impl Temp {
                         .unwrap()
                         .to_string_lossy()
                         .ends_with(".seal.idx")
+                    && !p
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .ends_with(".words.idx")
             })
             .max()
             .unwrap()

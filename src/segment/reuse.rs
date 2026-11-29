@@ -879,7 +879,6 @@ mod tests {
             index.add_builder(&stored).unwrap();
             live.insert(stored.document.key.clone(), stored);
         }
-        index.seal_builder();
         let keys: BTreeSet<_> = live
             .keys()
             .cloned()

@@ -1366,7 +1366,15 @@ mod tests {
     fn diagnostic_rollback_still_waits_cancels_and_returns_the_same_page() {
         let _exclusive = EXCLUSIVE_PERMIT_TEST.lock().unwrap();
         let t = Temp::new();
-        let mut db = Database::open(&t.0).unwrap();
+        // No word dictionary: the hybrid trigram path under test.
+        let mut db = Database::open_with_options(
+            &t.0,
+            crate::Options {
+                derived_indexes: false,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
         let text = "abcdefghijklmnop";
         db.commit(
             (0..700)
@@ -1453,7 +1461,15 @@ mod tests {
         let _exclusive = EXCLUSIVE_PERMIT_TEST.lock().unwrap();
         assert!(!REFERENCE_WAIT.with(std::cell::Cell::get));
         let t = Temp::new();
-        let mut db = Database::open(&t.0).unwrap();
+        // No word dictionary: the hybrid trigram path under test.
+        let mut db = Database::open_with_options(
+            &t.0,
+            crate::Options {
+                derived_indexes: false,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap();
         let word = "abcdefghijklmnop";
         let false_positive = "abc bcd cde def efg fgh ghi hij ijk jkl klm lmn mno nop";
         db.commit(

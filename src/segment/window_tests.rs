@@ -293,32 +293,11 @@ fn covering_needs_source_authorization_and_rejects_modified_unselected_payload()
         .bind_text_source(temp.0.clone(), SourceLease::open(&temp.0, false).unwrap())
         .unwrap();
     index.authorize_text_covering();
+    // Every text term is verified on the document.
     assert_eq!(
         index.verification_terms(&query, &terms).unwrap().as_ref(),
-        ["istanbul"]
+        terms
     );
-    assert_eq!(
-        index
-            .verification_terms(&query, &["he".to_owned()])
-            .unwrap()
-            .as_ref(),
-        ["he"]
-    );
-    assert!(
-        index
-            .verification_terms(&query, &["ne".into()])
-            .unwrap()
-            .is_empty()
-    );
-    query.scope = "other".into();
-    assert_eq!(
-        index
-            .verification_terms(&query, &["ne".into()])
-            .unwrap()
-            .as_ref(),
-        ["ne"]
-    );
-    query.scope = "shared".into();
     query.text = "nee".into();
     assert_eq!(
         index.prefix_matches(&query, &[0], 1, None).unwrap(),

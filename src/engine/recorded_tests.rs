@@ -55,7 +55,6 @@ fn index_and_records(changes: &[Change]) -> (Index, BTreeMap<Key, u32>) {
         };
         records.insert(key, slot as u32);
     }
-    index.seal_builder();
     (index, records)
 }
 

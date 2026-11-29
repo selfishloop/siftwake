@@ -1,7 +1,6 @@
 //! Immutable, derived disk index. Full contents and posting lists stay on disk.
 //! The transaction log is authoritative; missing/corrupt segments are rebuilt.
 use crate::format::{crc, prefix_crc};
-use crate::index::{fold, grams};
 use crate::{Error, Key, Query, Result, StoredDocument};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
@@ -32,8 +31,6 @@ pub use words::WordBuildStats;
 
 /// Per-run outcome of the word dictionary for one query.
 pub(crate) struct WordFilter {
-    /// Terms answered exactly by the dictionary; same order as query terms.
-    pub covered: Vec<bool>,
     /// The same terms as folded strings, for verification filtering.
     pub covered_terms: Vec<String>,
     /// Sorted run slots containing every covered term (visibility not applied).
@@ -50,6 +47,10 @@ impl DiskIndex {
     }
     pub(crate) fn word_bytes(&self) -> Option<u64> {
         self.words.as_ref().map(|w| w.bytes)
+    }
+    /// The attached word dictionary, if any.
+    pub(crate) fn word_index(&self) -> Option<&words::WordIndex> {
+        self.words.as_ref()
     }
     pub(crate) fn build_words(
         &self,
@@ -180,7 +181,6 @@ impl DiskIndex {
             return Err(Error::Corrupt("word dictionary slot bounds".into()));
         }
         Ok(Some(WordFilter {
-            covered,
             covered_terms,
             slots,
         }))
@@ -542,6 +542,7 @@ fn ascii_case_proven(text: &str, term: &str) -> bool {
 #[cfg(test)]
 mod query_scratch_tests {
     use super::*;
+    use crate::index::fold;
     #[test]
     fn speculative_scan_budget_never_limits_match_semantics() {
         let mut scratch = QueryTextScratch::default();
@@ -750,7 +751,7 @@ pub(crate) enum Term {
     Link(Key),
 }
 
-fn terms(stored: &StoredDocument, body: &crate::index::BodyTerms) -> Vec<Term> {
+fn terms(stored: &StoredDocument) -> Vec<Term> {
     let d = &stored.document;
     let k = &d.key;
     let mut result = vec![
@@ -775,10 +776,6 @@ fn terms(stored: &StoredDocument, body: &crate::index::BodyTerms) -> Vec<Term> {
                 n,
             ));
         }
-    }
-    let title = grams(&fold(&d.title));
-    for gram in title.union(&body.grams) {
-        result.push(Term::Gram(k.scope.clone(), gram.clone()));
     }
     for key in d.links.iter().collect::<BTreeSet<_>>() {
         result.push(Term::Link(key.clone()));
@@ -872,7 +869,6 @@ pub(crate) struct Builder {
     sequence: u64,
     records: record_spool::Records,
     postings: crate::spill::Spills,
-    body_cache: crate::index::BodyCache,
     // Leases are last: release reservations after owned buffers and spill files.
     _write_lease: crate::write_budget::Lease<'static>,
     _posting_lease: crate::write_budget::Lease<'static>,
@@ -941,7 +937,6 @@ impl Builder {
             writer: Some(writer),
             offset: HEADER_SIZE,
             sequence,
-            body_cache: crate::index::BodyCache::default(),
         })
     }
 
@@ -1001,11 +996,7 @@ impl Builder {
     }
 
     fn index_document(&mut self, stored: &StoredDocument, id: u32) -> Result<()> {
-        let extracted = {
-            let body = self.body_cache.get(&stored.document.text);
-            terms(stored, &body)
-        };
-        for term in extracted {
+        for term in terms(stored) {
             self.postings.add(term, id)?;
         }
         Ok(())
@@ -1392,8 +1383,7 @@ impl DiskIndex {
                         .map_or(self.postings.len(), |p| p.count)
                 }
             },
-            term_page_root_capacity_bytes: self.term_pages.as_ref().map_or(0, |p| p.root_bytes())
-                + { self.covering.root_bytes() },
+            term_page_root_capacity_bytes: self.term_pages.as_ref().map_or(0, |p| p.root_bytes()),
             term_string_capacity_bytes,
         }
     }
@@ -1487,7 +1477,7 @@ impl DiskIndex {
                 packed,
                 source_references,
                 payload_source: None,
-                covering: covering.with_grams(parsed.universal),
+                covering,
                 file,
                 verification,
                 binary_payload,
@@ -1520,7 +1510,7 @@ impl DiskIndex {
                 packed,
                 source_references,
                 payload_source: None,
-                covering: covering.with_grams(parsed.universal),
+                covering,
                 file,
                 verification,
                 binary_payload,
@@ -2268,39 +2258,14 @@ impl DiskIndex {
         }
         self.covering.bind_source(path, lease)
     }
+    /// Every text term is checked against the document unless the word
+    /// dictionary answers it.
     fn verification_terms<'a>(
         &self,
-        q: &Query,
+        _q: &Query,
         terms: &'a [String],
     ) -> Result<std::borrow::Cow<'a, [String]>> {
-        // Gram coverage proves a substring, not a word boundary.
-        if q.matching == crate::Match::Substring
-            && self.binary_payload
-            && terms
-                .iter()
-                .any(|t| covering::exact_gram(t) || self.covering.short_covered(&q.scope, t))
-            && self.covering.usable(&self.file)?
-        {
-            return Ok(std::borrow::Cow::Owned(
-                terms
-                    .iter()
-                    .filter(|t| {
-                        !covering::exact_gram(t) && !self.covering.short_covered(&q.scope, t)
-                    })
-                    .cloned()
-                    .collect(),
-            ));
-        }
         Ok(std::borrow::Cow::Borrowed(terms))
-    }
-    fn required_gram_absent(&self, q: &Query, terms: &[String]) -> bool {
-        self.term_pages.as_ref().is_some_and(|pages| {
-            terms.iter().any(|term| {
-                grams(term)
-                    .into_iter()
-                    .any(|gram| !pages.may_contain(&Term::Gram(q.scope.clone(), gram)))
-            })
-        })
     }
     /// Exact search over the dictionary's slot list. Remaining posting groups
     /// filter it and only terms the dictionary does not answer are verified.
@@ -2371,9 +2336,6 @@ impl DiskIndex {
     pub fn matches(&self, q: &Query, hidden: impl Fn(u32) -> bool) -> Result<Vec<u32>> {
         let terms = Self::query_terms(q);
         let verification_terms = self.verification_terms(q, &terms)?;
-        if self.required_gram_absent(q, &terms) {
-            return Ok(Vec::new());
-        }
         let mut groups = vec![match &q.collection {
             Some(c) => self.one(Term::Collection(q.scope.clone(), c.clone()))?,
             None => self.one(Term::Scope(q.scope.clone()))?,
@@ -2406,19 +2368,8 @@ impl DiskIndex {
         if let Some(key) = &q.linked_to {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
+        // Terms the dictionary does not answer are verified on each candidate.
         let word = self.word_filter(&terms, None, None, q.matching)?;
-        for (_n, term) in terms.iter().enumerate() {
-            if word.as_ref().is_some_and(|w| w.covered[_n]) {
-                continue;
-            }
-            for gram in grams(term) {
-                let posting = self.one(Term::Gram(q.scope.clone(), gram))?;
-                if self.term_pages.is_some() && posting.is_empty() {
-                    return Ok(Vec::new());
-                }
-                groups.push(posting);
-            }
-        }
         if let Some(word) = word {
             return self.word_matches(word, &groups, &verification_terms, hidden, q.matching);
         }
@@ -2603,9 +2554,6 @@ impl DiskIndex {
     ) -> Result<usize> {
         let terms = Self::query_terms(q);
         let verification_terms = self.verification_terms(q, &terms)?;
-        if self.required_gram_absent(q, &terms) {
-            return Ok(0);
-        }
         let mut groups = vec![match &q.collection {
             Some(c) => self.one(Term::Collection(q.scope.clone(), c.clone()))?,
             None => self.one(Term::Scope(q.scope.clone()))?,
@@ -2638,19 +2586,8 @@ impl DiskIndex {
         if let Some(key) = &q.linked_to {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
+        // Terms the dictionary does not answer are verified on each candidate.
         let word = self.word_filter(&terms, None, None, q.matching)?;
-        for (_n, term) in terms.iter().enumerate() {
-            if word.as_ref().is_some_and(|w| w.covered[_n]) {
-                continue;
-            }
-            for gram in grams(term) {
-                let posting = self.one(Term::Gram(q.scope.clone(), gram))?;
-                if self.term_pages.is_some() && posting.is_empty() {
-                    return Ok(0);
-                }
-                groups.push(posting);
-            }
-        }
         // Ascending exact slots; payloads are not read, so nothing is captured.
         if let Some(word) = word {
             let _ = (visible_total, capture_limit, &capture);

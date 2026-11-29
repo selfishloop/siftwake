@@ -1,4 +1,4 @@
-use super::{BodyCache, fold, grams};
+use super::fold;
 
 // A test-only intake switch. Both modes share one compiled search/JSON path;
 // normal builds contain neither this atomic nor a runtime configuration knob.
@@ -25,24 +25,6 @@ fn intake_capacity_matches_scalar_for_expansion_shrink_and_small_texts() {
             let actual = super::fold_for_intake(&text);
             assert_eq!(actual, expected);
             assert_eq!(actual.capacity(), expected.capacity());
-        }
-    }
-}
-
-#[test]
-fn body_cache_preserves_unicode_expansion_grams_and_cached_results() {
-    let mut cache = BodyCache::default();
-    for padding in [0, 31, 32, 1023, 1024, 1025, 4096] {
-        for body in ["ASCII Plain TEXT", "İŞIK ıÇĞÖÜ 東京 🦀", "ȺΣẞK é—\u{1f88}"]
-        {
-            let text = format!("{}{body}{}", "A".repeat(padding), body.repeat(4));
-            let expected = fold(&text);
-            let expected_grams = grams(&expected);
-            for _ in 0..2 {
-                let terms = cache.get(&text);
-                assert_eq!(&*terms.folded, expected);
-                assert_eq!(terms.grams, expected_grams);
-            }
         }
     }
 }

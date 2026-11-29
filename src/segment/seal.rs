@@ -37,8 +37,6 @@ pub(crate) struct Binding {
 struct Body {
     fences: Vec<(Term, Term, u64, usize, usize, u32, u32)>,
     collections: Vec<(String, String)>,
-    universal: Vec<(String, String)>,
-    universal_bytes: usize,
     /// Term, raw form {offset, count}, encoded byte length.
     postings: Vec<(Term, Posting, u32)>,
     live: usize,
@@ -108,7 +106,6 @@ impl DiskIndex {
         }
         let (fences, collections, bloom) = pages.seal_parts();
         let (deleted, last) = paged.seal_parts();
-        let (universal, universal_bytes) = self.covering.universal().seal_parts();
         let body = Body {
             fences: fences
                 .iter()
@@ -118,8 +115,6 @@ impl DiskIndex {
                 })
                 .collect(),
             collections: collections.to_vec(),
-            universal,
-            universal_bytes,
             postings: self
                 .postings
                 .iter()
@@ -299,8 +294,6 @@ impl DiskIndex {
             sealed.body.collections,
             term_pages::Bloom::from_words(sealed.bloom),
         )?);
-        let universal =
-            covering::Universal::from_seal(sealed.body.universal, sealed.body.universal_bytes);
         Ok(Self {
             words: None,
             order: None,
@@ -309,7 +302,7 @@ impl DiskIndex {
             packed,
             source_references,
             payload_source: None,
-            covering: covering::Covering::new(&metadata).with_grams(universal),
+            covering: covering::Covering::new(&metadata),
             file,
             verification: Some(checks),
             binary_payload: true,

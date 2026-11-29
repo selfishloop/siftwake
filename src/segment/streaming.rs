@@ -24,7 +24,6 @@ pub(super) struct Parsed {
     pub pages: Vec<super::term_pages::Fence>,
     pub collections: Vec<(String, String)>,
     pub bloom: super::term_pages::Bloom,
-    pub universal: super::covering::Universal,
     pub live: usize,
     pub entries: u64,
 }
@@ -38,7 +37,6 @@ pub(super) fn empty() -> Parsed {
         pages: Vec::new(),
         collections: Vec::new(),
         bloom: super::term_pages::Bloom::default(),
-        universal: super::covering::Universal::default(),
         live: 0,
         entries: 0,
     }
@@ -183,11 +181,6 @@ fn parse_entries(
                         posting_end.get_or_insert(posting.offset);
                         previous_posting = Some(end);
                         parsed.entries += posting.count as u64;
-                        // Reversed legacy field order keeps the ordinary scan:
-                        // its live count is not known yet, so no proof is made.
-                        if records_seen {
-                            parsed.universal.observe(&term, posting.count, parsed.live);
-                        }
                         if let Term::Collection(scope, collection) = &term {
                             parsed.collections.push((scope.clone(), collection.clone()));
                         }
@@ -250,50 +243,6 @@ fn parse_entries(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn universal_gram_uses_live_count_and_reversed_order_falls_back() {
-        let directory = Directory {
-            records: vec![
-                Record {
-                    key: Key::new("s", "c", "a"),
-                    offset: HEADER_SIZE,
-                    len: 5,
-                    checksum: 1,
-                    version: 1,
-                    deleted: false,
-                },
-                Record {
-                    key: Key::new("s", "c", "b"),
-                    offset: HEADER_SIZE + 5,
-                    len: 0,
-                    checksum: 0,
-                    version: 1,
-                    deleted: true,
-                },
-            ],
-            postings: vec![(
-                Term::Gram("s".into(), "the".into()),
-                Posting::raw(HEADER_SIZE + 5, 1),
-            )],
-        };
-        let bytes = serde_json::to_vec(&directory).unwrap();
-        let parsed = parse(bytes.as_slice(), HEADER_SIZE + 9, 1).unwrap();
-        assert_eq!(parsed.live, 1);
-        let proof =
-            super::super::covering::Covering::new(&std::fs::metadata("Cargo.toml").unwrap())
-                .with_grams(parsed.universal);
-        assert!(proof.short_covered("s", "he"));
-        let reversed = format!(
-            "{{\"postings\":{},\"records\":{}}}",
-            serde_json::to_string(&directory.postings).unwrap(),
-            serde_json::to_string(&directory.records).unwrap()
-        );
-        let parsed = parse(reversed.as_bytes(), HEADER_SIZE + 9, 1).unwrap();
-        let proof =
-            super::super::covering::Covering::new(&std::fs::metadata("Cargo.toml").unwrap())
-                .with_grams(parsed.universal);
-        assert!(!proof.short_covered("s", "he"));
-    }
     #[test]
     fn framing_handles_escapes_boundaries_and_strict_schema() {
         let record = Record {

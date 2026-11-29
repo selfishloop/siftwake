@@ -281,6 +281,9 @@ impl Database {
         );
         let intake = crate::write_budget::reserve_working(6 * 1024 * 1024)?;
         let mut stage = Stage::new(&self.dir)?;
+        if !self.derived.disabled {
+            stage.index.words = Some(crate::segment::words_build::WordPairs::new(&self.dir));
+        }
         stage.build_filters = self.streamed_wal_layer;
         let mut count = self.count;
         let mut large = false;
@@ -487,7 +490,6 @@ impl Database {
             }
             stage.index = index;
         }
-        stage.index.seal_builder();
         // Intake is complete; only key/location and index-only metadata remain.
         // The same working scope includes the following source/builder phase.
         // Existing normal commits may have populated a delta. Publish that delta
@@ -519,16 +521,25 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            let run =
-                write_run_recorded(&self.dir, id, sequence, stage.changes()?, |_, builder| {
+            let words = stage.index.words.take();
+            let dir = self.dir.clone();
+            let run = write_run_recorded(
+                &self.dir,
+                id,
+                sequence,
+                stage.changes()?,
+                |source, builder| {
                     let records = stage
                         .rows
                         .keys()
                         .enumerate()
                         .map(|(id, key)| (key.clone(), id as u32))
                         .collect();
-                    builder.finish_delta(&stage.index, &records)
-                })?;
+                    let built = builder.finish_delta(&stage.index, &records)?;
+                    super::write_commit_words(&dir, source, &built, &stage.index, words, &records)?;
+                    Ok(built)
+                },
+            )?;
             drop(run_phase);
             let id = self.allocate()?;
             let new_active = super::profile::phase(

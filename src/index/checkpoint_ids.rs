@@ -25,6 +25,10 @@ impl Index {
 }
 
 impl CheckpointIds {
+    /// Checkpoint ID of each builder slot.
+    pub(crate) fn map(&self) -> &[u32] {
+        &self.slots
+    }
     pub(crate) fn disk_ids(&self, posting: &Posting) -> Result<Vec<u32>> {
         let mut ids = Vec::with_capacity(posting.len());
         for slot in posting.iter() {
@@ -74,7 +78,6 @@ mod tests {
         for stored in live.values().rev() {
             index.add_builder(stored).unwrap();
         }
-        index.seal_builder();
         let records: BTreeMap<_, _> = live
             .values()
             .enumerate()

@@ -141,8 +141,16 @@ fn put(id: &str, title: String, text: String) -> Mutation {
 type Model = BTreeMap<String, (String, String)>;
 
 /// Several runs with replacements and tombstones, then unflushed delta rows.
+/// No word dictionaries: the tests build them with `prepare_word_indexes`.
 fn populate(dir: &Path, seed: u64) -> Model {
-    let mut db = Database::open(dir).unwrap();
+    let mut db = Database::open_with_options(
+        dir,
+        siftwake::Options {
+            derived_indexes: false,
+            ..siftwake::Options::default()
+        },
+    )
+    .unwrap();
     let mut rng = Rng(seed);
     let mut model = Model::new();
     for round in 0..4 {
@@ -277,8 +285,8 @@ fn dictionary_results_equal_trigram_path_and_brute_force() {
         let mut db = Database::open(&t.0).unwrap();
         assert!(db.stats().unwrap().word_index_bytes > 0);
         assert_eq!(answers(&db), baseline, "seed {seed}");
-        // A commit after the build is a new run without a dictionary yet;
-        // it is searched on the trigram path until its dictionary is built.
+        // A commit writes its run's word records; substring terms of the new
+        // run stay on the trigram path.
         db.commit(vec![put(
             "9999",
             "yeni".into(),
@@ -290,8 +298,8 @@ fn dictionary_results_equal_trigram_path_and_brute_force() {
             .unwrap();
         assert!(page.hits.iter().any(|d| d.key.id == "9999"));
         let again = db.prepare_word_indexes().unwrap();
-        assert_eq!(again.attached + 1, again.runs);
-        assert_eq!(again.built.documents, 1);
+        assert_eq!(again.attached, again.runs);
+        assert_eq!(again.built.documents, 0);
     }
 }
 
@@ -407,7 +415,14 @@ fn ids(page: Vec<siftwake::Hit>) -> Vec<String> {
 #[test]
 fn cost_rule_uses_dictionary_for_exact_and_trigram_for_cheap_first_pages() {
     let t = Temp::new();
-    let mut db = Database::open(&t.0).unwrap();
+    let mut db = Database::open_with_options(
+        &t.0,
+        siftwake::Options {
+            derived_indexes: false,
+            ..siftwake::Options::default()
+        },
+    )
+    .unwrap();
     // 300 documents carry one distinct azqx* token among unique fillers,
     // so the token records span several 64 KiB blocks and sort first.
     let docs: Vec<Mutation> = (0..600)
@@ -464,13 +479,12 @@ fn unknown_dictionary_version_is_ignored() {
     let files = words_files(&t.0);
     for (n, path) in files.iter().enumerate() {
         let mut bytes = fs::read(path).unwrap();
-        assert_eq!(&bytes[..8], b"SWWRD003");
-        // Alternate between the previous whitespace-split version and a
-        // newer version tag.
+        assert_eq!(&bytes[..8], b"SWWRD004");
+        // Alternate between an older version and a newer version tag.
         let (magic, version) = if n % 2 == 0 {
             (b"SWWRD002", 2u32)
         } else {
-            (b"SWWRD004", 4u32)
+            (b"SWWRD005", 5u32)
         };
         bytes[..8].copy_from_slice(magic);
         bytes[8..12].copy_from_slice(&version.to_le_bytes());
@@ -486,7 +500,7 @@ fn unknown_dictionary_version_is_ignored() {
     assert!(report.built.documents > 0);
     drop(db);
     for path in &files {
-        assert_eq!(&fs::read(path).unwrap()[..8], b"SWWRD003");
+        assert_eq!(&fs::read(path).unwrap()[..8], b"SWWRD004");
     }
     let db = Database::open(&t.0).unwrap();
     assert!(db.stats().unwrap().word_index_bytes > 0);

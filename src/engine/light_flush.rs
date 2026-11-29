@@ -51,6 +51,7 @@ impl Database {
         let shadow = self.shadow.clone();
         let light = self.light.clone();
         let dir = self.dir.clone();
+        let dictionary = !self.derived.disabled;
         let handle = std::thread::spawn(move || {
             super::enter_background_lane();
             #[cfg(test)]
@@ -71,19 +72,24 @@ impl Database {
                 })
             };
             let mut index = Index::default();
+            if dictionary {
+                index.words = Some(crate::segment::words_build::WordPairs::new(&dir));
+            }
             for change in changes() {
                 if let Change::Put { stored } = change? {
                     index.add_builder(&stored)?;
                 }
             }
-            index.seal_builder();
-            write_run_recorded(&dir, output, sequence, changes(), |_, builder| {
+            let words = index.words.take();
+            write_run_recorded(&dir, output, sequence, changes(), |source, builder| {
                 let records = shadow
                     .iter()
                     .enumerate()
                     .map(|(slot, key)| (own_delta_key(key), slot as u32))
                     .collect();
-                builder.finish_delta(&index, &records)
+                let built = builder.finish_delta(&index, &records)?;
+                super::write_commit_words(&dir, source, &built, &index, words, &records)?;
+                Ok(built)
             })
         });
         self.light_flush = Some(Pending {

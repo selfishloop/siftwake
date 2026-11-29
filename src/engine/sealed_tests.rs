@@ -320,18 +320,30 @@ fn source_damage_is_found_by_the_read_not_by_the_sealed_open() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
+const FIELDS: usize = 200;
+
+/// The text query with every `f…` field filter: it reads all field postings.
+fn filtered_ids(db: &Database, text: &str) -> crate::Result<Vec<String>> {
+    let mut q = crate::model::exact_count(&query(text));
+    for f in 0..FIELDS {
+        q.exact.insert(format!("f{f:03}"), serde_json::json!("v"));
+    }
+    Ok(db.search(&q)?.hits.into_iter().map(|d| d.key.id).collect())
+}
+
 #[test]
 fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
     let dir = temp("index");
     let mut model = Model::new();
     {
-        // An index of several 256 KiB check blocks. No word dictionary, so
-        // queries read the main index.
+        // An index of several 256 KiB check blocks: even documents carry the
+        // same 200 fields, and queries filter on all of them. The field lists
+        // name only half the run, so a query must read them. The text term
+        // comes from the word dictionary.
         let mut db = Database::open_with_options(
             &dir,
             crate::Options {
                 check: crate::Check::Strict,
-                derived_indexes: false,
                 ..crate::Options::default()
             },
         )
@@ -352,7 +364,15 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
                 .join(" ");
             let id = format!("{n:05}");
             model.insert(id.clone(), text.clone());
-            batch.push(put(&id, &text));
+            let mut doc = put(&id, &text);
+            if let (true, Mutation::Put { document, .. }) = (n % 2 == 0, &mut doc) {
+                for f in 0..FIELDS {
+                    document
+                        .fields
+                        .insert(format!("f{f:03}"), serde_json::json!("v"));
+                }
+            }
+            batch.push(doc);
         }
         for chunk in batch.chunks(1000) {
             db.commit(chunk.to_vec()).unwrap();
@@ -403,9 +423,9 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
     .unwrap();
     assert_eq!(sealed_runs(), seals, "block damage is not read at open");
     let mut corrupt = 0;
-    for (id, text) in model.iter().step_by(7) {
+    for (id, text) in model.iter().step_by(14) {
         let word = text.split(' ').next().unwrap();
-        match ids(&db, word) {
+        match filtered_ids(&db, word) {
             Ok(hits) => assert!(hits.contains(id), "{word}"),
             Err(Error::Corrupt(_)) => corrupt += 1,
             Err(e) => panic!("{e}"),
@@ -422,9 +442,9 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
         },
     )
     .unwrap();
-    for (id, text) in model.iter().step_by(97) {
+    for (id, text) in model.iter().step_by(98) {
         let word = text.split(' ').next().unwrap();
-        assert!(ids(&strict, word).unwrap().contains(id));
+        assert!(filtered_ids(&strict, word).unwrap().contains(id));
     }
     drop(strict);
     // The rebuilt index is byte-identical, so its seal still binds it.
@@ -438,9 +458,9 @@ fn index_block_damage_is_found_on_read_and_strict_open_repairs() {
     )
     .unwrap();
     assert_eq!(sealed_runs(), seals);
-    for (id, text) in model.iter().step_by(7) {
+    for (id, text) in model.iter().step_by(14) {
         let word = text.split(' ').next().unwrap();
-        assert!(ids(&db, word).unwrap().contains(id));
+        assert!(filtered_ids(&db, word).unwrap().contains(id));
     }
     drop(db);
     fs::remove_dir_all(&dir).unwrap();

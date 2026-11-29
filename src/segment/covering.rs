@@ -71,7 +71,6 @@ pub(super) struct Covering {
     len: u64,
     modified: Option<SystemTime>,
     source: Option<Source>,
-    universal: Universal,
 }
 impl Covering {
     pub(super) fn permits_crc_reuse(&self, file: &File) -> Result<bool> {
@@ -86,18 +85,7 @@ impl Covering {
             len: metadata.len(),
             modified: metadata.modified().ok(),
             source: None,
-            universal: Universal::default(),
         }
-    }
-    pub fn with_grams(mut self, universal: Universal) -> Self {
-        self.universal = universal;
-        self
-    }
-    pub fn short_covered(&self, scope: &str, term: &str) -> bool {
-        self.universal.covers(scope, term)
-    }
-    pub fn root_bytes(&self) -> usize {
-        self.universal.root_bytes()
     }
     pub fn bind_source(&mut self, path: PathBuf, lease: SourceLease) -> Result<()> {
         let metadata = lease.file.metadata()?;
@@ -143,90 +131,6 @@ impl Covering {
             ));
         }
         Ok(true)
-    }
-}
-
-// Gram postings are exact substring evidence only for one complete trigram.
-// Count Unicode scalars after folding; byte length and word boundaries differ.
-pub(super) fn exact_gram(term: &str) -> bool {
-    let mut chars = term.chars();
-    (0..3).all(|_| chars.next().is_some_and(|c| !c.is_whitespace())) && chars.next().is_none()
-}
-
-// A full-live posting proves every substring of its gram in that scope.
-// This is positive evidence only: isolated short text has no gram at all.
-// Keep a bounded summary while parsing the existing directory, never full text.
-#[derive(Default)]
-pub(super) struct Universal {
-    grams: Vec<(Box<str>, Box<str>)>,
-    string_bytes: usize,
-}
-impl Universal {
-    const ENTRIES: usize = 64;
-    const BYTES: usize = 16 * 1024;
-    pub fn observe(&mut self, term: &Term, count: u32, live: usize) {
-        if live == 0 || count as usize != live || self.grams.len() == Self::ENTRIES {
-            return;
-        }
-        let Term::Gram(scope, gram) = term else {
-            return;
-        };
-        if !exact_gram(gram)
-            || Self::ENTRIES * std::mem::size_of::<(Box<str>, Box<str>)>()
-                + self.string_bytes
-                + scope.len()
-                + gram.len()
-                > Self::BYTES
-        {
-            return;
-        }
-        if self.grams.is_empty() {
-            self.grams.reserve_exact(Self::ENTRIES);
-        }
-        self.string_bytes += scope.len() + gram.len();
-        self.grams
-            .push((scope.as_str().into(), gram.as_str().into()));
-    }
-    fn covers(&self, scope: &str, term: &str) -> bool {
-        let mut chars = term.chars();
-        if !chars.next().is_some_and(|c| !c.is_whitespace())
-            || !chars.next().is_some_and(|c| !c.is_whitespace())
-            || chars.next().is_some()
-        {
-            return false;
-        }
-        self.grams
-            .iter()
-            .any(|(s, gram)| s.as_ref() == scope && gram.contains(term))
-    }
-    fn root_bytes(&self) -> usize {
-        self.grams.capacity() * std::mem::size_of::<(Box<str>, Box<str>)>() + self.string_bytes
-    }
-}
-
-impl Universal {
-    pub(super) fn seal_parts(&self) -> (Vec<(String, String)>, usize) {
-        (
-            self.grams
-                .iter()
-                .map(|(a, b)| (a.to_string(), b.to_string()))
-                .collect(),
-            self.string_bytes,
-        )
-    }
-    pub(super) fn from_seal(grams: Vec<(String, String)>, string_bytes: usize) -> Self {
-        Self {
-            grams: grams
-                .into_iter()
-                .map(|(a, b)| (a.into_boxed_str(), b.into_boxed_str()))
-                .collect(),
-            string_bytes,
-        }
-    }
-}
-impl Covering {
-    pub(super) fn universal(&self) -> &Universal {
-        &self.universal
     }
 }
 
@@ -292,45 +196,5 @@ mod tests {
         let lease = SourceLease::open(&path, true).unwrap();
         assert!(!lease.pinned);
         assert!(OpenOptions::new().write(true).open(&path).is_ok());
-    }
-    #[test]
-    fn complete_gram_is_unicode_scalar_based() {
-        for text in ["the", "man", "東京🦀", "éçü", "a\u{0301}x"] {
-            assert!(exact_gram(text));
-            assert_eq!(grams(text), BTreeSet::from([text.to_owned()]));
-        }
-        for text in ["", "a", "he", "four", "a b", "a\nβ", " a "] {
-            assert!(!exact_gram(text));
-        }
-    }
-    #[test]
-    fn short_proof_is_positive_scoped_complete_and_bounded() {
-        let mut proof = Universal::default();
-        for (gram, count) in [("the", 3), ("東京🦀", 3), ("xyz", 2), ("bad!", 3)] {
-            proof.observe(&Term::Gram("s".into(), gram.into()), count, 3);
-        }
-        for term in ["he", "th", "東京", "京🦀"] {
-            assert!(proof.covers("s", term));
-            assert!(!proof.covers("other", term));
-        }
-        for term in ["xy", "ba", "zx", "h", "the", "", "h e"] {
-            assert!(!proof.covers("s", term));
-        }
-        for n in 0..1000 {
-            proof.observe(&Term::Gram("s".into(), format!("{n:03}")), 3, 3);
-            assert!(proof.root_bytes() <= Universal::BYTES);
-            assert!(proof.grams.len() <= Universal::ENTRIES);
-        }
-        let before = proof.root_bytes();
-        proof.observe(&Term::Gram("s".into(), "end".into()), 3, 3);
-        assert_eq!(proof.root_bytes(), before);
-        let mut empty = Universal::default();
-        empty.observe(
-            &Term::Gram("s".repeat(Universal::BYTES), "the".into()),
-            1,
-            1,
-        );
-        empty.observe(&Term::Gram("s".into(), "the".into()), 0, 0);
-        assert_eq!(empty.root_bytes(), 0);
     }
 }

@@ -1,6 +1,7 @@
-//! Derived word dictionary (SWWRD003) for one immutable run. A fence table
-//! holds the first gram of every 128-entry directory chunk, so one positional
-//! read finds a gram. Other versions (SWWRD002 split on whitespace) are
+//! Word dictionary (SWWRD004) for one immutable run. Commits and merges write
+//! it with the word records only; maintenance builds a complete one with the
+//! gram lists. A fence table holds the first gram of every 128-entry
+//! directory chunk, so one positional read finds a gram. Other versions are
 //! ignored and rebuilt.
 //!
 //! The file is a disposable cache. It is bound to the manifest identity of
@@ -23,8 +24,10 @@ use std::collections::HashMap;
 #[cfg(test)]
 use std::io::Write;
 
-pub(super) const MAGIC: &[u8; 8] = b"SWWRD003";
-pub(super) const VERSION: u32 = 3;
+pub(super) const MAGIC: &[u8; 8] = b"SWWRD004";
+pub(super) const VERSION: u32 = 4;
+/// Header flag (bytes 36..40): the file holds the gram lists over its words.
+pub(super) const FLAG_GRAMS: u32 = 1;
 pub(super) const BLOCK: u64 = 64 * 1024;
 pub(super) const HEADER: u64 = 128;
 pub(super) const GRAM_ENTRY: u64 = 32;
@@ -129,6 +132,9 @@ pub(crate) struct Binding {
 #[derive(Clone, Copy, Debug)]
 struct Header {
     binding: Binding,
+    /// The gram lists are present; without them substring and one-character
+    /// plans are left to the trigram path.
+    grams_built: bool,
     tokens: u64,
     grams: u64,
     off_offsets: u64,
@@ -280,7 +286,12 @@ impl WordIndex {
         {
             return Err(Error::Corrupt("word dictionary header/version".into()));
         }
+        let flags = u32_at(&h, 36);
+        if flags & !FLAG_GRAMS != 0 {
+            return Err(Error::Corrupt("word dictionary flags".into()));
+        }
         let header = Header {
+            grams_built: flags & FLAG_GRAMS != 0,
             binding: Binding {
                 run: u64_at(&h, 16),
                 end: u64_at(&h, 24),
@@ -297,6 +308,9 @@ impl WordIndex {
         };
         if header.binding != binding {
             return Err(Error::Corrupt("word dictionary run binding".into()));
+        }
+        if !header.grams_built && header.grams != 0 {
+            return Err(Error::Corrupt("word dictionary gram flag".into()));
         }
         let ordered = u64_at(&h, 72) == HEADER
             && HEADER <= header.off_offsets
@@ -505,7 +519,18 @@ impl WordIndex {
         if term.is_empty() || !term.chars().all(char::is_alphanumeric) {
             return Ok(None);
         }
-        if mode == crate::Match::Substring || term.chars().nth(1).is_none() {
+        if !self.header.grams_built && mode == crate::Match::Substring {
+            // No gram lists: the words that contain the term, by a scan of
+            // the word texts. A term of letters and digits occurs in a text
+            // exactly when it occurs inside one of its words.
+            return Ok(self.scan_containing(term)?.map(|tokens| Plan {
+                tokens,
+                ..Plan::default()
+            }));
+        }
+        if self.header.grams_built
+            && (mode == crate::Match::Substring || term.chars().nth(1).is_none())
+        {
             return Ok(self.plan(term)?.map(|tokens| Plan {
                 tokens,
                 ..Plan::default()
@@ -529,6 +554,26 @@ impl WordIndex {
             range_bytes,
             boundary: true,
         }))
+    }
+
+    /// Ids of the words that contain `term`; `None` when more than
+    /// `MAX_TERM_TOKENS` do (the term is then verified on the documents).
+    fn scan_containing(&self, term: &str) -> Result<Option<Vec<u32>>> {
+        let needle = term.as_bytes();
+        let finder = |text: &[u8]| text.windows(needle.len()).any(|w| w == needle);
+        let mut tokens = Vec::new();
+        let mut records = self.records();
+        let mut id = 0u32;
+        while let Some(text) = records.next_word()? {
+            if text.len() >= needle.len() && finder(text) {
+                if tokens.len() as u32 == MAX_TERM_TOKENS {
+                    return Ok(None);
+                }
+                tokens.push(id);
+            }
+            id += 1;
+        }
+        Ok(Some(tokens))
     }
 
     /// The word equal to `term`, as a range of zero or one word.
@@ -960,6 +1005,141 @@ impl WordIndex {
 
 /// Build from the run's own checked documents and publish atomically,
 /// with bounded memory.
+impl WordIndex {
+    /// Run slots the dictionary was built for.
+    pub(crate) fn slots(&self) -> u64 {
+        self.header.binding.slots
+    }
+    /// Every word record in word order, each block checked once.
+    pub(crate) fn records(&self) -> Records<'_> {
+        Records {
+            index: self,
+            next: 0,
+            offsets: Vec::new(),
+            offsets_first: 0,
+            window: Vec::new(),
+            window_start: 0,
+            token: Vec::new(),
+            slots: Vec::new(),
+        }
+    }
+}
+
+/// Sequential reader over a dictionary's word records.
+pub(crate) struct Records<'a> {
+    index: &'a WordIndex,
+    next: u32,
+    /// Record offsets of tokens `offsets_first..`, one extra at the end.
+    offsets: Vec<u32>,
+    offsets_first: u32,
+    /// Record bytes from `window_start` (relative to the record section).
+    window: Vec<u8>,
+    window_start: u64,
+    token: Vec<u8>,
+    slots: Vec<u32>,
+}
+
+/// Offsets and record bytes read per refill.
+const RECORDS_OFFSETS: u32 = 4096;
+const RECORDS_WINDOW: u64 = 256 * 1024;
+
+impl Records<'_> {
+    /// Bytes of the next record in the window, or `None` after the last.
+    fn record(&mut self) -> Result<Option<(usize, usize)>> {
+        let header = self.index.header;
+        let tokens = header.tokens as u32;
+        if self.next >= tokens {
+            return Ok(None);
+        }
+        let rel = self.next - self.offsets_first;
+        if self.offsets.is_empty() || rel as usize + 1 >= self.offsets.len() {
+            let count = RECORDS_OFFSETS.min(tokens - self.next) + 1;
+            let mut bytes = vec![0u8; count as usize * 4];
+            self.index
+                .read(header.off_offsets + u64::from(self.next) * 4, &mut bytes)?;
+            self.offsets = bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| u32::from_le_bytes(*b))
+                .collect();
+            if self.offsets.windows(2).any(|w| w[0] >= w[1]) {
+                return Err(Error::Corrupt("word dictionary offset order".into()));
+            }
+            self.offsets_first = self.next;
+        }
+        let rel = (self.next - self.offsets_first) as usize;
+        let (start, end) = (
+            u64::from(self.offsets[rel]),
+            u64::from(self.offsets[rel + 1]),
+        );
+        if HEADER + end > header.off_offsets {
+            return Err(Error::Corrupt("word dictionary record bounds".into()));
+        }
+        let window_end = self.window_start + self.window.len() as u64;
+        if start < self.window_start || end > window_end {
+            let len = (header.off_offsets - HEADER - start).min(RECORDS_WINDOW.max(end - start));
+            self.window.resize(len as usize, 0);
+            self.index.read(HEADER + start, &mut self.window)?;
+            self.window_start = start;
+        }
+        self.next += 1;
+        Ok(Some((
+            (start - self.window_start) as usize,
+            (end - self.window_start) as usize,
+        )))
+    }
+
+    /// The word of the next record, its slots not decoded.
+    pub(crate) fn next_word(&mut self) -> Result<Option<&[u8]>> {
+        let Some((a, b)) = self.record()? else {
+            return Ok(None);
+        };
+        let record = &self.window[a..b];
+        let mut at = 0;
+        let len = usize::try_from(varint(record, &mut at)?).unwrap_or(usize::MAX);
+        let text = at
+            .checked_add(len)
+            .and_then(|e| record.get(at..e))
+            .ok_or_else(|| Error::Corrupt("word dictionary token bounds".into()))?;
+        Ok(Some(text))
+    }
+
+    /// Next record as (word, sorted slots), or `None` after the last word.
+    pub(crate) fn next(&mut self) -> Result<Option<(&[u8], &[u32])>> {
+        let header = self.index.header;
+        let Some((a, b)) = self.record()? else {
+            return Ok(None);
+        };
+        let record = &self.window[a..b];
+        let mut at = 0;
+        let len = usize::try_from(varint(record, &mut at)?).unwrap_or(usize::MAX);
+        let text = at
+            .checked_add(len)
+            .and_then(|e| record.get(at..e))
+            .ok_or_else(|| Error::Corrupt("word dictionary token bounds".into()))?;
+        self.token.clear();
+        self.token.extend_from_slice(text);
+        at += len;
+        let count = varint(record, &mut at)?;
+        if count == 0 || count > header.binding.slots {
+            return Err(Error::Corrupt("word dictionary record count".into()));
+        }
+        self.slots.clear();
+        read_sorted(
+            record,
+            &mut at,
+            count,
+            header.binding.slots,
+            &mut self.slots,
+        )?;
+        if at != record.len() {
+            return Err(Error::Corrupt("word dictionary record length".into()));
+        }
+        Ok(Some((&self.token, &self.slots)))
+    }
+}
+
 pub(crate) fn build(index: &DiskIndex, path: &Path, binding: Binding) -> Result<WordBuildStats> {
     super::words_build::build(
         index,
@@ -1088,6 +1268,7 @@ pub(crate) fn build_in_memory(
     h[16..24].copy_from_slice(&binding.run.to_le_bytes());
     h[24..32].copy_from_slice(&binding.end.to_le_bytes());
     h[32..36].copy_from_slice(&binding.checksum.to_le_bytes());
+    h[36..40].copy_from_slice(&FLAG_GRAMS.to_le_bytes());
     h[40..48].copy_from_slice(&binding.sequence.to_le_bytes());
     h[48..56].copy_from_slice(&binding.slots.to_le_bytes());
     h[56..64].copy_from_slice(&stats.tokens.to_le_bytes());
@@ -1215,7 +1396,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         {
-            let mut db = Database::open(&dir).unwrap();
+            // Runs without a dictionary; the child builds one.
+            let mut db = Database::open_with_options(
+                &dir,
+                crate::Options {
+                    derived_indexes: false,
+                    ..crate::Options::default()
+                },
+            )
+            .unwrap();
             db.commit(vec![
                 put("a", "kendisine çıkacağını"),
                 put("b", "kendisi gelmedi"),

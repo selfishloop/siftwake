@@ -1,5 +1,4 @@
 use crate::model::{Key, StoredDocument};
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -227,26 +226,11 @@ pub(crate) fn grams(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-mod builder_grams;
-mod packed_grams;
-
 pub(crate) type PostingKey = u32;
 mod posting;
 pub(crate) use posting::Posting;
 type FieldKey = (String, String, String, String);
 type NumericKey = (String, String, String);
-
-/// Folded body and grams of one text.
-#[derive(Clone)]
-pub(crate) struct BodyTerms {
-    pub folded: String,
-    pub grams: BTreeSet<String>,
-}
-#[derive(Default)]
-pub(crate) struct BodyCache {
-    entries: BTreeMap<String, BodyTerms>,
-    bytes: usize,
-}
 
 fn folded_capacity(len: usize) -> usize {
     if len == 0 {
@@ -279,65 +263,6 @@ fn fold_body(text: &str) -> String {
     }
 }
 
-/// Builder path: sorted distinct packed keys of the folded title and body,
-/// the same gram set as `grams(title) ∪ BodyCache::get(body).grams`.
-fn builder_keys(title: &str, text: &str) -> Vec<u64> {
-    let body = fold_body(text);
-    let body = packed_grams::keys(&body);
-    let title = packed_grams::keys(title);
-    if title.is_empty() {
-        return body;
-    }
-    let mut keys = Vec::with_capacity(body.len() + title.len());
-    let (mut a, mut b) = (body.into_iter().peekable(), title.into_iter().peekable());
-    loop {
-        let next = match (a.peek(), b.peek()) {
-            (Some(x), Some(y)) if x < y => a.next(),
-            (Some(x), Some(y)) if x > y => b.next(),
-            (Some(_), Some(_)) => {
-                b.next();
-                a.next()
-            }
-            (Some(_), None) => a.next(),
-            (None, Some(_)) => b.next(),
-            (None, None) => break,
-        };
-        keys.extend(next);
-    }
-    keys
-}
-
-impl BodyCache {
-    pub fn get(&mut self, text: &str) -> Cow<'_, BodyTerms> {
-        if self.entries.contains_key(text) {
-            return Cow::Borrowed(self.entries.get(text).unwrap());
-        }
-        let folded = fold_body(text);
-        let body_grams = {
-            if folded.len() >= 1024 {
-                packed_grams::extract(&folded)
-            } else {
-                grams(&folded)
-            }
-        };
-        let value = BodyTerms {
-            grams: body_grams,
-            folded,
-        };
-        let cost = text.len()
-            + value.folded.len()
-            + value.grams.iter().map(|g| g.len() + 64).sum::<usize>()
-            + 128;
-        if cost <= 256 * 1024 - self.bytes {
-            self.bytes += cost;
-            self.entries.insert(text.to_owned(), value);
-            Cow::Borrowed(self.entries.get(text).unwrap())
-        } else {
-            Cow::Owned(value)
-        }
-    }
-}
-
 /// The index of one run being written: built once by `add_builder`, read
 /// once in order by `visit_terms` when the run is written. Posting ids are
 /// insertion slots; `checkpoint_ids` maps them to the run's record ids.
@@ -350,9 +275,9 @@ pub(crate) struct Index {
     pub links: BTreeMap<Key, Posting>,
     key_ids: BTreeMap<Arc<Key>, u32>,
     slots: Vec<Arc<Key>>,
-    builder_gram_bytes: usize,
-    /// Grams per scope; sealed by `seal_builder`.
-    pending_grams: BTreeMap<String, builder_grams::Pending>,
+    /// Distinct words per document, for the run's word dictionary.
+    /// `None` when the run gets no dictionary (derived indexes off).
+    pub(crate) words: Option<crate::segment::words_build::WordPairs>,
 }
 
 fn add<K: Ord>(map: &mut BTreeMap<K, Posting>, index_key: K, key: PostingKey) {
@@ -360,22 +285,12 @@ fn add<K: Ord>(map: &mut BTreeMap<K, Posting>, index_key: K, key: PostingKey) {
 }
 
 impl Index {
-    /// Sort the grams. Call once after the last `add_builder` and before
-    /// the index is read.
-    pub(crate) fn seal_builder(&mut self) {
-        for pending in self.pending_grams.values_mut() {
-            pending.seal();
-        }
-    }
     // Export the built dictionary without scanning document text.
     pub(crate) fn visit_terms(
         &self,
         mut emit: impl FnMut(crate::segment::Term, &Posting) -> crate::Result<()>,
     ) -> crate::Result<()> {
         use crate::segment::Term;
-        if self.pending_grams.values().any(|p| !p.sealed()) {
-            return Err(crate::Error::Invalid("unsealed builder index".into()));
-        }
         for (scope, posting) in &self.scopes {
             emit(Term::Scope(scope.clone()), posting)?;
         }
@@ -399,11 +314,6 @@ impl Index {
                     Term::Numeric(scope.clone(), collection.clone(), field.clone(), *value),
                     posting,
                 )?;
-            }
-        }
-        for (scope, pending) in &self.pending_grams {
-            for (gram, posting) in pending.sorted() {
-                emit(Term::Gram(scope.clone(), gram), posting)?;
             }
         }
         for (key, posting) in &self.links {
@@ -480,17 +390,9 @@ impl Index {
         for target in &doc.links {
             add(&mut self.links, target.clone(), posting_key);
         }
-        let title = fold(&doc.title);
-        let packed = builder_keys(&title, &doc.text);
-        let pending = match self.pending_grams.get_mut(&key.scope) {
-            Some(pending) => pending,
-            None => {
-                self.builder_gram_bytes += 96 + key.scope.len();
-                self.pending_grams.entry(key.scope.clone()).or_default()
-            }
-        };
-        for gram in packed {
-            pending.add(gram, posting_key, &mut self.builder_gram_bytes);
+        // Text terms live in the run's word dictionary, not in this index.
+        if let Some(words) = &mut self.words {
+            words.add(&fold(&doc.title), &fold_body(&doc.text), posting_key)?;
         }
         self.slots.push(key);
         Ok(())
@@ -498,12 +400,10 @@ impl Index {
     pub(crate) fn builder_memory_bytes(&self) -> usize {
         let post = |p: &Posting| p.heap_bytes();
         let key = |k: &Key| k.scope.capacity() + k.collection.capacity() + k.id.capacity();
-        self.builder_gram_bytes
-            + self
-                .scopes
-                .iter()
-                .map(|(s, p)| 96 + s.capacity() + post(p))
-                .sum::<usize>()
+        self.scopes
+            .iter()
+            .map(|(s, p)| 96 + s.capacity() + post(p))
+            .sum::<usize>()
             + self
                 .collections
                 .iter()
@@ -561,8 +461,6 @@ mod builder_tests {
     }
 }
 
-#[cfg(test)]
-mod builder_equivalence_tests;
 #[cfg(test)]
 #[path = "index/intake_fold_tests.rs"]
 mod intake_fold_tests;

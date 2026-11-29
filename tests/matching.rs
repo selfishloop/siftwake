@@ -56,15 +56,33 @@ fn words(s: &str) -> Vec<String> {
         .collect()
 }
 
-/// The model of one term in one document (terms here are letters and digits).
+/// The model of one term in one document. A term of letters and digits is
+/// checked against the words; a term with other characters must occur in the
+/// text with a word boundary at each end that is a letter or digit (start for
+/// `Prefix`, both for `Word`).
 fn term_matches(title: &str, text: &str, term: &str, mode: Match) -> bool {
     [title, text].iter().any(|field| {
         let folded = fold(field);
-        match mode {
-            Match::Substring => folded.contains(term),
-            Match::Prefix => words(&folded).iter().any(|w| w.starts_with(term)),
-            Match::Word => words(&folded).iter().any(|w| w == term),
+        if mode == Match::Substring {
+            return folded.contains(term);
         }
+        if term.chars().all(char::is_alphanumeric) {
+            return match mode {
+                Match::Prefix => words(&folded).iter().any(|w| w.starts_with(term)),
+                _ => words(&folded).iter().any(|w| w == term),
+            };
+        }
+        let chars: Vec<char> = folded.chars().collect();
+        let t: Vec<char> = term.chars().collect();
+        let alnum = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
+        (0..=chars.len().saturating_sub(t.len())).any(|at| {
+            chars.len() >= t.len()
+                && chars[at..at + t.len()] == t[..]
+                && (!t[0].is_alphanumeric() || at == 0 || !alnum(chars.get(at - 1)))
+                && (mode != Match::Word
+                    || !t[t.len() - 1].is_alphanumeric()
+                    || !alnum(chars.get(at + t.len())))
+        })
     })
 }
 
@@ -116,6 +134,16 @@ const QUERIES: &[&str] = &[
     "kitap 2024",
     "zeytin limon",
     "yok",
+    // Terms with punctuation, and punctuation only.
+    "ankara'nin",
+    "(kartal)",
+    "x-ve",
+    "kitap.",
+    "istanbul'da",
+    "zeytin;",
+    "'",
+    "-",
+    "kartal) ankara",
 ];
 
 struct Rng(u64);

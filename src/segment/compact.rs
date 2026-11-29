@@ -397,7 +397,6 @@ pub(super) fn read(
             return Err(bad());
         }
         parsed.entries += p.count as u64;
-        parsed.universal.observe(&term, p.count, parsed.live);
         if let Term::Collection(s, c) = &term {
             parsed.collections.push((s.clone(), c.clone()));
         }

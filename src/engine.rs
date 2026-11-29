@@ -812,6 +812,64 @@ fn write_run_prepared(
 /// Like write_run_built, for commits and delta flushes (at most 10,000
 /// entries): the builder's records come from the entries as they are written,
 /// so the new source is not read back and parsed a second time.
+/// The merged run's word dictionary from its inputs' dictionaries, without
+/// reading documents; word records only. An input without a dictionary
+/// leaves the output to maintenance, which builds it from the documents.
+fn write_merged_words(
+    dir: &Path,
+    source: &Source,
+    built: &DiskIndex,
+    inputs: &[Run],
+    maps: &[Vec<u32>],
+) -> Result<()> {
+    let mut streams = Vec::with_capacity(inputs.len());
+    for (run, map) in inputs.iter().zip(maps) {
+        let Some(words) = run.index.word_index() else {
+            return Ok(());
+        };
+        if words.slots() != map.len() as u64 {
+            return Err(Error::Corrupt("merge word dictionary slots".into()));
+        }
+        streams.push((words.records(), map.as_slice()));
+    }
+    let mut merged = crate::segment::words_build::MergedWords::new(streams)?;
+    crate::segment::words_build::write_sorted(
+        &mut merged,
+        &source.path(dir, crate::segment::words::SUFFIX),
+        word_binding(source, built),
+        crate::segment::words_build::SORT_BUDGET,
+        false,
+    )?;
+    Ok(())
+}
+
+/// The run's word dictionary from the commit's documents in memory: word
+/// records only; maintenance adds the gram lists. Written before the run is
+/// opened, so the open attaches it.
+fn write_commit_words(
+    dir: &Path,
+    source: &Source,
+    built: &DiskIndex,
+    index: &Index,
+    words: Option<crate::segment::words_build::WordPairs>,
+    records: &std::collections::BTreeMap<Key, u32>,
+) -> Result<()> {
+    // Derived indexes off: the run stays on the trigram path.
+    let Some(words) = words else {
+        return Ok(());
+    };
+    let ids = index.checkpoint_ids(records)?;
+    let mut groups = words.into_groups(ids.map())?;
+    crate::segment::words_build::write_sorted(
+        &mut groups,
+        &source.path(dir, crate::segment::words::SUFFIX),
+        word_binding(source, built),
+        crate::segment::words_build::SORT_BUDGET,
+        false,
+    )?;
+    Ok(())
+}
+
 fn write_run_recorded(
     dir: &Path,
     id: u64,
@@ -1796,12 +1854,15 @@ impl Database {
             return self.stats();
         }
         let mut index = Index::default();
+        if !self.derived.disabled {
+            index.words = Some(crate::segment::words_build::WordPairs::new(&self.dir));
+        }
         for key in &self.shadow {
             if let Some(stored) = self.get(key)? {
                 index.add_builder(&stored)?;
             }
         }
-        index.seal_builder();
+        let words = index.words.take();
         let id = self.allocate()?;
         let changes = self.shadow.iter().map(|key| {
             Ok(match self.get(key)? {
@@ -1812,7 +1873,7 @@ impl Database {
             })
         });
         let run = {
-            write_run_recorded(&self.dir, id, self.sequence, changes, |_, builder| {
+            write_run_recorded(&self.dir, id, self.sequence, changes, |source, builder| {
                 let records = self
                     .shadow
                     .iter()
@@ -1823,7 +1884,9 @@ impl Database {
                         Ok((own_delta_key(key), id))
                     })
                     .collect::<Result<std::collections::BTreeMap<_, _>>>()?;
-                builder.finish_delta(&index, &records)
+                let built = builder.finish_delta(&index, &records)?;
+                write_commit_words(&self.dir, source, &built, &index, words, &records)?;
+                Ok(built)
             })?
         };
         let id = self.allocate()?;
@@ -1905,6 +1968,7 @@ impl Database {
         let descriptors = inputs.iter().map(|r| r.source.clone()).collect();
         let dir = self.dir.clone();
         let id = self.allocate()?;
+        let dictionary = !self.derived.disabled;
         let handle = std::thread::spawn(move || {
             enter_background_lane();
             #[cfg(test)]
@@ -1960,7 +2024,11 @@ impl Database {
                             .zip(&maps)
                             .map(|(run, map)| (run.index.as_ref(), map.as_slice()))
                             .collect();
-                        builder.finish_reused(&paired)
+                        let built = builder.finish_reused(&paired)?;
+                        if dictionary {
+                            write_merged_words(&dir, source, &built, &inputs, &maps)?;
+                        }
+                        Ok(built)
                     })
                 }
             };
@@ -2206,3 +2274,6 @@ mod sealed_tests;
 
 #[cfg(test)]
 mod recorded_tests;
+
+#[cfg(test)]
+mod commit_words_tests;

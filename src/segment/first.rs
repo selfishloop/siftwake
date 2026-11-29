@@ -90,17 +90,9 @@ impl<'a> Candidates<'a> {
         if let Some(key) = &q.linked_to {
             groups.push(index.one(Term::Link(key.clone()))?);
         }
+        // Terms the dictionary does not answer are verified on each candidate.
         let word = index.word_filter(&terms, Some(q.offset + q.limit), cancel, q.matching)?;
-        for (_n, term) in terms.iter().enumerate() {
-            crate::cancel::check(cancel)?;
-            if word.as_ref().is_some_and(|w| w.covered[_n]) {
-                continue;
-            }
-            for gram in grams(term) {
-                groups.push(index.one(Term::Gram(q.scope.clone(), gram))?);
-            }
-        }
-        if index.required_gram_absent(q, &terms) || groups.iter().any(Vec::is_empty) {
+        if groups.iter().any(Vec::is_empty) {
             groups = vec![vec![]];
         }
         groups.sort_by_key(|g| g.iter().map(|p| u64::from(p.count)).sum::<u64>());

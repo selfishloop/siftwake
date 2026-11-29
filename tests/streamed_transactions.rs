@@ -367,18 +367,34 @@ fn covered_queries_reject_source_or_index_changed_after_successful_warm_search()
         }
         let mut file = std::fs::OpenOptions::new()
             .write(true)
-            .open(source)
+            .open(&source)
             .unwrap();
         file.seek(SeekFrom::Start(32)).unwrap();
         file.write_all(&[0xff]).unwrap();
         file.sync_all().unwrap();
         drop(file);
-        for text in ["the", "xyz", "he"] {
-            query.text = text.into();
-            assert!(
-                matches!(db.search(&exact_count(&query)), Err(Error::Corrupt(_))),
-                "{extension}/{text}"
-            );
+        // A strict open checks every index block: the derived index is either
+        // reported or rebuilt from the source, never trusted as it is.
+        drop(db);
+        match Database::open_with_options(
+            &temp.0,
+            siftwake::Options {
+                check: siftwake::Check::Strict,
+                ..siftwake::Options::default()
+            },
+        ) {
+            Err(Error::Corrupt(_)) => {}
+            Err(e) => panic!("{extension}: {e}"),
+            Ok(db) => {
+                for (text, total) in [("the", 1), ("xyz", 0), ("he", 1)] {
+                    query.text = text.into();
+                    assert_eq!(
+                        db.search(&exact_count(&query)).unwrap().total.count(),
+                        total,
+                        "{extension}/{text}"
+                    );
+                }
+            }
         }
     }
 }
