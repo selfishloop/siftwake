@@ -277,7 +277,7 @@ pub(crate) struct Index {
     slots: Vec<Arc<Key>>,
     /// Distinct words per document, for the run's word dictionary.
     /// `None` when the run gets no dictionary (derived indexes off).
-    pub(crate) words: Option<crate::segment::words_build::WordPairs>,
+    pub(crate) words: Option<Words>,
 }
 
 fn add<K: Ord>(map: &mut BTreeMap<K, Posting>, index_key: K, key: PostingKey) {
@@ -392,7 +392,7 @@ impl Index {
         }
         // Text terms live in the run's word dictionary, not in this index.
         if let Some(words) = &mut self.words {
-            words.add(&fold(&doc.title), &fold_body(&doc.text), posting_key)?;
+            words.add(&doc.title, &doc.text, posting_key)?;
         }
         self.slots.push(key);
         Ok(())
@@ -464,3 +464,127 @@ mod builder_tests {
 #[cfg(test)]
 #[path = "index/intake_fold_tests.rs"]
 mod intake_fold_tests;
+
+/// Bytes of document text the commit thread may hand to the word thread
+/// before it waits; a larger document passes alone.
+const WORDS_IN_FLIGHT: usize = 8 * 1024 * 1024;
+
+/// Text bytes handed to the word thread and not yet indexed.
+#[derive(Default)]
+struct InFlight {
+    bytes: std::sync::Mutex<usize>,
+    done: std::sync::Condvar,
+}
+
+/// The word dictionary of a run being built: in this thread, or on a word
+/// thread fed by the commit thread so that folding and the word table run
+/// while the next documents are read and encoded.
+pub(crate) enum Words {
+    Inline(crate::segment::words_build::WordPairs),
+    Thread(WordThread),
+}
+
+type WordJob = (u32, String, String);
+
+/// A document with this title makes the word thread fail (tests only).
+#[cfg(test)]
+pub(crate) const WORD_THREAD_FAILURE: &str = "__siftwake_word_thread_failure__";
+
+/// The word thread of one commit. Dropped without `finish` (an abandoned
+/// commit), it closes the channel and waits, so the worker's scratch files
+/// are gone when the commit returns.
+pub(crate) struct WordThread {
+    sender: Option<std::sync::mpsc::Sender<WordJob>>,
+    handle: Option<std::thread::JoinHandle<crate::Result<crate::segment::words_build::WordPairs>>>,
+    flight: Arc<InFlight>,
+}
+
+impl WordThread {
+    fn join(&mut self) -> crate::Result<crate::segment::words_build::WordPairs> {
+        drop(self.sender.take());
+        self.handle
+            .take()
+            .ok_or_else(|| crate::Error::Invalid("word thread joined twice".into()))?
+            .join()
+            .map_err(|_| crate::Error::Invalid("word thread panicked".into()))?
+    }
+}
+
+impl Drop for WordThread {
+    fn drop(&mut self) {
+        drop(self.sender.take());
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl Words {
+    pub(crate) fn inline(dir: &std::path::Path) -> Self {
+        Self::Inline(crate::segment::words_build::WordPairs::new(dir))
+    }
+
+    /// A word thread; `finish` joins it.
+    pub(crate) fn thread(dir: &std::path::Path) -> crate::Result<Self> {
+        let (sender, receiver) = std::sync::mpsc::channel::<WordJob>();
+        let flight = Arc::new(InFlight::default());
+        let worker_flight = flight.clone();
+        let mut pairs = crate::segment::words_build::WordPairs::new(dir);
+        let handle = std::thread::Builder::new()
+            .name("siftwake-words".into())
+            .spawn(move || {
+                let mut result = Ok(());
+                for (slot, title, text) in receiver {
+                    if result.is_ok() {
+                        result = pairs.add(&fold(&title), &fold_body(&text), slot);
+                    }
+                    #[cfg(test)]
+                    if title == WORD_THREAD_FAILURE {
+                        result = Err(crate::Error::Invalid("test word thread failure".into()));
+                    }
+                    // Release the bytes even after an error, so the commit
+                    // thread never waits on a stopped worker.
+                    let mut bytes = worker_flight.bytes.lock().unwrap();
+                    *bytes -= title.len() + text.len();
+                    worker_flight.done.notify_all();
+                }
+                result.map(|()| pairs)
+            })?;
+        Ok(Self::Thread(WordThread {
+            sender: Some(sender),
+            handle: Some(handle),
+            flight,
+        }))
+    }
+
+    fn add(&mut self, title: &str, text: &str, slot: u32) -> crate::Result<()> {
+        match self {
+            Self::Inline(pairs) => pairs.add(&fold(title), &fold_body(text), slot),
+            Self::Thread(t) => {
+                let len = title.len() + text.len();
+                {
+                    let mut bytes = t.flight.bytes.lock().unwrap();
+                    while *bytes != 0 && *bytes + len > WORDS_IN_FLIGHT {
+                        bytes = t.flight.done.wait(bytes).unwrap();
+                    }
+                    *bytes += len;
+                }
+                // A stopped worker reports its error at `finish`.
+                if let Some(s) = &t.sender
+                    && s.send((slot, title.to_owned(), text.to_owned())).is_err()
+                {
+                    *t.flight.bytes.lock().unwrap() -= len;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// The finished word table: joins the word thread.
+    pub(crate) fn finish(self) -> crate::Result<crate::segment::words_build::WordPairs> {
+        match self {
+            Self::Inline(pairs) => Ok(pairs),
+            Self::Thread(mut t) => t.join(),
+        }
+    }
+}

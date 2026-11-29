@@ -181,3 +181,66 @@ fmt, clippy temiz.
 - Bugünkü başlangıca göre: yükleme + bakım **−%30** (24,0 → 16,8 s), CPU
   −%39, disk −41 MB, arama aynı; tepe RAM +0,9 MiB.
 - Bütün sayfalar modelle aynı, 6 kolda tam kontrol geçti.
+
+## Ek: sabit commit maliyeti (sözlük dışı)
+
+Sayaçlar ([fixed](benchmarks/commit-profile-20261129/fixed/), betik
+[instr-fixed.mjs](benchmarks/commit-profile-20261129/instr-fixed.mjs)), motor
+`738650f`, 2 seed; toplam 16,68 / 16,69 s, commit toplamı 11,53 / 11,63 s.
+Ön plan (100 commit) ve arka plan (34 merge, `.bg`) ayrı:
+
+| Aşama | Ön plan | Arka plan |
+| --- | ---: | ---: |
+| **Yazılan run indeksini yeniden açma** (`DiskIndex::open`) | **0,96–0,98 s** | 0,68–0,71 s |
+| Run indeksi: dizin ve kayıt yazma | 0,30 s | 0,52–0,53 s |
+| Run indeksi: sayfa önbelleğini bitirme | 0,16 s | 0,06–0,07 s |
+| Run indeksi: fsync | 0,05 s | 0,03 s |
+| Run indeksi: terim posting'leri (alan, kapsam) | 0,21 s | — |
+| Kaynak dosyası yazma | 0,82–0,85 s | 2,36–2,38 s |
+| Kaynak CRC (yazdıktan sonra) | 0,04 s | 0,16 s |
+| Run'ı açma toplam | 0,90–0,91 s | — |
+| └ sözlüğü bağlama (yükleme + gram dosyası denemesi) | 0,31–0,32 s | 0,01 s |
+| └ kaynak CRC (açarken) | 0,04–0,05 s | 0,17–0,18 s |
+| └ kalan (kira, meta veri, bağlama okumaları) | ~0,55 s | ölçülmedi |
+
+- **En büyük tek kalem yazılan indeksi yeniden açmak:** ön planda ~1 s,
+  arka planda ~0,7 s. 28 Kasım raporunda "bilerek konmuş bağımsız kontrol;
+  kaldırmak ayrı karar" diye not edilmişti.
+- Run'ı açmanın ~0,55 s'si ve sözlük bağlamanın 0,3 s'si (commit başına
+  ~3 ms) ince ayrıştırılmadı.
+
+## Ek: sözlük iş parçacığı ve üç motor aynı oturumda
+
+Commit sırasında kelime sözlüğü (katlama + kelime tablosu) ayrı bir iş
+parçacığında; ana iş parçacığı belgeleri almaya, kodlamaya, alan
+posting'lerini kurmaya devam ediyor. Kanalda en fazla 8 MiB metin bekliyor
+(daha büyük tek belge tek başına geçiyor). Commit sınır kontrolleri ana iş
+parçacığında, değişmedi. İş parçacığı WAL'dan önce birleştiriliyor: sözlük
+hatası commit'i dayanıklı hale gelmeden reddediyor. Yeni testler: iş parçacığı
+hatası WAL'dan önce duruyor; yarıda kalan commit geçici dosya bırakmıyor.
+302 test, fmt, clippy temiz.
+
+50k, aynı oturum, 2 tur; Tantivy ve SQLite aynı düzenek ve kalıpla
+([word-thread-20261129](benchmarks/word-thread-20261129/)). Makine bu oturumda
+öncekilerden hızlıydı; oranlar aynı oturumdan.
+
+| | Siftwake (`738650f`) | + sözlük iş parçacığı | Tantivy 0.27.0 | SQLite FTS5 |
+| --- | ---: | ---: | ---: | ---: |
+| Yükleme + bakım + türetilmiş | 13,68 / 14,32 s | **13,00 / 12,88 s** | 10,43 / 10,39 s | 10,95 / 10,98 s |
+| Ön plan yazma | 10,26 / 10,26 s | **8,57 / 8,76 s** | 10,37 / 10,31 s | 10,16 / 10,21 s |
+| Commit p50 / p95 | 100–104 / 116–120 ms | **84–86 / 101–103 ms** | 99–101 / 120–122 ms | 92–94 / 156–157 ms |
+| Süreç CPU | 17,5 / 19,5 s | 19,0 / 19,0 s | 18,4 / 17,9 s | 10,5 / 10,4 s |
+| Tepe private commit | 19,3–20,4 MiB | 21,4–21,7 MiB | 41,9–42,5 MiB | 17,8 MiB |
+| Disk | 229,7 MB | 229,7 MB | 128,4 MB | 223,3 MB |
+| Önek, 41 sorgu ilk sayfa / tam | 21,3 / 23,7 — 21,6 / 24,4 ms | 21,5 / 24,1 — 21,2 / 24,4 ms | 32,2 / 34,8 — 30,7 / 35,1 ms | 60,6 / 92,8 — 60,0 / 92,5 ms |
+| Kelime, ilk sayfa / tam | 17,5 / 18,3 — 17,0 / 18,0 ms | 17,5 / 18,1 — 17,4 / 18,8 ms | 27,0 / 29,3 — 25,7 / 28,5 ms | 31,1 / 36,5 — 31,8 / 36,9 ms |
+
+- **Ön plan yazma artık Tantivy'den ve SQLite'tan hızlı** (8,6–8,8 s'ye karşı
+  10,2–10,4 s); commit p50 84–86 ms'ye karşı 92–101 ms.
+- **Toplamdaki kalan fark bakımda:** 13,0 s'nin ~3,5 s'si son merge'ler,
+  ~0,85 s'si arka plan gram dosyaları. Toplam oran 1,24× (Tantivy), 1,18×
+  (SQLite).
+- Tepe RAM +1,1–2,1 MiB (iş parçacığı ve kanal); Tantivy'nin yarısı.
+- Arama: önek ilk sayfa Tantivy'den %31, SQLite'tan %64 kısa; kelime %33 ve
+  %45 kısa. Bütün sayfalar modelle aynı, 8 kolda tam kontrol geçti.
+- Disk: Tantivy'nin 1,8 katı, SQLite'tan %3 büyük (kaynak sıkıştırmasız).

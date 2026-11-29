@@ -1,0 +1,3 @@
+7d6e5d2489086324
+ac74571c58abc24f
+pool=738650f thread=word thread (working tree); tantivy/sqlite arms run from ab-thread.exe

@@ -73,14 +73,18 @@ impl Database {
             };
             let mut index = Index::default();
             if dictionary {
-                index.words = Some(crate::segment::words_build::WordPairs::new(&dir));
+                index.words = Some(crate::index::Words::inline(&dir));
             }
             for change in changes() {
                 if let Change::Put { stored } = change? {
                     index.add_builder(&stored)?;
                 }
             }
-            let words = index.words.take();
+            let words = index
+                .words
+                .take()
+                .map(crate::index::Words::finish)
+                .transpose()?;
             write_run_recorded(&dir, output, sequence, changes(), |source, builder| {
                 let records = shadow
                     .iter()

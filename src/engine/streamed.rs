@@ -282,7 +282,8 @@ impl Database {
         let intake = crate::write_budget::reserve_working(6 * 1024 * 1024)?;
         let mut stage = Stage::new(&self.dir)?;
         if !self.derived.disabled {
-            stage.index.words = Some(crate::segment::words_build::WordPairs::new(&self.dir));
+            // The word dictionary is built on its own thread while intake goes on.
+            stage.index.words = Some(crate::index::Words::thread(&self.dir)?);
         }
         stage.build_filters = self.streamed_wal_layer;
         let mut count = self.count;
@@ -504,6 +505,14 @@ impl Database {
             self.flush()?;
             self.drain_for_large_commit()?;
         }
+        // Join the word thread before the WAL frame: a dictionary error fails
+        // the commit before anything is durable.
+        let words = stage
+            .index
+            .words
+            .take()
+            .map(crate::index::Words::finish)
+            .transpose()?;
         let result = (|| {
             {
                 let _phase = super::profile::phase(
@@ -521,7 +530,6 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            let words = stage.index.words.take();
             let dir = self.dir.clone();
             let run = write_run_recorded(
                 &self.dir,

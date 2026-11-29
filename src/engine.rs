@@ -1865,14 +1865,18 @@ impl Database {
         }
         let mut index = Index::default();
         if !self.derived.disabled {
-            index.words = Some(crate::segment::words_build::WordPairs::new(&self.dir));
+            index.words = Some(crate::index::Words::inline(&self.dir));
         }
         for key in &self.shadow {
             if let Some(stored) = self.get(key)? {
                 index.add_builder(&stored)?;
             }
         }
-        let words = index.words.take();
+        let words = index
+            .words
+            .take()
+            .map(crate::index::Words::finish)
+            .transpose()?;
         let id = self.allocate()?;
         let changes = self.shadow.iter().map(|key| {
             Ok(match self.get(key)? {

@@ -463,3 +463,100 @@ fn maintenance_builds_gram_files_and_a_damaged_one_never_changes_results() {
         assert_eq!(&substring(&db, t).unwrap(), want, "rebuilt {t}");
     }
 }
+
+fn scratch_files(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.contains(".build-") || n.starts_with("input-"))
+        .collect()
+}
+
+#[test]
+fn a_word_thread_error_fails_the_commit_before_the_wal() {
+    let temp = Temp::new();
+    let mut db = Database::open(&temp.0).unwrap();
+    db.commit(vec![put("keep", "eski", "kitap", 1)]).unwrap();
+    let mut batch: Vec<Mutation> = (0..200)
+        .map(|n| put(&format!("{n:03}"), "Başlık", "kitaplarımızdan ışık", n))
+        .collect();
+    batch.push(put("zzz", crate::index::WORD_THREAD_FAILURE, "kitap", 0));
+    let error = db.commit(batch).unwrap_err();
+    assert!(
+        error.to_string().contains("test word thread failure"),
+        "{error}"
+    );
+    assert!(
+        scratch_files(&temp.0).is_empty(),
+        "{:?}",
+        scratch_files(&temp.0)
+    );
+    drop(db);
+    // Nothing of the failed commit is durable: reopen replays no frame.
+    let mut db = Database::open(&temp.0).unwrap();
+    let mut q = Query::new("shared");
+    q.text = "kitap".into();
+    q.count = crate::Count::Exact;
+    q.limit = 1000;
+    let ids: Vec<_> = db
+        .search(&q)
+        .unwrap()
+        .hits
+        .into_iter()
+        .map(|h| h.key.id)
+        .collect();
+    assert_eq!(ids, vec!["keep"]);
+    db.commit(vec![put("after", "yeni", "kitap", 2)]).unwrap();
+    db.maintain_idle().unwrap();
+    assert_eq!(db.search(&q).unwrap().hits.len(), 2);
+    assert!(check_runs(&db, &temp.0) >= 1);
+}
+
+#[test]
+fn an_abandoned_commit_stops_its_word_thread_and_leaves_no_scratch() {
+    let temp = Temp::new();
+    let mut db = Database::open(&temp.0).unwrap();
+    db.commit(vec![put("0003", "eski", "kitap", 1)]).unwrap();
+    // Enough distinct words to spill the word table, then a guard conflict
+    // on the 2,000th mutation.
+    let batch: Vec<Mutation> = (0..2000)
+        .map(|n| {
+            if n == 1999 {
+                return Mutation::Put {
+                    document: crate::Document {
+                        key: Key::new("shared", "files", "0003"),
+                        title: "çakışma".into(),
+                        text: "kitap".into(),
+                        fields: Default::default(),
+                        links: vec![],
+                    },
+                    guard: Guard::Missing,
+                };
+            }
+            let words: Vec<String> = (0..60).map(|i| format!("w{n}x{i}")).collect();
+            put(&format!("n{n:04}"), "Toplu", &words.join(" "), n)
+        })
+        .collect();
+    assert!(db.commit(batch).is_err());
+    assert!(
+        scratch_files(&temp.0).is_empty(),
+        "{:?}",
+        scratch_files(&temp.0)
+    );
+    db.commit(vec![put("after", "yeni", "kitaplık", 2)])
+        .unwrap();
+    db.maintain_idle().unwrap();
+    let mut q = Query::new("shared");
+    q.text = "kitap".into();
+    q.count = crate::Count::Exact;
+    q.limit = 1000;
+    let ids: Vec<_> = db
+        .search(&q)
+        .unwrap()
+        .hits
+        .into_iter()
+        .map(|h| h.key.id)
+        .collect();
+    assert_eq!(ids, vec!["0003", "after"]);
+    assert!(check_runs(&db, &temp.0) >= 1);
+}
