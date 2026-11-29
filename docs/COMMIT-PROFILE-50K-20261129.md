@@ -154,3 +154,30 @@ bayt aynı yeniden kuruluyor. 300 test, fmt, clippy temiz.
 - **Bugünkü başlangıca göre:** yükleme + bakım −%22 (24,6 → 19,0 s), CPU −%34,
   disk −41 MB, tepe RAM aynı ya da düşük; arama üç modda da base düzeyinde.
 - Bütün sayfalar modelle aynı, 6 kolda tam kontrol geçti.
+
+## Ek: sıkı kelime tablosu
+
+Kelimenin ilk slotu kaydın içinde (tek belgede geçen kelime için ayrı dizi
+yok); ek slotlar ortak havuzda 6'lık bağlı bloklarda. Kelime başına ~80 →
+~45 bayt; sınır 2 → 3 MiB, 500 belgelik commit dökülmeden sığıyor. 300 test,
+fmt, clippy temiz.
+
+50k, aynı oturum, 2 tur ([compact-table-20261129](benchmarks/compact-table-20261129/)):
+
+| | base (`771fcc3`) | gram dosyası | + sıkı tablo |
+| --- | ---: | ---: | ---: |
+| Yükleme + bakım + türetilmiş | 23,92 / 23,99 s | 19,13 / 18,76 s | **16,78 / 16,73 s** |
+| Ön plan yazma | 15,56 / 15,12 s | 14,58 / 14,32 s | **11,81 / 11,69 s** |
+| Bakım | 4,31 / 4,78 s | 3,50 / 3,40 s | 3,90 / 4,00 s |
+| Commit p50 / p95 | 158–160 / 189–190 ms | 148–150 / 166–175 ms | **122–124 / 141–142 ms** |
+| Süreç CPU | 37,9 / 37,4 s | 25,1 / 25,0 s | 22,9 / 22,9 s |
+| **Tepe private commit** | 19,8–20,0 MiB | 17,8–18,2 MiB | **20,6–20,9 MiB** |
+| Disk | 270,5 MB | 229,7 MB | 229,7 MB |
+| Arama önek / kelime / alt dize ilk sayfa | 22 / 18 / 112–119 ms | 21–22 / 18 / 120–127 ms | 21 / 18 / 121–128 ms |
+
+- **Yazma −2,7 s, commit p50 −26 ms.** Dökme ve dosyadan birleştirme kalktı.
+- **Bedeli tepe RAM +2,7 MiB** (gram dosyası koluna göre); base'den +0,9 MiB.
+  3 MiB'lık tablo artık bütün commit boyunca dolu duruyor.
+- Bugünkü başlangıca göre: yükleme + bakım **−%30** (24,0 → 16,8 s), CPU
+  −%39, disk −41 MB, arama aynı; tepe RAM +0,9 MiB.
+- Bütün sayfalar modelle aynı, 6 kolda tam kontrol geçti.

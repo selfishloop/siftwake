@@ -972,15 +972,35 @@ fn write_groups(
 
 /// Bytes a commit's word table holds before it spills its words, sorted, to
 /// a scratch file; its own bound, outside the index admission.
-pub(crate) const COMMIT_WORDS_BUDGET: usize = 2 * 1024 * 1024;
+pub(crate) const COMMIT_WORDS_BUDGET: usize = 3 * 1024 * 1024;
 const NO_ENTRY: u32 = u32::MAX;
+/// Slot pool block: next block, used count, then `POOL_SLOTS` slots.
+const POOL_BLOCK: usize = 8;
+const POOL_SLOTS: u32 = 6;
 
-/// One distinct word of the commit and the builder slots that contain it.
+/// One distinct word of the commit. Its first builder slot is kept here, so
+/// a word of one document needs nothing else; later slots go to linked
+/// blocks of the shared pool.
 struct Entry {
     at: u32,
     len: u32,
     hash: u32,
-    slots: Vec<u32>,
+    first: u32,
+    last: u32,
+    head: u32,
+    tail: u32,
+}
+
+/// Slots of `e` in insertion order.
+fn entry_slots(pool: &[u32], e: &Entry, out: &mut Vec<u32>) {
+    out.push(e.first);
+    let mut block = e.head;
+    while block != NO_ENTRY {
+        let at = block as usize * POOL_BLOCK;
+        let n = pool[at + 1] as usize;
+        out.extend_from_slice(&pool[at + 2..at + 2 + n]);
+        block = pool[at];
+    }
 }
 
 /// Words of the documents of one commit, collected while its run index is
@@ -992,6 +1012,8 @@ struct Entry {
 pub(crate) struct WordPairs {
     arena: Vec<u8>,
     entries: Vec<Entry>,
+    /// Linked blocks of later slots, `POOL_BLOCK` words each.
+    pool: Vec<u32>,
     /// Open addressing over `entries`; `NO_ENTRY` is free.
     table: Vec<u32>,
     bytes: usize,
@@ -1025,6 +1047,7 @@ impl WordPairs {
         Self {
             arena: Vec::new(),
             entries: Vec::new(),
+            pool: Vec::new(),
             table: Vec::new(),
             bytes: 0,
             spills: Vec::new(),
@@ -1064,9 +1087,28 @@ impl WordPairs {
                 && &self.arena[entry.at as usize..(entry.at + entry.len) as usize] == word
             {
                 // Slots arrive in document order: one check removes repeats.
-                if entry.slots.last() != Some(&slot) {
-                    entry.slots.push(slot);
-                    self.bytes += 4;
+                if entry.last != slot {
+                    entry.last = slot;
+                    let tail = entry.tail;
+                    let full =
+                        tail == NO_ENTRY || self.pool[tail as usize * POOL_BLOCK + 1] == POOL_SLOTS;
+                    if full {
+                        let block = u32::try_from(self.pool.len() / POOL_BLOCK)
+                            .map_err(|_| Error::Invalid("commit word pool".into()))?;
+                        self.pool
+                            .extend_from_slice(&[NO_ENTRY, 0, 0, 0, 0, 0, 0, 0]);
+                        if tail == NO_ENTRY {
+                            entry.head = block;
+                        } else {
+                            self.pool[tail as usize * POOL_BLOCK] = block;
+                        }
+                        entry.tail = block;
+                        self.bytes += POOL_BLOCK * 4;
+                    }
+                    let at = entry.tail as usize * POOL_BLOCK;
+                    let n = self.pool[at + 1];
+                    self.pool[at + 2 + n as usize] = slot;
+                    self.pool[at + 1] = n + 1;
                 }
                 return Ok(());
             }
@@ -1080,9 +1122,13 @@ impl WordPairs {
             at: start,
             len: word.len() as u32,
             hash,
-            slots: vec![slot],
+            first: slot,
+            last: slot,
+            head: NO_ENTRY,
+            tail: NO_ENTRY,
         });
-        self.bytes += word.len() + std::mem::size_of::<Entry>() + 8 + 16;
+        // The entry, its word and its share of a half-full table.
+        self.bytes += word.len() + std::mem::size_of::<Entry>() + 8;
         Ok(())
     }
 
@@ -1097,7 +1143,6 @@ impl WordPairs {
             }
             self.table[at] = n as u32;
         }
-        self.bytes += size * 4 / 2;
     }
 
     /// Entry indices in word order.
@@ -1125,16 +1170,19 @@ impl WordPairs {
         let (path, file) = self.scratch.create()?;
         let mut out = BufWriter::with_capacity(64 * 1024, file);
         let mut head = Vec::with_capacity(16);
+        let mut slots = Vec::new();
         for n in self.sorted() {
             let e = &self.entries[n as usize];
+            slots.clear();
+            entry_slots(&self.pool, e, &mut slots);
             head.clear();
             put_varint(&mut head, u64::from(e.len));
             out.write_all(&head)?;
             out.write_all(&self.arena[e.at as usize..(e.at + e.len) as usize])?;
             head.clear();
-            put_varint(&mut head, e.slots.len() as u64);
+            put_varint(&mut head, slots.len() as u64);
             out.write_all(&head)?;
-            for s in &e.slots {
+            for s in &slots {
                 out.write_all(&s.to_le_bytes())?;
             }
         }
@@ -1142,6 +1190,7 @@ impl WordPairs {
         self.spills.push(path);
         self.arena = Vec::new();
         self.entries = Vec::new();
+        self.pool = Vec::new();
         self.table = Vec::new();
         self.bytes = 0;
         Ok(())
@@ -1156,6 +1205,7 @@ impl WordPairs {
                 at: 0,
                 arena: std::mem::take(&mut self.arena),
                 entries: std::mem::take(&mut self.entries),
+                pool: std::mem::take(&mut self.pool),
             }
         } else {
             self.spill()?;
@@ -1233,6 +1283,7 @@ enum TableSource {
         at: usize,
         arena: Vec<u8>,
         entries: Vec<Entry>,
+        pool: Vec<u32>,
     },
     Files {
         readers: Vec<SpillWords>,
@@ -1275,15 +1326,16 @@ impl WordGroups for MappedGroups<'_> {
                 at,
                 arena,
                 entries,
+                pool,
             } => {
                 let Some(&n) = order.get(*at) else {
                     return Ok(false);
                 };
                 *at += 1;
-                let e = &mut entries[n as usize];
+                let e = &entries[n as usize];
                 self.word
                     .extend_from_slice(&arena[e.at as usize..(e.at + e.len) as usize]);
-                taken = std::mem::take(&mut e.slots);
+                entry_slots(pool, e, &mut taken);
             }
             TableSource::Files { readers } => {
                 let Some(least) = readers
