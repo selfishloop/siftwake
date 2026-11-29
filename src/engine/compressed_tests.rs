@@ -354,3 +354,62 @@ fn process_kill_during_compressed_commit_keeps_the_commit_atomic() {
     db.maintain_idle().unwrap();
     check(&mut db, count);
 }
+
+#[test]
+fn merge_copies_stored_payloads_byte_for_byte() {
+    let temp = Temp::new();
+    let mut db = Database::open(&temp.0).unwrap();
+    db.commit((0..10).map(put).collect::<Vec<_>>()).unwrap();
+    db.commit((10..20).map(put).collect::<Vec<_>>()).unwrap();
+    db.wait_for_compaction().unwrap();
+    assert!(db.runs.len() >= 2, "{} runs", db.runs.len());
+    // The stored bytes of every input payload, before the merge.
+    let stored: std::collections::BTreeSet<Vec<u8>> = db
+        .runs
+        .iter()
+        .flat_map(|run| {
+            (0..run.index.len() as u32)
+                .filter(|&slot| !run.index.deleted(slot))
+                .map(|slot| run.index.read_stored_payload(slot).unwrap())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    // A merge of undamaged inputs copies them byte for byte.
+    let copy = Temp::new();
+    for entry in std::fs::read_dir(&temp.0).unwrap() {
+        let path = entry.unwrap().path();
+        std::fs::copy(&path, copy.0.join(path.file_name().unwrap())).unwrap();
+    }
+    let run = db
+        .runs
+        .iter()
+        .find(|run| {
+            std::fs::read(run.source.path(&temp.0, "fdb"))
+                .unwrap()
+                .windows(4)
+                .any(|w| w == b"OFZ1")
+        })
+        .unwrap()
+        .source
+        .path(&temp.0, "fdb");
+    drop(db);
+    {
+        let mut merged = Database::open(&copy.0).unwrap();
+        merged.compact().unwrap();
+        merged.wait_for_compaction().unwrap();
+        assert_eq!(merged.runs.len(), 1);
+        let output = &merged.runs[0].index;
+        let copied: std::collections::BTreeSet<Vec<u8>> = (0..output.len() as u32)
+            .map(|slot| output.read_stored_payload(slot).unwrap())
+            .collect();
+        assert_eq!(copied, stored);
+        check(&mut merged, 20);
+    }
+    // A damaged input payload never reaches the copy: an unsealed run does
+    // not open, and a merge checks every input source CRC before it starts.
+    let mut bytes = std::fs::read(&run).unwrap();
+    let at = bytes.windows(4).position(|w| w == b"OFZ1").unwrap();
+    bytes[at + 24] ^= 0x20;
+    std::fs::write(&run, &bytes).unwrap();
+    assert!(matches!(Database::open(&temp.0), Err(Error::Corrupt(_))));
+}

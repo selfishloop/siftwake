@@ -117,11 +117,11 @@ impl Builder {
         sequence: u64,
         end: u64,
         checksum: u32,
-        entries: Vec<Written>,
+        entries: impl IntoIterator<Item = Result<Written>>,
     ) -> Result<Self> {
         let mut builder = Self::new_layout(target, sequence, end, checksum, true)?;
         for entry in entries {
-            match entry {
+            match entry? {
                 Written::Put {
                     key,
                     offset,

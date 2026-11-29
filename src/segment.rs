@@ -1735,6 +1735,30 @@ impl DiskIndex {
             .transpose()
     }
 
+    /// A live slot's payload as stored (OFF1 or OFZ1), checked against its
+    /// record's length and CRC; for copying into a merge.
+    pub(crate) fn read_stored_payload(&self, id: u32) -> Result<Vec<u8>> {
+        if id as usize >= self.len() || self.deleted(id) {
+            return Err(Error::Corrupt("cannot copy invalid/tombstone slot".into()));
+        }
+        let r = self.metadata(id)?;
+        let mut bytes = vec![0; r.len as usize];
+        self.read_payload_at(r.offset, &mut bytes)?;
+        if crc(&bytes) != r.checksum {
+            return Err(Error::Corrupt("segment document checksum mismatch".into()));
+        }
+        Ok(bytes)
+    }
+
+    /// A live slot's stored payload length, CRC and version.
+    pub(crate) fn stored_record(&self, id: u32) -> Result<(u32, u32, u64)> {
+        if id as usize >= self.len() || self.deleted(id) {
+            return Err(Error::Corrupt("invalid/tombstone slot record".into()));
+        }
+        let r = self.metadata(id)?;
+        Ok((r.len, r.checksum, r.version))
+    }
+
     /// Hydrate a slot already selected by the query's visibility mask.
     /// Payload CRC and key/version identity checks also apply to this path.
     pub(crate) fn read_selected_document(&self, id: u32) -> Result<StoredDocument> {

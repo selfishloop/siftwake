@@ -63,7 +63,7 @@ Her aşama tek başına commit edilebilir, testli ve ölçülü.
   tanır.
 - Ölçüm: disk, yükleme, 41 sorgu ilk sayfa (beklenen +~3 ms), büyük belge.
 
-**B. Merge'de ham kopya + kayıtları yazarken toplamak.**
+**B. Merge'de ham kopya + kayıtları yazarken toplamak.** Yapıldı ([rapor](MERGE-COPY-50K-20261129.md)).
 - `write_source` ham girdi kopyası; `Builder::from_written` merge için.
 - Revizyon geri kazanımı (`revisions.rs`) aynı yolu kullanır.
 

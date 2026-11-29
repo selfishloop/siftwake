@@ -793,11 +793,11 @@ fn reused_builder(dir: &Path, source: &Source) -> Result<Builder> {
 
 /// Like write_run_prepared, for a prepare step that builds the run's index:
 /// the built handle is used instead of opening the index a second time.
-fn write_run_built(
+fn write_run_built<E: format::SourceEntry>(
     dir: &Path,
     id: u64,
     sequence: u64,
-    changes: impl Iterator<Item = Result<Change>>,
+    changes: impl Iterator<Item = Result<E>>,
     prepare: impl FnOnce(&Source) -> Result<DiskIndex>,
 ) -> Result<Run> {
     write_run_ready(dir, id, sequence, changes, |source| {
@@ -909,17 +909,17 @@ fn write_run_recorded(
         sequence,
         source.end,
         source.checksum,
-        entries,
+        entries.into_iter().map(Ok),
     )?;
     let index = prepare(&source, builder)?;
     open_source_built(dir, source, index)
 }
 
-fn write_run_ready(
+fn write_run_ready<E: format::SourceEntry>(
     dir: &Path,
     id: u64,
     sequence: u64,
-    changes: impl Iterator<Item = Result<Change>>,
+    changes: impl Iterator<Item = Result<E>>,
     prepare: impl FnOnce(&Source) -> Result<Option<Run>>,
 ) -> Result<Run> {
     let source = write_source(dir, id, sequence, changes, |_, _, _| Ok(()))?;
@@ -935,12 +935,12 @@ fn write_run_ready(
 }
 
 /// Writes and syncs one unpublished run source; its CRC is read from the file.
-fn write_source(
+fn write_source<E: format::SourceEntry>(
     dir: &Path,
     id: u64,
     sequence: u64,
-    changes: impl Iterator<Item = Result<Change>>,
-    written: impl FnMut(u64, &Change, &[u8]) -> Result<()>,
+    changes: impl Iterator<Item = Result<E>>,
+    written: impl FnMut(u64, &E, &[u8]) -> Result<()>,
 ) -> Result<Source> {
     let _workspace = maintenance_workspace()?;
     let mut source = Source {
@@ -2017,36 +2017,70 @@ impl Database {
                 }
                 maps
             };
+            // Live payloads are copied as stored (CRC-checked against their
+            // records): no decoding, no recompression. The new run's records
+            // come from the copies, so its source is not read back.
+            let mut offsets = Vec::new();
             let changes = MergeKeys::new(&inputs)?.map(|item| {
                 let (n, slot) = item?;
                 let index = &inputs[n].index;
-                if index.deleted(slot) {
-                    Ok(Change::Delete {
+                Ok(if index.deleted(slot) {
+                    format::Copied::Delete(Change::Delete {
                         key: index.key(slot)?,
                     })
                 } else {
-                    let stored = index.read_selected_document(slot)?;
-                    Ok(Change::Put { stored })
-                }
+                    format::Copied::Put(index.read_stored_payload(slot)?)
+                })
             });
-            let result = {
-                {
-                    write_run_built(&dir, id, sequence, changes, |source| {
-                        let builder = reused_builder(&dir, source)?;
-                        let paired: Vec<_> = inputs
-                            .iter()
-                            .zip(&maps)
-                            .map(|(run, map)| (run.index.as_ref(), map.as_slice()))
-                            .collect();
-                        let built = builder.finish_reused(&paired)?;
-                        if dictionary {
-                            write_merged_words(&dir, source, &built, &inputs, &maps)?;
-                        }
-                        Ok(built)
-                    })
+            let source = write_source(&dir, id, sequence, changes, |offset, entry, _| {
+                if matches!(entry, format::Copied::Put(_)) {
+                    offsets.push(offset);
                 }
-            };
-            result.map(JobOutput::Replace)
+                Ok(())
+            })?;
+            let _builder_working = crate::write_budget::WorkingScope::builder()?;
+            let _builder_workspace = builder_workspace()?;
+            let mut offsets = offsets.into_iter();
+            let written = MergeKeys::new(&inputs)?.map(|item| {
+                let (n, slot) = item?;
+                let index = &inputs[n].index;
+                let key = index.key(slot)?;
+                Ok(if index.deleted(slot) {
+                    crate::segment::Written::Delete { key }
+                } else {
+                    let (len, checksum, version) = index.stored_record(slot)?;
+                    let offset = offsets
+                        .next()
+                        .ok_or_else(|| Error::Corrupt("merge copy offsets".into()))?;
+                    crate::segment::Written::Put {
+                        key,
+                        offset,
+                        len,
+                        checksum,
+                        version,
+                    }
+                })
+            });
+            let builder = Builder::from_written(
+                &source.path(&dir, "idx"),
+                sequence,
+                source.end,
+                source.checksum,
+                written,
+            )?;
+            if offsets.next().is_some() {
+                return Err(Error::Corrupt("merge copy offsets".into()));
+            }
+            let paired: Vec<_> = inputs
+                .iter()
+                .zip(&maps)
+                .map(|(run, map)| (run.index.as_ref(), map.as_slice()))
+                .collect();
+            let built = builder.finish_reused(&paired)?;
+            if dictionary {
+                write_merged_words(&dir, &source, &built, &inputs, &maps)?;
+            }
+            open_source_built(&dir, source, built).map(JobOutput::Replace)
         });
         self.job = Some(Job {
             inputs: descriptors,

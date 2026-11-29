@@ -31,6 +31,48 @@ pub(crate) enum Change {
     Delete { key: crate::model::Key },
 }
 
+/// An entry a run source writer appends: a change to encode, or a Put
+/// payload copied as another source stored it.
+pub(crate) trait SourceEntry {
+    /// Upper bound of the entry's length: tag, u32 length and payload.
+    fn entry_len(&self) -> Result<usize>;
+    /// The entry's tag and payload; `scratch` is reused for encoding.
+    fn parts<'a>(&'a self, scratch: &'a mut Vec<u8>) -> Result<(u8, &'a [u8])>;
+}
+
+impl SourceEntry for Change {
+    fn entry_len(&self) -> Result<usize> {
+        crate::binary_batch::entry_len(self)
+    }
+    fn parts<'a>(&'a self, scratch: &'a mut Vec<u8>) -> Result<(u8, &'a [u8])> {
+        scratch.clear();
+        crate::binary_batch::write_entry(scratch, self)?;
+        Ok((scratch[0], &scratch[5..]))
+    }
+}
+
+/// A merge or rewrite entry: a live document's stored payload bytes (OFF1
+/// or OFZ1), checked against its record's length and CRC, or a tombstone.
+pub(crate) enum Copied {
+    Put(Vec<u8>),
+    Delete(Change),
+}
+
+impl SourceEntry for Copied {
+    fn entry_len(&self) -> Result<usize> {
+        match self {
+            Copied::Put(payload) => Ok(5 + payload.len()),
+            Copied::Delete(change) => change.entry_len(),
+        }
+    }
+    fn parts<'a>(&'a self, scratch: &'a mut Vec<u8>) -> Result<(u8, &'a [u8])> {
+        match self {
+            Copied::Put(payload) => Ok((0, payload)),
+            Copied::Delete(change) => change.parts(scratch),
+        }
+    }
+}
+
 // CRC32 IEEE; framing and integrity are implemented here, not delegated to a DB.
 const fn crc_table() -> [u32; 256] {
     let mut table = [0; 256];
@@ -262,14 +304,15 @@ pub(crate) fn append_checkpoint_changes(
 /// `written` sees each entry as it is written: the file offset of its payload,
 /// the change, and the payload bytes.
 /// Each frame's bytes read back from the file must match the bytes written.
-pub(crate) fn append_checkpoint_changes_with(
+pub(crate) fn append_checkpoint_changes_with<E: SourceEntry>(
     file: &mut File,
     sequence: u64,
-    changes: impl Iterator<Item = Result<Change>>,
-    mut written: impl FnMut(u64, &Change, &[u8]) -> Result<()>,
+    changes: impl Iterator<Item = Result<E>>,
+    mut written: impl FnMut(u64, &E, &[u8]) -> Result<()>,
 ) -> Result<()> {
     use std::io::BufWriter;
     let mut changes = changes.peekable();
+    let mut scratch = Vec::new();
     loop {
         crate::engine::maintenance::check()?;
         let lease = crate::write_budget::reserve(64 * 1024, 8 * 1024)?;
@@ -284,12 +327,7 @@ pub(crate) fn append_checkpoint_changes_with(
             writer.write_all(&[1, 0, 0, 0, 0])?;
             while let Some(next) = changes.peek() {
                 let entry_len = match next {
-                    Ok(Change::Put { stored }) => {
-                        5 + crate::payload::encoded_len(&stored.document)?
-                    }
-                    Ok(Change::Delete { key }) => {
-                        17 + key.scope.len() + key.collection.len() + key.id.len()
-                    }
+                    Ok(entry) => entry.entry_len()?,
                     Err(_) => {
                         changes.next().unwrap()?;
                         unreachable!();
@@ -302,11 +340,18 @@ pub(crate) fn append_checkpoint_changes_with(
                     break;
                 }
                 let change = changes.next().unwrap()?;
-                let entry = crate::binary_batch::entry(&change)?;
-                writer.write_all(&entry)?;
-                written(start + (HEADER + len + 5) as u64, &change, &entry[5..])?;
-                entries = crc_extend(entries, &entry);
-                len += entry.len();
+                let (tag, payload) = change.parts(&mut scratch)?;
+                let mut head = [tag, 0, 0, 0, 0];
+                head[1..].copy_from_slice(
+                    &u32::try_from(payload.len())
+                        .map_err(|_| Error::Invalid("checkpoint entry too large".into()))?
+                        .to_le_bytes(),
+                );
+                writer.write_all(&head)?;
+                writer.write_all(payload)?;
+                written(start + (HEADER + len + 5) as u64, &change, payload)?;
+                entries = crc_extend(crc_extend(entries, &head), payload);
+                len += 5 + payload.len();
                 count += 1;
             }
             writer.flush()?;

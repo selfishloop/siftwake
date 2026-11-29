@@ -32,7 +32,7 @@ pub(crate) fn entry(change: &Change) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn write_entry(out: &mut Vec<u8>, change: &Change) -> Result<()> {
+pub(crate) fn write_entry(out: &mut Vec<u8>, change: &Change) -> Result<()> {
     let len = entry_len(change)?;
     if len > MAX_FRAME - 5 {
         return Err(Error::Invalid("transaction exceeds 64 MiB".into()));
