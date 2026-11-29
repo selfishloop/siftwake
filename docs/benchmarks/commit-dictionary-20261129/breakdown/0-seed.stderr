@@ -1,0 +1,234 @@
+wg commit records=12654 grams=560 copy=1469 sync=1073 rename=372 scratch_drop=600 tokens=42641
+cw add=34313 ids_sort=8028 write_total=18083
+wg commit records=13758 grams=1100 copy=1863 sync=1077 rename=396 scratch_drop=579 tokens=44651
+cw add=34115 ids_sort=8223 write_total=20456
+wg commit records=15366 grams=592 copy=1702 sync=885 rename=368 scratch_drop=608 tokens=46685
+cw add=37287 ids_sort=10362 write_total=20962
+wg commit records=13113 grams=549 copy=1427 sync=825 rename=459 scratch_drop=633 tokens=41285
+cw add=28739 ids_sort=11788 write_total=18068
+wg commit records=12572 grams=541 copy=1421 sync=1231 rename=406 scratch_drop=559 tokens=43725
+cw add=30857 ids_sort=10910 write_total=18046
+wg merge records=50048 grams=670 copy=2220 sync=1992 rename=463 scratch_drop=660 tokens=108645
+wg commit records=12095 grams=539 copy=1586 sync=919 rename=425 scratch_drop=612 tokens=41421
+cw add=29767 ids_sort=11030 write_total=17151
+wg commit records=12609 grams=601 copy=1466 sync=1135 rename=464 scratch_drop=611 tokens=42918
+cw add=34367 ids_sort=7407 write_total=18012
+wg commit records=10917 grams=667 copy=1400 sync=871 rename=449 scratch_drop=743 tokens=37646
+cw add=25882 ids_sort=11287 write_total=16092
+wg commit records=11491 grams=591 copy=1158 sync=973 rename=377 scratch_drop=530 tokens=38787
+cw add=27001 ids_sort=11100 write_total=16043
+wg merge records=49133 grams=593 copy=2164 sync=1824 rename=460 scratch_drop=668 tokens=104434
+wg commit records=13904 grams=538 copy=1188 sync=1083 rename=397 scratch_drop=577 tokens=46396
+cw add=35999 ids_sort=8612 write_total=18934
+wg commit records=12576 grams=643 copy=1316 sync=1088 rename=508 scratch_drop=743 tokens=42468
+cw add=30693 ids_sort=11452 write_total=17964
+wg commit records=12596 grams=592 copy=1143 sync=1034 rename=493 scratch_drop=581 tokens=42112
+cw add=29629 ids_sort=11025 write_total=17442
+wg commit records=12240 grams=578 copy=1323 sync=913 rename=433 scratch_drop=658 tokens=42979
+cw add=30058 ids_sort=12876 write_total=17493
+wg merge records=56455 grams=715 copy=2147 sync=1565 rename=513 scratch_drop=740 tokens=106928
+wg commit records=12381 grams=573 copy=1662 sync=1013 rename=556 scratch_drop=624 tokens=42004
+cw add=30443 ids_sort=11534 write_total=18053
+wg commit records=20002 grams=819 copy=2069 sync=1591 rename=877 scratch_drop=961 tokens=43755
+cw add=34936 ids_sort=8042 write_total=28952
+wg commit records=16411 grams=614 copy=1398 sync=1454 rename=538 scratch_drop=1310 tokens=41839
+cw add=40663 ids_sort=11622 write_total=23199
+wg commit records=18239 grams=974 copy=1860 sync=1636 rename=607 scratch_drop=823 tokens=41368
+cw add=46246 ids_sort=10900 write_total=26641
+wg merge records=81630 grams=843 copy=3897 sync=1884 rename=671 scratch_drop=1338 tokens=107272
+wg commit records=19215 grams=774 copy=1280 sync=2169 rename=808 scratch_drop=885 tokens=42072
+cw add=46661 ids_sort=14124 write_total=26700
+wg commit records=17817 grams=912 copy=1739 sync=1329 rename=611 scratch_drop=934 tokens=42790
+cw add=50562 ids_sort=12557 write_total=24692
+wg commit records=17192 grams=804 copy=1997 sync=1285 rename=612 scratch_drop=937 tokens=40583
+cw add=40701 ids_sort=12916 write_total=24520
+wg commit records=23821 grams=890 copy=1915 sync=1133 rename=671 scratch_drop=876 tokens=44354
+cw add=54768 ids_sort=10058 write_total=31137
+wg merge records=214280 grams=801 copy=6961 sync=3646 rename=622 scratch_drop=881 tokens=251518
+wg commit records=17932 grams=793 copy=1638 sync=1120 rename=744 scratch_drop=1147 tokens=43475
+cw add=44808 ids_sort=17459 write_total=24687
+wg commit records=17286 grams=868 copy=2074 sync=1235 rename=729 scratch_drop=964 tokens=39405
+cw add=41273 ids_sort=13802 write_total=24893
+wg merge records=82462 grams=858 copy=3637 sync=2678 rename=670 scratch_drop=920 tokens=104187
+wg commit records=17838 grams=712 copy=1847 sync=1322 rename=555 scratch_drop=925 tokens=47049
+cw add=52080 ids_sort=8347 write_total=24848
+wg commit records=17000 grams=824 copy=1761 sync=1330 rename=524 scratch_drop=952 tokens=37847
+cw add=39289 ids_sort=12128 write_total=23947
+wg merge records=78822 grams=746 copy=3818 sync=2180 rename=801 scratch_drop=986 tokens=108626
+wg commit records=15715 grams=881 copy=1737 sync=867 rename=650 scratch_drop=1238 tokens=40682
+cw add=45805 ids_sort=14615 write_total=22763
+wg commit records=19650 grams=794 copy=2179 sync=1407 rename=843 scratch_drop=1108 tokens=42754
+cw add=47900 ids_sort=9157 write_total=27743
+wg commit records=20206 grams=905 copy=1888 sync=1293 rename=526 scratch_drop=1335 tokens=45956
+cw add=47505 ids_sort=10339 write_total=27988
+wg commit records=22278 grams=895 copy=2120 sync=1369 rename=586 scratch_drop=1125 tokens=46410
+cw add=52933 ids_sort=10028 write_total=30176
+wg merge records=90560 grams=960 copy=3679 sync=2644 rename=672 scratch_drop=1114 tokens=104577
+wg commit records=16016 grams=865 copy=2161 sync=2082 rename=638 scratch_drop=1195 tokens=40357
+cw add=37657 ids_sort=14105 write_total=24669
+wg commit records=19385 grams=754 copy=1922 sync=1488 rename=635 scratch_drop=824 tokens=42664
+cw add=39780 ids_sort=12204 write_total=26446
+wg commit records=16257 grams=818 copy=1899 sync=1681 rename=538 scratch_drop=1160 tokens=41279
+cw add=36667 ids_sort=12978 write_total=24820
+wg commit records=14934 grams=864 copy=1918 sync=1311 rename=620 scratch_drop=1002 tokens=41618
+cw add=47557 ids_sort=12310 write_total=22210
+wg merge records=78420 grams=997 copy=3094 sync=8596 rename=721 scratch_drop=1260 tokens=107292
+wg commit records=15813 grams=734 copy=1749 sync=1746 rename=551 scratch_drop=983 tokens=40983
+cw add=39821 ids_sort=12806 write_total=22997
+wg commit records=20991 grams=760 copy=2444 sync=1408 rename=520 scratch_drop=923 tokens=42705
+cw add=41929 ids_sort=15246 write_total=28536
+wg commit records=17952 grams=831 copy=1640 sync=1501 rename=707 scratch_drop=1090 tokens=37653
+cw add=39801 ids_sort=13706 write_total=25551
+wg commit records=20074 grams=896 copy=1893 sync=1962 rename=705 scratch_drop=1190 tokens=44837
+cw add=51953 ids_sort=9936 write_total=28754
+wg merge records=220216 grams=1069 copy=8700 sync=4167 rename=637 scratch_drop=868 tokens=249567
+wg commit records=17204 grams=1093 copy=2095 sync=1693 rename=665 scratch_drop=778 tokens=40225
+cw add=43035 ids_sort=14312 write_total=25720
+wg commit records=18220 grams=804 copy=2805 sync=2180 rename=624 scratch_drop=1070 tokens=44112
+cw add=41808 ids_sort=12730 write_total=27876
+wg commit records=20467 grams=916 copy=1716 sync=1799 rename=823 scratch_drop=845 tokens=43073
+cw add=53950 ids_sort=9664 write_total=28480
+wg merge records=74155 grams=838 copy=3779 sync=2353 rename=677 scratch_drop=1143 tokens=102964
+wg commit records=17166 grams=848 copy=1644 sync=1424 rename=535 scratch_drop=896 tokens=40677
+cw add=40900 ids_sort=9944 write_total=24267
+wg commit records=19615 grams=869 copy=1922 sync=1420 rename=631 scratch_drop=913 tokens=41537
+cw add=45560 ids_sort=11776 write_total=27323
+wg merge records=76052 grams=805 copy=3188 sync=2614 rename=641 scratch_drop=1149 tokens=107596
+wg commit records=15727 grams=765 copy=1910 sync=1963 rename=617 scratch_drop=1160 tokens=40463
+cw add=39785 ids_sort=12474 write_total=23914
+wg commit records=19467 grams=946 copy=2331 sync=1999 rename=710 scratch_drop=1067 tokens=43598
+cw add=39080 ids_sort=16188 write_total=28360
+wg commit records=18558 grams=875 copy=1956 sync=1922 rename=607 scratch_drop=1004 tokens=42892
+cw add=47309 ids_sort=13899 write_total=26634
+wg merge records=70356 grams=705 copy=2546 sync=2289 rename=744 scratch_drop=1139 tokens=104275
+wg commit records=17112 grams=779 copy=1780 sync=960 rename=907 scratch_drop=1277 tokens=40857
+cw add=40727 ids_sort=12778 write_total=24273
+wg commit records=18657 grams=781 copy=2113 sync=1460 rename=614 scratch_drop=1377 tokens=39853
+cw add=39181 ids_sort=12669 write_total=26553
+wg commit records=21536 grams=862 copy=1853 sync=1778 rename=716 scratch_drop=1302 tokens=43855
+cw add=43091 ids_sort=17062 write_total=29964
+wg commit records=19072 grams=826 copy=2118 sync=1653 rename=879 scratch_drop=2034 tokens=41605
+cw add=47931 ids_sort=13113 write_total=28590
+wg merge records=85268 grams=714 copy=6894 sync=2826 rename=1044 scratch_drop=1061 tokens=105305
+wg commit records=17097 grams=723 copy=1308 sync=1459 rename=717 scratch_drop=837 tokens=43441
+cw add=42842 ids_sort=12931 write_total=23858
+wg commit records=19224 grams=907 copy=1729 sync=1532 rename=710 scratch_drop=1038 tokens=46357
+cw add=53615 ids_sort=9521 write_total=26903
+wg commit records=44192 grams=735 copy=1920 sync=1350 rename=717 scratch_drop=1594 tokens=41478
+cw add=43439 ids_sort=14323 write_total=52010
+wg commit records=18944 grams=857 copy=1383 sync=1527 rename=615 scratch_drop=1122 tokens=43856
+cw add=52834 ids_sort=10147 write_total=26269
+wg merge records=205609 grams=744 copy=7064 sync=4908 rename=568 scratch_drop=830 tokens=247475
+wg commit records=20568 grams=872 copy=1817 sync=1121 rename=563 scratch_drop=1088 tokens=42396
+cw add=47083 ids_sort=10451 write_total=27851
+wg commit records=18872 grams=774 copy=1914 sync=1114 rename=535 scratch_drop=1106 tokens=40771
+cw add=43150 ids_sort=16666 write_total=27274
+wg merge records=86117 grams=793 copy=3481 sync=2747 rename=538 scratch_drop=1483 tokens=108082
+wg commit records=22383 grams=1068 copy=2729 sync=1745 rename=1067 scratch_drop=1749 tokens=41532
+cw add=41619 ids_sort=17173 write_total=32982
+wg commit records=17111 grams=972 copy=1848 sync=1673 rename=707 scratch_drop=920 tokens=37232
+cw add=44040 ids_sort=15349 write_total=25093
+wg merge records=83499 grams=1143 copy=2972 sync=2887 rename=867 scratch_drop=1199 tokens=105539
+wg commit records=19227 grams=911 copy=1399 sync=2707 rename=889 scratch_drop=1218 tokens=39788
+cw add=42623 ids_sort=15126 write_total=28242
+wg commit records=17393 grams=810 copy=1838 sync=1662 rename=634 scratch_drop=907 tokens=40247
+cw add=42708 ids_sort=13592 write_total=24766
+wg commit records=19823 grams=741 copy=1843 sync=1931 rename=712 scratch_drop=942 tokens=43295
+cw add=45874 ids_sort=14145 write_total=27688
+wg commit records=18581 grams=917 copy=2072 sync=1974 rename=697 scratch_drop=962 tokens=38741
+cw add=41270 ids_sort=13406 write_total=26835
+wg merge records=83268 grams=867 copy=3943 sync=2008 rename=923 scratch_drop=1198 tokens=100858
+wg commit records=17967 grams=797 copy=1763 sync=1488 rename=695 scratch_drop=998 tokens=42666
+cw add=46336 ids_sort=18127 write_total=25355
+wg commit records=16360 grams=834 copy=1952 sync=1066 rename=576 scratch_drop=892 tokens=41445
+cw add=41129 ids_sort=12892 write_total=23414
+wg commit records=17352 grams=1124 copy=1871 sync=1279 rename=546 scratch_drop=1098 tokens=45764
+cw add=46788 ids_sort=9730 write_total=25202
+wg commit records=19222 grams=888 copy=2206 sync=1589 rename=616 scratch_drop=1264 tokens=42090
+cw add=40733 ids_sort=12881 write_total=27565
+wg merge records=77607 grams=865 copy=2995 sync=2397 rename=525 scratch_drop=977 tokens=106145
+wg commit records=18486 grams=785 copy=2201 sync=1066 rename=538 scratch_drop=886 tokens=44807
+cw add=49078 ids_sort=9524 write_total=25825
+wg commit records=15881 grams=1061 copy=2131 sync=1316 rename=606 scratch_drop=840 tokens=37127
+cw add=37535 ids_sort=12070 write_total=23458
+wg commit records=19690 grams=930 copy=2252 sync=1919 rename=725 scratch_drop=978 tokens=43205
+cw add=48110 ids_sort=13037 write_total=28156
+wg commit records=19931 grams=882 copy=2328 sync=2140 rename=662 scratch_drop=845 tokens=43542
+cw add=43904 ids_sort=14036 write_total=28370
+wg merge records=216409 grams=990 copy=6254 sync=4800 rename=889 scratch_drop=1112 tokens=247798
+wg commit records=15489 grams=981 copy=1252 sync=917 rename=547 scratch_drop=915 tokens=42724
+cw add=43281 ids_sort=12219 write_total=21959
+wg commit records=20684 grams=950 copy=2236 sync=970 rename=530 scratch_drop=1005 tokens=43324
+cw add=47532 ids_sort=14775 write_total=28020
+wg merge records=69891 grams=805 copy=3059 sync=2142 rename=630 scratch_drop=890 tokens=105267
+wg commit records=15423 grams=789 copy=2134 sync=1092 rename=868 scratch_drop=1176 tokens=40689
+cw add=40672 ids_sort=11800 write_total=23202
+wg commit records=21725 grams=893 copy=1801 sync=12113 rename=629 scratch_drop=823 tokens=43902
+cw add=50615 ids_sort=11875 write_total=39740
+wg merge records=78373 grams=790 copy=3769 sync=2476 rename=629 scratch_drop=1230 tokens=106927
+wg commit records=16123 grams=702 copy=1340 sync=1512 rename=714 scratch_drop=1090 tokens=44007
+cw add=40873 ids_sort=12637 write_total=22970
+wg commit records=17675 grams=968 copy=2118 sync=1227 rename=529 scratch_drop=1019 tokens=41985
+cw add=41182 ids_sort=14762 write_total=25186
+wg commit records=18600 grams=1023 copy=1354 sync=1095 rename=853 scratch_drop=1171 tokens=44643
+cw add=46587 ids_sort=9265 write_total=25922
+wg commit records=16348 grams=657 copy=1794 sync=1008 rename=815 scratch_drop=872 tokens=38280
+cw add=39542 ids_sort=10567 write_total=23111
+wg merge records=72872 grams=685 copy=3446 sync=2555 rename=655 scratch_drop=928 tokens=109625
+wg commit records=18018 grams=732 copy=1662 sync=890 rename=542 scratch_drop=1162 tokens=44067
+cw add=46631 ids_sort=12838 write_total=24670
+wg commit records=16549 grams=618 copy=1409 sync=1171 rename=600 scratch_drop=932 tokens=44482
+cw add=46254 ids_sort=8155 write_total=23206
+wg commit records=14881 grams=661 copy=1573 sync=1168 rename=572 scratch_drop=958 tokens=38773
+cw add=36002 ids_sort=12544 write_total=21837
+wg commit records=18237 grams=809 copy=1511 sync=950 rename=604 scratch_drop=901 tokens=39957
+cw add=42355 ids_sort=12223 write_total=24489
+wg merge records=79712 grams=833 copy=2990 sync=6822 rename=603 scratch_drop=897 tokens=103859
+wg commit records=20709 grams=721 copy=1987 sync=1306 rename=556 scratch_drop=912 tokens=43489
+cw add=50559 ids_sort=7035 write_total=27965
+wg commit records=19314 grams=740 copy=2252 sync=1865 rename=619 scratch_drop=886 tokens=41830
+cw add=40462 ids_sort=11856 write_total=27205
+wg commit records=19580 grams=700 copy=1471 sync=1502 rename=621 scratch_drop=960 tokens=42364
+cw add=40723 ids_sort=12102 write_total=26363
+wg commit records=18741 grams=674 copy=1951 sync=1469 rename=657 scratch_drop=878 tokens=40540
+cw add=40859 ids_sort=10551 write_total=25836
+wg merge records=205915 grams=837 copy=6734 sync=3666 rename=869 scratch_drop=1007 tokens=250865
+wg commit records=17931 grams=711 copy=1416 sync=1347 rename=459 scratch_drop=856 tokens=43977
+cw add=46793 ids_sort=11384 write_total=24307
+wg commit records=16726 grams=711 copy=1676 sync=1261 rename=496 scratch_drop=709 tokens=45113
+cw add=41168 ids_sort=12435 write_total=22921
+wg commit records=15185 grams=627 copy=1491 sync=1306 rename=406 scratch_drop=650 tokens=47525
+cw add=39842 ids_sort=8020 write_total=21129
+wg merge records=59433 grams=701 copy=2664 sync=1470 rename=675 scratch_drop=928 tokens=104424
+wg commit records=16336 grams=792 copy=1116 sync=853 rename=459 scratch_drop=777 tokens=40010
+cw add=29528 ids_sort=8733 write_total=21719
+wg commit records=13413 grams=705 copy=1340 sync=947 rename=429 scratch_drop=881 tokens=42210
+cw add=38032 ids_sort=11488 write_total=19115
+wg merge records=58471 grams=590 copy=2588 sync=1931 rename=524 scratch_drop=807 tokens=112214
+wg commit records=14734 grams=591 copy=1819 sync=1147 rename=515 scratch_drop=776 tokens=46944
+cw add=41674 ids_sort=8497 write_total=21110
+wg commit records=14361 grams=714 copy=1029 sync=1066 rename=423 scratch_drop=773 tokens=47058
+cw add=43675 ids_sort=8703 write_total=19741
+wg commit records=15540 grams=578 copy=1196 sync=1152 rename=477 scratch_drop=758 tokens=45098
+cw add=38882 ids_sort=7201 write_total=21199
+wg merge records=60985 grams=577 copy=2781 sync=1588 rename=545 scratch_drop=897 tokens=110215
+wg commit records=14534 grams=618 copy=1227 sync=875 rename=406 scratch_drop=838 tokens=46274
+cw add=40582 ids_sort=7933 write_total=21531
+wg commit records=14957 grams=698 copy=1872 sync=1147 rename=560 scratch_drop=973 tokens=41889
+cw add=29900 ids_sort=11897 write_total=21682
+wg commit records=15699 grams=652 copy=1624 sync=1105 rename=556 scratch_drop=1311 tokens=40628
+cw add=36664 ids_sort=12295 write_total=23021
+wg commit records=12740 grams=646 copy=1903 sync=973 rename=585 scratch_drop=753 tokens=39675
+cw add=32708 ids_sort=9584 write_total=18902
+wg merge records=67418 grams=1164 copy=3658 sync=1876 rename=711 scratch_drop=947 tokens=108749
+wg commit records=13270 grams=845 copy=1523 sync=2193 rename=482 scratch_drop=909 tokens=42514
+cw add=36372 ids_sort=9985 write_total=20771
+wg commit records=17608 grams=684 copy=1368 sync=2173 rename=821 scratch_drop=664 tokens=48161
+cw add=45427 ids_sort=9364 write_total=25170
+wg commit records=13587 grams=983 copy=1143 sync=960 rename=605 scratch_drop=777 tokens=39596
+cw add=33676 ids_sort=10437 write_total=19548
+wg merge records=155746 grams=761 copy=6803 sync=4366 rename=551 scratch_drop=773 tokens=255735
+wg merge records=59017 grams=618 copy=2861 sync=2328 rename=529 scratch_drop=721 tokens=107039
+wg merge records=273162 grams=731 copy=10798 sync=5539 rename=580 scratch_drop=892 tokens=410993
+wg merge records=215921 grams=722 copy=10808 sync=5079 rename=589 scratch_drop=811 tokens=378669
+wg merge records=206971 grams=709 copy=9552 sync=4728 rename=583 scratch_drop=866 tokens=373932

@@ -1,0 +1,20 @@
+        let packed = builder_keys(&title, &doc.text);
+        if crate::stage_clock::proto_words() {
+            let _c = crate::stage_clock::start("p.collect");
+            let body = fold_body(&doc.text);
+            for folded in [title.as_str(), body.as_str()] {
+                for w in folded
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|w| !w.is_empty())
+                {
+                    match self.proto_words.get_mut(w) {
+                        Some(p) => p.insert(posting_key),
+                        None => {
+                            let mut p = Posting::default();
+                            p.insert(posting_key);
+                            self.proto_words.insert(w.to_owned(), p);
+                        }
+                    }
+                }
+            }
+        }

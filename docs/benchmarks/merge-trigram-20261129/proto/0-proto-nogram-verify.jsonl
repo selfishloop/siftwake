@@ -1,0 +1,2 @@
+{"mode":"proto_check","postings":11431839,"runs":3,"words":1163594}
+{"arm":"fdb","documents":50000,"mode":"verify_all","oracle":true}

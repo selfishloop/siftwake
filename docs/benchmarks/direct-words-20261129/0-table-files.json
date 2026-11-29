@@ -1,0 +1,38 @@
+[
+  {
+    "ext": "",
+    "bytes": 0.0
+  },
+  {
+    "ext": "fdb",
+    "bytes": 171265458.0
+  },
+  {
+    "ext": "idx",
+    "bytes": 7703574.0
+  },
+  {
+    "ext": "order.idx",
+    "bytes": 600288.0
+  },
+  {
+    "ext": "ready",
+    "bytes": 354.0
+  },
+  {
+    "ext": "records04.idx",
+    "bytes": 2226823.0
+  },
+  {
+    "ext": "seal.idx",
+    "bytes": 300350.0
+  },
+  {
+    "ext": "vfy",
+    "bytes": 232.0
+  },
+  {
+    "ext": "words.idx",
+    "bytes": 33436029.0
+  }
+]

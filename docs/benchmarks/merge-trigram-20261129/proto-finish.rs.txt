@@ -1,0 +1,11 @@
+        let remap = index.checkpoint_ids(records)?;
+        if crate::stage_clock::proto_words() {
+            let _c = crate::stage_clock::start("p.commit_write");
+            let mut words: Vec<_> = index.proto_words.iter().collect();
+            words.sort_unstable_by(|a, b| a.0.cmp(b.0));
+            let entries = words
+                .into_iter()
+                .map(|(w, p)| Ok((w.clone(), remap.disk_ids(p)?)));
+            proto_write(&self.temporary.with_extension("wproto"), entries)?;
+        }
+        let mut postings = posting_output(&self.temporary)?;

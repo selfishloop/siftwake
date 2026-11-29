@@ -1,0 +1,19 @@
+            let result = result.and_then(|run| {
+                if crate::stage_clock::proto_words() {
+                    let _p = crate::stage_clock::start("p.merge");
+                    let paired: Vec<_> = proto_inputs
+                        .iter()
+                        .cloned()
+                        .zip(proto_maps.iter().map(|m| m.as_slice()))
+                        .collect();
+                    crate::segment::proto_merge(&paired, &run.source.path(&dir, "wproto"))?;
+                    for p in &proto_inputs {
+                        let _ = std::fs::remove_file(p);
+                    }
+                }
+                Ok(run)
+            });
+            result.map(JobOutput::Replace)
+        });
+        self.job = Some(Job {
+            inputs: descriptors,

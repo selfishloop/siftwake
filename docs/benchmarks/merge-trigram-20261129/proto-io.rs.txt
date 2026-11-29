@@ -1,0 +1,173 @@
+
+/// Prototype: entries are (word, sorted ids); format: u16 word length, word,
+/// u32 count, u32 byte length, packed ids. Synced. Returns bytes written.
+pub(crate) fn proto_write(
+    path: &Path,
+    entries: impl Iterator<Item = Result<(String, Vec<u32>)>>,
+) -> Result<u64> {
+    let file = File::create(path)?;
+    let mut out = BufWriter::with_capacity(64 * 1024, file);
+    let mut bytes = 0u64;
+    let mut buf = Vec::new();
+    for entry in entries {
+        let (word, ids) = entry?;
+        buf.clear();
+        let mut encoder = packed_postings::Encoder::default();
+        for &id in &ids {
+            encoder.push(id, &mut buf)?;
+        }
+        let (count, _len) = encoder.finish(&mut buf)?;
+        out.write_all(&(word.len() as u16).to_le_bytes())?;
+        out.write_all(word.as_bytes())?;
+        out.write_all(&count.to_le_bytes())?;
+        out.write_all(&(buf.len() as u32).to_le_bytes())?;
+        out.write_all(&buf)?;
+        bytes += 10 + word.len() as u64 + buf.len() as u64;
+    }
+    out.flush()?;
+    out.get_ref().sync_all()?;
+    Ok(bytes)
+}
+
+/// Prototype reader: one entry at a time.
+struct ProtoReader {
+    input: std::io::BufReader<File>,
+    limit: u32,
+}
+impl ProtoReader {
+    fn next(&mut self) -> Result<Option<(String, Vec<u32>)>> {
+        use std::io::Read;
+        let mut len = [0u8; 2];
+        match self.input.read_exact(&mut len) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+            Err(e) => return Err(e.into()),
+        }
+        let mut word = vec![0; u16::from_le_bytes(len) as usize];
+        self.input.read_exact(&mut word)?;
+        let mut head = [0u8; 8];
+        self.input.read_exact(&mut head)?;
+        let count = u32::from_le_bytes(head[..4].try_into().unwrap());
+        let n = u32::from_le_bytes(head[4..].try_into().unwrap()) as usize;
+        let mut bytes = vec![0; n];
+        self.input.read_exact(&mut bytes)?;
+        let mut ids = Vec::new();
+        packed_postings::View::new(&bytes, count, self.limit)?.decode(&mut ids)?;
+        let word = String::from_utf8(word).map_err(|_| Error::Corrupt("proto word".into()))?;
+        Ok(Some((word, ids)))
+    }
+}
+
+/// Prototype merge: k-way by word, ids mapped (u32::MAX: deleted).
+pub(crate) fn proto_merge(inputs: &[(PathBuf, &[u32])], output: &Path) -> Result<u64> {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let mut readers = Vec::new();
+    for (path, map) in inputs {
+        readers.push(ProtoReader {
+            input: std::io::BufReader::with_capacity(64 * 1024, File::open(path)?),
+            limit: map.len() as u32,
+        });
+    }
+    let mut heap = BinaryHeap::new();
+    let mut current: Vec<Option<Vec<u32>>> = vec![None; readers.len()];
+    for (n, r) in readers.iter_mut().enumerate() {
+        if let Some((w, ids)) = r.next()? {
+            current[n] = Some(ids);
+            heap.push(Reverse((w, n)));
+        }
+    }
+    // Streamed: one merged word at a time goes to the writer.
+    let file = File::create(output)?;
+    let mut out = BufWriter::with_capacity(64 * 1024, file);
+    let mut buf = Vec::new();
+    let mut bytes = 0u64;
+    let mut write = |word: &str, ids: &mut Vec<u32>| -> Result<()> {
+        ids.sort_unstable();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        buf.clear();
+        let mut encoder = packed_postings::Encoder::default();
+        for &id in ids.iter() {
+            encoder.push(id, &mut buf)?;
+        }
+        let (count, _) = encoder.finish(&mut buf)?;
+        out.write_all(&(word.len() as u16).to_le_bytes())?;
+        out.write_all(word.as_bytes())?;
+        out.write_all(&count.to_le_bytes())?;
+        out.write_all(&(buf.len() as u32).to_le_bytes())?;
+        out.write_all(&buf)?;
+        bytes += 10 + word.len() as u64 + buf.len() as u64;
+        Ok(())
+    };
+    let mut pending: Option<(String, Vec<u32>)> = None;
+    while let Some(Reverse((word, n))) = heap.pop() {
+        let ids = current[n].take().unwrap();
+        if pending.as_ref().is_some_and(|(w, _)| *w != word) {
+            let (w, mut ids) = pending.take().unwrap();
+            write(&w, &mut ids)?;
+        }
+        let entry = pending.get_or_insert_with(|| (word.clone(), Vec::new()));
+        let map = inputs[n].1;
+        entry.1.extend(
+            ids.into_iter()
+                .map(|id| map[id as usize])
+                .filter(|&id| id != u32::MAX),
+        );
+        if let Some((w, ids)) = readers[n].next()? {
+            current[n] = Some(ids);
+            heap.push(Reverse((w, n)));
+        }
+    }
+    if let Some((w, mut ids)) = pending.take() {
+        write(&w, &mut ids)?;
+    }
+    drop(write);
+    out.flush()?;
+    out.get_ref().sync_all()?;
+    Ok(bytes)
+}
+
+/// Prototype check: every word of every live document of the run, against
+/// the run's file. Returns (words, postings).
+pub(crate) fn proto_check(index: &DiskIndex, path: &Path) -> Result<(u64, u64)> {
+    let mut model: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+    for id in 0..index.len() as u32 {
+        if index.deleted(id) {
+            continue;
+        }
+        let stored = index.read_document(id)?;
+        let mut seen = BTreeSet::new();
+        for folded in [fold(&stored.document.title), fold(&stored.document.text)] {
+            for w in folded
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty())
+            {
+                if seen.insert(w.to_owned()) {
+                    model.entry(w.to_owned()).or_default().push(id);
+                }
+            }
+        }
+    }
+    let mut reader = ProtoReader {
+        input: std::io::BufReader::new(File::open(path)?),
+        limit: index.len() as u32,
+    };
+    let (mut words, mut postings) = (0, 0);
+    let mut expected = model.into_iter();
+    while let Some((w, ids)) = reader.next()? {
+        let Some((mw, mids)) = expected.next() else {
+            return Err(Error::Corrupt(format!("proto extra word {w}")));
+        };
+        if mw != w || mids != ids {
+            return Err(Error::Corrupt(format!("proto mismatch at {w} vs {mw}")));
+        }
+        words += 1;
+        postings += ids.len() as u64;
+    }
+    if let Some((mw, _)) = expected.next() {
+        return Err(Error::Corrupt(format!("proto missing word {mw}")));
+    }
+    Ok((words, postings))
+}
