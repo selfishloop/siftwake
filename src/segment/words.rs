@@ -35,6 +35,11 @@ pub(super) const FENCE_ENTRY: u64 = 16;
 pub(super) const CHUNK: u64 = 128;
 pub(super) const MAX_GRAM_BYTES: usize = 12;
 pub(crate) const SUFFIX: &str = "words.idx";
+/// Gram lists over a dictionary's words, built by maintenance for a
+/// dictionary written without them (commits and merges).
+pub(crate) const GRAMS_SUFFIX: &str = "grams.idx";
+pub(super) const GRAMS_MAGIC: &[u8; 8] = b"SWGRM001";
+pub(super) const GRAMS_VERSION: u32 = 1;
 /// A term whose rarest trigram names more dictionary tokens stays on the
 /// existing trigram/early-exit path.
 pub(crate) const MAX_TERM_TOKENS: u32 = 4096;
@@ -135,6 +140,8 @@ struct Header {
     /// The gram lists are present; without them substring and one-character
     /// plans are left to the trigram path.
     grams_built: bool,
+    /// Checksum of the block table: the dictionary's identity for a gram file.
+    table_crc: u32,
     tokens: u64,
     grams: u64,
     off_offsets: u64,
@@ -165,6 +172,8 @@ pub(crate) struct WordIndex {
     fences: std::sync::OnceLock<Vec<Box<[u8]>>>,
     /// Token texts by id, from the top levels of the prefix-range search.
     probes: Mutex<HashMap<u32, Box<[u8]>>>,
+    /// Gram lists in their own file, for a dictionary without them.
+    gram_file: Option<GramFile>,
     pub(crate) bytes: u64,
 }
 
@@ -292,6 +301,7 @@ impl WordIndex {
         }
         let header = Header {
             grams_built: flags & FLAG_GRAMS != 0,
+            table_crc: u32_at(&h, 112),
             binding: Binding {
                 run: u64_at(&h, 16),
                 end: u64_at(&h, 24),
@@ -347,6 +357,7 @@ impl WordIndex {
             decisions: std::sync::Mutex::new(Vec::new()),
             fences: std::sync::OnceLock::new(),
             probes: Mutex::new(HashMap::new()),
+            gram_file: None,
             bytes: size,
         })
     }
@@ -386,50 +397,50 @@ impl WordIndex {
 
     /// Positional read; every touched data block is CRC-checked once per handle.
     fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<()> {
-        let end = offset
-            .checked_add(buffer.len() as u64)
-            .filter(|end| offset >= HEADER && *end <= self.header.data_end)
-            .ok_or_else(|| Error::Corrupt("word dictionary read bounds".into()))?;
-        if buffer.is_empty() {
-            return Ok(());
+        checked_read(
+            &self.file,
+            &self.crcs,
+            &self.checked,
+            self.header.data_end,
+            offset,
+            buffer,
+        )
+    }
+
+    /// Gram section layout (count, postings offset, directory offset) and
+    /// reads: this file's, or the attached gram file's.
+    fn gram_layout(&self) -> (u64, u64, u64) {
+        match (&self.gram_file, self.header.grams_built) {
+            (Some(g), false) => (g.grams, g.off_postings, g.off_directory),
+            _ => (
+                self.header.grams,
+                self.header.off_gram_postings,
+                self.header.off_gram_directory,
+            ),
         }
-        {
-            let mut checked = self
-                .checked
-                .lock()
-                .map_err(|_| Error::Corrupt("word dictionary mutex poisoned".into()))?;
-            let first = (offset - HEADER) / BLOCK;
-            let last = (end - 1 - HEADER) / BLOCK;
-            let mut scratch = Vec::new();
-            for n in first..=last {
-                let n = n as usize;
-                if checked[n] {
-                    continue;
-                }
-                let start = HEADER + n as u64 * BLOCK;
-                scratch.resize((self.header.data_end - start).min(BLOCK) as usize, 0);
-                read_at(&self.file, start, &mut scratch)?;
-                if crc(&scratch) != self.crcs[n] {
-                    return Err(Error::Corrupt(
-                        "word dictionary block checksum mismatch".into(),
-                    ));
-                }
-                checked[n] = true;
-            }
+    }
+    fn gram_read(&self, offset: u64, buffer: &mut [u8]) -> Result<()> {
+        match (&self.gram_file, self.header.grams_built) {
+            (Some(g), false) => g.read(offset, buffer),
+            _ => self.read(offset, buffer),
         }
-        read_at(&self.file, offset, buffer)
+    }
+    fn fence_cell(&self) -> &std::sync::OnceLock<Vec<Box<[u8]>>> {
+        match (&self.gram_file, self.header.grams_built) {
+            (Some(g), false) => &g.fences,
+            _ => &self.fences,
+        }
     }
 
     fn fences(&self) -> Result<&[Box<[u8]>]> {
-        if let Some(f) = self.fences.get() {
+        let cell = self.fence_cell();
+        if let Some(f) = cell.get() {
             return Ok(f);
         }
-        let count = self.header.grams.div_ceil(CHUNK);
+        let (grams, _, directory) = self.gram_layout();
+        let count = grams.div_ceil(CHUNK);
         let mut bytes = vec![0u8; (count * FENCE_ENTRY) as usize];
-        self.read(
-            self.header.off_gram_directory + self.header.grams * GRAM_ENTRY,
-            &mut bytes,
-        )?;
+        self.gram_read(directory + grams * GRAM_ENTRY, &mut bytes)?;
         let mut fences: Vec<Box<[u8]>> = Vec::with_capacity(count as usize);
         for entry in bytes.as_chunks::<{ FENCE_ENTRY as usize }>().0 {
             let len = entry[0] as usize;
@@ -442,15 +453,16 @@ impl WordIndex {
             }
             fences.push(key);
         }
-        let _ = self.fences.set(fences);
-        Ok(self.fences.get().unwrap())
+        let _ = cell.set(fences);
+        Ok(cell.get().unwrap())
     }
 
     /// One positional read: the fence picks the chunk, the chunk is searched
     /// in memory, and its first gram must equal the fence.
     fn gram(&self, gram: &str) -> Result<Option<GramEntry>> {
         let key = gram.as_bytes();
-        if key.len() > MAX_GRAM_BYTES || self.header.grams == 0 {
+        let (grams, postings, directory) = self.gram_layout();
+        if key.len() > MAX_GRAM_BYTES || grams == 0 {
             return Ok(None);
         }
         let fences = self.fences()?;
@@ -459,12 +471,9 @@ impl WordIndex {
             return Ok(None);
         }
         let start = (chunk as u64 - 1) * CHUNK;
-        let count = CHUNK.min(self.header.grams - start);
+        let count = CHUNK.min(grams - start);
         let mut entries = vec![0u8; (count * GRAM_ENTRY) as usize];
-        self.read(
-            self.header.off_gram_directory + start * GRAM_ENTRY,
-            &mut entries,
-        )?;
+        self.gram_read(directory + start * GRAM_ENTRY, &mut entries)?;
         let mut previous: Option<&[u8]> = None;
         for (n, entry) in entries
             .as_chunks::<{ GRAM_ENTRY as usize }>()
@@ -492,7 +501,7 @@ impl WordIndex {
                         len: u32_at(entry, 24),
                         count: u32_at(entry, 28),
                     };
-                    let span = self.header.off_gram_directory - self.header.off_gram_postings;
+                    let span = directory - postings;
                     if found.count == 0
                         || u64::from(found.count) > self.header.tokens
                         || found
@@ -519,7 +528,7 @@ impl WordIndex {
         if term.is_empty() || !term.chars().all(char::is_alphanumeric) {
             return Ok(None);
         }
-        if !self.header.grams_built && mode == crate::Match::Substring {
+        if !self.has_grams() && mode == crate::Match::Substring {
             // No gram lists: the words that contain the term, by a scan of
             // the word texts. A term of letters and digits occurs in a text
             // exactly when it occurs inside one of its words.
@@ -528,9 +537,7 @@ impl WordIndex {
                 ..Plan::default()
             }));
         }
-        if self.header.grams_built
-            && (mode == crate::Match::Substring || term.chars().nth(1).is_none())
-        {
+        if self.has_grams() && (mode == crate::Match::Substring || term.chars().nth(1).is_none()) {
             return Ok(self.plan(term)?.map(|tokens| Plan {
                 tokens,
                 ..Plan::default()
@@ -834,7 +841,8 @@ impl WordIndex {
 
     fn gram_tokens(&self, e: GramEntry, out: &mut Vec<u32>) -> Result<()> {
         let mut bytes = vec![0u8; e.len as usize];
-        self.read(self.header.off_gram_postings + e.offset, &mut bytes)?;
+        let (_, postings, _) = self.gram_layout();
+        self.gram_read(postings + e.offset, &mut bytes)?;
         let mut at = 0;
         out.clear();
         read_sorted(&bytes, &mut at, u64::from(e.count), self.header.tokens, out)?;
@@ -1005,7 +1013,157 @@ impl WordIndex {
 
 /// Build from the run's own checked documents and publish atomically,
 /// with bounded memory.
+/// Positional read of a block-checked file (`HEADER`, 64 KiB blocks, a CRC
+/// table); every touched block is checked once per handle.
+fn checked_read(
+    file: &File,
+    crcs: &[u32],
+    checked: &Mutex<Vec<bool>>,
+    data_end: u64,
+    offset: u64,
+    buffer: &mut [u8],
+) -> Result<()> {
+    let end = offset
+        .checked_add(buffer.len() as u64)
+        .filter(|end| offset >= HEADER && *end <= data_end)
+        .ok_or_else(|| Error::Corrupt("word dictionary read bounds".into()))?;
+    if buffer.is_empty() {
+        return Ok(());
+    }
+    {
+        let mut checked = checked
+            .lock()
+            .map_err(|_| Error::Corrupt("word dictionary mutex poisoned".into()))?;
+        let first = (offset - HEADER) / BLOCK;
+        let last = (end - 1 - HEADER) / BLOCK;
+        let mut scratch = Vec::new();
+        for n in first..=last {
+            let n = n as usize;
+            if checked[n] {
+                continue;
+            }
+            let start = HEADER + n as u64 * BLOCK;
+            scratch.resize((data_end - start).min(BLOCK) as usize, 0);
+            read_at(file, start, &mut scratch)?;
+            if crc(&scratch) != crcs[n] {
+                return Err(Error::Corrupt(
+                    "word dictionary block checksum mismatch".into(),
+                ));
+            }
+            checked[n] = true;
+        }
+    }
+    read_at(file, offset, buffer)
+}
+
+/// Gram lists over one dictionary's words (SWGRM001), bound to that
+/// dictionary's run binding, word count and block table. A disposable
+/// cache: a missing, stale or unreadable header leaves substring terms on
+/// the word scan.
+pub(crate) struct GramFile {
+    file: File,
+    crcs: Vec<u32>,
+    checked: Mutex<Vec<bool>>,
+    grams: u64,
+    off_postings: u64,
+    off_directory: u64,
+    data_end: u64,
+    fences: std::sync::OnceLock<Vec<Box<[u8]>>>,
+    pub(crate) bytes: u64,
+}
+
+impl GramFile {
+    pub(crate) fn load(path: &Path, words: &WordIndex) -> Result<Self> {
+        let file = File::open(path)?;
+        let size = file.metadata()?.len();
+        if size < HEADER + 4 {
+            return Err(Error::Corrupt("gram file length".into()));
+        }
+        let mut h = [0u8; HEADER as usize];
+        read_at(&file, 0, &mut h)?;
+        let b = words.header.binding;
+        if &h[..8] != GRAMS_MAGIC
+            || u32_at(&h, 8) != GRAMS_VERSION
+            || u64::from(u32_at(&h, 12)) != BLOCK
+            || crc(&h[..124]) != u32_at(&h, 124)
+        {
+            return Err(Error::Corrupt("gram file header/version".into()));
+        }
+        if u64_at(&h, 16) != b.run
+            || u64_at(&h, 24) != b.end
+            || u32_at(&h, 32) != b.checksum
+            || u64_at(&h, 40) != b.sequence
+            || u64_at(&h, 48) != b.slots
+            || u64_at(&h, 56) != words.header.tokens
+            || u32_at(&h, 64) != words.header.table_crc
+        {
+            return Err(Error::Corrupt("gram file binding".into()));
+        }
+        let grams = u64_at(&h, 72);
+        let (off_postings, off_directory, data_end) =
+            (u64_at(&h, 80), u64_at(&h, 88), u64_at(&h, 96));
+        let ordered = off_postings == HEADER
+            && off_postings <= off_directory
+            && off_directory.checked_add(grams * GRAM_ENTRY + grams.div_ceil(CHUNK) * FENCE_ENTRY)
+                == Some(data_end);
+        let blocks = (data_end - HEADER).div_ceil(BLOCK);
+        if !ordered || size != data_end + blocks * 4 {
+            return Err(Error::Corrupt("gram file section bounds".into()));
+        }
+        let mut table = vec![0u8; (blocks * 4) as usize];
+        read_at(&file, data_end, &mut table)?;
+        if crc(&table) != u32_at(&h, 112) {
+            return Err(Error::Corrupt("gram file block table checksum".into()));
+        }
+        let crcs = table
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| u32::from_le_bytes(*b))
+            .collect();
+        Ok(Self {
+            file,
+            crcs,
+            checked: Mutex::new(vec![false; blocks as usize]),
+            grams,
+            off_postings,
+            off_directory,
+            data_end,
+            fences: std::sync::OnceLock::new(),
+            bytes: size,
+        })
+    }
+    fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<()> {
+        checked_read(
+            &self.file,
+            &self.crcs,
+            &self.checked,
+            self.data_end,
+            offset,
+            buffer,
+        )
+    }
+}
+
 impl WordIndex {
+    /// Gram lists are available, in this file or an attached gram file.
+    pub(crate) fn has_grams(&self) -> bool {
+        self.header.grams_built || self.gram_file.is_some()
+    }
+    /// Attach a gram file; must run before the index is shared.
+    pub(crate) fn attach_grams(&mut self, grams: GramFile) {
+        self.bytes += grams.bytes;
+        self.gram_file = Some(grams);
+    }
+    pub(crate) fn binding(&self) -> Binding {
+        self.header.binding
+    }
+    pub(crate) fn tokens(&self) -> u64 {
+        self.header.tokens
+    }
+    pub(crate) fn table_crc(&self) -> u32 {
+        self.header.table_crc
+    }
     /// Run slots the dictionary was built for.
     pub(crate) fn slots(&self) -> u64 {
         self.header.binding.slots

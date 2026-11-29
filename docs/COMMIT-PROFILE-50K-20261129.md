@@ -123,3 +123,34 @@ clippy temiz.
   −55 MB. Arama önek/kelime aynı; alt dize hâlâ yavaş (1,8 / 2,5 s; base
   0,12 / 1,17 s).
 - Bütün sayfalar modelle aynı, 6 kolda tam kontrol geçti.
+
+## Ek: bakımda gram dosyası (alt dize)
+
+Commit ve merge'in gram listesiz sözlüğü için bakım, arka planda ayrı bir
+gram dosyası (`<run>.grams.idx`, SWGRM001) kuruyor: sözlükteki kelimelerden,
+belge okumadan. Dosya run'a, kelime sayısına ve sözlüğün blok tablosuna
+bağlı; açılışta takılıyor, yoksa veya başlığı bozuksa kelime taramasına
+dönülüyor; run'la birlikte siliniyor. Yeni test: bakımdan sonra her run'da
+gram dosyası, alt dize sonuçları kaba kuvvetle aynı; bozuk başlık yok
+sayılıyor, bozuk veri bloğu okuyan sorguda bildiriliyor; silinen dosya bayt
+bayt aynı yeniden kuruluyor. 300 test, fmt, clippy temiz.
+
+50k, aynı oturum, 2 tur ([gram-file-20261129](benchmarks/gram-file-20261129/)):
+
+| | base (`771fcc3`) | doğrudan yazma | + gram dosyası |
+| --- | ---: | ---: | ---: |
+| Yükleme + bakım + türetilmiş | 24,72 / 24,44 s | 18,48 / 18,02 s | **19,02 / 19,05 s** |
+| Ön plan yazma | 16,31 / 15,77 s | 14,96 / 14,43 s | 14,67 / 14,60 s |
+| Türetilmiş (arka plan, beklenen) | 4,11 / 4,12 s | 0,21 / 0,22 s | 1,03 / 1,07 s |
+| Süreç CPU | 38,6 / 38,0 s | 22,5 / 22,4 s | 25,2 / 25,4 s |
+| Tepe private commit | 18,9–19,4 MiB | 17,8–17,9 MiB | 17,8–18,5 MiB |
+| Disk | 270,5 MB | 215,5 MB | 229,7 MB (gram 14,1) |
+| Alt dize ilk sayfa / tam (41 sorgu) | 127 / 1.154 — 114 / 1.172 ms | 1.875 / 2.543 — 1.850 / 2.513 ms | **129 / 1.166 — 124 / 1.165 ms** |
+| Önek ilk sayfa / tam | 23,0 / 25,4 — 22,1 / 25,2 ms | 21,6 / 24,9 — 21,9 / 24,3 ms | 22,3 / 24,9 — 22,4 / 25,1 ms |
+| Kelime ilk sayfa / tam | 18,5 / 18,9 — 18,4 / 19,3 ms | 18,3 / 18,5 — 17,9 / 18,7 ms | 17,6 / 18,7 — 18,0 / 19,1 ms |
+
+- **Alt dize base ile aynı hızda.** Bedeli bakımda +0,85 s (arka plan),
+  diskte +14,1 MB, CPU +2,9 s.
+- **Bugünkü başlangıca göre:** yükleme + bakım −%22 (24,6 → 19,0 s), CPU −%34,
+  disk −41 MB, tepe RAM aynı ya da düşük; arama üç modda da base düzeyinde.
+- Bütün sayfalar modelle aynı, 6 kolda tam kontrol geçti.

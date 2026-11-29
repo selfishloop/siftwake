@@ -45,6 +45,19 @@ fn build(
     let words = source.path(&dir, crate::segment::words::SUFFIX);
     let need_words = index.word_bytes().is_none()
         && crate::segment::words::WordIndex::load(&words, binding).is_err();
+    // A dictionary written without gram lists (commits, merges) gets them in
+    // a gram file, from its word records.
+    if !need_words
+        && let Some(w) = index.word_index()
+        && !w.has_grams()
+    {
+        let grams = source.path(&dir, crate::segment::words::GRAMS_SUFFIX);
+        if crate::segment::words::GramFile::load(&grams, w).is_err() {
+            // A stale or partial file from an earlier build is not in use.
+            let _ = std::fs::remove_file(&grams);
+            crate::segment::words_build::build_grams(w, &grams, budget)?;
+        }
+    }
     let order = source.path(&dir, crate::segment::order::SUFFIX);
     let need_order = wanted.order
         && index.order_bytes().is_none()
@@ -157,7 +170,7 @@ impl Database {
             }
         }
         let _ = wanted;
-        run.index.word_bytes().is_none()
+        run.index.word_index().is_none_or(|w| !w.has_grams())
     }
 
     /// Start workers for runs without caches, up to limit at once. The sort

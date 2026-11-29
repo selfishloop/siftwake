@@ -607,7 +607,17 @@ fn attach_words(dir: &Path, source: &Source, index: &mut DiskIndex) {
         return;
     }
     let path = source.path(dir, crate::segment::words::SUFFIX);
-    if let Ok(words) = crate::segment::words::WordIndex::load(&path, word_binding(source, index)) {
+    if let Ok(mut words) =
+        crate::segment::words::WordIndex::load(&path, word_binding(source, index))
+    {
+        // A dictionary written without gram lists may have them in a gram
+        // file from maintenance; a missing or stale one leaves the word scan.
+        if !words.has_grams() {
+            let grams = source.path(dir, crate::segment::words::GRAMS_SUFFIX);
+            if let Ok(g) = crate::segment::words::GramFile::load(&grams, &words) {
+                words.attach_grams(g);
+            }
+        }
         index.set_words(words);
     }
 }

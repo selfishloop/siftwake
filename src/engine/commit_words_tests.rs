@@ -345,3 +345,121 @@ fn substring_terms_from_a_dictionary_without_gram_lists_match_a_scan() {
         assert_eq!(got, expected[..expected.len().min(1000)], "{term}");
     }
 }
+
+#[test]
+fn maintenance_builds_gram_files_and_a_damaged_one_never_changes_results() {
+    let temp = Temp::new();
+    let mut db = Database::open(&temp.0).unwrap();
+    let mut state = 11u64;
+    for round in 0..4 {
+        db.commit(
+            (0..400)
+                .map(|n| {
+                    let id = format!("{:04}", round * 400 + n);
+                    put(&id, &text(&mut state, 2), &text(&mut state, 20), n as i64)
+                })
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+    }
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+    let substring = |db: &Database, term: &str| -> crate::Result<Vec<String>> {
+        let mut q = Query::new("shared");
+        q.text = term.into();
+        q.matching = crate::Match::Substring;
+        q.count = crate::Count::Exact;
+        q.limit = 1000;
+        let page = db.search(&q)?;
+        let mut ids: Vec<String> = page.hits.into_iter().map(|h| h.key.id).collect();
+        // The total, then the first page: one comparable list.
+        ids.insert(0, page.total.count().to_string());
+        Ok(ids)
+    };
+    const TERMS: [&str; 6] = ["tap", "kartal", "rket", "2024", "ışı", "anbul"];
+    let model = |db: &Database, term: &str| -> Vec<String> {
+        let folded = crate::index::fold(term);
+        let mut out = Vec::new();
+        for n in 0..1600 {
+            let key = Key::new("shared", "files", &format!("{n:04}"));
+            if let Some(s) = db.get(&key).unwrap() {
+                let t = crate::index::fold(&s.document.title);
+                let x = crate::index::fold(&s.document.text);
+                if t.contains(&folded) || x.contains(&folded) {
+                    out.push(key.id);
+                }
+            }
+        }
+        let total = out.len();
+        out.truncate(1000);
+        out.insert(0, total.to_string());
+        out
+    };
+    let live: Vec<_> = db
+        .runs
+        .iter()
+        .filter(|r| r.source.kind == Kind::Run)
+        .map(|r| r.source.clone())
+        .collect();
+    assert!(!live.is_empty());
+    for run in &db.runs {
+        if run.source.kind == Kind::Run {
+            assert!(
+                run.index.word_index().unwrap().has_grams(),
+                "run {}",
+                run.source.id
+            );
+        }
+    }
+    let baseline: Vec<Vec<String>> = TERMS.iter().map(|t| substring(&db, t).unwrap()).collect();
+    for (t, got) in TERMS.iter().zip(&baseline) {
+        assert_eq!(got, &model(&db, t), "{t}");
+    }
+    drop(db);
+    let grams: Vec<_> = live
+        .iter()
+        .map(|s| s.path(&temp.0, crate::segment::words::GRAMS_SUFFIX))
+        .collect();
+    let original: Vec<Vec<u8>> = grams.iter().map(|p| std::fs::read(p).unwrap()).collect();
+    // Header damage: the gram file is ignored; the word scan gives the same.
+    for (p, bytes) in grams.iter().zip(&original) {
+        let mut b = bytes.clone();
+        b[20] ^= 1;
+        std::fs::write(p, b).unwrap();
+    }
+    let db = Database::open(&temp.0).unwrap();
+    for run in db.runs.iter().filter(|r| r.source.kind == Kind::Run) {
+        assert!(!run.index.word_index().unwrap().has_grams());
+    }
+    for (t, want) in TERMS.iter().zip(&baseline) {
+        assert_eq!(&substring(&db, t).unwrap(), want, "scan {t}");
+    }
+    drop(db);
+    // Data damage after a valid header: a query reading it reports it.
+    for (p, bytes) in grams.iter().zip(&original) {
+        let mut b = bytes.clone();
+        b[200] ^= 1;
+        std::fs::write(p, b).unwrap();
+    }
+    let db = Database::open(&temp.0).unwrap();
+    assert!(
+        TERMS
+            .iter()
+            .any(|t| matches!(substring(&db, t), Err(Error::Corrupt(_)))),
+        "a damaged gram block is reported"
+    );
+    drop(db);
+    // A deleted gram file is rebuilt by maintenance with the same results.
+    for p in &grams {
+        std::fs::remove_file(p).unwrap();
+    }
+    let mut db = Database::open(&temp.0).unwrap();
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+    for (p, bytes) in grams.iter().zip(&original) {
+        assert_eq!(&std::fs::read(p).unwrap(), bytes, "rebuilt byte for byte");
+    }
+    for (t, want) in TERMS.iter().zip(&baseline) {
+        assert_eq!(&substring(&db, t).unwrap(), want, "rebuilt {t}");
+    }
+}

@@ -7,8 +7,8 @@
 //! table computed on the way. The output is byte-identical to the in-memory
 //! builder. Scratch files use the `.build-…` family strict open removes.
 use super::words::{
-    BLOCK, Binding, CHUNK, FENCE_ENTRY, FLAG_GRAMS, GRAM_ENTRY, HEADER, MAGIC, MAX_GRAM_BYTES,
-    VERSION, WordBuildStats, put_varint,
+    BLOCK, Binding, CHUNK, FENCE_ENTRY, FLAG_GRAMS, GRAM_ENTRY, GRAMS_MAGIC, GRAMS_VERSION, HEADER,
+    MAGIC, MAX_GRAM_BYTES, VERSION, WordBuildStats, put_varint,
 };
 use super::{DiskIndex, Error, Path, Result};
 use crate::format::crc;
@@ -528,6 +528,162 @@ pub(crate) fn write_sorted(
     Ok(stats)
 }
 
+/// Gram lists of a sorter fed (gram, word id) pairs: postings and directory
+/// in scratch files, the fence table in memory, and the postings length.
+fn gram_sections(
+    grams: Sorter,
+    scratch: &mut Scratch,
+    stats: &mut WordBuildStats,
+) -> Result<(File, File, Vec<u8>, u64)> {
+    let mut buffer = Vec::new();
+    let mut merged = grams.finish(scratch)?;
+    let (_, postings_file) = scratch.create()?;
+    let (_, directory_file) = scratch.create()?;
+    let mut postings = BufWriter::with_capacity(READ_BUFFER, postings_file);
+    let mut directory = BufWriter::with_capacity(READ_BUFFER, directory_file);
+    let mut fences = Vec::new();
+    let mut postings_len = 0u64;
+    let mut groups = Groups::default();
+    while groups.next(&mut merged)? {
+        let (gram, list) = (&groups.key, &groups.values);
+        if gram.len() > MAX_GRAM_BYTES {
+            return Err(Error::Invalid("word dictionary gram width".into()));
+        }
+        let start = postings_len;
+        postings_len += put_sorted_to(&mut postings, list, &mut buffer)?;
+        stats.gram_postings += list.len() as u64;
+        let mut entry = [0u8; GRAM_ENTRY as usize];
+        entry[0] = gram.len() as u8;
+        entry[1..1 + gram.len()].copy_from_slice(gram);
+        entry[16..24].copy_from_slice(&start.to_le_bytes());
+        entry[24..28].copy_from_slice(
+            &u32::try_from(postings_len - start)
+                .map_err(|_| Error::Invalid("word dictionary gram list".into()))?
+                .to_le_bytes(),
+        );
+        entry[28..32].copy_from_slice(&(list.len() as u32).to_le_bytes());
+        if stats.grams.is_multiple_of(CHUNK) {
+            let mut fence = [0u8; FENCE_ENTRY as usize];
+            fence[..1 + MAX_GRAM_BYTES].copy_from_slice(&entry[..1 + MAX_GRAM_BYTES]);
+            fences.extend_from_slice(&fence);
+        }
+        directory.write_all(&entry)?;
+        stats.grams += 1;
+    }
+    drop(merged);
+    let postings = postings
+        .into_inner()
+        .map_err(|e| Error::Io(e.into_error()))?;
+    let directory = directory
+        .into_inner()
+        .map_err(|e| Error::Io(e.into_error()))?;
+    Ok((postings, directory, fences, postings_len))
+}
+
+/// Gram lists over the words of `words`, in their own file at `path`:
+/// built from the word records, without reading documents. The file binds
+/// the dictionary's run, word count and block table.
+pub(crate) fn build_grams(
+    words: &super::words::WordIndex,
+    path: &Path,
+    budget: usize,
+) -> Result<WordBuildStats> {
+    let temporary = temporary_for(path)?;
+    let mut scratch = Scratch {
+        base: temporary.clone(),
+        next: 0,
+        files: Vec::new(),
+    };
+    let mut stats = WordBuildStats::default();
+    let mut grams = Sorter::new(budget);
+    let (mut bounds, mut windows) = (Vec::new(), Vec::new());
+    let mut records = words.records();
+    let mut id = 0u32;
+    while let Some(text) = records.next_word()? {
+        let text = std::str::from_utf8(text)
+            .map_err(|_| Error::Corrupt("word dictionary token UTF-8".into()))?;
+        for_each_gram(text, &mut bounds, &mut windows, |g| {
+            grams.push(&mut scratch, g, id)
+        })?;
+        id += 1;
+    }
+    stats.tokens = u64::from(id);
+    if stats.tokens != words.tokens() {
+        return Err(Error::Corrupt("word dictionary token count".into()));
+    }
+    let (mut postings, mut directory, fences, postings_len) =
+        gram_sections(grams, &mut scratch, &mut stats)?;
+    let off_directory = HEADER + postings_len;
+    let data_end = off_directory + stats.grams * GRAM_ENTRY + fences.len() as u64;
+    let result = (|| -> Result<u64> {
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)?;
+        let mut out = BufWriter::with_capacity(BLOCK as usize, file);
+        out.write_all(&[0u8; HEADER as usize])?;
+        let mut blocks = Blocks {
+            block: Vec::with_capacity(BLOCK as usize),
+            table: Vec::new(),
+        };
+        let mut chunk = vec![0u8; BLOCK as usize];
+        for section in [&mut postings, &mut directory] {
+            section.flush()?;
+            section.seek(SeekFrom::Start(0))?;
+            loop {
+                let n = section.read(&mut chunk)?;
+                if n == 0 {
+                    break;
+                }
+                blocks.feed(&chunk[..n]);
+                out.write_all(&chunk[..n])?;
+            }
+        }
+        blocks.feed(&fences);
+        out.write_all(&fences)?;
+        let table = blocks.finish();
+        out.write_all(&table)?;
+        let b = words.binding();
+        let mut h = [0u8; HEADER as usize];
+        h[..8].copy_from_slice(GRAMS_MAGIC);
+        h[8..12].copy_from_slice(&GRAMS_VERSION.to_le_bytes());
+        h[12..16].copy_from_slice(&(BLOCK as u32).to_le_bytes());
+        h[16..24].copy_from_slice(&b.run.to_le_bytes());
+        h[24..32].copy_from_slice(&b.end.to_le_bytes());
+        h[32..36].copy_from_slice(&b.checksum.to_le_bytes());
+        h[40..48].copy_from_slice(&b.sequence.to_le_bytes());
+        h[48..56].copy_from_slice(&b.slots.to_le_bytes());
+        h[56..64].copy_from_slice(&stats.tokens.to_le_bytes());
+        h[64..68].copy_from_slice(&words.table_crc().to_le_bytes());
+        h[72..80].copy_from_slice(&stats.grams.to_le_bytes());
+        h[80..88].copy_from_slice(&HEADER.to_le_bytes());
+        h[88..96].copy_from_slice(&off_directory.to_le_bytes());
+        h[96..104].copy_from_slice(&data_end.to_le_bytes());
+        h[112..116].copy_from_slice(&crc(&table).to_le_bytes());
+        let header_crc = crc(&h[..124]);
+        h[124..128].copy_from_slice(&header_crc.to_le_bytes());
+        let mut file = out.into_inner().map_err(|e| Error::Io(e.into_error()))?;
+        file.seek(SeekFrom::Start(0))?;
+        file.write_all(&h)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temporary, path)?;
+        crate::manifest::sync_dir(path.parent().unwrap_or(Path::new(".")))?;
+        Ok(data_end + table.len() as u64)
+    })();
+    drop(scratch);
+    match result {
+        Ok(bytes) => {
+            stats.bytes = bytes;
+            Ok(stats)
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&temporary);
+            Err(e)
+        }
+    }
+}
+
 /// Word records only, written straight into `path` for a run that is not
 /// published yet: no scratch sections, copy or rename. The record offsets
 /// stay in memory (4 bytes per word) and block checksums are computed as the
@@ -724,47 +880,8 @@ fn write_groups(
     stats.phase_us[2] = phase.elapsed().as_micros() as u64;
     let phase = std::time::Instant::now();
     // 3. Gram lists, directory and fences.
-    let mut merged = grams.finish(&mut scratch)?;
-    let (_, postings_file) = scratch.create()?;
-    let (_, directory_file) = scratch.create()?;
-    let mut postings = BufWriter::with_capacity(READ_BUFFER, postings_file);
-    let mut directory = BufWriter::with_capacity(READ_BUFFER, directory_file);
-    let mut fences = Vec::new();
-    let mut postings_len = 0u64;
-    let mut groups = Groups::default();
-    while groups.next(&mut merged)? {
-        let (gram, list) = (&groups.key, &groups.values);
-        if gram.len() > MAX_GRAM_BYTES {
-            return Err(Error::Invalid("word dictionary gram width".into()));
-        }
-        let start = postings_len;
-        postings_len += put_sorted_to(&mut postings, list, &mut buffer)?;
-        stats.gram_postings += list.len() as u64;
-        let mut entry = [0u8; GRAM_ENTRY as usize];
-        entry[0] = gram.len() as u8;
-        entry[1..1 + gram.len()].copy_from_slice(gram);
-        entry[16..24].copy_from_slice(&start.to_le_bytes());
-        entry[24..28].copy_from_slice(
-            &u32::try_from(postings_len - start)
-                .map_err(|_| Error::Invalid("word dictionary gram list".into()))?
-                .to_le_bytes(),
-        );
-        entry[28..32].copy_from_slice(&(list.len() as u32).to_le_bytes());
-        if stats.grams.is_multiple_of(CHUNK) {
-            let mut fence = [0u8; FENCE_ENTRY as usize];
-            fence[..1 + MAX_GRAM_BYTES].copy_from_slice(&entry[..1 + MAX_GRAM_BYTES]);
-            fences.extend_from_slice(&fence);
-        }
-        directory.write_all(&entry)?;
-        stats.grams += 1;
-    }
-    drop(merged);
-    let mut postings = postings
-        .into_inner()
-        .map_err(|e| Error::Io(e.into_error()))?;
-    let mut directory = directory
-        .into_inner()
-        .map_err(|e| Error::Io(e.into_error()))?;
+    let (mut postings, mut directory, fences, postings_len) =
+        gram_sections(grams, &mut scratch, stats)?;
 
     let off_offsets = HEADER + records_len;
     let off_gram_postings = off_offsets + (stats.tokens + 1) * 4;

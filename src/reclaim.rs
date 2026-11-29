@@ -22,8 +22,8 @@ pub(crate) fn owned(name: &str) -> Option<(Kind, u64, &str)> {
     }
     let id = u64::from_str_radix(digits, 16).ok().filter(|id| *id != 0)?;
     match suffix {
-        "fdb" | "idx" | "records04.idx" | "vfy" | "svfy" | "rmp" | "words.idx" | "order.idx"
-        | "seal.idx" => {}
+        "fdb" | "idx" | "records04.idx" | "vfy" | "svfy" | "rmp" | "words.idx" | "grams.idx"
+        | "order.idx" | "seal.idx" => {}
         "ready" | "pending" if kind == Kind::Legacy => {}
         // SWSRT001 field order cache: `sort-<crc32 of the field, 8 hex>.idx`.
         _ if kind == Kind::Run && sort_cache(suffix) => {}
