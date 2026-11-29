@@ -18,6 +18,8 @@ serde_json = { version = "1", features = ["raw_value"] }
 # General IEEE checksum implementation; no database/runtime storage engine.
 crc32fast = "=1.5.0"
 simdutf8 = "=0.1.5"
+# Per-document payload compression (general codec; no storage engine).
+lz4_flex = { version = "=0.14.2", default-features = false, features = ["safe-encode", "safe-decode", "alloc"] }
 
 [profile.release]
 lto = "thin"

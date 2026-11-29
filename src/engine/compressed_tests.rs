@@ -1,0 +1,356 @@
+//! Compressed source payloads (OFZ1): every write, merge, reopen and read
+//! path returns the written documents; damage to a compressed payload is
+//! reported, never served; a killed commit stays atomic.
+use super::*;
+use crate::reclaim::tests::Temp;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// Compressible text of about `words` words, unique to `n`.
+fn prose(n: usize, words: usize) -> String {
+    const VOCAB: [&str; 12] = [
+        "İstanbul'un",
+        "kitaplarımızdan",
+        "ŞİRKET",
+        "çıkacağını",
+        "rapor2024",
+        "ışık",
+        "東京",
+        "Ankara'nın",
+        "ve",
+        "bir",
+        "deniz",
+        "kartal",
+    ];
+    let mut out = format!("belge{n} ");
+    for i in 0..words {
+        out.push_str(VOCAB[(i * 7 + n) % VOCAB.len()]);
+        out.push(' ');
+    }
+    out
+}
+
+/// `chars` pseudo-random CJK characters: LZ4 finds nothing to share.
+fn noise(n: usize, chars: usize) -> String {
+    let mut state = 0x9e37_79b9_7f4a_7c15u64 ^ n as u64;
+    (0..chars)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            char::from_u32(0x4e00 + (state % 0x5000) as u32).unwrap()
+        })
+        .collect()
+}
+
+fn document(n: usize) -> crate::Document {
+    let text = match n % 5 {
+        0 => format!("kısa {n}"),                           // under 128 bytes: raw
+        1 => prose(n, 300),                                 // compressed
+        2 => format!("{} {}", prose(n, 3), noise(n, 1500)), // does not shrink: raw
+        3 => prose(n, 3000),                                // compressed
+        _ => prose(n, 40_000),                              // over 256 KiB: raw
+    };
+    let mut fields = std::collections::BTreeMap::new();
+    fields.insert("n".into(), serde_json::json!(n));
+    crate::Document {
+        key: Key::new("shared", "texts", &format!("{n:03}")),
+        title: format!("Başlık {n}"),
+        text,
+        fields,
+        // The key and a link share bytes; the noise document has no link.
+        links: if n % 5 == 2 {
+            vec![]
+        } else {
+            vec![Key::new("shared", "texts", "000")]
+        },
+    }
+}
+
+fn put(n: usize) -> Mutation {
+    Mutation::Put {
+        document: document(n),
+        guard: Guard::Any,
+    }
+}
+
+fn source_bytes(dir: &Path) -> (u64, usize) {
+    let mut total = 0;
+    let mut compressed = 0;
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "fdb") {
+            let bytes = std::fs::read(&path).unwrap();
+            total += bytes.len() as u64;
+            compressed += bytes.windows(4).filter(|w| w == b"OFZ1").count();
+        }
+    }
+    (total, compressed)
+}
+
+/// Every document reads back equal, and word and prefix pages find each one.
+fn check(db: &mut Database, count: usize) {
+    for n in 0..count {
+        let key = Key::new("shared", "texts", &format!("{n:03}"));
+        let stored = db.get(&key).unwrap().unwrap();
+        assert_eq!(stored.document, document(n), "{n}");
+    }
+    for (term, mode) in [
+        ("belge7", crate::Match::Word),
+        ("kitap", crate::Match::Prefix),
+        ("deniz", crate::Match::Word),
+        ("kartal", crate::Match::Substring),
+    ] {
+        let mut q = Query::new("shared");
+        q.text = term.into();
+        q.matching = mode;
+        q.count = crate::Count::Exact;
+        q.limit = 1000;
+        let got: Vec<_> = db
+            .search(&q)
+            .unwrap()
+            .hits
+            .into_iter()
+            .map(|h| h.key.id)
+            .collect();
+        let expected: Vec<_> = (0..count)
+            .filter(|&n| {
+                let d = document(n);
+                let words = crate::index::fold(&format!("{} {}", d.title, d.text));
+                let term = crate::index::fold(term);
+                words
+                    .split(|c: char| !c.is_alphanumeric())
+                    .any(|w| match mode {
+                        crate::Match::Word => w == term,
+                        crate::Match::Prefix => w.starts_with(&term),
+                        _ => w.contains(&term),
+                    })
+            })
+            .map(|n| format!("{n:03}"))
+            .collect();
+        assert_eq!(got, expected, "{term} {mode:?}");
+    }
+}
+
+#[test]
+fn compressed_payloads_read_back_through_every_path() {
+    let temp = Temp::new();
+    let mut db = Database::open(&temp.0).unwrap();
+    // Several commits: runs, then merges of runs.
+    for chunk in 0..4 {
+        db.commit((chunk * 10..chunk * 10 + 10).map(put).collect::<Vec<_>>())
+            .unwrap();
+    }
+    check(&mut db, 40);
+    let (_, compressed) = source_bytes(&temp.0);
+    assert!(compressed >= 16, "{compressed} compressed payloads");
+    // A resident WAL layer written by `flush`.
+    db.set_streamed_wal_layer(true).unwrap();
+    db.commit((40..50).map(put).collect::<Vec<_>>()).unwrap();
+    check(&mut db, 50);
+    db.flush().unwrap();
+    db.compact().unwrap();
+    db.wait_for_compaction().unwrap();
+    db.maintain_idle().unwrap();
+    check(&mut db, 50);
+    drop(db);
+    let mut db = Database::open_with_options(
+        &temp.0,
+        crate::Options {
+            check: crate::Check::Strict,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
+    check(&mut db, 50);
+    // Compressed payloads stay compressed through merges.
+    let (total, compressed) = source_bytes(&temp.0);
+    assert!(compressed >= 20, "{compressed} compressed payloads");
+    let raw: usize = (0..50)
+        .map(|n| {
+            crate::payload::encode(&StoredDocument {
+                document: document(n),
+                version: 1,
+            })
+            .unwrap()
+            .len()
+        })
+        .sum();
+    assert!(total < raw as u64, "source {total} raw {raw}");
+}
+
+#[test]
+fn damaged_compressed_payload_is_reported_not_served() {
+    let temp = Temp::new();
+    {
+        let mut db = Database::open(&temp.0).unwrap();
+        db.commit((0..20).map(put).collect::<Vec<_>>()).unwrap();
+        db.flush().unwrap();
+        db.maintain_idle().unwrap();
+    }
+    let sources: Vec<_> = std::fs::read_dir(&temp.0)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            p.extension().is_some_and(|e| e == "fdb")
+                && std::fs::read(p).unwrap().windows(4).any(|w| w == b"OFZ1")
+        })
+        .collect();
+    assert_eq!(sources.len(), 1, "{sources:?}");
+    let source = &sources[0];
+    let mut bytes = std::fs::read(source).unwrap();
+    let at = bytes.windows(4).position(|w| w == b"OFZ1").unwrap();
+    // One byte inside the LZ4 block, past the header.
+    bytes[at + 24] ^= 0x20;
+    std::fs::write(source, &bytes).unwrap();
+    let db = Database::open(&temp.0).unwrap();
+    let mut failed = 0;
+    for n in 0..20 {
+        let key = Key::new("shared", "texts", &format!("{n:03}"));
+        match db.get(&key) {
+            Ok(Some(stored)) => assert_eq!(stored.document, document(n)),
+            Err(Error::Corrupt(_)) => failed += 1,
+            other => panic!("{n}: {other:?}"),
+        }
+    }
+    assert_eq!(failed, 1);
+    let mut q = Query::new("shared");
+    q.text = "kitap".into();
+    q.matching = crate::Match::Prefix;
+    q.limit = 1000;
+    assert!(matches!(db.search(&q), Err(Error::Corrupt(_))));
+    drop(db);
+    let strict = Database::open_with_options(
+        &temp.0,
+        crate::Options {
+            check: crate::Check::Strict,
+            ..crate::Options::default()
+        },
+    );
+    assert!(
+        matches!(strict, Err(Error::Corrupt(_))),
+        "{:?}",
+        strict.err()
+    );
+}
+
+#[test]
+fn compressed_header_damage_is_corrupt() {
+    let stored = StoredDocument {
+        document: document(3),
+        version: 9,
+    };
+    let mut bytes = Vec::new();
+    crate::payload::store_into(&stored, &mut bytes).unwrap();
+    assert!(crate::payload::is_compressed(&bytes));
+    assert_eq!(crate::payload::decode(&bytes).unwrap(), stored);
+    let raw = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+    for (name, damaged) in [
+        ("short raw length", {
+            let mut b = bytes.clone();
+            b[4..8].copy_from_slice(&(raw - 1).to_le_bytes());
+            b
+        }),
+        ("long raw length", {
+            let mut b = bytes.clone();
+            b[4..8].copy_from_slice(&(raw + 1).to_le_bytes());
+            b
+        }),
+        ("out of range raw length", {
+            let mut b = bytes.clone();
+            b[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+            b
+        }),
+        ("truncated block", bytes[..bytes.len() - 3].to_vec()),
+        ("header only", bytes[..6].to_vec()),
+    ] {
+        assert!(
+            matches!(crate::payload::decode(&damaged), Err(Error::Corrupt(_))),
+            "{name}"
+        );
+        assert!(
+            matches!(
+                crate::binary_batch::decode_entry(0, &damaged),
+                Err(Error::Corrupt(_))
+            ),
+            "{name}"
+        );
+    }
+    // Short, incompressible and large payloads stay OFF1.
+    for n in [0, 2, 4] {
+        let stored = StoredDocument {
+            document: document(n),
+            version: 1,
+        };
+        let mut bytes = Vec::new();
+        crate::payload::store_into(&stored, &mut bytes).unwrap();
+        assert!(!crate::payload::is_compressed(&bytes), "{n}");
+        assert_eq!(bytes, crate::payload::encode(&stored).unwrap());
+    }
+}
+
+/// Subprocess: a commit of compressed documents that parks while its word
+/// dictionary is written.
+#[test]
+#[ignore = "subprocess helper, started by process_kill_during_compressed_commit"]
+fn compressed_commit_child() {
+    let path = std::env::var_os("FDB_TEST_COMPRESSED_ROOT").unwrap();
+    let mut db = Database::open(path).unwrap();
+    db.commit((10..110).map(put).collect::<Vec<_>>()).unwrap();
+    unreachable!("the parent kills this process before the commit returns");
+}
+
+#[test]
+fn process_kill_during_compressed_commit_keeps_the_commit_atomic() {
+    let temp = Temp::new();
+    {
+        let mut db = Database::open(&temp.0).unwrap();
+        db.commit((0..10).map(put).collect::<Vec<_>>()).unwrap();
+    }
+    let marker = temp.0.join("stage.marker");
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "engine::compressed_tests::compressed_commit_child",
+            "--ignored",
+        ])
+        .env("FDB_TEST_COMPRESSED_ROOT", &temp.0)
+        .env("FDB_TEST_WORDS_MARKER", &marker)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    while !marker.exists() {
+        assert!(
+            start.elapsed() < Duration::from_secs(120),
+            "child did not reach the dictionary write"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    std::fs::remove_file(&marker).unwrap();
+    let mut db = Database::open_with_options(
+        &temp.0,
+        crate::Options {
+            check: crate::Check::Strict,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
+    let present: Vec<bool> = (0..110)
+        .map(|n| {
+            let key = Key::new("shared", "texts", &format!("{n:03}"));
+            db.get(&key).unwrap().is_some()
+        })
+        .collect();
+    let count = present.iter().filter(|&&p| p).count();
+    // All or nothing, and the old commit intact.
+    assert!(count == 10 || count == 110, "{count}");
+    assert!(present[..count].iter().all(|&p| p));
+    check(&mut db, count);
+    db.flush().unwrap();
+    db.maintain_idle().unwrap();
+    check(&mut db, count);
+}

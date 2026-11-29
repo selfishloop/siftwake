@@ -6,6 +6,12 @@ use std::collections::BTreeMap;
 
 const HEADER: usize = 44;
 const MAGIC: &[u8; 4] = b"OFF1";
+/// A stored payload compressed with LZ4: `OFZ1`, u32 OFF1 length, LZ4 block.
+const COMPRESSED: &[u8; 4] = b"OFZ1";
+/// Payloads in this range are stored compressed when that is smaller.
+/// Larger documents stay OFF1 so reads can take only a window of the text.
+pub(crate) const COMPRESS_MIN: usize = 128;
+pub(crate) const COMPRESS_MAX: usize = 256 * 1024;
 
 fn failure(message: impl std::fmt::Display) -> crate::Error {
     crate::Error::Corrupt(format!("binary payload: {message}"))
@@ -22,8 +28,67 @@ fn checked_utf8(bytes: &[u8]) -> Result<&str> {
         .map_err(failure)
 }
 
+/// Encode `stored` as it is written to a source: OFF1, or OFZ1 when its
+/// length is in `COMPRESS_MIN..COMPRESS_MAX` and compression makes it smaller.
+pub(crate) fn store_into(stored: &StoredDocument, out: &mut Vec<u8>) -> Result<()> {
+    let start = out.len();
+    encode_into(stored, out)?;
+    let raw = out.len() - start;
+    if (COMPRESS_MIN..COMPRESS_MAX).contains(&raw) {
+        let packed = lz4_flex::block::compress(&out[start..]);
+        if packed.len() + 8 < raw {
+            out.truncate(start);
+            out.extend_from_slice(COMPRESSED);
+            out.extend_from_slice(&(raw as u32).to_le_bytes());
+            out.extend_from_slice(&packed);
+        }
+    }
+    Ok(())
+}
+
+/// Whether stored payload bytes are compressed.
+pub(crate) fn is_compressed(bytes: &[u8]) -> bool {
+    bytes.starts_with(COMPRESSED)
+}
+
+/// Write the OFF1 form of compressed stored payload bytes into `out`
+/// (reused); `false` when the bytes are not compressed and `out` is unused.
+/// Call after the transport CRC of the stored bytes has been checked.
+pub(crate) fn inflate_into(bytes: &[u8], out: &mut Vec<u8>) -> Result<bool> {
+    if !is_compressed(bytes) {
+        return Ok(false);
+    }
+    if bytes.len() < 8 {
+        return Err(failure("compressed header"));
+    }
+    let raw = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+    if !(COMPRESS_MIN..COMPRESS_MAX).contains(&raw) || bytes.len() >= raw {
+        return Err(failure("compressed length"));
+    }
+    out.clear();
+    out.resize(raw, 0);
+    let n = lz4_flex::block::decompress_into(&bytes[8..], out).map_err(failure)?;
+    if n != raw || !out.starts_with(MAGIC) {
+        return Err(failure("compressed content"));
+    }
+    Ok(true)
+}
+
+/// The OFF1 form of stored payload bytes.
+pub(crate) fn inflated(bytes: &[u8]) -> Result<std::borrow::Cow<'_, [u8]>> {
+    let mut out = Vec::new();
+    Ok(if inflate_into(bytes, &mut out)? {
+        std::borrow::Cow::Owned(out)
+    } else {
+        std::borrow::Cow::Borrowed(bytes)
+    })
+}
+
 /// Legacy parsing is confined to replay/cache reads; new writes always use OFF1.
 pub(crate) fn decode(bytes: &[u8]) -> Result<StoredDocument> {
+    if is_compressed(bytes) {
+        return decode(&inflated(bytes)?);
+    }
     if bytes.starts_with(MAGIC) {
         checked(bytes)?.to_document()
     } else {

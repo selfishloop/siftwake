@@ -43,7 +43,7 @@ impl Model {
                         "common {variant} identity{id:04} {} {}",
                         marker(id, sequence),
                         if sequence == 1 {
-                            "payload ".repeat(300)
+                            crate::reclaim::tests::filler(300)
                         } else {
                             String::new()
                         }

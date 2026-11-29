@@ -168,7 +168,8 @@ impl Builder {
                 }
                 let b = builder.as_mut().unwrap();
                 if tag == 0 {
-                    let view = crate::payload::checked(bytes)?;
+                    let raw = crate::payload::inflated(bytes)?;
+                    let view = crate::payload::checked(&raw)?;
                     let (scope, collection, id) = view.key_parts();
                     let key = Key::new(scope, collection, id);
                     if b.last_record_key().is_some_and(|last| last >= &key) {
@@ -548,7 +549,8 @@ impl DiskIndex {
                 |position, seq, tag, bytes| {
                     let mut r = self.record(slot)?;
                     if tag == 0 {
-                        let view = crate::payload::checked(bytes)?;
+                        let raw = crate::payload::inflated(bytes)?;
+                        let view = crate::payload::checked(&raw)?;
                         if view.key_parts()
                             != (
                                 r.key.scope.as_str(),

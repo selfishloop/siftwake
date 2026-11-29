@@ -28,6 +28,23 @@ impl Drop for Temp {
         fs::remove_dir_all(path).unwrap();
     }
 }
+/// `words` filler words that LZ4 does not shrink, so payload sizes in
+/// tests stay what they write (each word "zq" + 5 pseudo-random letters).
+pub(crate) fn filler(words: usize) -> String {
+    let mut state = 0x9e37_79b9_7f4a_7c15u64;
+    let mut out = String::with_capacity(words * 8);
+    for _ in 0..words {
+        out.push_str("zq");
+        for _ in 0..5 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            out.push((b'a' + (state % 26) as u8) as char);
+        }
+        out.push(' ');
+    }
+    out
+}
 pub(crate) fn doc(id: &str) -> Document {
     Document {
         key: Key::new("shared", "texts", id),

@@ -3,7 +3,7 @@ use crate::reclaim::tests::{Temp, doc};
 
 fn put(id: usize, revision: &str) -> Mutation {
     let mut document = doc(&format!("{id:04}"));
-    document.text = format!("{revision} {}", "payload ".repeat(256));
+    document.text = format!("{revision} payload {}", crate::reclaim::tests::filler(256));
     Mutation::Put {
         document,
         guard: Guard::Any,

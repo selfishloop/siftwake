@@ -97,6 +97,6 @@ Her aşama tek başına commit edilebilir, testli ve ölçülü.
 ## Açık sorular
 
 - Sıkıştırma eşiği (128 bayt) ve sıkışmayan yük kuralı: ölçülecek.
-- `lz4_flex` güvenli çözücü mü, hızlı (unsafe) çözücü mü: ölçülecek.
+- `lz4_flex` güvenli çözücü mü, hızlı (unsafe) çözücü mü: ölçüldü, unsafe %1–3 hızlı; güvenli kalındı ([rapor](COMPRESSED-PAYLOAD-50K-20261129.md)).
 - C'de "büyük commit" eşiği: hafif WAL katmanının eşiğiyle birlikte karar.
 - Yazılan indeksi yeniden açmayı kaldırmak (ayrı karar, ~1 s + 0,6 s).

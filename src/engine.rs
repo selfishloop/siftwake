@@ -2291,3 +2291,5 @@ mod recorded_tests;
 
 #[cfg(test)]
 mod commit_words_tests;
+#[cfg(test)]
+mod compressed_tests;

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 fn put(id: usize, marker: &str) -> Mutation {
     let mut document = doc(&format!("{id:04}"));
-    document.text = format!("{marker} {}", "payload ".repeat(256));
+    document.text = format!("{marker} {}", crate::reclaim::tests::filler(256));
     Mutation::Put {
         document,
         guard: Guard::Any,

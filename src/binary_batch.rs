@@ -42,9 +42,16 @@ fn write_entry(out: &mut Vec<u8>, change: &Change) -> Result<()> {
     } else {
         1
     });
+    let at = out.len();
     out.extend_from_slice(&((len - 5) as u32).to_le_bytes());
     match change {
-        Change::Put { stored } => crate::payload::encode_into(stored, out)?,
+        Change::Put { stored } => {
+            // The stored payload may be compressed: its length is known only
+            // after encoding, and never exceeds the OFF1 length.
+            crate::payload::store_into(stored, out)?;
+            let stored_len = (out.len() - at - 4) as u32;
+            out[at..at + 4].copy_from_slice(&stored_len.to_le_bytes());
+        }
         Change::Delete { key } => {
             for s in [&key.scope, &key.collection, &key.id] {
                 out.extend_from_slice(
@@ -128,7 +135,7 @@ pub(crate) fn decode(payload: &[u8]) -> Result<Batch> {
 pub(crate) fn decode_entry(tag: u8, bytes: &[u8]) -> Result<Change> {
     Ok(if tag == 0 {
         Change::Put {
-            stored: crate::payload::checked(bytes)?.to_document()?,
+            stored: crate::payload::checked(&crate::payload::inflated(bytes)?)?.to_document()?,
         }
     } else if tag == 1 {
         let mut position = 0usize;

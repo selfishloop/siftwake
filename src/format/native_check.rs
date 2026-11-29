@@ -89,8 +89,9 @@ pub(crate) fn visit_native_prefix(
             state = crc_extend(state, &entry);
             state = crc_extend(state, &scratch);
             if entry[0] == 0 {
-                let view = crate::payload::checked(&scratch)?;
-                view.validate_document(n)
+                let raw = crate::payload::inflated(&scratch)?;
+                let view = crate::payload::checked(&raw)?;
+                view.validate_document(raw.len())
                     .map_err(|e| Error::Corrupt(e.to_string()))?;
                 if view.version() == 0 || view.version() > seq {
                     return Err(Error::Corrupt("invalid checkpoint version".into()));

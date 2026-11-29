@@ -263,6 +263,8 @@ struct QueryTextScratch {
     matching: Option<crate::Match>,
     reuse_crc: bool,
     payload: Vec<u8>,
+    /// OFF1 form of a compressed payload (reused).
+    inflated: Vec<u8>,
     record_cursor: paged::TextCursor,
     read_window_enabled: bool,
     read_base: u64,
@@ -1777,7 +1779,7 @@ impl DiskIndex {
 
     fn decode_payload(&self, bytes: &[u8]) -> Result<StoredDocument> {
         if self.binary_payload {
-            crate::payload::checked(bytes)?.to_document()
+            crate::payload::checked(&crate::payload::inflated(bytes)?)?.to_document()
         } else {
             crate::payload::decode(bytes)
         }
@@ -1850,19 +1852,26 @@ impl DiskIndex {
             }
         }
         let bytes = std::mem::take(&mut scratch.payload);
+        let mut raw = std::mem::take(&mut scratch.inflated);
         let result = (|| {
-            let view = { crate::payload::checked(&bytes)? };
+            let body: &[u8] = if crate::payload::inflate_into(&bytes, &mut raw)? {
+                &raw
+            } else {
+                &bytes
+            };
+            let view = { crate::payload::checked(body)? };
             if !self.query_identity(id, scratch, view.key_parts())? || view.version() != r.version {
                 return Err(Error::Corrupt("segment document identity mismatch".into()));
             }
             let matched =
                 scratch.matches_text(view.title(), view.text(), terms, cache, cached_bytes);
             if matched {
-                capture(id, &view, &bytes);
+                capture(id, &view, body);
             }
             Ok(matched)
         })();
         scratch.payload = bytes;
+        scratch.inflated = raw;
         result
     }
 
@@ -1964,19 +1973,27 @@ impl DiskIndex {
         }
         // Take the reusable buffer so title/text can be borrowed while mutating fold scratch.
         let bytes = std::mem::take(&mut scratch.payload);
+        let mut raw = std::mem::take(&mut scratch.inflated);
         let result = (|| {
-            let view = { crate::payload::checked(&bytes[payload_range.clone()])? };
+            let stored = &bytes[payload_range];
+            let body: &[u8] = if crate::payload::inflate_into(stored, &mut raw)? {
+                &raw
+            } else {
+                stored
+            };
+            let view = { crate::payload::checked(body)? };
             if !self.query_identity(id, scratch, view.key_parts())? || view.version() != r.version {
                 return Err(Error::Corrupt("segment document identity mismatch".into()));
             }
             let matched =
                 scratch.matches_text(view.title(), view.text(), terms, cache, cached_bytes);
             if matched {
-                capture(id, &view, &bytes[payload_range]);
+                capture(id, &view, body);
             }
             Ok(matched)
         })();
         scratch.payload = bytes;
+        scratch.inflated = raw;
         result
     }
 

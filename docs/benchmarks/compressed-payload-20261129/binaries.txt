@@ -1,0 +1,5 @@
+base = ab-mwords.exe (engine 5380776, tools before 1b263c5)
+lz4 = ab-lz4.exe (working tree: OFZ1 per-document payloads)
+c72ffcab6cd5e724761ec248fd7c03d3d0b1b8ade49f954b51fd4131e7926d07
+ef98ac65b5df68a61d30cf2e766582094225cf61c59930163084dfed358d28f8
+lz4u = ab-lz4u.exe (working tree, lz4_flex unsafe paths + checked-decode): d091f82ddc9addc3f4372053c1bb26bd88acbb804064609ea7aeaeee9fcacf30
