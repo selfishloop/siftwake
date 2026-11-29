@@ -589,13 +589,13 @@ fn streamed_child() {
 }
 
 #[test]
-fn streamed_process_kill_before_ack_during_wal_publication_and_after_ack() {
+fn streamed_process_kill_before_ack_during_publication_and_after_ack() {
     use std::{
         io::{BufRead, BufReader, Read, Seek, SeekFrom},
         process::{Command, Stdio},
         time::{Duration, Instant},
     };
-    for mode in ["intake", "wal", "acked"] {
+    for mode in ["intake", "source", "acked"] {
         let temp = Temp::new();
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--ignored", "--exact", "streamed_child", "--nocapture"])
@@ -628,35 +628,71 @@ fn streamed_process_kill_before_ack_during_wal_publication_and_after_ack() {
                 }
             }
         }
-        if mode == "wal" {
+        // The commit writes no WAL frame: killed once its run source has a
+        // complete frame, the commit is in only if its manifest was published.
+        let wals = || -> Vec<(std::ffi::OsString, u64)> {
+            let mut wals: Vec<_> = std::fs::read_dir(&temp.0)
+                .unwrap()
+                .map(|e| e.unwrap())
+                .filter(|e| {
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    name.starts_with("generation-") && name.ends_with(".fdb")
+                })
+                .map(|e| (e.file_name(), e.metadata().unwrap().len()))
+                .collect();
+            wals.sort();
+            wals
+        };
+        let before = wals();
+        assert!(!before.is_empty());
+        if mode == "source" {
             let start = Instant::now();
-            let path = temp.0.join("generation-0000000000000001.fdb");
-            loop {
-                let mut file = std::fs::File::open(&path).unwrap();
-                let len = file.metadata().unwrap().len();
-                let mut footer = [0; 8];
-                if len > 45 {
-                    file.seek(SeekFrom::End(-8)).unwrap();
-                    file.read_exact(&mut footer).unwrap();
-                    if &footer == b"FDBDONE1" {
-                        break;
+            'wait: loop {
+                for entry in std::fs::read_dir(&temp.0).unwrap() {
+                    let path = entry.unwrap().path();
+                    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                    if !(name.starts_with("run-") && name.ends_with(".fdb")) {
+                        continue;
+                    }
+                    let Ok(mut file) = std::fs::File::open(&path) else {
+                        continue;
+                    };
+                    let mut footer = [0; 8];
+                    if file.metadata().unwrap().len() > 45
+                        && file.seek(SeekFrom::End(-8)).is_ok()
+                        && file.read_exact(&mut footer).is_ok()
+                        && &footer == b"FDBDONE1"
+                    {
+                        break 'wait;
                     }
                 }
                 assert!(start.elapsed() < Duration::from_secs(20));
-                std::thread::sleep(Duration::from_millis(2));
+                std::thread::sleep(Duration::from_millis(1));
             }
         }
         child.kill().unwrap();
         child.wait().unwrap();
         reader.join().unwrap();
+        if mode != "acked" {
+            // A new active WAL may be created before publication; the
+            // existing ones got no frame.
+            let after = wals();
+            assert!(
+                before.iter().all(|wal| after.contains(wal)),
+                "{before:?} {after:?}"
+            );
+        }
         let db = Database::open(&temp.0).unwrap();
-        assert_eq!(
-            db.stats().unwrap().documents,
-            if mode == "intake" { 0 } else { 500 }
-        );
+        let documents = db.stats().unwrap().documents;
+        match mode {
+            "intake" => assert_eq!(documents, 0),
+            "source" => assert!(documents == 0 || documents == 500, "{documents}"),
+            _ => assert_eq!(documents, 500),
+        }
+        let absent = documents == 0;
         for id in [0, 249, 499] {
             let result = db.get(&doc(id).key).unwrap();
-            if mode == "intake" {
+            if absent {
                 assert!(result.is_none());
             } else {
                 let stored = result.unwrap();
@@ -674,7 +710,7 @@ fn streamed_process_kill_before_ack_during_wal_publication_and_after_ack() {
                 .hits,
             exact.hits
         );
-        assert_eq!(exact.total.count(), if mode == "intake" { 0 } else { 500 });
+        assert_eq!(exact.total.count(), documents);
         for e in [
             siftwake::SearchExecution::default(),
             siftwake::SearchExecution {

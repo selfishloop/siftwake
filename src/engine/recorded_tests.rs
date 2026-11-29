@@ -143,9 +143,10 @@ fn recorded_run_rejects_unsorted_entries_and_leaves_no_index() {
 }
 
 /// A source frame whose bytes on disk differ from the bytes written fails the
-/// commit before any run is published; the WAL frame recovers the commit.
+/// commit before any run is published. A large commit writes no WAL frame:
+/// the failed commit is not committed, and its unpublished run is collected.
 #[test]
-fn source_read_back_mismatch_fails_the_commit_and_reopen_recovers_it() {
+fn source_read_back_mismatch_fails_the_commit_and_leaves_nothing_committed() {
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
     db.commit((0..40).map(|n| {
@@ -171,14 +172,30 @@ fn source_read_back_mismatch_fails_the_commit_and_reopen_recovers_it() {
     assert!(db.stats().is_err(), "the handle is poisoned");
     drop(db);
 
-    let db = Database::open(&temp.0).unwrap();
+    let mut db = Database::open(&temp.0).unwrap();
     let stats = db.stats().unwrap();
-    assert_eq!(stats.documents, 80);
-    assert!(stats.segments >= runs);
+    assert_eq!(stats.documents, 40);
+    assert_eq!(stats.segments, runs);
     for n in 0..40 {
-        for prefix in ["a", "b"] {
-            let key = doc(&format!("{prefix}{n:03}")).key;
-            assert_eq!(db.get(&key).unwrap().unwrap().document, doc(&key.id));
-        }
+        let key = doc(&format!("a{n:03}")).key;
+        assert_eq!(db.get(&key).unwrap().unwrap().document, doc(&key.id));
+        assert!(db.get(&doc(&format!("b{n:03}")).key).unwrap().is_none());
     }
+    // The same commit succeeds now; the unpublished run's files are gone.
+    db.commit((0..40).map(|n| {
+        Ok(Mutation::Put {
+            document: doc(&format!("b{n:03}")),
+            guard: Guard::Missing,
+        })
+    }))
+    .unwrap();
+    db.maintain_idle().unwrap();
+    assert_eq!(db.stats().unwrap().documents, 80);
+    // Names only: the open handle's files may not be readable on Windows.
+    let sources = fs::read_dir(&temp.0)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".fdb") && name.starts_with("run-"))
+        .count();
+    assert_eq!(sources, db.runs.len());
 }

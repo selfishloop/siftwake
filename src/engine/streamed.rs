@@ -222,6 +222,85 @@ impl Stage {
             }))
     }
 }
+/// A staged entry copied into the run source as stored: the payload bytes
+/// (OFF1 or OFZ1) are not decoded or compressed again.
+struct Staged {
+    key: Key,
+    version: u64,
+    entry: format::Copied,
+}
+impl format::SourceEntry for Staged {
+    fn entry_len(&self) -> Result<usize> {
+        self.entry.entry_len()
+    }
+    fn parts<'a>(&'a self, scratch: &'a mut Vec<u8>) -> Result<(u8, &'a [u8])> {
+        self.entry.parts(scratch)
+    }
+}
+impl super::Recorded for Staged {
+    fn written(&self, offset: u64, payload: &[u8]) -> Result<crate::segment::Written> {
+        Ok(match self.entry {
+            format::Copied::Put(_) => {
+                super::recorded_put(self.key.clone(), self.version, offset, payload)?
+            }
+            format::Copied::Delete(_) => crate::segment::Written::Delete {
+                key: self.key.clone(),
+            },
+        })
+    }
+}
+impl Stage {
+    /// The staged entries in key order with their stored bytes. Each entry's
+    /// CRC and bounds are checked; a put is opened (not decoded) to check its
+    /// key and read its version.
+    fn copied(&self) -> Result<impl Iterator<Item = Result<Staged>> + '_> {
+        let file = self.file.as_ref().unwrap().try_clone()?;
+        let mut inflated = Vec::new();
+        Ok(self
+            .rows
+            .iter()
+            .map(move |(key, &(offset, len, checksum, deleted, _))| {
+                let mut bytes = vec![0; len];
+                crate::segment::read_at(&file, offset, &mut bytes)?;
+                if format::crc(&bytes) != checksum
+                    || len < 5
+                    || u32::from_le_bytes(bytes[1..5].try_into().unwrap()) as usize != len - 5
+                    || bytes[0] != u8::from(deleted)
+                {
+                    return Err(Error::Corrupt("staged entry bounds".into()));
+                }
+                let identity = || Error::Corrupt("staged entry identity".into());
+                if deleted {
+                    let change = crate::binary_batch::decode_entry(1, &bytes[5..])?;
+                    if !matches!(&change, Change::Delete { key: actual } if actual == key) {
+                        return Err(identity());
+                    }
+                    return Ok(Staged {
+                        key: key.clone(),
+                        version: 0,
+                        entry: format::Copied::Delete(change),
+                    });
+                }
+                bytes.drain(..5);
+                let view = if crate::payload::inflate_into(&bytes, &mut inflated)? {
+                    crate::payload::checked(&inflated)?
+                } else {
+                    crate::payload::checked(&bytes)?
+                };
+                if view.key_parts()
+                    != (key.scope.as_str(), key.collection.as_str(), key.id.as_str())
+                {
+                    return Err(identity());
+                }
+                let version = view.version();
+                Ok(Staged {
+                    key: key.clone(),
+                    version,
+                    entry: format::Copied::Put(bytes),
+                })
+            }))
+    }
+}
 impl Drop for Stage {
     fn drop(&mut self) {
         self.file.take();
@@ -233,10 +312,11 @@ impl Database {
     /// Stream one atomic transaction without collecting its documents in a Vec.
     /// Documents up to `MAX_DOCUMENT_BYTES` encoded, <=1 MiB key admission,
     /// <=4 MiB estimated index admission (not an exact heap measurement);
-    /// at most 10k mutations and the existing 64 MiB frame limit. A complete
-    /// synced WAL frame is the commit boundary. With set_streamed_wal_layer(true),
-    /// small <=128-entry/8MiB calls with no owned delta retain checked WAL
-    /// addresses. A background prefix flush starts at256 keys/8MiB;2048 keys,
+    /// at most 10k mutations and the existing 64 MiB frame limit. The staged
+    /// entries are copied as stored into a run; the manifest that publishes
+    /// it is the commit boundary. With set_streamed_wal_layer(true), small
+    /// <=128-entry/8MiB calls with no owned delta are a synced WAL frame and
+    /// retain checked WAL addresses. A background prefix flush starts at256 keys/8MiB;2048 keys,
     ///64MiB WAL and Options watermarks bound backpressure. Larger calls drain
     /// the prefix worker and flush/build a run.
     /// These workspace allowances do not cap caller allocations or process RSS.
@@ -513,16 +593,10 @@ impl Database {
             .take()
             .map(crate::index::Words::finish)
             .transpose()?;
+        // No WAL frame: the run source and index are synced before the
+        // manifest that publishes them, and that publication is the commit
+        // boundary. An unpublished run is collected at the next open.
         let result = (|| {
-            {
-                let _phase = super::profile::phase(
-                    self.write_profile.is_some(),
-                    "stream.wal_append",
-                    self.sequence,
-                    self.active.id,
-                );
-                stage.append(&mut self.log)?;
-            }
             let id = self.allocate()?;
             let run_phase = super::profile::phase(
                 self.write_profile.is_some(),
@@ -535,7 +609,7 @@ impl Database {
                 &self.dir,
                 id,
                 sequence,
-                stage.changes()?,
+                stage.copied()?,
                 |source, builder| {
                     let records = stage
                         .rows
@@ -622,6 +696,80 @@ impl Database {
 mod tests {
     use super::*;
     use crate::format::Batch;
+
+    #[test]
+    fn staged_copy_keeps_the_stored_bytes_and_checks_each_entry() {
+        let path = std::env::temp_dir().join(format!(
+            "fdb-stage-{}-{}",
+            std::process::id(),
+            TEMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&path).unwrap();
+        let stored = |id: &str, text: String| StoredDocument {
+            version: 7,
+            document: crate::Document {
+                key: Key::new("shared", "texts", id),
+                title: "Başlık".into(),
+                text,
+                fields: Default::default(),
+                links: Vec::new(),
+            },
+        };
+        let long = "İstanbul kitaplarımızdan ŞİRKET ".repeat(40);
+        let changes = [
+            Change::Put {
+                stored: stored("c", long),
+            },
+            Change::Delete {
+                key: Key::new("shared", "texts", "b"),
+            },
+            Change::Put {
+                stored: stored("a", "kısa".into()),
+            },
+        ];
+        let mut stage = Stage::new(&path).unwrap();
+        for change in &changes {
+            stage
+                .push(match change {
+                    Change::Put { stored } => Change::Put {
+                        stored: stored.clone(),
+                    },
+                    Change::Delete { key } => Change::Delete { key: key.clone() },
+                })
+                .unwrap();
+        }
+        stage.finish(7).unwrap();
+        let copied: Vec<Staged> = stage.copied().unwrap().map(Result::unwrap).collect();
+        assert_eq!(
+            copied.iter().map(|s| s.key.id.as_str()).collect::<Vec<_>>(),
+            ["a", "b", "c"]
+        );
+        let mut scratch = Vec::new();
+        for (entry, change) in copied.iter().zip([&changes[2], &changes[1], &changes[0]]) {
+            // A run source gets the staged bytes, not a second encoding.
+            let (tag, payload) = format::SourceEntry::parts(entry, &mut scratch).unwrap();
+            let staged = crate::binary_batch::entry(change).unwrap();
+            assert_eq!(tag, staged[0]);
+            assert_eq!(payload, &staged[5..]);
+            if let Change::Put { stored } = change {
+                assert_eq!(entry.version, 7);
+                assert_eq!(crate::payload::decode(payload).unwrap(), *stored);
+            }
+        }
+        let (_, long) = format::SourceEntry::parts(&copied[2], &mut scratch).unwrap();
+        assert!(crate::payload::is_compressed(long));
+        // A row that points at another key's bytes is an identity error.
+        let a = Key::new("shared", "texts", "a");
+        let c = Key::new("shared", "texts", "c");
+        let row = stage.rows[&c];
+        stage.rows.insert(a, row);
+        assert!(matches!(
+            stage.copied().unwrap().next().unwrap(),
+            Err(Error::Corrupt(m)) if m.contains("identity")
+        ));
+        drop(stage);
+        std::fs::remove_dir(path).unwrap();
+    }
     #[test]
     fn staged_frame_matches_existing_codec_torn_frames_are_atomic_and_entry_crc_is_checked() {
         let path = std::env::temp_dir().join(format!(
@@ -711,6 +859,10 @@ mod tests {
         stage.file.as_mut().unwrap().write_all(b"!").unwrap();
         assert!(matches!(
             stage.changes().unwrap().next().unwrap(),
+            Err(Error::Corrupt(_))
+        ));
+        assert!(matches!(
+            stage.copied().unwrap().next().unwrap(),
             Err(Error::Corrupt(_))
         ));
         drop(stage);

@@ -1,0 +1,42 @@
+[
+  {
+    "ext": "fast",
+    "bytes": 2397.0
+  },
+  {
+    "ext": "fieldnorm",
+    "bytes": 50939.0
+  },
+  {
+    "ext": "idx",
+    "bytes": 15373105.0
+  },
+  {
+    "ext": "json",
+    "bytes": 2184.0
+  },
+  {
+    "ext": "managed.json",
+    "bytes": 2210.0
+  },
+  {
+    "ext": "pos",
+    "bytes": 999.0
+  },
+  {
+    "ext": "store",
+    "bytes": 99938956.0
+  },
+  {
+    "ext": "tantivy-meta.lock",
+    "bytes": 0.0
+  },
+  {
+    "ext": "tantivy-writer.lock",
+    "bytes": 0.0
+  },
+  {
+    "ext": "term",
+    "bytes": 12228568.0
+  }
+]

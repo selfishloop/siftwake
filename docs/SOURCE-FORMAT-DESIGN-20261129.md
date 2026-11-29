@@ -68,6 +68,8 @@ Her aşama tek başına commit edilebilir, testli ve ölçülü.
 - Revizyon geri kazanımı (`revisions.rs`) aynı yolu kullanır.
 
 **C. Geliş sıralı kaynak, WAL'sız büyük commit.**
+- İlk adım yapıldı ([rapor](SINGLE-WRITE-50K-20261129.md)): aşama baytlarının
+  ham kopyası ve WAL'sız büyük commit; aşama dosyası duruyor.
 - Kaynak girdileri sırasız; kurucu ve kayıt tablosu anahtar sırasını
   kendisi kurar (bugün sırasız girdi reddediliyor).
 - Commit: aşama dosyası ve WAL çerçevesi yok (eşik üstü), doğrulama ve

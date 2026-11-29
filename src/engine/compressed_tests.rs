@@ -355,6 +355,84 @@ fn process_kill_during_compressed_commit_keeps_the_commit_atomic() {
     check(&mut db, count);
 }
 
+fn wal_bytes(dir: &std::path::Path) -> u64 {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap())
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with("generation-") && name.ends_with(".fdb")
+        })
+        .map(|e| e.metadata().unwrap().len())
+        .sum()
+}
+
+fn run_sources(dir: &std::path::Path) -> usize {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("run-") && name.ends_with(".fdb"))
+        .count()
+}
+
+/// A large commit writes no WAL frame: killed before its manifest is
+/// published, it is not committed, and its unpublished run is collected.
+#[test]
+fn process_kill_before_publication_leaves_the_commit_out() {
+    let temp = Temp::new();
+    let runs = {
+        let mut db = Database::open(&temp.0).unwrap();
+        db.commit((0..10).map(put).collect::<Vec<_>>()).unwrap();
+        db.runs.len()
+    };
+    let wal = wal_bytes(&temp.0);
+    assert!(wal > 0);
+    let marker = temp.0.join("stage.marker");
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "engine::compressed_tests::compressed_commit_child",
+            "--ignored",
+        ])
+        .env("FDB_TEST_COMPRESSED_ROOT", &temp.0)
+        .env("FDB_TEST_WORDS_MARKER", &marker)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    while !marker.exists() {
+        assert!(
+            start.elapsed() < Duration::from_secs(120),
+            "child did not reach the dictionary write"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    std::fs::remove_file(&marker).unwrap();
+    // The new run's source is on disk; the WAL got nothing.
+    assert_eq!(run_sources(&temp.0), runs + 1);
+    assert_eq!(wal_bytes(&temp.0), wal);
+    let mut db = Database::open_with_options(
+        &temp.0,
+        crate::Options {
+            check: crate::Check::Strict,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
+    for n in 0..110 {
+        let key = Key::new("shared", "texts", &format!("{n:03}"));
+        assert_eq!(db.get(&key).unwrap().is_some(), n < 10, "{n}");
+    }
+    check(&mut db, 10);
+    db.commit((10..20).map(put).collect::<Vec<_>>()).unwrap();
+    db.maintain_idle().unwrap();
+    check(&mut db, 20);
+    assert_eq!(run_sources(&temp.0), db.runs.len());
+}
+
 #[test]
 fn merge_copies_stored_payloads_byte_for_byte() {
     let temp = Temp::new();

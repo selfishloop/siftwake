@@ -880,26 +880,47 @@ fn write_commit_words(
     Ok(())
 }
 
-fn write_run_recorded(
+/// A source entry whose run record is known when it is written: key and
+/// version from the entry, offset/length/CRC from the bytes written.
+pub(crate) trait Recorded: format::SourceEntry {
+    fn written(&self, offset: u64, payload: &[u8]) -> Result<crate::segment::Written>;
+}
+impl Recorded for Change {
+    fn written(&self, offset: u64, payload: &[u8]) -> Result<crate::segment::Written> {
+        Ok(match self {
+            Change::Put { stored } => {
+                recorded_put(stored.document.key.clone(), stored.version, offset, payload)?
+            }
+            Change::Delete { key } => crate::segment::Written::Delete { key: key.clone() },
+        })
+    }
+}
+pub(crate) fn recorded_put(
+    key: Key,
+    version: u64,
+    offset: u64,
+    payload: &[u8],
+) -> Result<crate::segment::Written> {
+    Ok(crate::segment::Written::Put {
+        key,
+        offset,
+        len: u32::try_from(payload.len())
+            .map_err(|_| Error::Invalid("checkpoint entry too large".into()))?,
+        checksum: format::crc(payload),
+        version,
+    })
+}
+
+fn write_run_recorded<E: Recorded>(
     dir: &Path,
     id: u64,
     sequence: u64,
-    changes: impl Iterator<Item = Result<Change>>,
+    changes: impl Iterator<Item = Result<E>>,
     prepare: impl FnOnce(&Source, Builder) -> Result<DiskIndex>,
 ) -> Result<Run> {
     let mut entries = Vec::new();
-    let source = write_source(dir, id, sequence, changes, |offset, change, payload| {
-        entries.push(match change {
-            Change::Put { stored } => crate::segment::Written::Put {
-                key: stored.document.key.clone(),
-                offset,
-                len: u32::try_from(payload.len())
-                    .map_err(|_| Error::Invalid("checkpoint entry too large".into()))?,
-                checksum: format::crc(payload),
-                version: stored.version,
-            },
-            Change::Delete { key } => crate::segment::Written::Delete { key: key.clone() },
-        });
+    let source = write_source(dir, id, sequence, changes, |offset, entry, payload| {
+        entries.push(entry.written(offset, payload)?);
         Ok(())
     })?;
     let _builder_working = crate::write_budget::WorkingScope::builder()?;
@@ -1364,9 +1385,10 @@ impl Database {
     /// `Vec<Mutation>` or any iterator of `Mutation` or `Result<Mutation>`;
     /// an `Err` item aborts the commit before anything is written.
     ///
-    /// The mutations stream into the WAL: 1..10,000 mutations, documents up
-    /// to `MAX_DOCUMENT_BYTES` encoded, a 64 MiB frame, and key/builder
-    /// allowances that can reject a batch before the frame limit.
+    /// The mutations stream into a staging file: 1..10,000 mutations,
+    /// documents up to `MAX_DOCUMENT_BYTES` encoded, a 64 MiB frame, and
+    /// key/builder allowances that can reject a batch before the frame limit.
+    /// The commit publishes a run (or, with the WAL layer, a WAL frame).
     pub fn commit<I>(&mut self, mutations: I) -> Result<u64>
     where
         I: IntoIterator,

@@ -1,0 +1,4 @@
+copy = ab-copy.exe (1a9c9bd, merge raw copy)
+c19608a6d8aa0fe19460eb7a1c79553a055024e4091c86a7fd5aee5774a9f19e
+once = ab-once.exe (working tree: staged bytes copied into the run, no WAL frame for large commits)
+f2bc695cca7dfa50a9ac6f4549861042635516f08f9f964b157f0e8a4dcc22d8
