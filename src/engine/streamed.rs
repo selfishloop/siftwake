@@ -604,23 +604,20 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            let dir = self.dir.clone();
-            let run = write_run_recorded(
+            let records = stage
+                .rows
+                .keys()
+                .enumerate()
+                .map(|(id, key)| (key.clone(), id as u32))
+                .collect();
+            let run = super::write_commit_run(
                 &self.dir,
                 id,
                 sequence,
                 stage.copied()?,
-                |source, builder| {
-                    let records = stage
-                        .rows
-                        .keys()
-                        .enumerate()
-                        .map(|(id, key)| (key.clone(), id as u32))
-                        .collect();
-                    let built = builder.finish_delta(&stage.index, &records)?;
-                    super::write_commit_words(&dir, source, &built, &stage.index, words, &records)?;
-                    Ok(built)
-                },
+                &stage.index,
+                words,
+                &records,
             )?;
             drop(run_phase);
             let id = self.allocate()?;

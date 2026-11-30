@@ -85,16 +85,12 @@ impl Database {
                 .take()
                 .map(crate::index::Words::finish)
                 .transpose()?;
-            write_run_recorded(&dir, output, sequence, changes(), |source, builder| {
-                let records = shadow
-                    .iter()
-                    .enumerate()
-                    .map(|(slot, key)| (own_delta_key(key), slot as u32))
-                    .collect();
-                let built = builder.finish_delta(&index, &records)?;
-                super::write_commit_words(&dir, source, &built, &index, words, &records)?;
-                Ok(built)
-            })
+            let records = shadow
+                .iter()
+                .enumerate()
+                .map(|(slot, key)| (own_delta_key(key), slot as u32))
+                .collect();
+            super::write_commit_run(&dir, output, sequence, changes(), &index, words, &records)
         });
         self.light_flush = Some(Pending {
             handle,

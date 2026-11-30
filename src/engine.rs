@@ -859,31 +859,58 @@ fn write_merged_words(
     Ok(())
 }
 
-/// The run's word dictionary from the commit's documents in memory: word
-/// records only; maintenance adds the gram lists. Written before the run is
-/// opened, so the open attaches it.
-fn write_commit_words(
+/// The run of a commit or delta flush: source and index from `changes`
+/// (`records`: each key's record ID), and the run's word dictionary from the
+/// commit's documents in memory, word records only (maintenance adds the
+/// gram lists). The dictionary's records are written on their own thread
+/// while the source and index are written; its header, which binds it to the
+/// run, after the index exists and before the run is opened, so the open
+/// attaches it. `words` is None with derived indexes off.
+fn write_commit_run<E: Recorded>(
     dir: &Path,
-    source: &Source,
-    built: &DiskIndex,
+    id: u64,
+    sequence: u64,
+    changes: impl Iterator<Item = Result<E>>,
     index: &Index,
     words: Option<crate::segment::words_build::WordPairs>,
     records: &std::collections::BTreeMap<Key, u32>,
-) -> Result<()> {
-    // Derived indexes off: the run stays on the trigram path.
-    let Some(words) = words else {
-        return Ok(());
-    };
-    let ids = index.checkpoint_ids(records)?;
-    let mut groups = words.into_groups(ids.map())?;
-    crate::segment::words_build::write_sorted(
-        &mut groups,
-        &source.path(dir, crate::segment::words::SUFFIX),
-        word_binding(source, built),
-        crate::segment::words_build::SORT_BUDGET,
-        false,
-    )?;
-    Ok(())
+) -> Result<Run> {
+    std::thread::scope(|scope| {
+        let pending = match words {
+            None => None,
+            Some(words) => {
+                let ids = index.checkpoint_ids(records)?;
+                let slots = records.len() as u64;
+                let path = Source {
+                    kind: Kind::Run,
+                    id,
+                    end: 0,
+                    checksum: 0,
+                    sequence,
+                    keys: 0,
+                }
+                .path(dir, crate::segment::words::SUFFIX);
+                Some(
+                    std::thread::Builder::new()
+                        .name("fdb-commit-words".into())
+                        .spawn_scoped(scope, move || {
+                            let mut groups = words.into_groups(ids.map())?;
+                            crate::segment::words_build::write_records(&mut groups, &path, slots)
+                        })?,
+                )
+            }
+        };
+        write_run_recorded(dir, id, sequence, changes, |source, builder| {
+            let built = builder.finish_delta(index, records)?;
+            if let Some(pending) = pending {
+                pending
+                    .join()
+                    .map_err(|_| Error::Invalid("commit word thread panicked".into()))??
+                    .finish(word_binding(source, &built))?;
+            }
+            Ok(built)
+        })
+    })
 }
 
 /// A source entry whose run record is known when it is written: key and
@@ -1914,23 +1941,25 @@ impl Database {
                 },
             })
         });
-        let run = {
-            write_run_recorded(&self.dir, id, self.sequence, changes, |source, builder| {
-                let records = self
-                    .shadow
-                    .iter()
-                    .enumerate()
-                    .map(|(slot, key)| {
-                        let id = u32::try_from(slot)
-                            .map_err(|_| Error::Invalid("delta checkpoint exceeds u32".into()))?;
-                        Ok((own_delta_key(key), id))
-                    })
-                    .collect::<Result<std::collections::BTreeMap<_, _>>>()?;
-                let built = builder.finish_delta(&index, &records)?;
-                write_commit_words(&self.dir, source, &built, &index, words, &records)?;
-                Ok(built)
-            })?
-        };
+        let records = self
+            .shadow
+            .iter()
+            .enumerate()
+            .map(|(slot, key)| {
+                let id = u32::try_from(slot)
+                    .map_err(|_| Error::Invalid("delta checkpoint exceeds u32".into()))?;
+                Ok((own_delta_key(key), id))
+            })
+            .collect::<Result<std::collections::BTreeMap<_, _>>>()?;
+        let run = write_commit_run(
+            &self.dir,
+            id,
+            self.sequence,
+            changes,
+            &index,
+            words,
+            &records,
+        )?;
         let id = self.allocate()?;
         let (log, active) = manifest::new_active(&self.dir, id, self.sequence)?;
         let mut runs = self.descriptors();

@@ -1,0 +1,4 @@
+memopen2 = ab-memopen2.exe (c80ccd6 engine: written index opened from the builder state and the writers' handles)
+087ab3a2ca1056a3954cc4e570e15f8549497c3cde96e5b4ec8e0a2e1d421853
+wthread = ab-wthread.exe (working tree: commit word records written on their own thread while the run is written)
+4c63e855527dc4f9f3ee5e8a2e6ae869e5eae2111f57567c14c322879cf8ce24

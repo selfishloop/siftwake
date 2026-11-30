@@ -695,8 +695,33 @@ fn write_records_direct(
     binding: Binding,
     stats: &mut WordBuildStats,
 ) -> Result<()> {
+    *stats = write_records(source, path, binding.slots)?.finish(binding)?;
+    Ok(())
+}
+
+/// Word records written into a new run's dictionary file before the run's
+/// source exists: `finish` writes the header that binds them to the run and
+/// syncs. The header is zero until then, so a file left by a crash before
+/// `finish` never loads; maintenance collects it with the unpublished run.
+pub(crate) struct PendingRecords {
+    file: File,
+    path: PathBuf,
+    slots: u64,
+    off_offsets: u64,
+    data_end: u64,
+    table_crc: u32,
+    stats: WordBuildStats,
+}
+
+/// Write the records of `source` (slots below `slots`) after a zero header.
+pub(crate) fn write_records(
+    source: &mut impl WordGroups,
+    path: &Path,
+    slots: u64,
+) -> Result<PendingRecords> {
     let file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    let result = (|| -> Result<u64> {
+    let mut stats = WordBuildStats::default();
+    let result = (|| -> Result<PendingRecords> {
         let mut out = BufWriter::with_capacity(BLOCK as usize, file);
         out.write_all(&[0u8; HEADER as usize])?;
         let mut blocks = Blocks {
@@ -708,18 +733,18 @@ fn write_records_direct(
         let mut record = Vec::new();
         let mut previous: Vec<u8> = Vec::new();
         while source.advance()? {
-            let (token, slots) = (source.word(), source.slots());
+            let (token, run_slots) = (source.word(), source.slots());
             if token.is_empty()
                 || (!offsets.is_empty() && previous.as_slice() >= token)
-                || slots.is_empty()
-                || slots.windows(2).any(|w| w[0] >= w[1])
-                || u64::from(*slots.last().unwrap()) >= binding.slots
+                || run_slots.is_empty()
+                || run_slots.windows(2).any(|w| w[0] >= w[1])
+                || u64::from(*run_slots.last().unwrap()) >= slots
             {
                 return Err(Error::Corrupt("word dictionary input order".into()));
             }
             previous.clear();
             previous.extend_from_slice(token);
-            stats.word_postings += slots.len() as u64;
+            stats.word_postings += run_slots.len() as u64;
             offsets.push(
                 u32::try_from(records_len)
                     .map_err(|_| Error::Invalid("word dictionary size".into()))?,
@@ -727,9 +752,9 @@ fn write_records_direct(
             record.clear();
             put_varint(&mut record, token.len() as u64);
             record.extend_from_slice(token);
-            put_varint(&mut record, slots.len() as u64);
+            put_varint(&mut record, run_slots.len() as u64);
             let mut last = None;
-            for &v in slots {
+            for &v in run_slots {
                 put_varint(
                     &mut record,
                     last.map_or(u64::from(v), |p: u32| u64::from(v - p)),
@@ -755,46 +780,68 @@ fn write_records_direct(
         let data_end = off_offsets + offsets.len() as u64 * 4;
         let table = blocks.finish();
         out.write_all(&table)?;
-        let mut h = [0u8; HEADER as usize];
-        h[..8].copy_from_slice(MAGIC);
-        h[8..12].copy_from_slice(&VERSION.to_le_bytes());
-        h[12..16].copy_from_slice(&(BLOCK as u32).to_le_bytes());
-        h[16..24].copy_from_slice(&binding.run.to_le_bytes());
-        h[24..32].copy_from_slice(&binding.end.to_le_bytes());
-        h[32..36].copy_from_slice(&binding.checksum.to_le_bytes());
-        // Flags 0: no gram lists.
-        h[40..48].copy_from_slice(&binding.sequence.to_le_bytes());
-        h[48..56].copy_from_slice(&binding.slots.to_le_bytes());
-        h[56..64].copy_from_slice(&stats.tokens.to_le_bytes());
-        h[72..80].copy_from_slice(&HEADER.to_le_bytes());
-        h[80..88].copy_from_slice(&off_offsets.to_le_bytes());
-        h[88..96].copy_from_slice(&data_end.to_le_bytes());
-        h[96..104].copy_from_slice(&data_end.to_le_bytes());
-        h[104..112].copy_from_slice(&data_end.to_le_bytes());
-        h[112..116].copy_from_slice(&crc(&table).to_le_bytes());
-        let header_crc = crc(&h[..124]);
-        h[124..128].copy_from_slice(&header_crc.to_le_bytes());
-        let mut file = out.into_inner().map_err(|e| Error::Io(e.into_error()))?;
-        file.seek(SeekFrom::Start(0))?;
-        file.write_all(&h)?;
-        file.sync_all()?;
-        #[cfg(test)]
-        if let Some(marker) = std::env::var_os("FDB_TEST_WORDS_MARKER") {
-            std::fs::write(marker, "written")?;
-            loop {
-                std::thread::park();
-            }
-        }
-        Ok(data_end + table.len() as u64)
+        stats.bytes = data_end + table.len() as u64;
+        Ok(PendingRecords {
+            file: out.into_inner().map_err(|e| Error::Io(e.into_error()))?,
+            path: path.to_path_buf(),
+            slots,
+            off_offsets,
+            data_end,
+            table_crc: crc(&table),
+            stats,
+        })
     })();
-    match result {
-        Ok(bytes) => {
-            stats.bytes = bytes;
+    if result.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    result
+}
+
+impl PendingRecords {
+    /// Write the header binding the records to their run, and sync.
+    pub(crate) fn finish(mut self, binding: Binding) -> Result<WordBuildStats> {
+        let result = (|| -> Result<()> {
+            if binding.slots != self.slots {
+                return Err(Error::Corrupt("word dictionary slot binding".into()));
+            }
+            let mut h = [0u8; HEADER as usize];
+            h[..8].copy_from_slice(MAGIC);
+            h[8..12].copy_from_slice(&VERSION.to_le_bytes());
+            h[12..16].copy_from_slice(&(BLOCK as u32).to_le_bytes());
+            h[16..24].copy_from_slice(&binding.run.to_le_bytes());
+            h[24..32].copy_from_slice(&binding.end.to_le_bytes());
+            h[32..36].copy_from_slice(&binding.checksum.to_le_bytes());
+            // Flags 0: no gram lists.
+            h[40..48].copy_from_slice(&binding.sequence.to_le_bytes());
+            h[48..56].copy_from_slice(&binding.slots.to_le_bytes());
+            h[56..64].copy_from_slice(&self.stats.tokens.to_le_bytes());
+            h[72..80].copy_from_slice(&HEADER.to_le_bytes());
+            h[80..88].copy_from_slice(&self.off_offsets.to_le_bytes());
+            h[88..96].copy_from_slice(&self.data_end.to_le_bytes());
+            h[96..104].copy_from_slice(&self.data_end.to_le_bytes());
+            h[104..112].copy_from_slice(&self.data_end.to_le_bytes());
+            h[112..116].copy_from_slice(&self.table_crc.to_le_bytes());
+            let header_crc = crc(&h[..124]);
+            h[124..128].copy_from_slice(&header_crc.to_le_bytes());
+            self.file.seek(SeekFrom::Start(0))?;
+            self.file.write_all(&h)?;
+            self.file.sync_all()?;
+            #[cfg(test)]
+            if let Some(marker) = std::env::var_os("FDB_TEST_WORDS_MARKER") {
+                std::fs::write(marker, "written")?;
+                loop {
+                    std::thread::park();
+                }
+            }
             Ok(())
-        }
-        Err(e) => {
-            let _ = std::fs::remove_file(path);
-            Err(e)
+        })();
+        match result {
+            Ok(()) => Ok(self.stats),
+            Err(e) => {
+                drop(self.file);
+                let _ = std::fs::remove_file(&self.path);
+                Err(e)
+            }
         }
     }
 }

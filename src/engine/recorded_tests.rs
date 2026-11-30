@@ -145,6 +145,8 @@ fn recorded_run_rejects_unsorted_entries_and_leaves_no_index() {
 /// A source frame whose bytes on disk differ from the bytes written fails the
 /// commit before any run is published. A large commit writes no WAL frame:
 /// the failed commit is not committed, and its unpublished run is collected.
+/// The run's dictionary records were written meanwhile on their own thread;
+/// without the header that binds them to a run they never load.
 #[test]
 fn source_read_back_mismatch_fails_the_commit_and_leaves_nothing_committed() {
     let temp = Temp::new();
@@ -171,6 +173,15 @@ fn source_read_back_mismatch_fails_the_commit_and_leaves_nothing_committed() {
     assert!(matches!(error, Error::Corrupt(m) if m.contains("read back differs")));
     assert!(db.stats().is_err(), "the handle is poisoned");
     drop(db);
+    let unbound = || -> Vec<String> {
+        fs::read_dir(&temp.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(crate::segment::words::SUFFIX))
+            .filter(|name| fs::read(temp.0.join(name)).unwrap()[..8] == [0; 8])
+            .collect()
+    };
+    assert_eq!(unbound().len(), 1, "{:?}", unbound());
 
     let mut db = Database::open(&temp.0).unwrap();
     let stats = db.stats().unwrap();
@@ -198,4 +209,6 @@ fn source_read_back_mismatch_fails_the_commit_and_leaves_nothing_committed() {
         .filter(|name| name.ends_with(".fdb") && name.starts_with("run-"))
         .count();
     assert_eq!(sources, db.runs.len());
+    drop(db);
+    assert!(unbound().is_empty(), "{:?}", unbound());
 }
