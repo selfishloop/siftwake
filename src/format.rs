@@ -13,7 +13,7 @@ pub(crate) const MAX_FRAME: usize = 64 * 1024 * 1024;
 const HEADER: usize = 24;
 const FOOTER: &[u8; 8] = b"FDBDONE1";
 
-mod native_check;
+pub(crate) mod native_check;
 pub(crate) use native_check::check_native_prefix;
 pub(crate) use native_check::visit_native_prefix;
 
@@ -196,6 +196,8 @@ pub(crate) fn crc_combine(mut left: u32, right: u32, mut right_len: u64) -> u32 
 }
 
 pub(crate) fn prefix_crc(file: &mut File, end: u64) -> Result<u32> {
+    #[cfg(test)]
+    native_check::SOURCE_PASSES.with(|n| n.set(n.get() + 1));
     file.seek(SeekFrom::Start(0))?;
     let mut input = file.take(end);
     let mut buffer = [0; 65536];

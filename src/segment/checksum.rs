@@ -5,9 +5,17 @@ use std::{
     io::{Read, Seek, SeekFrom},
 };
 
+#[cfg(test)]
+thread_local! {
+    /// Full-file index CRC passes on this thread.
+    pub(crate) static INDEX_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[cold]
 #[inline(never)]
 pub(super) fn check(file: &mut File, end: u64, expected: u32) -> Result<()> {
+    #[cfg(test)]
+    INDEX_PASSES.with(|n| n.set(n.get() + 1));
     file.seek(SeekFrom::Start(0))?;
     let mut buffer = vec![0; end.min(1024 * 1024) as usize];
     let mut remaining = end;

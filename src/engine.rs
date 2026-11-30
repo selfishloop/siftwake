@@ -454,7 +454,14 @@ fn open_source_with(
     if source.kind == Kind::Run && file.metadata()?.len() != source.end {
         return Err(Error::Corrupt("immutable source length mismatch".into()));
     }
-    let checked_sequence = if source.kind == Kind::Run && !legacy_unknown {
+    // A run whose index was built from the entries just written: the writer
+    // read every frame back, compared it with the bytes written and took the
+    // source CRC from the file, and the entries were validated before they
+    // were written. Its source is not read and validated a second time.
+    let written = prebuilt.is_some() && source.kind == Kind::Run;
+    let checked_sequence = if written {
+        Some(source.sequence)
+    } else if source.kind == Kind::Run && !legacy_unknown {
         let mut magic = [0; 8];
         crate::segment::read_at(&file, 0, &mut magic)?;
         if &magic == format::MAGIC_V4 {

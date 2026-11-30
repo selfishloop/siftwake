@@ -85,3 +85,27 @@ değişmedi), 50k üstü.
   aşama dosyası yazılıp tekrar okunuyor.
 - Revizyon geri kazanımında yeni kaynağın geri okunması.
 - Alt dize ilk sayfa +%55 (A'dan beri).
+
+## Ek: büyük commit'in dökümü (C'nin kalanından önce)
+
+Geçici izleme yamasıyla (commit edilmedi, `single-write-20261129/phase-probe/`)
+`6970e8c` üstünde 50k bir kez, iki koşu. İzleme ek yük getiriyor (ön plan
+yazma 13,3–13,5 s, izlemesiz 9,7 s); oranlar yol gösterici, mutlak değerler değil.
+
+| 100 commit toplamı | süre | pay |
+| --- | --- | --- |
+| Aşama: kodlama + sıkıştırma | 0,69 s | %5 |
+| Aşama: bellek içi indeks | 0,60 s | %4 |
+| Aşama dosyasına yazma + kontrol | 0,76 s | %6 |
+| Çağıranın belge üretimi (corpus okuma) ve sürüm kontrolü | ~1,6 s | %12 |
+| Run kaynağına kopya (çerçeve başına fsync) | 0,83 s | %6 |
+| İndeks yazma (`finish_delta`; posting 0,23 s) | ~0,3 s | %2 |
+| **Yazılan indeksi yeniden açma** (`DiskIndex::open` + `open_source_built`) | **~1,8–2,6 s** | **%14–19** |
+| Kelime sözlüğü yazma (`write_commit_words`) | 1,70 s | %13 |
+| Manifest, yeni WAL, geri kazanım, merge yoklama | ~1,3 s | %10 |
+
+- Aşama dosyasını kaldırmak (C'nin kalanı) en çok ~0,76 s (%6) kazandırır;
+  karşılığında kaynak biçimi sırasız olur ve sırayı varsayan okuyucular
+  (`from_native`, Strict açılış kontrolü, repack eşleştirmesi) değişir.
+- En büyük kalem yazılan indeksin yeniden açılması (açık soru "yazılan indeksi
+  yeniden açmayı kaldırmak"), sonra kelime sözlüğü yazımı.

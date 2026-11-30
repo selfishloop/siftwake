@@ -2,6 +2,13 @@
 use super::*;
 use std::io::BufReader;
 
+#[cfg(test)]
+thread_local! {
+    /// Full source passes on this thread: validation, index rebuild, or a
+    /// source CRC (`prefix_crc`, which also counts index-file CRCs).
+    pub(crate) static SOURCE_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[cold]
 #[inline(never)]
 pub(crate) fn check_native_prefix(
@@ -22,6 +29,8 @@ pub(crate) fn visit_native_prefix(
     expected: u32,
     mut accept: impl FnMut(u64, u64, u8, &[u8]) -> Result<()>,
 ) -> Result<(u64, usize)> {
+    #[cfg(test)]
+    SOURCE_PASSES.with(|n| n.set(n.get() + 1));
     file.seek(SeekFrom::Start(0))?;
     if end < 8 || file.metadata()?.len() < end {
         return Err(Error::Corrupt("truncated checkpoint".into()));

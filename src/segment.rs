@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) mod block_check;
 mod checked_page;
-mod checksum;
+pub(crate) mod checksum;
 mod compact;
 mod covering;
 pub(crate) mod first;
@@ -1197,7 +1197,10 @@ impl Builder {
         self.writer.take();
         #[cfg(test)]
         compact::builder_stage("prepared");
-        let index = DiskIndex::open(&self.temporary, None)?;
+        // The footer CRC was just computed from the file; the open checks the
+        // footer and parses the directory without reading the file for its
+        // CRC a second time.
+        let index = DiskIndex::open_written(&self.temporary)?;
         if self.target.exists() {
             std::fs::remove_file(&self.target)?;
         }
@@ -1393,16 +1396,22 @@ impl DiskIndex {
         Self::open_with_mode(path, binding, true)
     }
     pub(crate) fn open_existing(path: &Path, binding: Option<(u64, u32)>) -> Result<Self> {
-        Self::open_checked(path, binding, true, true)
+        Self::open_checked(path, binding, true, true, true)
+    }
+    /// The index a builder just wrote, synced and checksummed from the file:
+    /// footer and directory are checked; the full-file CRC is not read again.
+    pub(crate) fn open_written(path: &Path) -> Result<Self> {
+        Self::open_checked(path, None, false, true, false)
     }
     fn open_with_mode(path: &Path, binding: Option<(u64, u32)>, streamed: bool) -> Result<Self> {
-        Self::open_checked(path, binding, false, streamed)
+        Self::open_checked(path, binding, false, streamed, true)
     }
     fn open_checked(
         path: &Path,
         binding: Option<(u64, u32)>,
         cache_only: bool,
         streamed: bool,
+        full_crc: bool,
     ) -> Result<Self> {
         let mut file = File::open(path)?;
         let metadata = file.metadata()?;
@@ -1452,7 +1461,9 @@ impl DiskIndex {
         }
         let expected = u32::from_le_bytes(footer[24..28].try_into().unwrap());
         let source_references = compact_directory && compact::flags(&file, offset)?;
-        checksum::check(&mut file, size - FOOTER_SIZE, expected)?;
+        if full_crc {
+            checksum::check(&mut file, size - FOOTER_SIZE, expected)?;
+        }
         let verification: Option<block_check::Checks> = None;
         if streamed {
             let prepare = if cache_only {

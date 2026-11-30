@@ -433,6 +433,46 @@ fn process_kill_before_publication_leaves_the_commit_out() {
     assert_eq!(run_sources(&temp.0), db.runs.len());
 }
 
+fn passes() -> (usize, usize) {
+    (
+        crate::format::native_check::SOURCE_PASSES.with(|n| n.get()),
+        crate::segment::checksum::INDEX_PASSES.with(|n| n.get()),
+    )
+}
+
+/// A large commit opens its new run from the index it built. Its four file
+/// passes are the writer's own CRCs of the files it wrote; opening the run
+/// adds none. Before, it read the source twice (its CRC, then a replay of
+/// every entry for its sequence) and the index file once for its CRC.
+/// A Strict open of the closed database reads and checks both.
+#[test]
+fn a_written_run_is_opened_without_reading_it_back() {
+    let temp = Temp::new();
+    let mut db = Database::open(&temp.0).unwrap();
+    db.commit((0..10).map(put).collect::<Vec<_>>()).unwrap();
+    let before = passes();
+    let runs = db.runs.len();
+    db.commit((10..20).map(put).collect::<Vec<_>>()).unwrap();
+    assert_eq!(db.runs.len(), runs + 1);
+    assert_eq!(passes(), (before.0 + 4, before.1));
+    check(&mut db, 20);
+    drop(db);
+    let mut db = Database::open_with_options(
+        &temp.0,
+        crate::Options {
+            check: crate::Check::Strict,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
+    let after = passes();
+    assert!(
+        after.0 > before.0 && after.1 > before.1,
+        "{before:?} {after:?}"
+    );
+    check(&mut db, 20);
+}
+
 #[test]
 fn merge_copies_stored_payloads_byte_for_byte() {
     let temp = Temp::new();
