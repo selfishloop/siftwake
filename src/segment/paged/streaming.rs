@@ -272,10 +272,12 @@ impl Writer {
         Ok(())
     }
     fn finish(self) -> Result<()> {
-        self.finish_with(None)
+        self.finish_with(None).map(drop)
     }
-    /// Finish; a given binding replaces the one written by new.
-    fn finish_with(mut self, binding: Option<(u64, u32, u64)>) -> Result<()> {
+    /// Finish; a given binding replaces the one written by new. Returns the
+    /// synced file, still open (it stays valid across the rename), and the
+    /// root fences.
+    fn finish_with(mut self, binding: Option<(u64, u32, u64)>) -> Result<(File, Vec<Fence>)> {
         self.flush_leaf()?;
         self.flush_directory()?;
         let file = self.file.as_mut().unwrap();
@@ -304,14 +306,14 @@ impl Writer {
         footer.extend_from_slice(&crc(&footer).to_le_bytes());
         file.write_all(&footer)?;
         file.sync_all()?;
-        self.file.take();
+        let file = self.file.take().unwrap();
         match std::fs::remove_file(&self.target) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(e.into()),
         }
         std::fs::rename(&self.temporary, &self.target)?;
-        Ok(())
+        Ok((file, std::mem::take(&mut self.roots)))
     }
 }
 
@@ -372,18 +374,53 @@ pub(in crate::segment) fn open_sealed(
 
 /// MET04 pages written by the index builder from the records it already
 /// streams, so the first open validates them instead of re-deriving them.
-/// The binding is only known once the index footer exists.
-pub(in crate::segment) struct BuilderPages(Writer);
+/// The binding is only known once the index footer exists. It also keeps the
+/// deleted bitmap and last key, so the finished pages open without being
+/// compared with the directory again.
+pub(in crate::segment) struct BuilderPages {
+    writer: Writer,
+    deleted: Vec<u64>,
+    last: Option<Key>,
+}
 impl BuilderPages {
     pub(in crate::segment) fn new(index_target: &Path) -> Result<Self> {
-        Writer::new(index_target.with_extension("records04.idx"), (0, 0, 0)).map(Self)
+        Ok(Self {
+            writer: Writer::new(index_target.with_extension("records04.idx"), (0, 0, 0))?,
+            deleted: Vec::new(),
+            last: None,
+        })
     }
     pub(in crate::segment) fn push(&mut self, record: &Record) -> Result<()> {
-        self.0.push(record)
+        let slot = self.writer.count as usize;
+        self.writer.push(record)?;
+        if slot.is_multiple_of(64) {
+            self.deleted.push(0);
+        }
+        if record.deleted {
+            self.deleted[slot / 64] |= 1 << (slot % 64);
+        }
+        match &mut self.last {
+            Some(last) => last.clone_from(&record.key),
+            None => self.last = Some(record.key.clone()),
+        }
+        Ok(())
     }
-    /// (index size, footer CRC, sequence) of the finished index.
-    pub(in crate::segment) fn finish(self, binding: (u64, u32, u64)) -> Result<()> {
-        self.0.finish_with(Some(binding))
+    /// (index size, footer CRC, sequence) of the finished index. The pages
+    /// are synced and renamed into place; the result reads them through the
+    /// writer's own handle (a fresh open of a just-written file is slow on
+    /// Windows).
+    pub(in crate::segment) fn finish(self, binding: (u64, u32, u64)) -> Result<PagedRecords> {
+        let count = self.writer.count as usize;
+        let (file, roots) = self.writer.finish_with(Some(binding))?;
+        Ok(PagedRecords {
+            bytes: file.metadata()?.len(),
+            file,
+            roots,
+            count,
+            owner: OWNER.fetch_add(1, Ordering::Relaxed),
+            deleted: self.deleted,
+            last: self.last,
+        })
     }
 }
 

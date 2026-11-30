@@ -1,0 +1,6 @@
+noreopen = ab-noreopen.exe (c48ebd8 engine: written run opened without reading source or index back)
+7e672507c56f022efb07898957ae9e50b7a8c993b0b92a9b1790f58d581301d8
+memopen = ab-memopen.exe (working tree: written index opened from the builder state, no directory parse)
+ea5c299fc3497a31f8c1e67fb15d3032b112ef5a6fd55639d5b1caa77c1ea030
+memopen2 = ab-memopen2.exe (working tree: builder state and the writers' own file handles, no fresh open)
+087ab3a2ca1056a3954cc4e570e15f8549497c3cde96e5b4ec8e0a2e1d421853

@@ -379,9 +379,8 @@ fn open_source_policy(
 ) -> Result<Run> {
     open_source_with(dir, source, legacy_unknown, repair, None)
 }
-/// Open a run whose index this thread has just built. The builder already
-/// re-read and validated the index from disk; the source is verified exactly
-/// as on a normal open (CRC, replay or native check, identity, bind).
+/// Open a run whose source and index this thread has just written: neither
+/// is read back (see `open_source_with` and `DiskIndex::from_written`).
 fn open_source_built(dir: &Path, source: Source, index: DiskIndex) -> Result<Run> {
     open_source_with(dir, source, true, true, Some(index))
 }

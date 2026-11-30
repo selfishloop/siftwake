@@ -440,10 +440,11 @@ fn passes() -> (usize, usize) {
     )
 }
 
-/// A large commit opens its new run from the index it built. Its four file
-/// passes are the writer's own CRCs of the files it wrote; opening the run
-/// adds none. Before, it read the source twice (its CRC, then a replay of
-/// every entry for its sequence) and the index file once for its CRC.
+/// A large commit opens its new run from the index it built. Its three file
+/// passes are the writers' own CRCs of the files they wrote (source, index,
+/// record pages); opening the run adds none. Before, it read the source
+/// twice (its CRC, then a replay of every entry for its sequence), the index
+/// file once for its CRC and the record pages once for theirs.
 /// A Strict open of the closed database reads and checks both.
 #[test]
 fn a_written_run_is_opened_without_reading_it_back() {
@@ -454,7 +455,7 @@ fn a_written_run_is_opened_without_reading_it_back() {
     let runs = db.runs.len();
     db.commit((10..20).map(put).collect::<Vec<_>>()).unwrap();
     assert_eq!(db.runs.len(), runs + 1);
-    assert_eq!(passes(), (before.0 + 4, before.1));
+    assert_eq!(passes(), (before.0 + 3, before.1));
     check(&mut db, 20);
     drop(db);
     let mut db = Database::open_with_options(
@@ -471,6 +472,43 @@ fn a_written_run_is_opened_without_reading_it_back() {
         "{before:?} {after:?}"
     );
     check(&mut db, 20);
+}
+
+/// The index a commit builds from what it wrote has the same state as an
+/// open that parses the written directory and compares the record pages:
+/// several record leaves and roots, tombstones, many term pages.
+#[test]
+fn a_written_index_matches_the_one_parsed_from_its_files() {
+    let temp = Temp::new();
+    let mut db = Database::open(&temp.0).unwrap();
+    let small = |n: usize| Mutation::Put {
+        document: crate::Document {
+            key: Key::new("shared", "small", &format!("{n:05}")),
+            title: format!("t{n}"),
+            text: format!("kelime{n} ortak ışık{} deniz", n % 37),
+            fields: [("n".to_string(), serde_json::json!(n % 11))].into(),
+            links: Vec::new(),
+        },
+        guard: Guard::Any,
+    };
+    db.commit((0..2200).map(small).collect::<Vec<_>>()).unwrap();
+    let mut batch: Vec<_> = (2200..2300).map(small).collect();
+    batch.extend((0..2200).step_by(3).map(|n| Mutation::Delete {
+        key: Key::new("shared", "small", &format!("{n:05}")),
+        guard: Guard::Any,
+    }));
+    db.commit(batch).unwrap();
+    let checked = db
+        .runs
+        .iter()
+        .filter(|run| run.index.len() > 64)
+        .map(|run| {
+            let reopened =
+                crate::segment::DiskIndex::open(&run.source.path(&temp.0, "idx"), None).unwrap();
+            assert_eq!(run.index.opened_state(), reopened.opened_state());
+        })
+        .count();
+    assert_eq!(checked, 2);
 }
 
 #[test]

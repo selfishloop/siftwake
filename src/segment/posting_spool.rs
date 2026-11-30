@@ -53,14 +53,26 @@ impl Postings {
     pub fn count(&self) -> usize {
         self.count
     }
-    pub fn write_binary(&mut self, output: &mut impl Write, packed: bool) -> Result<()> {
+    /// Write SEG05/06 entries; `each` sees every entry with its encoded bytes
+    /// before they are written.
+    pub fn write_binary(
+        &mut self,
+        output: &mut impl Write,
+        packed: bool,
+        mut each: impl FnMut(&Term, &Posting, &[u8]) -> Result<()>,
+    ) -> Result<()> {
+        let mut encoded = Vec::new();
         self.drain(|_, bytes| {
             let (term, mut posting): (Term, Posting) = serde_json::from_slice(json(bytes)?)?;
             posting.len = u32::from_le_bytes(bytes[bytes.len() - 4..].try_into().unwrap());
             if !packed && posting.len != posting.count.wrapping_mul(4) {
                 return Err(Error::Corrupt("posting spool length".into()));
             }
-            super::compact::write_posting(output, &term, posting, packed)
+            encoded.clear();
+            super::compact::write_posting(&mut encoded, &term, posting, packed)?;
+            each(&term, &posting, &encoded)?;
+            output.write_all(&encoded)?;
+            Ok(())
         })
     }
     fn drain(&mut self, mut accept: impl FnMut(usize, &[u8]) -> Result<()>) -> Result<()> {

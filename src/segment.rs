@@ -1133,6 +1133,7 @@ impl Builder {
         // open derives them as before.
         let mut pages = paged::BuilderPages::new(&self.target).ok();
         let mut pages_failed = false;
+        let mut live = 0usize;
         let mut feed = |record: &Record| -> Result<()> {
             if let Some(p) = pages.as_mut()
                 && !pages_failed
@@ -1140,8 +1141,12 @@ impl Builder {
             {
                 pages_failed = true;
             }
+            live += usize::from(!record.deleted);
             Ok(())
         };
+        // SEG05/06: the term pages are collected as they are written, so
+        // the new index opens without parsing its directory again.
+        let mut written = self.source_references.then(term_pages::Written::default);
         let encoded: Result<()> = (|| {
             if self.source_references {
                 compact::write_directory_header(
@@ -1151,7 +1156,14 @@ impl Builder {
                     postings.count(),
                 )?;
                 self.records.write_binary_with(&mut sink, Some(&mut feed))?;
-                postings.write_binary(&mut sink, self.packed)?;
+                let mut position = directory_offset + sink.written as u64;
+                postings.write_binary(&mut sink, self.packed, |term, posting, bytes| {
+                    if let Some(written) = written.as_mut() {
+                        written.push(term, position, bytes, posting.count)?;
+                    }
+                    position += bytes.len() as u64;
+                    Ok(())
+                })?;
                 return Ok(());
             }
             sink.write_all(b"{\"records\":")?;
@@ -1187,20 +1199,34 @@ impl Builder {
         footer.extend_from_slice(&crc(&footer).to_le_bytes());
         writer.write_all(&footer)?;
         writer.flush()?;
-        if let Some(p) = pages.take().filter(|_| !pages_failed) {
-            // Same binding the first open checks: size, full footer CRC, sequence.
-            let _ = p.finish((end + FOOTER_SIZE, crc(&footer), self.sequence));
-        }
+        // Same binding the first open checks: size, full footer CRC, sequence.
+        let records = pages.take().filter(|_| !pages_failed).and_then(|p| {
+            p.finish((end + FOOTER_SIZE, crc(&footer), self.sequence))
+                .ok()
+        });
         {
             writer.get_ref().sync_all()?;
         }
-        self.writer.take();
+        let file = self
+            .writer
+            .take()
+            .unwrap()
+            .into_inner()
+            .map_err(|e| Error::Io(e.into_error()))?;
         #[cfg(test)]
         compact::builder_stage("prepared");
-        // The footer CRC was just computed from the file; the open checks the
-        // footer and parses the directory without reading the file for its
-        // CRC a second time.
-        let index = DiskIndex::open_written(&self.temporary)?;
+        let index = match (records, written) {
+            // Everything a directory parse would derive was kept while
+            // writing; nothing is read back, and the writer's handle is
+            // kept (a fresh open of a just-written file is slow on Windows).
+            (Some(records), Some(written)) => {
+                DiskIndex::from_written(file, records, written, live, self.sequence, self.packed)?
+            }
+            // The footer CRC was just computed from the file; the open
+            // checks the footer and parses the directory without reading
+            // the file for its CRC a second time.
+            _ => DiskIndex::open_written(&self.temporary)?,
+        };
         if self.target.exists() {
             std::fs::remove_file(&self.target)?;
         }
@@ -1402,6 +1428,71 @@ impl DiskIndex {
     /// footer and directory are checked; the full-file CRC is not read again.
     pub(crate) fn open_written(path: &Path) -> Result<Self> {
         Self::open_checked(path, None, false, true, false)
+    }
+    /// Everything an open derives, for comparing two opens of one index.
+    #[cfg(test)]
+    pub(crate) fn opened_state(&self) -> String {
+        let (fences, collections, bloom) = self.term_pages.as_ref().unwrap().seal_parts();
+        let fences: Vec<_> = fences.iter().map(|f| f.seal_parts()).collect();
+        let paged = self.paged.as_ref().unwrap();
+        let (deleted, last) = paged.seal_parts();
+        format!(
+            "{:?}",
+            (
+                (self.len(), self.sequence, self.bytes, paged.bytes),
+                (
+                    self.compact_directory,
+                    self.packed,
+                    self.source_references,
+                    self.binary_payload,
+                ),
+                (self.posting_entries, self.live_records, &self.postings),
+                (fences, collections, bloom.words()),
+                (deleted, last),
+            )
+        )
+    }
+    /// A SEG05/06 index from the state its builder kept while writing it:
+    /// record pages, term page fences with CRCs of the bytes written, and the
+    /// live count. Term pages and record pages are still checked against
+    /// those CRCs when a query reads them.
+    fn from_written(
+        file: File,
+        paged: paged::PagedRecords,
+        written: term_pages::Written,
+        live: usize,
+        sequence: u64,
+        packed: bool,
+    ) -> Result<Self> {
+        let metadata = file.metadata()?;
+        let bytes = metadata
+            .len()
+            .checked_add(paged.bytes)
+            .ok_or_else(|| Error::Corrupt("index byte count overflow".into()))?;
+        let (term_pages, entries) = written.finish(&file)?;
+        Ok(Self {
+            words: None,
+            order: None,
+            sorted: Default::default(),
+            compact_directory: true,
+            packed,
+            source_references: true,
+            payload_source: None,
+            covering: covering::Covering::new(&metadata),
+            file,
+            verification: None,
+            binary_payload: true,
+            paged: Some(paged),
+            records: Vec::new(),
+            groups: Vec::new(),
+            ids: String::new(),
+            term_pages: Some(term_pages),
+            postings: Default::default(),
+            sequence,
+            bytes,
+            posting_entries: entries,
+            live_records: live,
+        })
     }
     fn open_with_mode(path: &Path, binding: Option<(u64, u32)>, streamed: bool) -> Result<Self> {
         Self::open_checked(path, binding, false, streamed, true)

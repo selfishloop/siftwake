@@ -88,6 +88,50 @@ pub(super) fn push_fence(
     }
     Ok(())
 }
+/// Term pages of a SEG05/06 directory as a builder writes it: the same
+/// fences, collections and bloom a directory parse derives, with each page's
+/// CRC taken from the bytes written instead of read back from the file.
+#[derive(Default)]
+pub(super) struct Written {
+    fences: Vec<Fence>,
+    states: Vec<u32>,
+    collections: Vec<(String, String)>,
+    bloom: Bloom,
+    entries: u64,
+}
+impl Written {
+    /// One directory entry written at `start`.
+    pub fn push(&mut self, term: &Term, start: u64, bytes: &[u8], count: u32) -> Result<()> {
+        let pages = self.fences.len();
+        push_fence(
+            &mut self.fences,
+            term,
+            start,
+            start + bytes.len() as u64,
+            count,
+        )?;
+        if self.fences.len() != pages {
+            self.states.push(!0);
+        }
+        let state = self.states.last_mut().unwrap();
+        *state = crate::format::crc_extend(*state, bytes);
+        self.entries += u64::from(count);
+        if let Term::Collection(scope, collection) = term {
+            self.collections.push((scope.clone(), collection.clone()));
+        }
+        self.bloom.add(term);
+        Ok(())
+    }
+    /// Pages over `file` and the number of posting entries.
+    pub fn finish(mut self, file: &File) -> Result<(Pages, u64)> {
+        for (fence, state) in self.fences.iter_mut().zip(&self.states) {
+            fence.checksum = !state;
+        }
+        self.fences.shrink_to_fit();
+        let pages = Pages::from_seal(file, self.fences, self.collections, self.bloom)?;
+        Ok((pages, self.entries))
+    }
+}
 struct Entry {
     owner: u64,
     page: usize,
