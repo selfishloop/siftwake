@@ -1,0 +1,8 @@
+wthread = ab-wthread.exe (6415535 engine: commit word records on their own thread)
+4c63e855527dc4f9f3ee5e8a2e6ae869e5eae2111f57567c14c322879cf8ce24
+stagebuf = ab-stagebuf.exe (working tree: staged entries written in 256 KiB batches)
+cac0f6916903585491150805c687fbb8d8d4b3bf65569eb3c6fab8950d755736
+paired base = pp-base.exe (6415535 + phase print)
+dd3c3e5e7ff79d72f0289be598770c5b91a8bad3a18140e92360e69305dfc819
+paired new = pp-new.exe (working tree, 128 KiB buffer, + phase print)
+5a453c3e5162872fbf89daede88ddd5c165763a6651e3fd88b11e13e4fa10163

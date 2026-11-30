@@ -14,6 +14,9 @@ const LARGE_ENTRY: usize = 256 * 1024;
 /// 64 MiB frame holds at most two 32 MiB documents (2 x 6.7 MiB measured).
 const INDEX_CEILING: usize = 24 * 1024 * 1024;
 const HEADER: usize = 24;
+/// Staged entry bytes collected before one write to the stage file; the
+/// buffer never grows past it. Larger entries are written on their own.
+const STAGE_WRITE: usize = 128 * 1024;
 static TEMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 struct Stage {
@@ -27,6 +30,9 @@ struct Stage {
     large_index_bytes: usize,
     filters: BTreeMap<Key, Arc<super::light::LightFilter>>,
     build_filters: bool,
+    /// The last entries, not written to the file yet: they end at
+    /// `HEADER + length`. Written before the file is read.
+    pending: Vec<u8>,
 }
 impl Stage {
     fn new(dir: &Path) -> Result<Self> {
@@ -51,7 +57,21 @@ impl Stage {
             large_index_bytes: 0,
             filters: BTreeMap::new(),
             build_filters: false,
+            pending: Vec::new(),
         })
+    }
+    fn write_pending(&mut self) -> Result<()> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let start = (HEADER + self.length - self.pending.len()) as u64;
+        // Windows seek_read on a cloned staging handle may move its shared
+        // cursor. Earlier-entry indexing must never change the append offset.
+        let file = self.file.as_mut().unwrap();
+        file.seek(SeekFrom::Start(start))?;
+        file.write_all(&self.pending)?;
+        self.pending.clear();
+        Ok(())
     }
     fn push(&mut self, change: Change) -> Result<()> {
         let key = match &change {
@@ -96,6 +116,7 @@ impl Stage {
         // Small transactions need no inverted index until explicit flush.
         // When the small allowance is exceeded, build its earlier entries once.
         if self.rows.len() == deferred {
+            self.write_pending()?;
             let mut index = std::mem::take(&mut self.index);
             let mut large = 0;
             for previous in self.changes()? {
@@ -134,10 +155,19 @@ impl Stage {
             )));
         }
         let start = (HEADER + self.length) as u64;
-        // Windows seek_read on a cloned staging handle may move its shared
-        // cursor. Earlier-entry indexing must never change the append offset.
-        self.file.as_mut().unwrap().seek(SeekFrom::Start(start))?;
-        self.file.as_mut().unwrap().write_all(&bytes)?;
+        if self.pending.len() + bytes.len() > STAGE_WRITE {
+            self.write_pending()?;
+        }
+        if bytes.len() >= STAGE_WRITE {
+            let file = self.file.as_mut().unwrap();
+            file.seek(SeekFrom::Start(start))?;
+            file.write_all(&bytes)?;
+        } else {
+            if self.pending.capacity() == 0 {
+                self.pending.reserve_exact(STAGE_WRITE);
+            }
+            self.pending.extend_from_slice(&bytes);
+        }
         self.rows.insert(
             key.clone(),
             (
@@ -153,6 +183,7 @@ impl Stage {
         Ok(())
     }
     fn finish(&mut self, sequence: u64) -> Result<()> {
+        self.write_pending()?;
         let file = self.file.as_mut().unwrap();
         file.seek(SeekFrom::Start(HEADER as u64))?;
         file.write_all(&[0])?;
@@ -197,6 +228,7 @@ impl Stage {
         Ok(())
     }
     fn changes(&self) -> Result<impl Iterator<Item = Result<Change>> + '_> {
+        debug_assert!(self.pending.is_empty(), "staged entries written");
         let file = self.file.as_ref().unwrap().try_clone()?;
         Ok(self
             .rows
@@ -254,6 +286,7 @@ impl Stage {
     /// CRC and bounds are checked; a put is opened (not decoded) to check its
     /// key and read its version.
     fn copied(&self) -> Result<impl Iterator<Item = Result<Staged>> + '_> {
+        debug_assert!(self.pending.is_empty(), "staged entries written");
         let file = self.file.as_ref().unwrap().try_clone()?;
         let mut inflated = Vec::new();
         Ok(self
@@ -764,6 +797,79 @@ mod tests {
             stage.copied().unwrap().next().unwrap(),
             Err(Error::Corrupt(m)) if m.contains("identity")
         ));
+        drop(stage);
+        std::fs::remove_dir(path).unwrap();
+    }
+    /// Entries are collected and written in batches: the file is the
+    /// entries back to back, and the earlier entries indexed when the small
+    /// allowance is passed are read from it, large entries in between.
+    #[test]
+    fn batched_stage_writes_match_the_entries_written_one_by_one() {
+        let path = std::env::temp_dir().join(format!(
+            "fdb-stage-{}-{}",
+            std::process::id(),
+            TEMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&path).unwrap();
+        let change = |n: usize| {
+            if n % 17 == 5 {
+                return Change::Delete {
+                    key: Key::new("shared", "texts", &format!("k{n:04}")),
+                };
+            }
+            // Two entries above the batch, not compressible to below it.
+            let text = if n == 20 || n == 90 {
+                (0..STAGE_WRITE / 4)
+                    .map(|i| format!("{:x}", (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)))
+                    .collect::<String>()
+            } else {
+                format!("kitap {n} ").repeat(300 + n * 7)
+            };
+            Change::Put {
+                stored: StoredDocument {
+                    version: 3,
+                    document: crate::Document {
+                        key: Key::new("shared", "texts", &format!("k{n:04}")),
+                        title: format!("Başlık {n}"),
+                        text,
+                        fields: Default::default(),
+                        links: Vec::new(),
+                    },
+                },
+            }
+        };
+        let mut stage = Stage::new(&path).unwrap();
+        let mut expected = vec![0u8; HEADER + 5];
+        for n in 0..120 {
+            let entry = crate::binary_batch::entry(&change(n)).unwrap();
+            if n == 20 {
+                assert!(entry.len() >= STAGE_WRITE);
+            }
+            expected.extend_from_slice(&entry);
+            stage.push(change(n)).unwrap();
+        }
+        assert!(expected.len() > 4 * STAGE_WRITE);
+        // Every Put past the small allowance is in the index, the earlier ones read back.
+        let puts = (0..120).filter(|n| n % 17 != 5).count();
+        let records = stage
+            .rows
+            .keys()
+            .enumerate()
+            .map(|(id, key)| (key.clone(), id as u32))
+            .collect();
+        let ids = stage.index.checkpoint_ids(&records).unwrap();
+        assert_eq!(ids.map().len(), puts);
+        stage.finish(3).unwrap();
+        let bytes = std::fs::read(&stage.path).unwrap();
+        assert_eq!(&bytes[HEADER + 5..bytes.len() - 8], &expected[HEADER + 5..]);
+        for (n, got) in stage.changes().unwrap().enumerate() {
+            let want = change(n);
+            let got = got.unwrap();
+            assert_eq!(
+                crate::binary_batch::entry(&got).unwrap(),
+                crate::binary_batch::entry(&want).unwrap()
+            );
+        }
         drop(stage);
         std::fs::remove_dir(path).unwrap();
     }
