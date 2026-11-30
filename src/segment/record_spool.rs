@@ -1,13 +1,13 @@
 //! Checked temporary builder metadata; drains to JSON or a SEG05 directory.
+use super::spool_buffer::Spool;
 use super::*;
-use std::io::{BufReader, Read};
+use std::io::Read;
 const LIMIT: usize = 256 * 1024;
 /// Optional extra consumer of every drained record, in directory order.
 pub(super) type RecordSink<'a> = Option<&'a mut dyn FnMut(&Record) -> Result<()>>;
 
 pub(super) struct Records {
-    path: PathBuf,
-    writer: Option<BufWriter<File>>,
+    spool: Spool,
     pub count: usize,
     pub last: Option<Key>,
 }
@@ -17,14 +17,8 @@ impl Records {
             "{}-records",
             stem.extension().unwrap().to_string_lossy()
         ));
-        let file = OpenOptions::new()
-            .create_new(true)
-            .read(true)
-            .write(true)
-            .open(&path)?;
         Ok(Self {
-            path,
-            writer: Some(BufWriter::with_capacity(8 * 1024, file)),
+            spool: Spool::new(path),
             count: 0,
             last: None,
         })
@@ -34,10 +28,9 @@ impl Records {
         if bytes.len() > LIMIT {
             return Err(Error::Invalid("builder record metadata limit".into()));
         }
-        let writer = self.writer.as_mut().unwrap();
-        writer.write_all(&(bytes.len() as u32).to_le_bytes())?;
-        writer.write_all(&crc(&bytes).to_le_bytes())?;
-        writer.write_all(&bytes)?;
+        self.spool.write_all(&(bytes.len() as u32).to_le_bytes())?;
+        self.spool.write_all(&crc(&bytes).to_le_bytes())?;
+        self.spool.write_all(&bytes)?;
         self.count += 1;
         self.last = Some(record.key);
         Ok(())
@@ -81,11 +74,7 @@ impl Records {
         })
     }
     fn drain(&mut self, mut accept: impl FnMut(usize, &[u8]) -> Result<()>) -> Result<()> {
-        let mut writer = self.writer.take().unwrap();
-        writer.flush()?;
-        let mut file = writer.into_inner().map_err(|e| Error::Io(e.into_error()))?;
-        file.seek(SeekFrom::Start(0))?;
-        let mut input = BufReader::with_capacity(8 * 1024, file);
+        let mut input = self.spool.reader()?;
         let mut scratch = Vec::new();
         for n in 0..self.count {
             let mut header = [0; 8];
@@ -109,12 +98,6 @@ impl Records {
             return Err(Error::Corrupt("builder spool trailing bytes".into()));
         }
         Ok(())
-    }
-}
-impl Drop for Records {
-    fn drop(&mut self) {
-        self.writer.take();
-        let _ = std::fs::remove_file(&self.path);
     }
 }
 
@@ -141,12 +124,14 @@ mod tests {
     #[test]
     fn streamed_directory_is_byte_compatible_and_spool_is_removed() {
         let mut spool = Records::new(&stem()).unwrap();
-        let path = spool.path.clone();
-        let reference: Vec<_> = (0..200).map(record).collect();
-        for item in (0..200).map(record) {
+        let reference: Vec<_> = (0..2000).map(record).collect();
+        for item in (0..2000).map(record) {
             spool.push(item).unwrap();
         }
-        assert_eq!(spool.count, 200);
+        // Past the memory limit: the spool is in its file.
+        let path = spool.spool.path().to_path_buf();
+        assert!(path.exists());
+        assert_eq!(spool.count, 2000);
         let mut bytes = Vec::new();
         spool.write_json(&mut bytes).unwrap();
         assert_eq!(bytes, serde_json::to_vec(&reference).unwrap());
@@ -161,24 +146,36 @@ mod tests {
     fn every_torn_spool_and_payload_corruption_fails_without_source_mutation() {
         let mut first = Records::new(&stem()).unwrap();
         first.push(record(0)).unwrap();
-        first.writer.as_mut().unwrap().flush().unwrap();
-        let original = std::fs::read(&first.path).unwrap();
+        let original = std::fs::read(first.spool.file_path()).unwrap();
         drop(first);
         for cut in 0..original.len() {
             let mut spool = Records::new(&stem()).unwrap();
             spool.push(record(0)).unwrap();
-            spool.writer.as_mut().unwrap().flush().unwrap();
-            let file = OpenOptions::new().write(true).open(&spool.path).unwrap();
+            let file = OpenOptions::new()
+                .write(true)
+                .open(spool.spool.file_path())
+                .unwrap();
             file.set_len(cut as u64).unwrap();
             drop(file);
             assert!(spool.write_json(&mut Vec::new()).is_err(), "cut {cut}");
+            // The same cut while the bytes are still in memory.
+            let mut spool = Records::new(&stem()).unwrap();
+            spool.push(record(0)).unwrap();
+            spool.spool.memory().unwrap().truncate(cut);
+            assert!(
+                spool.write_json(&mut Vec::new()).is_err(),
+                "memory cut {cut}"
+            );
         }
         let mut spool = Records::new(&stem()).unwrap();
         spool.push(record(0)).unwrap();
-        spool.writer.as_mut().unwrap().flush().unwrap();
         let mut corrupt = original;
         corrupt[12] ^= 1;
-        std::fs::write(&spool.path, &corrupt).unwrap();
+        std::fs::write(spool.spool.file_path(), &corrupt).unwrap();
+        assert!(spool.write_json(&mut Vec::new()).is_err());
+        let mut spool = Records::new(&stem()).unwrap();
+        spool.push(record(0)).unwrap();
+        spool.spool.memory().unwrap()[12] ^= 1;
         assert!(spool.write_json(&mut Vec::new()).is_err());
     }
 }

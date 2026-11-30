@@ -728,6 +728,7 @@ mod paged;
 pub(crate) use paged::KeyCursor;
 mod record_spool;
 mod reuse;
+mod spool_buffer;
 mod streaming;
 #[cfg(test)]
 mod window_tests;

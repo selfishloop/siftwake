@@ -1,9 +1,9 @@
 //! Checked temporary dictionary entries; drains to JSON or SEG05.
+use super::spool_buffer::Spool;
 use super::*;
-use std::io::{BufReader, Read};
+use std::io::Read;
 pub(super) struct Postings {
-    path: PathBuf,
-    writer: Option<BufWriter<File>>,
+    spool: Spool,
     count: usize,
 }
 impl Postings {
@@ -12,14 +12,8 @@ impl Postings {
             "{}-postings",
             stem.extension().unwrap().to_string_lossy()
         ));
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(&path)?;
         Ok(Self {
-            path,
-            writer: Some(BufWriter::with_capacity(8 * 1024, file)),
+            spool: Spool::new(path),
             count: 0,
         })
     }
@@ -31,10 +25,9 @@ impl Postings {
         if bytes.len() > MAX_DIRECTORY as usize {
             return Err(Error::Invalid("posting directory entry limit".into()));
         }
-        let writer = self.writer.as_mut().unwrap();
-        writer.write_all(&(bytes.len() as u32).to_le_bytes())?;
-        writer.write_all(&crc(&bytes).to_le_bytes())?;
-        writer.write_all(&bytes)?;
+        self.spool.write_all(&(bytes.len() as u32).to_le_bytes())?;
+        self.spool.write_all(&crc(&bytes).to_le_bytes())?;
+        self.spool.write_all(&bytes)?;
         self.count += 1;
         Ok(())
     }
@@ -76,11 +69,7 @@ impl Postings {
         })
     }
     fn drain(&mut self, mut accept: impl FnMut(usize, &[u8]) -> Result<()>) -> Result<()> {
-        let mut writer = self.writer.take().unwrap();
-        writer.flush()?;
-        let mut file = writer.into_inner().map_err(|e| Error::Io(e.into_error()))?;
-        file.seek(SeekFrom::Start(0))?;
-        let mut reader = BufReader::with_capacity(8 * 1024, file);
+        let mut reader = self.spool.reader()?;
         let mut bytes = Vec::new();
         for n in 0..self.count {
             let mut header = [0; 8];
@@ -110,12 +99,6 @@ fn json(bytes: &[u8]) -> Result<&[u8]> {
         .map(|n| &bytes[..n])
         .ok_or_else(|| Error::Corrupt("posting spool entry".into()))
 }
-impl Drop for Postings {
-    fn drop(&mut self) {
-        self.writer.take();
-        let _ = std::fs::remove_file(&self.path);
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -139,10 +122,9 @@ mod tests {
             )
         };
         let mut spool = Postings::new(&stem).unwrap();
-        let path = spool.path.clone();
         let (t, p) = value();
         spool.push(t, p).unwrap();
-        spool.writer.as_mut().unwrap().flush().unwrap();
+        let path = spool.spool.file_path();
         let original = std::fs::read(&path).unwrap();
         let mut json = Vec::new();
         spool.write_json(&mut json).unwrap();
@@ -153,22 +135,31 @@ mod tests {
             let mut spool = Postings::new(&stem).unwrap();
             let (t, p) = value();
             spool.push(t, p).unwrap();
-            spool.writer.as_mut().unwrap().flush().unwrap();
             OpenOptions::new()
                 .write(true)
-                .open(&spool.path)
+                .open(spool.spool.file_path())
                 .unwrap()
                 .set_len(cut as u64)
                 .unwrap();
+            assert!(spool.write_json(&mut Vec::new()).is_err());
+            // The same cut while the bytes are still in memory.
+            let mut spool = Postings::new(&stem).unwrap();
+            let (t, p) = value();
+            spool.push(t, p).unwrap();
+            spool.spool.memory().unwrap().truncate(cut);
             assert!(spool.write_json(&mut Vec::new()).is_err());
         }
         let mut spool = Postings::new(&stem).unwrap();
         let (t, p) = value();
         spool.push(t, p).unwrap();
-        spool.writer.as_mut().unwrap().flush().unwrap();
         let mut bad = original;
         bad[13] ^= 1;
-        std::fs::write(&spool.path, bad).unwrap();
+        std::fs::write(spool.spool.file_path(), bad).unwrap();
+        assert!(spool.write_json(&mut Vec::new()).is_err());
+        let mut spool = Postings::new(&stem).unwrap();
+        let (t, p) = value();
+        spool.push(t, p).unwrap();
+        spool.spool.memory().unwrap()[13] ^= 1;
         assert!(spool.write_json(&mut Vec::new()).is_err());
     }
 }
