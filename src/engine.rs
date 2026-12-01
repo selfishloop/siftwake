@@ -1091,11 +1091,18 @@ impl Database {
             return Err(Error::Invalid("delta watermarks must be positive".into()));
         }
         crate::validate_sorted_fields(&options.sorted_fields)?;
-        let dir = dir.as_ref().to_path_buf();
-        fs::create_dir_all(&dir)?;
+        let dir = dir.as_ref();
         // Keep all publication/reclamation paths under the same resolved root
-        // for which the database lock is acquired.
-        let dir = dir.canonicalize()?;
+        // for which the database lock is acquired. An existing directory is
+        // only resolved; a missing one is created first.
+        let dir = match dir.canonicalize() {
+            Ok(dir) => dir,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir_all(dir)?;
+                dir.canonicalize()?
+            }
+            Err(e) => return Err(e.into()),
+        };
         let lock = OpenOptions::new()
             .read(true)
             .write(true)

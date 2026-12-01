@@ -1,0 +1,26 @@
+[
+  {
+    "arm": "base",
+    "open_p50": 5.44,
+    "open_min": 4.82,
+    "first_p50": 8.03,
+    "first_min": 7.53,
+    "peak_private_mib_p50": 2.1
+  },
+  {
+    "arm": "new",
+    "open_p50": 4.14,
+    "open_min": 3.62,
+    "first_p50": 6.64,
+    "first_min": 6.09,
+    "peak_private_mib_p50": 2.0
+  },
+  {
+    "arm": "tantivy",
+    "open_p50": 4.07,
+    "open_min": 3.61,
+    "first_p50": 6.54,
+    "first_min": 6.3,
+    "peak_private_mib_p50": 2.4
+  }
+]
