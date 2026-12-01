@@ -1140,7 +1140,7 @@ impl Database {
             &publication,
             Publication::Current(m) if m.version == manifest::LARGE_DOCUMENTS_VERSION
         );
-        let (runs, active, legacy) = match publication {
+        let (mut runs, active, legacy) = match publication {
             Publication::Legacy { end } => {
                 let run = open_source(
                     &dir,
@@ -1219,7 +1219,18 @@ impl Database {
             Ok(())
         })?;
         let mut count = 0;
-        let (mask_cache, run_documents) = open_masks::build(&runs, &shadow)?;
+        // Building the masks reads keys of the runs (at least each first key).
+        // A sealed open has not checked every MET04 page, so damage found here
+        // reopens every run strictly, which checks and rebuilds derived files.
+        let (mask_cache, run_documents) = match open_masks::build(&runs, &shadow) {
+            Err(Error::Corrupt(_)) if sealed && !legacy => {
+                let sources = runs.iter().map(|run| run.source.clone()).collect();
+                drop(std::mem::take(&mut runs));
+                runs = load_strict_runs(&dir, sources)?;
+                open_masks::build(&runs, &shadow)?
+            }
+            built => built?,
+        };
         {
             count += run_documents;
         }
@@ -1822,8 +1833,10 @@ impl Database {
             return Err(Error::Corrupt("reclaim latest publication changed".into()));
         }
         // Re-read the authoritative root. A corrupt/stale manifest must never
-        // turn the in-memory descriptor list into authority for deletion.
-        match manifest::read(&self.dir, self.generation)? {
+        // turn the in-memory descriptor list into authority for deletion. The
+        // snapshot collector compares these same bytes, read once.
+        let root = manifest::read_bytes(&self.dir, self.generation)?;
+        match manifest::parse(&root, self.generation)? {
             Publication::Current(m) if m.active == self.active && m.runs == self.descriptors() => {}
             Publication::Legacy { end }
                 if self.active.id == self.generation
@@ -1855,7 +1868,7 @@ impl Database {
         if let Some(context) = &self.snapshot_context {
             return context
                 .gc
-                .collect_writer(self.generation, live, self.retired.clone());
+                .collect_writer(self.generation, root, live, self.retired.clone());
         }
         live.extend(self.retired.iter().map(|(s, _)| (s.kind, s.id)));
         crate::reclaim::collect(&self.dir, self.generation, &live)

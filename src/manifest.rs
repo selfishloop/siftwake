@@ -85,10 +85,18 @@ pub(crate) fn inventory(dir: &Path) -> Result<(Option<u64>, u64)> {
 }
 
 pub(crate) fn read(dir: &Path, id: u64) -> Result<Publication> {
+    parse(&read_bytes(dir, id)?, id)
+}
+/// The bytes of publication `id`, at most one byte past the size limit.
+pub(crate) fn read_bytes(dir: &Path, id: u64) -> Result<Vec<u8>> {
     let mut bytes = vec![];
     File::open(path(dir, id, "ready"))?
         .take(16 * 1024 * 1024 + 1)
         .read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+/// Publication `id` from its bytes, checked as `read` checks it.
+pub(crate) fn parse(bytes: &[u8], id: u64) -> Result<Publication> {
     if bytes.len() == 28 && &bytes[..8] == b"FDBREADY" {
         if crc(&bytes[..24]) != u32::from_le_bytes(bytes[24..28].try_into().unwrap())
             || u64::from_le_bytes(bytes[8..16].try_into().unwrap()) != id

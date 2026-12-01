@@ -1,0 +1,12 @@
+{
+  "base_sha256": "57970DC71C833D88D14FB0EDD6645229827A6FEF8D77DFBCAAF198460FF73F4B",
+  "new_sha256": "1C6EFA68511901EE4068A75E462EFDCD270633AFDA0FEA653B8469BFBF271AB0",
+  "engine_head": "7f0a25da8c8abdfc8b098d7c310bfea19cea5de2",
+  "opens_per_block": 8,
+  "blocks": [
+    "base",
+    "new",
+    "new",
+    "base"
+  ]
+}

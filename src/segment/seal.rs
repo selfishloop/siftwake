@@ -8,16 +8,18 @@
 //! the index footer, with its own CRC. A sealed open restores it instead of
 //! parsing the index directory again. Every byte that a query later reads is
 //! still checked: index blocks against the VFY01 table, term pages against
-//! their sealed checksums, MET04 against its file CRC, and each document
-//! payload against its record checksum and identity. A missing, stale or
-//! damaged seal only means the run is opened strictly.
+//! their sealed checksums, MET04 pages against their own checksums and its
+//! root directory against the sealed root checksum, and each document payload
+//! against its record checksum and identity. A missing, stale or damaged seal
+//! only means the run is opened strictly.
 use super::*;
 
 const SEAL_MAGIC: &[u8; 8] = b"SWSEAL01";
 /// 2: postings carry their encoded byte length (SEG06).
-const VERSION: u32 = 2;
+/// 3: binary body (the SEG05 term encoding) with the MET04 root checksum.
+const VERSION: u32 = 3;
 const HEADER: usize = 72;
-/// Seal and its JSON body stay small next to the index; bound the reader.
+/// Seal and its body stay small next to the index; bound the reader.
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
 pub(crate) const SUFFIX: &str = "seal.idx";
 
@@ -32,8 +34,6 @@ pub(crate) struct Binding {
     pub source_checksum: u32,
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Body {
     fences: Vec<(Term, Term, u64, usize, usize, u32, u32)>,
     collections: Vec<(String, String)>,
@@ -42,6 +42,119 @@ struct Body {
     live: usize,
     entries: u64,
     last: Option<Key>,
+    /// CRC of the MET04 root directory bytes. A sealed open checks the root
+    /// against it instead of reading the whole MET04 file for its file CRC;
+    /// every MET04 page is still checked against its own CRC when read.
+    records_root: u32,
+}
+impl Body {
+    /// Counts, then entries in the SEG05 term encoding, all little-endian.
+    fn encode(&self) -> Result<Vec<u8>> {
+        let count = |n: usize| {
+            u32::try_from(n)
+                .map(u32::to_le_bytes)
+                .map_err(|_| Error::Invalid("seal body count".into()))
+        };
+        let mut out = Vec::new();
+        out.extend_from_slice(&count(self.fences.len())?);
+        for (first, last, offset, len, entries, max_count, checksum) in &self.fences {
+            compact::write_term(&mut out, first)?;
+            compact::write_term(&mut out, last)?;
+            out.extend_from_slice(&offset.to_le_bytes());
+            out.extend_from_slice(&(*len as u64).to_le_bytes());
+            out.extend_from_slice(&(*entries as u64).to_le_bytes());
+            out.extend_from_slice(&max_count.to_le_bytes());
+            out.extend_from_slice(&checksum.to_le_bytes());
+        }
+        out.extend_from_slice(&count(self.collections.len())?);
+        for (scope, collection) in &self.collections {
+            compact::string(&mut out, scope)?;
+            compact::string(&mut out, collection)?;
+        }
+        out.extend_from_slice(&count(self.postings.len())?);
+        for (term, posting, len) in &self.postings {
+            compact::write_term(&mut out, term)?;
+            out.extend_from_slice(&posting.offset.to_le_bytes());
+            out.extend_from_slice(&posting.count.to_le_bytes());
+            out.extend_from_slice(&len.to_le_bytes());
+        }
+        out.extend_from_slice(&(self.live as u64).to_le_bytes());
+        out.extend_from_slice(&self.entries.to_le_bytes());
+        match &self.last {
+            Some(key) => {
+                out.push(1);
+                compact::key(&mut out, key)?;
+            }
+            None => out.push(0),
+        }
+        out.extend_from_slice(&self.records_root.to_le_bytes());
+        Ok(out)
+    }
+    fn decode(bytes: &[u8]) -> Result<Self> {
+        let bad = || Error::Corrupt("seal body".into());
+        let mut input = compact::Input::bytes(bytes);
+        // A count is bounded by the bytes left: no entry is under 8 bytes.
+        let count = |input: &compact::Input<&[u8]>, n: u32| {
+            (u64::from(n) <= input.remaining() / 8)
+                .then_some(n as usize)
+                .ok_or_else(bad)
+        };
+        let usize_of = |n: u64| usize::try_from(n).map_err(|_| bad());
+        let decoded = (|| -> Result<Self> {
+            let n = input.u32()?;
+            let n = count(&input, n)?;
+            let mut fences = Vec::with_capacity(n);
+            for _ in 0..n {
+                fences.push((
+                    input.term()?,
+                    input.term()?,
+                    input.u64()?,
+                    usize_of(input.u64()?)?,
+                    usize_of(input.u64()?)?,
+                    input.u32()?,
+                    input.u32()?,
+                ));
+            }
+            let n = input.u32()?;
+            let n = count(&input, n)?;
+            let mut collections = Vec::with_capacity(n);
+            for _ in 0..n {
+                collections.push((input.string(1024)?, input.string(1024)?));
+            }
+            let n = input.u32()?;
+            let n = count(&input, n)?;
+            let mut postings = Vec::with_capacity(n);
+            for _ in 0..n {
+                let term = input.term()?;
+                let posting = Posting::raw(input.u64()?, input.u32()?);
+                postings.push((term, posting, input.u32()?));
+            }
+            let live = usize_of(input.u64()?)?;
+            let entries = input.u64()?;
+            let last = match input.byte()? {
+                0 => None,
+                1 => Some(input.key()?),
+                _ => return Err(bad()),
+            };
+            let records_root = input.u32()?;
+            if input.remaining() != 0 {
+                return Err(bad());
+            }
+            Ok(Self {
+                fences,
+                collections,
+                postings,
+                live,
+                entries,
+                last,
+                records_root,
+            })
+        })();
+        decoded.map_err(|e| match e {
+            Error::Io(e) => Error::Io(e),
+            _ => bad(),
+        })
+    }
 }
 
 pub(super) struct Sealed {
@@ -123,8 +236,9 @@ impl DiskIndex {
             live: self.live_records,
             entries: self.posting_entries,
             last: last.cloned(),
+            records_root: paged.root_crc()?,
         };
-        let json = serde_json::to_vec(&body)?;
+        let json = body.encode()?;
         let mut bytes = Vec::with_capacity(
             HEADER + json.len() + bloom.words().len() * 8 + deleted.len() * 8 + 4,
         );
@@ -230,8 +344,7 @@ pub(super) fn read(path: &Path, binding: Binding) -> Result<Sealed> {
     {
         return Err(Error::Corrupt("seal bounds".into()));
     }
-    let body: Body = serde_json::from_slice(&data[HEADER..json_end])
-        .map_err(|e| Error::Corrupt(e.to_string()))?;
+    let body = Body::decode(&data[HEADER..json_end])?;
     Ok(Sealed {
         body,
         bloom: words(&data[json_end..bloom_end]),
@@ -278,6 +391,7 @@ impl DiskIndex {
             (size, binding.footer_crc, binding.sequence),
             sealed.deleted,
             sealed.body.last,
+            sealed.body.records_root,
         )?;
         let bytes = size
             .checked_add(paged.bytes)
@@ -325,5 +439,87 @@ impl DiskIndex {
             posting_entries: sealed.body.entries,
             live_records: sealed.body.live,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn body() -> Body {
+        let terms = [
+            Term::Scope("s".into()),
+            Term::Collection("s".into(), "c".into()),
+            Term::Exact("s".into(), "c".into(), "f".into(), "\"ışık\"".into()),
+            Term::Numeric("s".into(), "c".into(), "n".into(), i64::MIN),
+            Term::Gram("s".into(), "ka".into()),
+            Term::Link(Key::new("s", "c", "x")),
+        ];
+        Body {
+            fences: terms
+                .windows(2)
+                .enumerate()
+                .map(|(n, pair)| {
+                    let n = n as u32;
+                    (pair[0].clone(), pair[1].clone(), u64::MAX - 3, 7, 9, n, !n)
+                })
+                .collect(),
+            collections: vec![("s".into(), "c".into()), ("s".into(), "ç".into())],
+            postings: terms
+                .iter()
+                .enumerate()
+                .map(|(n, t)| {
+                    (
+                        t.clone(),
+                        Posting::raw(n as u64 * 40, n as u32),
+                        3 * n as u32,
+                    )
+                })
+                .collect(),
+            live: 12,
+            entries: 1 << 40,
+            last: Some(Key::new("s", "c", "z")),
+            records_root: 0xdead_beef,
+        }
+    }
+    fn same(a: &Body, b: &Body) -> bool {
+        a.fences == b.fences
+            && a.collections == b.collections
+            && a.postings.len() == b.postings.len()
+            && a.postings
+                .iter()
+                .zip(&b.postings)
+                .all(|((t, p, l), (u, q, m))| {
+                    t == u && (p.offset, p.count) == (q.offset, q.count) && l == m
+                })
+            && (a.live, a.entries, &a.last, a.records_root)
+                == (b.live, b.entries, &b.last, b.records_root)
+    }
+
+    /// Every field comes back; every cut, a trailing byte and an unknown
+    /// tag are rejected as a damaged seal.
+    #[test]
+    fn binary_body_roundtrips_and_rejects_every_cut() {
+        for last in [Some(Key::new("s", "c", "z")), None] {
+            let mut original = body();
+            original.last = last;
+            let bytes = original.encode().unwrap();
+            assert!(same(&Body::decode(&bytes).unwrap(), &original));
+            for cut in 0..bytes.len() {
+                assert!(
+                    matches!(Body::decode(&bytes[..cut]), Err(Error::Corrupt(_))),
+                    "cut {cut}"
+                );
+            }
+            let mut longer = bytes.clone();
+            longer.push(0);
+            assert!(matches!(Body::decode(&longer), Err(Error::Corrupt(_))));
+        }
+        let mut bytes = body().encode().unwrap();
+        bytes[4] = 9; // first fence's first term tag
+        assert!(matches!(Body::decode(&bytes), Err(Error::Corrupt(_))));
+        let mut bytes = body().encode().unwrap();
+        bytes[..4].copy_from_slice(&u32::MAX.to_le_bytes()); // fence count
+        assert!(matches!(Body::decode(&bytes), Err(Error::Corrupt(_))));
     }
 }

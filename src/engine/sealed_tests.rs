@@ -136,6 +136,157 @@ fn flip(path: &Path, at: u64) {
     fs::write(path, bytes).unwrap();
 }
 
+fn sealed(dir: &Path) -> Database {
+    Database::open_with_options(
+        dir,
+        crate::Options {
+            check: crate::Check::Sealed,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap()
+}
+
+/// A sealed open checks MET04's root directory against the seal, not the
+/// whole file against its file CRC. Root damage: that run opens strictly
+/// (which rebuilds MET04 and its seal) with strict results. Damage in the
+/// pages the open reads (runs sharing keys are swept key by key): every run
+/// is reopened strictly, with strict results and MET04 repaired. Damage in a
+/// page the open does not read (disjoint runs only read their first key): a
+/// read that reaches it is `Corrupt`, and a strict open repairs it.
+#[test]
+fn met04_root_damage_falls_back_and_page_damage_is_found_on_read() {
+    let dir = temp("met04");
+    let model = build(&dir);
+    drop(sealed(&dir));
+    let seals = files(&dir, ".seal.idx").len();
+    let strict = snapshot(
+        &Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+        &model,
+    );
+    let met04 = files(&dir, ".records04.idx")
+        .into_iter()
+        .max_by_key(|p| fs::metadata(p).unwrap().len())
+        .unwrap();
+    let original = fs::read(&met04).unwrap();
+    let footer = &original[original.len() - 32..];
+    let root = u64::from_le_bytes(footer[8..16].try_into().unwrap());
+    let root_len = u64::from_le_bytes(footer[16..24].try_into().unwrap());
+    assert!(root > 32 + 8 && root_len > 2);
+
+    // Root directory damage that still parses (one digit changed, never to
+    // a leading zero): only the sealed root CRC finds it; that run opens
+    // strictly.
+    let mut damaged = original.clone();
+    let digit = (root + root_len / 2) as usize
+        + damaged[(root + root_len / 2) as usize..]
+            .iter()
+            .position(u8::is_ascii_digit)
+            .unwrap();
+    damaged[digit] = if damaged[digit] == b'9' {
+        b'8'
+    } else {
+        damaged[digit] + 1
+    };
+    fs::write(&met04, &damaged).unwrap();
+    sealed_runs();
+    let db = sealed(&dir);
+    assert_eq!(sealed_runs(), seals - 1, "root damage found at open");
+    assert_eq!(snapshot(&db, &model), strict);
+    drop(db);
+    assert_eq!(fs::read(&met04).unwrap(), original, "MET04 rebuilt");
+    sealed_runs();
+    assert_eq!(snapshot(&sealed(&dir), &model), strict);
+    assert_eq!(sealed_runs(), seals, "the rewritten seal binds again");
+
+    // Pages the open reads: these runs share keys, so the open sweeps every
+    // key and falls back to strict runs.
+    for at in [32 + 8, (32 + root) / 2] {
+        flip(&met04, at);
+        sealed_runs();
+        let db = sealed(&dir);
+        assert_eq!(sealed_runs(), seals, "the seals themselves bind");
+        assert_eq!(snapshot(&db, &model), strict);
+        drop(db);
+        assert_eq!(fs::read(&met04).unwrap(), original, "MET04 repaired");
+    }
+    fs::remove_dir_all(&dir).unwrap();
+
+    // Disjoint runs: the open reads only the first key of each run.
+    let dir = temp("met04-disjoint");
+    let mut texts = BTreeMap::new();
+    {
+        let mut db = sealed(&dir);
+        for run in ["a", "b"] {
+            let batch: Vec<_> = (0..3000)
+                .map(|n| {
+                    let id = format!("{run}{n:05}");
+                    let text = format!("{} {n}", WORDS[n % WORDS.len()]);
+                    texts.insert(id.clone(), text.clone());
+                    put(&id, &text)
+                })
+                .collect();
+            db.commit(batch).unwrap();
+            db.flush().unwrap();
+        }
+    }
+    drop(sealed(&dir));
+    let met04 = files(&dir, ".records04.idx");
+    assert_eq!(met04.len(), 2);
+    let original = fs::read(&met04[1]).unwrap();
+    let footer = &original[original.len() - 32..];
+    let root = u64::from_le_bytes(footer[8..16].try_into().unwrap());
+    flip(&met04[1], (32 + root) / 2);
+    sealed_runs();
+    let db = sealed(&dir);
+    assert_eq!(sealed_runs(), 2, "page damage is not read at open");
+    let mut corrupt = 0;
+    for (id, text) in &texts {
+        match db.get(&Key::new("shared", "files", id)) {
+            Ok(got) => assert_eq!(&got.unwrap().document.text, text),
+            Err(Error::Corrupt(_)) => corrupt += 1,
+            Err(e) => panic!("{e}"),
+        }
+    }
+    assert!(corrupt > 0, "a read reached the damaged page");
+    drop(db);
+    drop(
+        Database::open_with_options(
+            &dir,
+            crate::Options {
+                check: crate::Check::Strict,
+                ..crate::Options::default()
+            },
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        fs::read(&met04[1]).unwrap(),
+        original,
+        "strict open repairs"
+    );
+    let db = sealed(&dir);
+    for (id, text) in &texts {
+        assert_eq!(
+            &db.get(&Key::new("shared", "files", id))
+                .unwrap()
+                .unwrap()
+                .document
+                .text,
+            text
+        );
+    }
+    drop(db);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn sealed_open_returns_strict_results_and_reuses_seals() {
     let dir = temp("equal");

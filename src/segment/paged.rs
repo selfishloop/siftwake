@@ -828,6 +828,13 @@ impl PagedRecords {
     pub(super) fn seal_parts(&self) -> (&[u64], Option<&Key>) {
         (&self.deleted, self.last.as_ref())
     }
+    /// CRC of the root directory bytes, located by the checked footer.
+    pub(super) fn root_crc(&self) -> Result<u32> {
+        let (offset, len) = streaming::root_bounds(&self.file, self.bytes)?;
+        let mut bytes = vec![0; len as usize];
+        read_at(&self.file, offset, &mut bytes)?;
+        Ok(crc(&bytes))
+    }
 }
 pub(super) use streaming::open_sealed;
 

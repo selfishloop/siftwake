@@ -11,8 +11,42 @@ struct Validator {
     leaf: usize,
     page: Vec<u8>,
 }
+/// The checked footer of a MET04 file of `size` bytes: root directory offset
+/// and length (in bounds) and the file CRC it records.
+fn footer(file: &File, size: u64) -> Result<(u64, u64, u32)> {
+    if size < HEADER + FOOTER_SIZE {
+        return Err(corrupt("short file"));
+    }
+    let mut footer = [0; FOOTER_SIZE as usize];
+    read_at(file, size - FOOTER_SIZE, &mut footer)?;
+    if &footer[..8] != END
+        || crc(&footer[..28]) != u32::from_le_bytes(footer[28..32].try_into().unwrap())
+    {
+        return Err(corrupt("footer checksum"));
+    }
+    let offset = u64::from_le_bytes(footer[8..16].try_into().unwrap());
+    let len = u64::from_le_bytes(footer[16..24].try_into().unwrap());
+    if offset < HEADER
+        || len > 16 * 1024 * 1024
+        || offset.checked_add(len) != Some(size - FOOTER_SIZE)
+    {
+        return Err(corrupt("bounds/cache checksum"));
+    }
+    Ok((
+        offset,
+        len,
+        u32::from_le_bytes(footer[24..28].try_into().unwrap()),
+    ))
+}
+/// Root directory offset and length of a MET04 file of `size` bytes.
+pub(in crate::segment) fn root_bounds(file: &File, size: u64) -> Result<(u64, u64)> {
+    footer(file, size).map(|(offset, len, _)| (offset, len))
+}
 impl Validator {
-    fn open(path: &Path, binding: (u64, u32, u64)) -> Result<Self> {
+    /// With `root`, the root directory is checked against that CRC (from a
+    /// seal) instead of the whole file against its file CRC; pages are
+    /// checked against their own CRCs when read either way.
+    fn open(path: &Path, binding: (u64, u32, u64), root: Option<u32>) -> Result<Self> {
         let mut file = File::open(path)?;
         let size = file.metadata()?.len();
         if size < HEADER + FOOTER_SIZE {
@@ -28,25 +62,15 @@ impl Validator {
             return Err(corrupt("binding/version mismatch"));
         }
         let count = u32::from_le_bytes(header[28..32].try_into().unwrap()) as usize;
-        let mut footer = [0; FOOTER_SIZE as usize];
-        read_at(&file, size - FOOTER_SIZE, &mut footer)?;
-        if &footer[..8] != END
-            || crc(&footer[..28]) != u32::from_le_bytes(footer[28..32].try_into().unwrap())
-        {
-            return Err(corrupt("footer checksum"));
-        }
-        let offset = u64::from_le_bytes(footer[8..16].try_into().unwrap());
-        let len = u64::from_le_bytes(footer[16..24].try_into().unwrap());
-        if offset < HEADER
-            || len > 16 * 1024 * 1024
-            || offset.checked_add(len) != Some(size - FOOTER_SIZE)
-            || prefix_crc(&mut file, size - FOOTER_SIZE)?
-                != u32::from_le_bytes(footer[24..28].try_into().unwrap())
-        {
+        let (offset, len, checksum) = footer(&file, size)?;
+        if root.is_none() && prefix_crc(&mut file, size - FOOTER_SIZE)? != checksum {
             return Err(corrupt("bounds/cache checksum"));
         }
         let mut bytes = vec![0; len as usize];
         read_at(&file, offset, &mut bytes)?;
+        if root.is_some_and(|root| crc(&bytes) != root) {
+            return Err(corrupt("root checksum"));
+        }
         let roots: Vec<Fence> =
             serde_json::from_slice(&bytes).map_err(|e| corrupt(&e.to_string()))?;
         if roots.len() != count.div_ceil(LEAF * FANOUT) {
@@ -352,8 +376,8 @@ pub(in crate::segment) fn prepare(
     existing(path, file, size, footer_crc, sequence, offset, len)
 }
 
-/// MET04 opened for a sealed open: its own file CRC and root directory are
-/// checked here, the per-record comparison with the index directory was done
+/// MET04 opened for a sealed open: its root directory is checked here
+/// against the sealed root CRC (pages against their own CRCs when read), the per-record comparison with the index directory was done
 /// by the verified open that wrote the seal, which also supplies the deleted
 /// bitmap and last key that comparison would rebuild.
 pub(in crate::segment) fn open_sealed(
@@ -361,8 +385,9 @@ pub(in crate::segment) fn open_sealed(
     binding: (u64, u32, u64),
     deleted: Vec<u64>,
     last: Option<Key>,
+    root: u32,
 ) -> Result<PagedRecords> {
-    let validator = Validator::open(&path.with_extension("records04.idx"), binding)?;
+    let validator = Validator::open(&path.with_extension("records04.idx"), binding, Some(root))?;
     let mut paged = validator.paged;
     if deleted.len() != paged.count.div_ceil(64) || (paged.count == 0) != last.is_none() {
         return Err(corrupt("sealed record summary"));
@@ -437,6 +462,7 @@ pub(in crate::segment) fn existing(
     let mut validator = Validator::open(
         &path.with_extension("records04.idx"),
         (size, footer_crc, sequence),
+        None,
     )?;
     let parsed = super::super::streaming::read_with(file, offset, len, sequence, |record| {
         validator.push(record)

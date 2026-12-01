@@ -34,13 +34,13 @@ const DIRECTORY: &[u8; 8] = b"FDBDIC01";
 fn bad() -> Error {
     Error::Corrupt("SEG05 directory bounds/schema/order".into())
 }
-fn string(output: &mut impl Write, value: &str) -> Result<()> {
+pub(super) fn string(output: &mut impl Write, value: &str) -> Result<()> {
     let len = u32::try_from(value.len()).map_err(|_| bad())?;
     output.write_all(&len.to_le_bytes())?;
     output.write_all(value.as_bytes())?;
     Ok(())
 }
-fn key(output: &mut impl Write, value: &Key) -> Result<()> {
+pub(super) fn key(output: &mut impl Write, value: &Key) -> Result<()> {
     for part in [&value.scope, &value.collection, &value.id] {
         string(output, part)?;
     }
@@ -75,6 +75,17 @@ pub(super) fn write_posting(
     p: Posting,
     packed: bool,
 ) -> Result<()> {
+    write_term(output, term)?;
+    output.write_all(&p.offset.to_le_bytes())?;
+    output.write_all(&p.count.to_le_bytes())?;
+    if packed {
+        output.write_all(&p.len.to_le_bytes())?;
+    }
+    Ok(())
+}
+/// A term as the SEG05 directory stores it: tag, length-prefixed strings and
+/// the numeric value.
+pub(super) fn write_term(output: &mut impl Write, term: &Term) -> Result<()> {
     let (tag, parts): (u8, Vec<&str>) = match term {
         Term::Scope(s) => (0, vec![s]),
         Term::Collection(s, c) => (1, vec![s, c]),
@@ -89,11 +100,6 @@ pub(super) fn write_posting(
     }
     if let Term::Numeric(_, _, _, value) = term {
         output.write_all(&value.to_le_bytes())?;
-    }
-    output.write_all(&p.offset.to_le_bytes())?;
-    output.write_all(&p.count.to_le_bytes())?;
-    if packed {
-        output.write_all(&p.len.to_le_bytes())?;
     }
     Ok(())
 }
@@ -210,13 +216,27 @@ impl Builder {
         Ok((builder, sequence))
     }
 }
-struct Input<R> {
+pub(super) struct Input<R> {
     reader: R,
     position: u64,
     end: u64,
 }
+impl<'a> Input<&'a [u8]> {
+    /// Reads the same encodings from bytes in memory.
+    pub(super) fn bytes(bytes: &'a [u8]) -> Self {
+        Self {
+            reader: bytes,
+            position: 0,
+            end: bytes.len() as u64,
+        }
+    }
+    /// Bytes not read yet.
+    pub(super) fn remaining(&self) -> u64 {
+        self.end - self.position
+    }
+}
 impl<R: Read> Input<R> {
-    fn fixed<const N: usize>(&mut self) -> Result<[u8; N]> {
+    pub(super) fn fixed<const N: usize>(&mut self) -> Result<[u8; N]> {
         if N as u64 > self.end - self.position {
             return Err(bad());
         }
@@ -231,16 +251,16 @@ impl<R: Read> Input<R> {
         self.position += N as u64;
         Ok(bytes)
     }
-    fn byte(&mut self) -> Result<u8> {
+    pub(super) fn byte(&mut self) -> Result<u8> {
         Ok(self.fixed::<1>()?[0])
     }
-    fn u32(&mut self) -> Result<u32> {
+    pub(super) fn u32(&mut self) -> Result<u32> {
         Ok(u32::from_le_bytes(self.fixed()?))
     }
-    fn u64(&mut self) -> Result<u64> {
+    pub(super) fn u64(&mut self) -> Result<u64> {
         Ok(u64::from_le_bytes(self.fixed()?))
     }
-    fn string(&mut self, max: u64) -> Result<String> {
+    pub(super) fn string(&mut self, max: u64) -> Result<String> {
         let len = self.u32()? as u64;
         if len > max || len > self.end - self.position {
             return Err(bad());
@@ -250,7 +270,7 @@ impl<R: Read> Input<R> {
         self.position += len;
         String::from_utf8(bytes).map_err(|_| bad())
     }
-    fn key(&mut self) -> Result<Key> {
+    pub(super) fn key(&mut self) -> Result<Key> {
         Ok(Key {
             scope: self.string(1024)?,
             collection: self.string(1024)?,
@@ -278,7 +298,15 @@ impl<R: Read> Input<R> {
         })
     }
     fn posting(&mut self, packed: bool) -> Result<(Term, Posting)> {
-        let term = match self.byte()? {
+        let term = self.term()?;
+        let mut posting = Posting::raw(self.u64()?, self.u32()?);
+        if packed {
+            posting.len = self.u32()?;
+        }
+        Ok((term, posting))
+    }
+    pub(super) fn term(&mut self) -> Result<Term> {
+        Ok(match self.byte()? {
             0 => Term::Scope(self.string(1024)?),
             1 => Term::Collection(self.string(1024)?, self.string(1024)?),
             2 => Term::Exact(
@@ -296,12 +324,7 @@ impl<R: Read> Input<R> {
             4 => Term::Gram(self.string(1024)?, self.string(MAX_DIRECTORY)?),
             5 => Term::Link(self.key()?),
             _ => return Err(bad()),
-        };
-        let mut posting = Posting::raw(self.u64()?, self.u32()?);
-        if packed {
-            posting.len = self.u32()?;
-        }
-        Ok((term, posting))
+        })
     }
 }
 pub(super) fn flags(file: &File, offset: u64) -> Result<bool> {

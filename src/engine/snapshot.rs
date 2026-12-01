@@ -128,14 +128,22 @@ impl Reclaimer {
             gc: self,
         })
     }
-    fn perform(&self, state: &mut GcState) -> Result<crate::ReclaimStats> {
-        if state.generation == 0 || manifest::inventory(&self.dir)?.0 != Some(state.generation) {
+    /// `checked`: the caller has just found `state.generation` to be the
+    /// latest publication and read `state.root` from it (the writer, which
+    /// holds the database lock, so no other publication can follow).
+    fn perform(&self, state: &mut GcState, checked: bool) -> Result<crate::ReclaimStats> {
+        if state.generation == 0 {
             return Ok(Default::default());
         }
-        if fs::read(manifest::path(&self.dir, state.generation, "ready"))? != state.root {
-            return Err(Error::Corrupt(
-                "snapshot reclaim publication changed".into(),
-            ));
+        if !checked {
+            if manifest::inventory(&self.dir)?.0 != Some(state.generation) {
+                return Ok(Default::default());
+            }
+            if fs::read(manifest::path(&self.dir, state.generation, "ready"))? != state.root {
+                return Err(Error::Corrupt(
+                    "snapshot reclaim publication changed".into(),
+                ));
+            }
         }
         let mut live = state.live.clone();
         state.retired.retain(|(_, w)| w.strong_count() != 0);
@@ -149,18 +157,21 @@ impl Reclaimer {
         state.pending = live.iter().any(|id| !state.live.contains(id));
         crate::reclaim::collect(&self.dir, state.generation, &live)
     }
+    /// `root`: the bytes of publication `generation`, which the writer has
+    /// just found to be the latest and checked against its own state.
     pub(super) fn collect_writer(
         &self,
         generation: u64,
+        root: Vec<u8>,
         live: BTreeSet<(Kind, u64)>,
         retired: Vec<(Source, Weak<DiskIndex>)>,
     ) -> Result<crate::ReclaimStats> {
         let mut guard = self.writer_guard()?;
         guard._guard.generation = generation;
-        guard._guard.root = fs::read(manifest::path(&self.dir, generation, "ready"))?;
+        guard._guard.root = root;
         guard._guard.live = live;
         guard._guard.retired = retired;
-        self.perform(&mut guard._guard)
+        self.perform(&mut guard._guard, true)
     }
     fn release(&self) -> SnapshotRelease {
         let start = Instant::now();
@@ -182,7 +193,7 @@ impl Reclaimer {
         match guard {
             Ok(mut state) => {
                 if state.pending {
-                    match self.perform(&mut state) {
+                    match self.perform(&mut state, false) {
                         Ok(s) => report.reclaimed_files = s.removed_files,
                         Err(e) => report.cleanup_error = Some(e.to_string()),
                     }
