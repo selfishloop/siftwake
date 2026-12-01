@@ -1,0 +1,17 @@
+OPEN db.lock 479
+OPEN db.manifest 544
+OPEN run.open_sealed 859
+OPEN run.bind_text 37
+OPEN run.attach_words 220
+OPEN run.attach_order 100
+OPEN run.open_sealed 1147
+OPEN run.bind_text 20
+OPEN run.attach_words 166
+OPEN run.attach_order 66
+OPEN db.runs 14244
+OPEN db.wal 148
+OPEN db.masks 28
+OPEN db.struct 11
+OPEN db.temporaries 200
+OPEN bench.open 24068
+OPEN bench.snapshot 18632

@@ -222,3 +222,66 @@ fn replacement_masks_fall_back_when_previous_dense_cache_is_incomplete() {
         assert_eq!(old.get(&key).unwrap(), current.get(&key).unwrap());
     }
 }
+/// Overlapping runs (revisions and tombstones of the same keys) and keys
+/// shadowed by the active WAL, reopened: the first publication takes the
+/// writer's visibility cache built at open (matching the full rebuild bit for
+/// bit, asserted in test builds), and with that cache cleared it rebuilds.
+#[test]
+fn first_publication_after_open_uses_the_writer_visibility_cache() {
+    let t = Temp::new();
+    {
+        let mut db = layout(&t, 64);
+        db.set_streamed_wal_layer(true).unwrap();
+        let mut document = doc("0001");
+        document.text = "active latest".into();
+        db.commit(vec![
+            Mutation::Put {
+                document,
+                guard: Guard::Any,
+            },
+            Mutation::Delete {
+                key: doc("0070").key,
+                guard: Guard::Any,
+            },
+            Mutation::Delete {
+                key: doc("0005").key,
+                guard: Guard::Any,
+            },
+        ])
+        .unwrap();
+    }
+    let expected = {
+        let db = Database::open(&t.0).unwrap();
+        assert!(!db.shadow.is_empty() && db.runs.len() == 4);
+        (0..80)
+            .map(|n| db.get(&doc(&format!("{n:04}")).key).unwrap())
+            .collect::<Vec<_>>()
+    };
+    for cleared in [false, true] {
+        let mut db = Database::open(&t.0).unwrap();
+        if cleared {
+            *db.mask_cache.get_mut().unwrap() = MaskCache::default();
+        }
+        let reader = db.snapshot_reader().unwrap();
+        let stats = reader.publication_stats();
+        assert_eq!(stats.mask_writer_cache_publications, u64::from(!cleared));
+        assert_eq!(stats.mask_full_rebuilds, u64::from(cleared));
+        let view = reader.acquire().unwrap();
+        let got = (0..80)
+            .map(|n| view.get(&doc(&format!("{n:04}")).key).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(got, expected);
+        let mut query = Query::new("shared");
+        query.text = "version".into();
+        assert_eq!(
+            format!(
+                "{:?}",
+                view.search(&crate::model::exact_count(&query)).unwrap()
+            ),
+            format!(
+                "{:?}",
+                db.search(&crate::model::exact_count(&query)).unwrap()
+            )
+        );
+    }
+}

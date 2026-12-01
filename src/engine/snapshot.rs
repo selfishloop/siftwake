@@ -38,6 +38,8 @@ pub struct SnapshotPublication {
     pub pointer_ns: u64,
     pub old_view_release_ns: u64,
     pub mask_full_rebuilds: u64,
+    /// Publications whose masks came from the writer's visibility cache.
+    pub mask_writer_cache_publications: u64,
     pub mask_incremental_publications: u64,
     pub mask_keys_scanned: u64,
     pub mask_prepare_ns: u64,
@@ -52,6 +54,7 @@ struct Counters {
     pointer: AtomicU64,
     old_release: AtomicU64,
     mask_full: AtomicU64,
+    mask_writer_cache: AtomicU64,
     mask_incremental: AtomicU64,
     mask_keys: AtomicU64,
     mask_ns: AtomicU64,
@@ -216,6 +219,7 @@ impl SnapshotReader {
             pointer_ns: c.pointer.load(Ordering::Relaxed),
             old_view_release_ns: c.old_release.load(Ordering::Relaxed),
             mask_full_rebuilds: c.mask_full.load(Ordering::Relaxed),
+            mask_writer_cache_publications: c.mask_writer_cache.load(Ordering::Relaxed),
             mask_incremental_publications: c.mask_incremental.load(Ordering::Relaxed),
             mask_keys_scanned: c.mask_keys.load(Ordering::Relaxed),
             mask_prepare_ns: c.mask_ns.load(Ordering::Relaxed),
@@ -427,6 +431,19 @@ impl Database {
                     return Ok(masks);
                 }
             }
+            if let Some(masks) = self.writer_snapshot_masks()? {
+                #[cfg(any(test, debug_assertions))]
+                assert_eq!(
+                    masks,
+                    self.full_snapshot_masks()?,
+                    "writer-cached masks must match complete rebuild bit-for-bit"
+                );
+                context
+                    .counters
+                    .mask_writer_cache
+                    .fetch_add(1, Ordering::Relaxed);
+                return Ok(masks);
+            }
             context.counters.mask_full.fetch_add(1, Ordering::Relaxed);
             context.counters.mask_keys.fetch_add(
                 self.runs.iter().map(|r| r.index.len() as u64).sum(),
@@ -434,6 +451,37 @@ impl Database {
             );
         }
         self.full_snapshot_masks()
+    }
+    /// The writer's visibility cache, used as its own searches use it. Open
+    /// builds it from the runs (disjoint key ranges are not read), and every
+    /// change to the run list clears it, so a cached entry covers the current
+    /// runs. Shadowed keys are hidden afterwards. The first publication after
+    /// open takes this instead of merging every key of every run.
+    fn writer_snapshot_masks(&self) -> Result<Option<Vec<Vec<u64>>>> {
+        if REFERENCE_MASKS.with(std::cell::Cell::get) {
+            return Ok(None);
+        }
+        let mut masks: Vec<_> = self
+            .runs
+            .iter()
+            .map(|r| vec![0u64; r.index.len().div_ceil(64)])
+            .collect();
+        {
+            let cache = self
+                .mask_cache
+                .lock()
+                .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))?;
+            if !self
+                .runs
+                .iter()
+                .zip(&mut masks)
+                .all(|(r, m)| cache.apply(r.source.id, m))
+            {
+                return Ok(None);
+            }
+        }
+        self.hide_snapshot_shadow(&mut masks, self.shadow.iter(), 0)?;
+        Ok(Some(masks))
     }
     /// Reuse unchanged sides of one contiguous, union-preserving replacement.
     /// Keys (including tombstones) and output order are checked, never inferred

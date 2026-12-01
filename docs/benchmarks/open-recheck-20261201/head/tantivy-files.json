@@ -1,0 +1,234 @@
+[
+  {
+    "Name": ".managed.json",
+    "Length": 2210
+  },
+  {
+    "Name": ".tantivy-meta.lock",
+    "Length": 0
+  },
+  {
+    "Name": ".tantivy-writer.lock",
+    "Length": 0
+  },
+  {
+    "Name": "3643604ce5e04f64ae1595b8afd8eb26.fast",
+    "Length": 185
+  },
+  {
+    "Name": "3643604ce5e04f64ae1595b8afd8eb26.fieldnorm",
+    "Length": 604
+  },
+  {
+    "Name": "3643604ce5e04f64ae1595b8afd8eb26.idx",
+    "Length": 148679
+  },
+  {
+    "Name": "3643604ce5e04f64ae1595b8afd8eb26.pos",
+    "Length": 111
+  },
+  {
+    "Name": "3643604ce5e04f64ae1595b8afd8eb26.store",
+    "Length": 1010429
+  },
+  {
+    "Name": "3643604ce5e04f64ae1595b8afd8eb26.term",
+    "Length": 367318
+  },
+  {
+    "Name": "3af32f9bca8646469a48e36a581f6048.fast",
+    "Length": 298
+  },
+  {
+    "Name": "3af32f9bca8646469a48e36a581f6048.fieldnorm",
+    "Length": 7605
+  },
+  {
+    "Name": "3af32f9bca8646469a48e36a581f6048.idx",
+    "Length": 2362407
+  },
+  {
+    "Name": "3af32f9bca8646469a48e36a581f6048.pos",
+    "Length": 111
+  },
+  {
+    "Name": "3af32f9bca8646469a48e36a581f6048.store",
+    "Length": 15544193
+  },
+  {
+    "Name": "3af32f9bca8646469a48e36a581f6048.term",
+    "Length": 2184453
+  },
+  {
+    "Name": "474e90ca2e9b427bb15ee065ea259bb1.fast",
+    "Length": 185
+  },
+  {
+    "Name": "474e90ca2e9b427bb15ee065ea259bb1.fieldnorm",
+    "Length": 604
+  },
+  {
+    "Name": "474e90ca2e9b427bb15ee065ea259bb1.idx",
+    "Length": 166249
+  },
+  {
+    "Name": "474e90ca2e9b427bb15ee065ea259bb1.pos",
+    "Length": 111
+  },
+  {
+    "Name": "474e90ca2e9b427bb15ee065ea259bb1.store",
+    "Length": 1148110
+  },
+  {
+    "Name": "474e90ca2e9b427bb15ee065ea259bb1.term",
+    "Length": 415488
+  },
+  {
+    "Name": "873dd8da269249efb83f832e6cf6f690.fast",
+    "Length": 185
+  },
+  {
+    "Name": "873dd8da269249efb83f832e6cf6f690.fieldnorm",
+    "Length": 604
+  },
+  {
+    "Name": "873dd8da269249efb83f832e6cf6f690.idx",
+    "Length": 136800
+  },
+  {
+    "Name": "873dd8da269249efb83f832e6cf6f690.pos",
+    "Length": 111
+  },
+  {
+    "Name": "873dd8da269249efb83f832e6cf6f690.store",
+    "Length": 929221
+  },
+  {
+    "Name": "873dd8da269249efb83f832e6cf6f690.term",
+    "Length": 340737
+  },
+  {
+    "Name": "ac40d25b26914698b84f66fb62743990.fast",
+    "Length": 354
+  },
+  {
+    "Name": "ac40d25b26914698b84f66fb62743990.fieldnorm",
+    "Length": 11105
+  },
+  {
+    "Name": "ac40d25b26914698b84f66fb62743990.idx",
+    "Length": 3362897
+  },
+  {
+    "Name": "ac40d25b26914698b84f66fb62743990.pos",
+    "Length": 111
+  },
+  {
+    "Name": "ac40d25b26914698b84f66fb62743990.store",
+    "Length": 21792864
+  },
+  {
+    "Name": "ac40d25b26914698b84f66fb62743990.term",
+    "Length": 2672915
+  },
+  {
+    "Name": "b358a47eda6e4b4b90f235f1a038857b.fast",
+    "Length": 354
+  },
+  {
+    "Name": "b358a47eda6e4b4b90f235f1a038857b.fieldnorm",
+    "Length": 11105
+  },
+  {
+    "Name": "b358a47eda6e4b4b90f235f1a038857b.idx",
+    "Length": 3357553
+  },
+  {
+    "Name": "b358a47eda6e4b4b90f235f1a038857b.pos",
+    "Length": 111
+  },
+  {
+    "Name": "b358a47eda6e4b4b90f235f1a038857b.store",
+    "Length": 21696515
+  },
+  {
+    "Name": "b358a47eda6e4b4b90f235f1a038857b.term",
+    "Length": 2739240
+  },
+  {
+    "Name": "be82afd78daa40cc82e25d032c15d49b.fast",
+    "Length": 185
+  },
+  {
+    "Name": "be82afd78daa40cc82e25d032c15d49b.fieldnorm",
+    "Length": 604
+  },
+  {
+    "Name": "be82afd78daa40cc82e25d032c15d49b.idx",
+    "Length": 141984
+  },
+  {
+    "Name": "be82afd78daa40cc82e25d032c15d49b.pos",
+    "Length": 111
+  },
+  {
+    "Name": "be82afd78daa40cc82e25d032c15d49b.store",
+    "Length": 962447
+  },
+  {
+    "Name": "be82afd78daa40cc82e25d032c15d49b.term",
+    "Length": 347368
+  },
+  {
+    "Name": "c62d2c329d00497dac47ff25a0e3c310.fast",
+    "Length": 184
+  },
+  {
+    "Name": "c62d2c329d00497dac47ff25a0e3c310.fieldnorm",
+    "Length": 604
+  },
+  {
+    "Name": "c62d2c329d00497dac47ff25a0e3c310.idx",
+    "Length": 136145
+  },
+  {
+    "Name": "c62d2c329d00497dac47ff25a0e3c310.pos",
+    "Length": 111
+  },
+  {
+    "Name": "c62d2c329d00497dac47ff25a0e3c310.store",
+    "Length": 918619
+  },
+  {
+    "Name": "c62d2c329d00497dac47ff25a0e3c310.term",
+    "Length": 339756
+  },
+  {
+    "Name": "d5ad96f5db4546a3b28535718480034b.fast",
+    "Length": 470
+  },
+  {
+    "Name": "d5ad96f5db4546a3b28535718480034b.fieldnorm",
+    "Length": 18105
+  },
+  {
+    "Name": "d5ad96f5db4546a3b28535718480034b.idx",
+    "Length": 5537160
+  },
+  {
+    "Name": "d5ad96f5db4546a3b28535718480034b.pos",
+    "Length": 111
+  },
+  {
+    "Name": "d5ad96f5db4546a3b28535718480034b.store",
+    "Length": 35936471
+  },
+  {
+    "Name": "d5ad96f5db4546a3b28535718480034b.term",
+    "Length": 3672912
+  },
+  {
+    "Name": "meta.json",
+    "Length": 2185
+  }
+]
