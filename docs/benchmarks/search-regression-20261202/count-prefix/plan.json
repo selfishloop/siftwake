@@ -1,0 +1,14 @@
+{
+  "match": "prefix",
+  "samples": 2,
+  "order": [
+    "count",
+    "count"
+  ],
+  "binaries": {
+    "label": "count",
+    "sha256": "57767093BCDEB0720179D2B3589E4F38E36481CF04E03A35E6BF764FA9411DF8"
+  },
+  "engine_head": "291e9fd4f17574883eddc2812609ffaa9620bceb",
+  "utc_start": "2026-12-02T16:22:16.4981905+00:00"
+}

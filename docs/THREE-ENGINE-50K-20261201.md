@@ -122,6 +122,17 @@ olduğumuz sorgu sayısı 31'den 25'e düştü.
 - Bu ölçüm nedeni ayırmıyor. Aynı oturumda 28 Kasım ikilisiyle ve şimdiki
   ikiliyle yalnız arama matrisi koşulmalı.
 
+**2 Aralık güncellemesi:** neden ayrıldı
+([SEARCH-REGRESSION-50K-20261202.md](SEARCH-REGRESSION-50K-20261202.md)).
+
+- Farkın tamamı LZ4 gövdelerinden (`151eef3`); 29 Kasım'da ölçülüp kabul
+  edilen maliyet bu.
+- Diğer commit'ler arama süresini değiştirmedi.
+- Kelimedeki 0,86 oranı o turun ilk bloğundaki gürültüden. Aynı oturumda
+  tekrar ölçülünce oran ~0,74.
+- Bu düzenekte Tantivy de güvenli LZ4 çözücüyle derleniyordu (özellik
+  birleşimi). Arama süreleri ~%3 fazla ölçülmüş.
+
 ## Ölçülmeyenler
 
 - soğuk cache (ilk okuma diskten);

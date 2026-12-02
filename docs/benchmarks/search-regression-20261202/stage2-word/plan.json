@@ -1,0 +1,14 @@
+{
+  "match": "word",
+  "samples": 12,
+  "order": [
+    "stage",
+    "stage"
+  ],
+  "binaries": {
+    "label": "stage",
+    "sha256": "83ECB3F35F915CCD983850A6FF0DF8380A6619DC5D9B9BBE39BD7D971F94DB6F"
+  },
+  "engine_head": "291e9fd4f17574883eddc2812609ffaa9620bceb",
+  "utc_start": "2026-12-02T17:23:58.6783749+00:00"
+}

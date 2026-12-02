@@ -1,0 +1,50 @@
+{
+  "match": "prefix",
+  "samples": 12,
+  "order": [
+    "head",
+    "lz4",
+    "prelz4",
+    "nov28",
+    "nov28",
+    "prelz4",
+    "lz4",
+    "head",
+    "head",
+    "lz4",
+    "prelz4",
+    "nov28",
+    "nov28",
+    "prelz4",
+    "lz4",
+    "head",
+    "head",
+    "lz4",
+    "prelz4",
+    "nov28",
+    "nov28",
+    "prelz4",
+    "lz4",
+    "head"
+  ],
+  "binaries": [
+    {
+      "label": "head",
+      "sha256": "BD43C7E603D305B0ACC7F8D06F4AA50005EB7FDD8256C765FE5F012EC6F51AD1"
+    },
+    {
+      "label": "lz4",
+      "sha256": "BB748DE9A33E38DA68ABC7A92DC389A1D9D993DA623F514EC214C75CB24601F3"
+    },
+    {
+      "label": "prelz4",
+      "sha256": "C2961027838F9DAF601B716DF9DB4CADD5B3088C6488CDA6D6778DDBC07BDAE2"
+    },
+    {
+      "label": "nov28",
+      "sha256": "3D2B03380B160D5637D9B672616C313ED9B93538247BF1CF61A59A34509FADA4"
+    }
+  ],
+  "engine_head": "291e9fd4f17574883eddc2812609ffaa9620bceb",
+  "utc_start": "2026-12-02T15:48:11.6294942+00:00"
+}

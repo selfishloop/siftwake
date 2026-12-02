@@ -1,0 +1,34 @@
+{
+  "match": "word",
+  "samples": 12,
+  "order": [
+    "head",
+    "unsafe",
+    "raw",
+    "raw",
+    "unsafe",
+    "head",
+    "head",
+    "unsafe",
+    "raw",
+    "raw",
+    "unsafe",
+    "head"
+  ],
+  "binaries": [
+    {
+      "label": "head",
+      "sha256": "BD43C7E603D305B0ACC7F8D06F4AA50005EB7FDD8256C765FE5F012EC6F51AD1"
+    },
+    {
+      "label": "unsafe",
+      "sha256": "A7586465FFE04A9C5C72C841D24623643A90BECD3D06C78C782CDC0A722D0B3C"
+    },
+    {
+      "label": "raw",
+      "sha256": "A2224CC655396A588EBD562DF22A7DB8323495E08A71B85087698D9B70F4AFE2"
+    }
+  ],
+  "engine_head": "291e9fd4f17574883eddc2812609ffaa9620bceb",
+  "utc_start": "2026-12-02T16:12:12.1765511+00:00"
+}
