@@ -1,0 +1,2 @@
+2026-12-02 blocks-mmap2 tantivy-seed Access is denied (OpenWriteError store.temp); rerun from empty slots
+2026-12-02 blocks-mmap2 second attempt: tantivy-seed Access is denied (OpenWriteError .fieldnorm); seed retry added to ab-blocks.ps1 and ab-matrix.ps1

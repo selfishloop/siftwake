@@ -62,6 +62,7 @@ pub(crate) struct KeyCursor {
 
 pub(super) struct PagedRecords {
     file: File,
+    view: super::mapped::LazyView,
     pub bytes: u64,
     roots: Vec<Fence>,
     count: usize,
@@ -249,7 +250,7 @@ impl PagedRecords {
                 {
                     return Err(corrupt("leaf page bounds"));
                 }
-                let page = read_page(&file, leaf)?;
+                let page = read_page(&file, None, leaf)?;
                 let count = leaf_count(&page)?;
                 if count != LEAF.min(source.len().saturating_sub(slot)) {
                     return Err(corrupt("leaf count"));
@@ -285,6 +286,7 @@ impl PagedRecords {
         };
         Ok(Self {
             file,
+            view: Default::default(),
             bytes: size,
             roots,
             count: source.len(),
@@ -317,7 +319,7 @@ impl PagedRecords {
                 .ok_or_else(|| corrupt("cache accounting"))?;
             cache.bytes -= entry.bytes.capacity();
         }
-        let bytes = read_page(&self.file, fence)?;
+        let bytes = read_page(&self.file, Some(&self.view), fence)?;
         let result = decode(&bytes);
         cache.bytes += bytes.capacity();
         cache.entries.push_front(CacheEntry {
@@ -538,12 +540,20 @@ fn write_page(file: &mut File, key: Key, slot: u32, bytes: &[u8]) -> Result<Fenc
         slot,
     })
 }
-fn read_page(file: &File, fence: &Fence) -> Result<Vec<u8>> {
+/// One page; through `view` when the caller keeps one for `file`.
+fn read_page(
+    file: &File,
+    view: Option<&super::mapped::LazyView>,
+    fence: &Fence,
+) -> Result<Vec<u8>> {
     if fence.len < 4 || fence.len as usize > BUDGET {
         return Err(corrupt("page length"));
     }
     let mut bytes = vec![0; fence.len as usize];
-    read_at(file, fence.offset, &mut bytes)?;
+    match view {
+        Some(view) => view.read(file, fence.offset, &mut bytes)?,
+        None => read_at(file, fence.offset, &mut bytes)?,
+    }
     let end = bytes.len() - 4;
     if crc(&bytes[..end]) != u32::from_le_bytes(bytes[end..].try_into().unwrap()) {
         return Err(corrupt("page checksum"));
@@ -560,7 +570,7 @@ fn as_fence(record: Record) -> Fence {
     }
 }
 fn read_directory(file: &File, fence: &Fence) -> Result<Vec<Fence>> {
-    let bytes = read_page(file, fence)?;
+    let bytes = read_page(file, None, fence)?;
     (0..leaf_count(&bytes)?)
         .map(|slot| {
             let record = decode_leaf(&bytes, slot)?;
@@ -1042,6 +1052,7 @@ mod tests {
         assert!(cursor.payload.capacity() <= READ_WINDOW);
         let mut bytes = read_page(
             &paged.file,
+            None,
             &read_directory(&paged.file, &paged.roots[0]).unwrap()[0],
         )
         .unwrap();

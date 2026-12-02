@@ -1,0 +1,26 @@
+{
+  "match": "word",
+  "samples": 12,
+  "order": [
+    "head",
+    "mmap",
+    "mmap",
+    "head",
+    "head",
+    "mmap",
+    "mmap",
+    "head"
+  ],
+  "binaries": [
+    {
+      "label": "head",
+      "sha256": "BD43C7E603D305B0ACC7F8D06F4AA50005EB7FDD8256C765FE5F012EC6F51AD1"
+    },
+    {
+      "label": "mmap",
+      "sha256": "C089F5692D2AE2A70A8FDB26BD503DD9A9CFFDEC2F4A8F6F414A9D9D4F75FA42"
+    }
+  ],
+  "engine_head": "291e9fd4f17574883eddc2812609ffaa9620bceb",
+  "utc_start": "2026-12-02T18:12:00.2499499+00:00"
+}

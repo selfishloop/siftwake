@@ -416,6 +416,7 @@ impl DiskIndex {
             packed,
             source_references,
             payload_source: None,
+            payload_view: None,
             covering: covering::Covering::new(&metadata),
             file,
             verification: Some(checks),

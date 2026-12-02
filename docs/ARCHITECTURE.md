@@ -1384,8 +1384,26 @@ kayıt/token dizinleri, tek kaydın trigram kümesi, payload, buffer ve allocato
 kapasitesi ayrıca yer kaplar. Geçici dosyalar normal çıkışta temizlenir;
 zorla sonlandırma kalıntıları otomatik GC ile temizlenmez.
 
-Anahtar/konum tablosu ve token sözlüğü RAM'dedir. İçerik ve posting'ler güvenli
-positional I/O ile okunur; mmap/unsafe kullanılmaz. Kayıt okuması ayrıca CRC kontrol eder.
+Anahtar/konum tablosu ve token sözlüğü RAM'dedir. İçerik ve posting'ler
+positional I/O ile okunur. Kayıt okuması ayrıca CRC kontrol eder.
+
+**2 Aralık 2026 kullanıcı kararı — mmap:** sıcak okuyucular Windows'ta salt
+okunur dosya görünümünden okur (`segment/mapped.rs`):
+
+- kapsamı: sabitlenmiş kira altındaki kaynak gövdeleri, kelime sözlüğü, gram
+  dosyası ve MET04 sayfaları;
+- dosya başına 64 positional okumadan sonra eşlenir (açılıştan sonraki ilk
+  sorguda sayfa hataları sistem çağrısından pahalı); boş dosyada, görünüm
+  dışındaki aralıkta ve Windows dışında positional okumaya düşer;
+- Windows, görünümü eşlenmiş dosyanın kısaltılmasını reddeder
+  (`ERROR_USER_MAPPED_FILE`); yeniden adlandırma ve silme serbest kalır;
+- baytlar ham kopyayla alınır, Rust dilimi olarak ödünç alınmaz; CRC
+  kontrolleri aynıdır.
+
+Gerekçe: Windows'ta konumlu okuma, cache'teki veri için bile ~4–5 µs'lik bir
+sistem çağrısıdır; kelime aramasının ~%33'ü buydu
+([SEARCH-REGRESSION-50K-20261202.md](SEARCH-REGRESSION-50K-20261202.md)). Linux'ta
+eşlenmiş dosyanın kesilmesi süreci düşürdüğü için orada positional I/O kalır.
 Kayıp/bozuk/eski .idx sağlam kaynak replay'iyle yeniden üretilir; cache kaynak değildir.
 
 0.3.1'de disk dizini açıldıktan sonra RAM'de paketlenir: scope/collection

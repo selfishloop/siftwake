@@ -162,6 +162,7 @@ const DECISIONS: usize = 16;
 
 pub(crate) struct WordIndex {
     file: File,
+    view: super::mapped::LazyView,
     header: Header,
     crcs: Vec<u32>,
     checked: Mutex<Vec<bool>>,
@@ -351,6 +352,7 @@ impl WordIndex {
             .collect();
         Ok(Self {
             file,
+            view: Default::default(),
             header,
             crcs,
             checked: Mutex::new(vec![false; blocks as usize]),
@@ -395,10 +397,12 @@ impl WordIndex {
         }
     }
 
-    /// Positional read; every touched data block is CRC-checked once per handle.
+    /// Mapped or positional read; every touched data block is CRC-checked
+    /// once per handle.
     fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<()> {
         checked_read(
             &self.file,
+            &self.view,
             &self.crcs,
             &self.checked,
             self.header.data_end,
@@ -1017,6 +1021,7 @@ impl WordIndex {
 /// table); every touched block is checked once per handle.
 fn checked_read(
     file: &File,
+    view: &super::mapped::LazyView,
     crcs: &[u32],
     checked: &Mutex<Vec<bool>>,
     data_end: u64,
@@ -1044,7 +1049,7 @@ fn checked_read(
             }
             let start = HEADER + n as u64 * BLOCK;
             scratch.resize((data_end - start).min(BLOCK) as usize, 0);
-            read_at(file, start, &mut scratch)?;
+            view.read(file, start, &mut scratch)?;
             if crc(&scratch) != crcs[n] {
                 return Err(Error::Corrupt(
                     "word dictionary block checksum mismatch".into(),
@@ -1053,7 +1058,7 @@ fn checked_read(
             checked[n] = true;
         }
     }
-    read_at(file, offset, buffer)
+    view.read(file, offset, buffer)
 }
 
 /// Gram lists over one dictionary's words (SWGRM001), bound to that
@@ -1062,6 +1067,7 @@ fn checked_read(
 /// the word scan.
 pub(crate) struct GramFile {
     file: File,
+    view: super::mapped::LazyView,
     crcs: Vec<u32>,
     checked: Mutex<Vec<bool>>,
     grams: u64,
@@ -1123,6 +1129,7 @@ impl GramFile {
             .collect();
         Ok(Self {
             file,
+            view: Default::default(),
             crcs,
             checked: Mutex::new(vec![false; blocks as usize]),
             grams,
@@ -1136,6 +1143,7 @@ impl GramFile {
     fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<()> {
         checked_read(
             &self.file,
+            &self.view,
             &self.crcs,
             &self.checked,
             self.data_end,

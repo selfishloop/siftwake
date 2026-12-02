@@ -13,6 +13,10 @@ impl SourceLease {
     pub(crate) fn immutable(path: &Path) -> Result<Self> {
         Self::open(path, true)
     }
+    /// The handle denies writers, truncation, deletion and rename.
+    pub(crate) fn pinned(&self) -> bool {
+        self.pinned
+    }
     pub(crate) fn open(path: &Path, immutable: bool) -> Result<Self> {
         #[cfg(windows)]
         if immutable {

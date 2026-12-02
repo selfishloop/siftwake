@@ -520,3 +520,50 @@ fn substring_query(scope: &str) -> siftwake::Query {
     q.matching = siftwake::Match::Substring;
     q
 }
+
+/// Repeated word searches read each run's dictionary through a mapped view
+/// on Windows (mapped after 64 positional reads): while the database is open,
+/// the system refuses to shorten a dictionary file; after close the view is
+/// gone and it allows it.
+#[cfg(windows)]
+#[test]
+fn word_searches_read_dictionaries_through_mapped_views() {
+    let t = Temp::new();
+    let model = populate(&t.0, 5);
+    let mut db = Database::open(&t.0).unwrap();
+    db.prepare_word_indexes().unwrap();
+    drop(db);
+    let files = words_files(&t.0);
+    assert!(files.len() >= 2);
+    let shrink = |p: &PathBuf| {
+        let f = fs::OpenOptions::new().write(true).open(p).unwrap();
+        let len = f.metadata().unwrap().len();
+        f.set_len(len - 1).map_err(|e| e.raw_os_error())
+    };
+    let db = Database::open(&t.0).unwrap();
+    let word = fold(WORDS[6]);
+    let mut q = siftwake::Query::new("shared");
+    q.collection = Some("files".into());
+    q.matching = siftwake::Match::Word;
+    q.text = word.clone();
+    q.limit = 200;
+    q.count = siftwake::Count::Exact;
+    // Every search reads each run's dictionary at least once.
+    for _ in 0..65 {
+        let page = db.search(&q).unwrap();
+        assert!(!page.hits.is_empty(), "{word} occurs in the model");
+    }
+    assert!(
+        model
+            .values()
+            .any(|(t, b)| fold(t).contains(&word) || fold(b).contains(&word))
+    );
+    // ERROR_USER_MAPPED_FILE
+    for file in &files {
+        assert_eq!(shrink(file), Err(Some(1224)), "{file:?}");
+    }
+    drop(db);
+    for file in &files {
+        assert_eq!(shrink(file), Ok(()), "{file:?}");
+    }
+}

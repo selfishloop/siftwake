@@ -66,7 +66,16 @@ function Run-Step($binary, $arm, $mode, $name) {
 try {
     Clear-Slot $tantivySlot
     [void][IO.Directory]::CreateDirectory($tantivySlot)
-    Run-Step $bins.base tantivy seed 'tantivy-seed'
+    # Tantivy on Windows sometimes fails a file open with 'Access is denied'
+    # (16, 21 Nov, 1 and 2 Dec). Retry from an empty slot; each retry is logged.
+    for ($attempt = 0; ; $attempt++) {
+        try { Run-Step $bins.base tantivy seed "tantivy-seed$attempt"; break }
+        catch {
+            if ($attempt -ge 3 -or $_.Exception.Message -notmatch 'Access is denied') { throw }
+            Add-Content -LiteralPath (Join-Path $Report 'retries.log') "tantivy-seed$attempt $($_.Exception.Message)"
+            Clear-Slot $tantivySlot
+        }
+    }
     Warm-Files $tantivySlot
     $b = 0
     foreach ($which in 'base', 'new', 'new', 'base') {

@@ -724,6 +724,7 @@ mod query_scratch_tests {
 }
 #[cfg(test)]
 mod grouped_tests;
+mod mapped;
 mod paged;
 pub(crate) use paged::KeyCursor;
 mod record_spool;
@@ -1274,6 +1275,8 @@ pub(crate) struct DiskIndex {
     packed: bool,
     source_references: bool,
     payload_source: Option<File>,
+    /// View of the payload source, only while its lease denies writers.
+    payload_view: Option<mapped::LazyView>,
     covering: covering::Covering,
     file: File,
     verification: Option<block_check::Checks>,
@@ -1348,7 +1351,8 @@ pub(crate) fn index_binding(path: &Path) -> Result<(u64, u32)> {
     ))
 }
 
-// Positional I/O leaves the shared file cursor untouched and avoids unsafe mmap.
+// Positional I/O leaves the shared file cursor untouched. Hot readers of files
+// that are not rewritten while open read through `mapped::LazyView` instead.
 pub(crate) fn read_at(file: &File, mut offset: u64, mut buffer: &mut [u8]) -> Result<()> {
     while !buffer.is_empty() {
         #[cfg(windows)]
@@ -1479,6 +1483,7 @@ impl DiskIndex {
             packed,
             source_references: true,
             payload_source: None,
+            payload_view: None,
             covering: covering::Covering::new(&metadata),
             file,
             verification: None,
@@ -1582,6 +1587,7 @@ impl DiskIndex {
                 packed,
                 source_references,
                 payload_source: None,
+                payload_view: None,
                 covering,
                 file,
                 verification,
@@ -1615,6 +1621,7 @@ impl DiskIndex {
                 packed,
                 source_references,
                 payload_source: None,
+                payload_view: None,
                 covering,
                 file,
                 verification,
@@ -1665,7 +1672,11 @@ impl DiskIndex {
     }
     fn read_payload_at(&self, offset: u64, buffer: &mut [u8]) -> Result<()> {
         if self.source_references {
-            return read_at(self.payload_file()?, offset, buffer);
+            let file = self.payload_file()?;
+            return match &self.payload_view {
+                Some(view) => view.read(file, offset, buffer),
+                None => read_at(file, offset, buffer),
+            };
         }
         self.read_at(offset, buffer)
     }
@@ -2399,6 +2410,7 @@ impl DiskIndex {
     pub(crate) fn bind_text_source(&mut self, path: PathBuf, lease: SourceLease) -> Result<()> {
         if self.source_references {
             self.payload_source = Some(lease.try_clone()?);
+            self.payload_view = lease.pinned().then(mapped::LazyView::default);
         }
         self.covering.bind_source(path, lease)
     }

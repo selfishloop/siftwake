@@ -622,6 +622,9 @@ fn matrix(arm: Arm, path: &Path, block: usize, samples: usize) -> Result<()> {
             "wall_ms":ms(round_started),"cpu_ms":cpu_ms().unwrap()-cpu_start,"calls":calls}),
         );
     }
+    // After every sample: the process (harness corpus and oracle included).
+    // Working set counts mapped file pages; private commit does not.
+    emit(json!({"mode":"matrix-memory","arm":arm.name(),"block":block,"memory":memory()}));
     Ok(())
 }
 

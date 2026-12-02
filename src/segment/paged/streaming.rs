@@ -79,6 +79,7 @@ impl Validator {
         Ok(Self {
             paged: PagedRecords {
                 file,
+                view: Default::default(),
                 bytes: size,
                 roots,
                 count,
@@ -137,7 +138,7 @@ impl Validator {
             }
             // Release the old owned leaf before allocating the next page.
             self.page = Vec::new();
-            self.page = read_page(&self.paged.file, leaf)?;
+            self.page = read_page(&self.paged.file, None, leaf)?;
             if leaf_count(&self.page)? != LEAF.min(self.paged.count - self.slot) {
                 return Err(corrupt("leaf count"));
             }
@@ -440,6 +441,7 @@ impl BuilderPages {
         Ok(PagedRecords {
             bytes: file.metadata()?.len(),
             file,
+            view: Default::default(),
             roots,
             count,
             owner: OWNER.fetch_add(1, Ordering::Relaxed),

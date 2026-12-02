@@ -1,0 +1,26 @@
+[
+  {
+    "arm": "base",
+    "n": 16,
+    "open_p50": 3.43,
+    "open_min": 2.83,
+    "first_p50": 6.27,
+    "first_min": 5.18
+  },
+  {
+    "arm": "new",
+    "n": 16,
+    "open_p50": 3.03,
+    "open_min": 2.68,
+    "first_p50": 5.88,
+    "first_min": 5.27
+  },
+  {
+    "arm": "tantivy",
+    "n": 32,
+    "open_p50": 4.23,
+    "open_min": 3.69,
+    "first_p50": 6.9,
+    "first_min": 6.1
+  }
+]
