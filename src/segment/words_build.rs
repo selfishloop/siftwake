@@ -1106,12 +1106,22 @@ impl WordPairs {
         }
     }
 
-    /// Add the distinct words of one document's folded title and text.
-    pub(crate) fn add(&mut self, title: &str, text: &str, slot: u32) -> Result<()> {
+    /// Add the distinct words of one part of a document's folded title and
+    /// text; `last` marks its final part.
+    /// Parts of one document arrive together, and a repeated word adds its
+    /// slot once. The table spills only after a document's last part, so
+    /// one document's pairs never span two spill files.
+    pub(crate) fn add_part(
+        &mut self,
+        title: &str,
+        text: &str,
+        slot: u32,
+        last: bool,
+    ) -> Result<()> {
         for word in super::words::words_of(title).chain(super::words::words_of(text)) {
             self.insert(word.as_bytes(), slot)?;
         }
-        if self.bytes > COMMIT_WORDS_BUDGET {
+        if last && self.bytes > COMMIT_WORDS_BUDGET {
             self.spill()?;
         }
         Ok(())

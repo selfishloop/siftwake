@@ -465,9 +465,126 @@ mod builder_tests {
 #[path = "index/intake_fold_tests.rs"]
 mod intake_fold_tests;
 
+#[cfg(test)]
+mod word_piece_tests {
+    use super::{WORD_PIECE, fold, word_pieces};
+
+    fn words(folded: &str) -> Vec<String> {
+        folded
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Each piece set rebuilds the text, keeps every piece within
+    /// `WORD_PIECE` when a boundary byte is near, and yields the text's
+    /// folded words in order.
+    #[test]
+    fn pieces_keep_text_and_folded_words_and_stay_bounded() {
+        let vocab = [
+            "İstanbul'un",
+            "ŞİRKET",
+            "ışık",
+            "IŞIK",
+            "東京",
+            "c++",
+            "3.5",
+            "en-büyük",
+            "Ankara'nın",
+            "ẞK",
+            "Σς",
+            "\u{0130}\u{0307}",
+            "z",
+        ];
+        let mut texts = vec![
+            String::new(),
+            "kısa".into(),
+            // No ASCII boundary at all: one piece.
+            "ş".repeat(WORD_PIECE),
+            // A boundary only after the limit.
+            format!("{} son", "ğ".repeat(WORD_PIECE)),
+        ];
+        // Boundaries right at, before and after the limit.
+        for shift in [0, 1, 2, 3] {
+            let head = "a".repeat(WORD_PIECE - 2 + shift);
+            texts.push(format!("{head} İkinci parça ışık"));
+        }
+        let mut state = 3u64;
+        for len in [WORD_PIECE / 2, WORD_PIECE * 3 + 17, WORD_PIECE * 9] {
+            let mut text = String::new();
+            while text.len() < len {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                text.push_str(vocab[(state >> 33) as usize % vocab.len()]);
+                text.push(if state & 1 == 0 { ' ' } else { '\n' });
+            }
+            texts.push(text);
+        }
+        for text in &texts {
+            let pieces: Vec<&str> = word_pieces(text).collect();
+            assert_eq!(pieces.concat(), *text);
+            assert!(pieces.iter().all(|p| !p.is_empty()));
+            for piece in &pieces {
+                let near = piece.as_bytes()[..piece.len().min(WORD_PIECE)]
+                    .iter()
+                    .any(|b| b.is_ascii() && !b.is_ascii_alphanumeric());
+                assert!(piece.len() <= WORD_PIECE || !near, "{} bytes", piece.len());
+            }
+            let pieced: Vec<String> = pieces.iter().flat_map(|p| words(&fold(p))).collect();
+            assert_eq!(pieced, words(&fold(text)));
+        }
+        assert_eq!(word_pieces(&"ş".repeat(WORD_PIECE)).count(), 1);
+        assert!(word_pieces(&texts[texts.len() - 1]).count() > 9);
+    }
+}
+
 /// Bytes of document text the commit thread may hand to the word thread
-/// before it waits; a larger document passes alone.
+/// before it waits. Text goes over in pieces (`word_pieces`), so a large
+/// document waits too.
 const WORDS_IN_FLIGHT: usize = 8 * 1024 * 1024;
+
+/// Text the word path copies and folds at a time.
+pub(crate) const WORD_PIECE: usize = 64 * 1024;
+
+/// Pieces of `text` whose folded words, in order, are the folded words of
+/// `text`. Folding maps each character on its own, and an ASCII character
+/// that is not a letter or digit folds to itself and ends a word, so a cut
+/// after one never splits a word. A piece ends at the last such byte within
+/// `WORD_PIECE` bytes; without one it runs to the next (or to the end).
+fn word_pieces(text: &str) -> impl Iterator<Item = &str> {
+    let boundary = |b: &u8| b.is_ascii() && !b.is_ascii_alphanumeric();
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let bytes = rest.as_bytes();
+        let cut = if bytes.len() <= WORD_PIECE {
+            bytes.len()
+        } else {
+            match bytes[..WORD_PIECE].iter().rposition(boundary) {
+                Some(at) => at + 1,
+                None => bytes[WORD_PIECE..]
+                    .iter()
+                    .position(boundary)
+                    .map_or(bytes.len(), |at| WORD_PIECE + at + 1),
+            }
+        };
+        // `cut` follows an ASCII byte or is the end: a character boundary.
+        let (piece, tail) = rest.split_at(cut);
+        rest = tail;
+        Some(piece)
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Largest title + text handed to a word thread by this thread.
+    pub(crate) static LARGEST_WORD_JOB: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
 
 /// Text bytes handed to the word thread and not yet indexed.
 #[derive(Default)]
@@ -484,7 +601,8 @@ pub(crate) enum Words {
     Thread(WordThread),
 }
 
-type WordJob = (u32, String, String);
+/// Slot, title, a piece of the text, and whether it is the document's last.
+type WordJob = (u32, String, String, bool);
 
 /// A document with this title makes the word thread fail (tests only).
 #[cfg(test)]
@@ -500,6 +618,27 @@ pub(crate) struct WordThread {
 }
 
 impl WordThread {
+    /// Hand one piece to the worker, waiting while `WORDS_IN_FLIGHT` bytes
+    /// are queued. A stopped worker reports its error at `finish`.
+    fn send(&self, slot: u32, title: &str, text: &str, last: bool) {
+        let len = title.len() + text.len();
+        {
+            let mut bytes = self.flight.bytes.lock().unwrap();
+            while *bytes != 0 && *bytes + len > WORDS_IN_FLIGHT {
+                bytes = self.flight.done.wait(bytes).unwrap();
+            }
+            *bytes += len;
+        }
+        #[cfg(test)]
+        LARGEST_WORD_JOB.with(|n| n.set(n.get().max(len)));
+        if let Some(s) = &self.sender
+            && s.send((slot, title.to_owned(), text.to_owned(), last))
+                .is_err()
+        {
+            *self.flight.bytes.lock().unwrap() -= len;
+        }
+    }
+
     fn join(&mut self) -> crate::Result<crate::segment::words_build::WordPairs> {
         drop(self.sender.take());
         self.handle
@@ -534,9 +673,9 @@ impl Words {
             .name("siftwake-words".into())
             .spawn(move || {
                 let mut result = Ok(());
-                for (slot, title, text) in receiver {
+                for (slot, title, text, last) in receiver {
                     if result.is_ok() {
-                        result = pairs.add(&fold(&title), &fold_body(&text), slot);
+                        result = pairs.add_part(&fold(&title), &fold_body(&text), slot, last);
                     }
                     #[cfg(test)]
                     if title == WORD_THREAD_FAILURE {
@@ -557,26 +696,25 @@ impl Words {
         }))
     }
 
+    /// Add one document's words. The text is copied and folded a piece at a
+    /// time, never whole: a large document costs no full copy of its text.
     fn add(&mut self, title: &str, text: &str, slot: u32) -> crate::Result<()> {
-        match self {
-            Self::Inline(pairs) => pairs.add(&fold(title), &fold_body(text), slot),
-            Self::Thread(t) => {
-                let len = title.len() + text.len();
-                {
-                    let mut bytes = t.flight.bytes.lock().unwrap();
-                    while *bytes != 0 && *bytes + len > WORDS_IN_FLIGHT {
-                        bytes = t.flight.done.wait(bytes).unwrap();
-                    }
-                    *bytes += len;
+        let mut pieces = word_pieces(text).peekable();
+        let mut title = title;
+        loop {
+            // An empty text still carries the title.
+            let piece = pieces.next().unwrap_or("");
+            let last = pieces.peek().is_none();
+            match self {
+                Self::Inline(pairs) => {
+                    pairs.add_part(&fold(title), &fold_body(piece), slot, last)?
                 }
-                // A stopped worker reports its error at `finish`.
-                if let Some(s) = &t.sender
-                    && s.send((slot, title.to_owned(), text.to_owned())).is_err()
-                {
-                    *t.flight.bytes.lock().unwrap() -= len;
-                }
-                Ok(())
+                Self::Thread(t) => t.send(slot, title, piece, last),
             }
+            if last {
+                return Ok(());
+            }
+            title = "";
         }
     }
 

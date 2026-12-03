@@ -88,9 +88,11 @@ setting. Ranges are the two blocks.
   read speed, and the gram file adds 7%.
 - A single update becomes visible in ~27 ms without the light WAL (SQLite
   2.3 ms); the light WAL layer stays opt-in.
-- Committing a 32 MiB document raises the engine's peak by 65 MiB, against
-  38 MiB in 0.2.0, while the commit is faster (494–587 ms against
-  695–709 ms). Not yet investigated.
+- The table above was measured before the large-document memory fix: a
+  32 MiB commit then raised the engine's peak by 65 MiB. With the fix (word
+  path takes the text in 64 KiB pieces) the same commit raises it by 33 MiB,
+  against 38 MiB in 0.2.0; 50k ingest unchanged.
+  [Report](LARGE-PEAK-50K-20261203.md)
 - Mapped reads raise the process working set (77 MiB against 50 MiB after the
   query matrix) with clean, file-backed pages; private commit is unchanged.
 - Not measured for 0.3.0: cold cache, concurrent load, Linux, more than 50k

@@ -27,6 +27,9 @@ SQLite arms use the safe settings.
 | 32 MiB document: commit / engine peak share | 494–587 ms / 65 MiB | 1,062–1,118 ms / 97 MiB | 882–892 ms / 250 MiB | 1,147–1,215 ms / 141 MiB |
 | Maintenance after large documents | 983–1,015 ms | 1,049–1,065 ms | 4.4–4.7 ms | 745–777 ms |
 
+- 32 MiB row: measured before the large-document memory fix. With the fix
+  the engine's share is 33 MiB (65 before, 38 in 0.2.0), same session, paired
+  binaries ([report](LARGE-PEAK-50K-20261203.md)).
 - Siftwake had the fastest first page in 40 of 41 prefix and 40 of 41 word
   queries; where it trails, by at most 0.02 ms.
 - Not measured: cold cache, concurrent load, Linux (mapped reads are

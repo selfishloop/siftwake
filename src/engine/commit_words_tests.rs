@@ -560,3 +560,87 @@ fn an_abandoned_commit_stops_its_word_thread_and_leaves_no_scratch() {
     assert_eq!(ids, vec!["0003", "after"]);
     assert!(check_runs(&db, &temp.0) >= 1);
 }
+
+/// Large documents reach the word thread in pieces: no handed-over job is
+/// larger than a piece and its title (and far below the 0.6–1.2 MiB texts), the dictionary equals a build from the
+/// documents, and a document whose words pass the commit budget still has
+/// its pairs in one spill.
+#[test]
+fn large_documents_reach_the_word_thread_in_pieces() {
+    let temp = Temp::new();
+    let mut db = Database::open(&temp.0).unwrap();
+    let mut state = 11u64;
+    // ~600 KiB from the vocabulary: about ten pieces, words repeated across them.
+    let big = text(&mut state, 60_000);
+    // ~1.2 MiB of distinct words: the table passes the commit word budget
+    // inside this document's pieces. "tekrar" repeats on both sides of
+    // that point, so a spill inside the document would list its slot twice.
+    let distinct = (0..150_000)
+        .map(|n| {
+            if n % 1000 == 0 {
+                format!("d{n} tekrar")
+            } else {
+                format!("d{n}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let docs = [
+        ("big", "Büyük belge", big.as_str()),
+        ("distinct", "Ayrı kelimeler", distinct.as_str()),
+        ("small", "Küçük", "kitap ışık"),
+    ];
+    crate::index::LARGEST_WORD_JOB.with(|n| n.set(0));
+    db.commit(
+        docs.iter()
+            .enumerate()
+            .map(|(n, (id, title, body))| put(id, title, body, n as i64))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let largest = crate::index::LARGEST_WORD_JOB.with(|n| n.get());
+    assert!(
+        largest > 0
+            && largest <= crate::index::WORD_PIECE + "Ayrı kelimeler".len()
+            && largest < 128 * 1024,
+        "largest word job {largest}"
+    );
+    assert_eq!(check_runs(&db, &temp.0), 1);
+    for (term, mode) in [
+        ("d149999", crate::Match::Word),
+        ("d7", crate::Match::Prefix),
+        ("kitap", crate::Match::Prefix),
+        ("ışık", crate::Match::Word),
+        ("büyük", crate::Match::Word),
+        ("tekrar", crate::Match::Word),
+    ] {
+        let mut q = Query::new("shared");
+        q.text = term.into();
+        q.matching = mode;
+        q.count = crate::Count::Exact;
+        let got: Vec<_> = db
+            .search(&q)
+            .unwrap()
+            .hits
+            .into_iter()
+            .map(|h| h.key.id)
+            .collect();
+        let term = crate::index::fold(term);
+        let mut expected: Vec<String> = docs
+            .iter()
+            .filter(|(_, title, body)| {
+                [title, body].iter().any(|f| {
+                    crate::index::fold(f)
+                        .split(|c: char| !c.is_alphanumeric())
+                        .any(|w| match mode {
+                            crate::Match::Word => w == term,
+                            _ => !w.is_empty() && w.starts_with(&term),
+                        })
+                })
+            })
+            .map(|(id, _, _)| id.to_string())
+            .collect();
+        expected.sort();
+        assert_eq!(got, expected, "{term} {mode:?}");
+    }
+}
