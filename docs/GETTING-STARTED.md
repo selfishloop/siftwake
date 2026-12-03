@@ -1,6 +1,6 @@
 # Getting started
 
-Siftwake `0.2.0` builds from this checkout. The package and executable
+Siftwake `0.3.0` builds from this checkout. The package and executable
 are named `siftwake`. The following commands run from the repository root.
 
 ## Build

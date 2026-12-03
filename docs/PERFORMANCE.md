@@ -3,6 +3,41 @@
 Results describe the named corpus, implementation, settings, physical layout
 and session. The reports preserve failed runs and known limitations.
 
+## Siftwake 0.3.0, Tantivy and SQLite FTS5, 50k (3 December 2026)
+
+Same harness and method as the 0.2.0 section below: first 50,000 documents
+of the audited cap200k Turkish corpus (SHA `881756DA…CF12`), 500 documents per
+commit, two blocks with reversed arm order, 12 warm samples per query and
+block, every page checked against the independent model. Tantivy runs from a
+build with its own `lz4_flex` setting (no safe-decode); the Siftwake and
+SQLite arms use the safe settings.
+
+| Measurement (prefix matching) | Siftwake 0.3.0 | Siftwake + light WAL | Tantivy 0.27.0 | SQLite FTS5 |
+| --- | ---: | ---: | ---: | ---: |
+| 41 queries, first page, sum of medians (p95) | 19.6 (22.7) ms | 20.5 (25.7) ms | 33.4 (43.5) ms | 65.8 (77.1) ms |
+| 41 queries, exact count, sum of medians | 23.1 ms | 24.2 ms | 37.8 ms | 100.0 ms |
+| Word matching, first page / exact | 16.6 / 18.2 ms | — | 30.0 / 33.5 ms | 35.2 / 41.0 ms |
+| With large documents, first page | 257.2 ms | 253.8 ms | 967.1 ms | 1,182.0 ms |
+| Ingest + maintenance | 10.3–11.8 s | 11.8–12.0 s | 11.9–13.0 s | 14.0–14.4 s |
+| Retained disk | 169.6 MB | 169.6 MB | 127.6–128.4 MB | 223.3 MB |
+| Ingest peak private commit | 23.2–24.1 MiB | 23.6–24.2 MiB | 44.9–46.8 MiB | 17.8 MiB |
+| Idle private commit | 1.2 MiB | 1.1 MiB | 1.0–1.1 MiB | 0.8 MiB |
+| Reader ready to first result, p50 | 5.4 ms | 5.9 ms | 6.4 ms | 5.5 ms |
+| Single update until visible, p50 / p95 | 26.6 / 44.2 ms | 2.4 / 4.3 ms | 44.7 / 71.5 ms | 2.3 / 6.5 ms |
+| 32 MiB document: commit / engine peak share | 494–587 ms / 65 MiB | 1,062–1,118 ms / 97 MiB | 882–892 ms / 250 MiB | 1,147–1,215 ms / 141 MiB |
+| Maintenance after large documents | 983–1,015 ms | 1,049–1,065 ms | 4.4–4.7 ms | 745–777 ms |
+
+- Siftwake had the fastest first page in 40 of 41 prefix and 40 of 41 word
+  queries; where it trails, by at most 0.02 ms.
+- Not measured: cold cache, concurrent load, Linux (mapped reads are
+  Windows-only), more than 50k documents, substring matching against the other
+  engines.
+
+[Report](THREE-ENGINE-50K-20261203.md) ·
+[Logs](benchmarks/three-engine-20261203/) ·
+[Mapped reads](MMAP-READS-50K-20261202.md) ·
+[Disk breakdown](DISK-BREAKDOWN-50K-20261202.md)
+
 ## Siftwake 0.2.0, Tantivy and SQLite FTS5, 50k (28 November 2026)
 
 Same session and harness for all three engines, same first 50,000 documents

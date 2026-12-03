@@ -1,6 +1,6 @@
 # Engine contracts
 
-Siftwake `0.2.0` provides an embedded Rust engine with a single database
+Siftwake `0.3.0` provides an embedded Rust engine with a single database
 owner, versioned documents, consistent snapshots and derived search indexes.
 
 ## Data and ordering
@@ -13,10 +13,11 @@ ordered lexicographically by the full key, or by an integer field declared in
 Text terms match as a whole word (`Word`), a word start (`Prefix`, the
 default) or anywhere (`Substring`). A word is a run of letters and digits in
 the folded text. Terms made only of letters and digits are answered from each
-run's word dictionary; other terms use character trigrams or short-term
-coverage, and candidates are checked against the folded title and text.
-Substring queries with only one- or two-character terms can scan a large part
-of the document set.
+run's word dictionary, written by every commit and merge. Substring terms use
+the gram file that maintenance builds over the dictionary's words (without
+it, the dictionary's words are scanned). Other terms, such as terms with
+punctuation, are verified on the folded title and text of the documents, which
+can scan a large part of the document set.
 
 Scalar metadata equality, inclusive `i64` ranges and reverse same-scope links
 are supported. Applications choose a consistent numeric representation.
@@ -32,10 +33,13 @@ blocks and documents when they are read; `Check::Strict` checks authoritative
 sources and index relationships before returning. An intact cache cannot
 establish the integrity of a damaged source.
 
-Sources and the WAL use FDBLOG04. New runs write SEG06 packed postings; SEG05
-runs still open. Derived caches are MET04 record pages, seals, word
-dictionaries (SWWRD003; older SWWRD002 files are ignored and rebuilt), mtime
-order (SWORD001) and field order (SWSRT001). Product version changes are
+Sources and the WAL use FDBLOG04; new runs store document bodies of
+128 B to 256 KiB compressed with LZ4 (OFZ1) when that makes them smaller. New runs write
+SEG06 packed postings without text trigrams; SEG05 runs still open. Derived
+caches are MET04 record pages, seals (v3), word dictionaries (SWWRD004; older
+files are ignored and rebuilt by maintenance), gram files (SWGRM001), mtime
+order (SWORD001) and field order (SWSRT001). On Windows, hot files are read
+through read-only mapped views. Product version changes are
 independent of storage format identifiers.
 
 ## Publication and readers

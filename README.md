@@ -12,8 +12,8 @@ Rust. It runs inside your application: no server, no external engine. You
 store documents with text and metadata, and search them by word, word start
 or substring while the database keeps taking writes.
 
-**0.2.0** · MIT license · APIs may still change before 1.0 ·
-[Release notes](docs/RELEASE-0.2.0.md)
+**0.3.0** · MIT license · APIs may still change before 1.0 ·
+[Release notes](docs/RELEASE-0.3.0.md)
 
 ## Highlights
 
@@ -43,7 +43,7 @@ Add the dependency (Rust 1.89 or newer):
 
 ```toml
 [dependencies]
-siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.2.0" }
+siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.3.0" }
 ```
 
 Store a document and search it:
@@ -108,89 +108,91 @@ declared integer field.
 
 ## Benchmarks
 
-Siftwake 0.2.0, Tantivy 0.27.0 and SQLite FTS5, measured in one session with
+Siftwake 0.3.0, Tantivy 0.27.0 and SQLite FTS5, measured in one session with
 one harness on the same 50,000 Turkish Wikipedia documents, 500 documents per
 commit, warm cache. Every result page of every engine was checked against an
 independent model.
 
-| | Siftwake 0.2.0 | Tantivy 0.27.0 | SQLite FTS5 |
+| | Siftwake 0.3.0 | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
-| 41 queries, first 50 results (sum of medians) | **22.8 ms** | 32.9 ms | 63.8 ms |
-| 41 queries, exact count + 50 results | **26.0 ms** | 36.9 ms | 97.9 ms |
-| Same, with 2–32 MiB documents in the results | **271 ms** | 782 ms | 944 ms |
-| Ingest + maintenance | 20.4–21.5 s | **10.0–10.2 s** | 10.7–10.8 s |
-| Disk after maintenance | 270.5 MB | **128.4 MB** | 223.3 MB |
-| Peak memory while ingesting | 18.0–20.6 MiB | 42.4–43.2 MiB | **17.8 MiB** |
-| Idle memory | 2.3 MiB | 1.0–1.1 MiB | **0.8 MiB** |
-| Open to first result (p50) | 26.0 ms | 6.1 ms | **5.2 ms** |
-| Single update until searchable (p50) | 34.1 ms, **1.6 ms** with the light WAL | 42.9 ms | 1.7 ms |
+| 41 queries, first 50 results (sum of medians) | **19.6 ms** | 33.4 ms | 65.8 ms |
+| 41 queries, exact count + 50 results | **23.1 ms** | 37.8 ms | 100.0 ms |
+| Same, with 2–32 MiB documents in the results | **257 ms** | 967 ms | 1,182 ms |
+| Ingest + maintenance | **10.3–11.8 s** | 11.9–13.0 s | 14.0–14.4 s |
+| Disk after maintenance | 169.6 MB | **127.6–128.4 MB** | 223.3 MB |
+| Peak memory while ingesting | 23.2–24.1 MiB | 44.9–46.8 MiB | **17.8 MiB** |
+| Idle memory | 1.2 MiB | 1.0–1.1 MiB | **0.8 MiB** |
+| Open to first result (p50) | **5.4 ms** | 6.4 ms | 5.5 ms |
+| Single update until searchable (p50) | 26.6 ms, 2.4 ms with the light WAL | 44.7 ms | **2.3 ms** |
+| Maintenance after 2–32 MiB documents | 983–1,015 ms | **4.4–4.7 ms** | 745–777 ms |
 
-- Siftwake returned the fastest first page in 32 of the 41 queries; where it
-  trails, by at most 0.17 ms.
-- Ingest is about 2× slower and the disk footprint larger. Part of the
-  difference is that Siftwake also keeps a substring (trigram) index, so the
-  same database answers substring queries; the Tantivy and SQLite indexes in
-  this run hold words only.
+- Siftwake returned the fastest first page in 40 of the 41 queries; the one
+  it trails, by 0.02 ms. Word matching: 16.6 ms against 30.0 and 35.2 ms.
+- Siftwake also keeps a substring index (trigrams over its dictionary words),
+  so the same database answers substring queries; the Tantivy and SQLite
+  indexes in this run hold words only.
 - Memory is the operating system's private commit for the whole benchmark
-  process. Cold-cache and concurrent-load performance were not measured.
+  process. Cold-cache, concurrent-load and Linux performance were not
+  measured.
 
-[Full report and configurations](docs/THREE-ENGINE-50K-20261128.md) ·
-[Raw logs](docs/benchmarks/three-engine-20261128/)
+[Full report and configurations](docs/THREE-ENGINE-50K-20261203.md) ·
+[Raw logs](docs/benchmarks/three-engine-20261203/)
 
 <details>
 <summary>Per-query results — first 50 results, median in milliseconds</summary>
 
 | Query | Siftwake | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
-| olduğu | **0.88** | 0.93 | 2.83 |
-| büyük | **0.84** | 1.18 | 3.05 |
-| ayrıca | **0.69** | 0.88 | 2.49 |
-| arasında | **0.81** | 1.00 | 2.84 |
-| birlikte | **0.64** | 1.21 | 2.32 |
-| sanat | **0.78** | 1.14 | 2.16 |
-| görenler | 0.55 | **0.51** | 1.02 |
-| millî | **0.58** | 0.87 | 1.36 |
-| ikinci | **0.68** | 1.14 | 2.27 |
-| toplam | **0.64** | 1.07 | 1.94 |
-| isimli | **0.60** | 1.00 | 1.40 |
-| öldürür | **0.80** | 1.13 | 1.56 |
-| ölümü | **0.66** | 0.99 | 1.65 |
-| akarsu | **0.58** | 0.76 | 1.20 |
-| demokratik | **0.59** | 0.72 | 1.02 |
-| çalışmalarıyla | **0.62** | 1.16 | 1.29 |
-| üreticisi | **0.64** | 0.76 | 1.00 |
-| joseph | **0.59** | 0.78 | 1.09 |
-| leyla | **0.75** | 0.81 | 0.81 |
-| protest | **0.73** | 1.17 | 1.78 |
-| furlong | 0.14 | 0.10 | **0.09** |
-| korkaklığa | **0.12** | 0.15 | 0.17 |
-| ormanların | **0.83** | 1.05 | 1.37 |
-| yanıklarda | 0.19 | **0.12** | 0.20 |
-| külliyatı | **0.53** | 0.72 | 0.98 |
-| timmy | **0.25** | 0.26 | 0.45 |
-| yüklük | **0.15** | 0.18 | 0.23 |
-| ilçesine köyleri | 0.57 | **0.43** | 0.93 |
-| geldiği buldu | **1.09** | 2.14 | 3.21 |
-| chicago studio | **0.63** | 0.80 | 1.21 |
-| kısım dişli | **0.41** | 0.61 | 1.14 |
-| güzeli zafer | 0.50 | **0.42** | 0.93 |
-| İnternetten hazinem | 0.16 | **0.04** | 0.10 |
-| oyuncudur atlanta | 0.29 | **0.20** | 0.42 |
-| kendisine çıkacağını | **0.39** | 0.62 | 1.02 |
-| ve | **1.01** | 2.99 | 11.16 |
-| if | **0.70** | 1.19 | 1.86 |
-| id | **0.81** | 1.33 | 2.74 |
-| zx | **0.25** | 0.29 | 0.45 |
-| qzxkvwnever | 0.08 | **0.03** | **0.03** |
-| transubstantiationz | 0.09 | **0.02** | 0.04 |
+| olduğu | **0.85** | 1.00 | 2.90 |
+| büyük | **0.83** | 1.20 | 3.13 |
+| ayrıca | **0.68** | 0.90 | 2.56 |
+| arasında | **0.77** | 1.03 | 2.91 |
+| birlikte | **0.71** | 1.11 | 2.41 |
+| sanat | **0.74** | 1.15 | 2.28 |
+| görenler | **0.39** | 0.57 | 1.07 |
+| millî | **0.47** | 0.67 | 1.48 |
+| ikinci | **0.69** | 1.10 | 2.33 |
+| toplam | **0.65** | 1.12 | 2.03 |
+| isimli | **0.53** | 1.21 | 1.55 |
+| öldürür | **0.62** | 1.09 | 1.69 |
+| ölümü | **0.58** | 1.04 | 1.70 |
+| akarsu | **0.45** | 0.75 | 1.01 |
+| demokratik | **0.46** | 0.73 | 1.00 |
+| çalışmalarıyla | **0.55** | 0.98 | 1.22 |
+| üreticisi | **0.44** | 0.81 | 0.94 |
+| joseph | **0.49** | 0.92 | 1.16 |
+| leyla | **0.45** | 0.79 | 0.94 |
+| protest | **0.67** | 1.26 | 1.86 |
+| furlong | **0.06** | 0.07 | 0.09 |
+| korkaklığa | **0.09** | 0.17 | 0.19 |
+| ormanların | **0.60** | 0.98 | 1.38 |
+| yanıklarda | **0.08** | 0.15 | 0.19 |
+| külliyatı | **0.41** | 0.72 | 0.95 |
+| timmy | **0.21** | 0.34 | 0.50 |
+| yüklük | **0.11** | 0.16 | 0.20 |
+| ilçesine köyleri | **0.36** | 0.47 | 1.05 |
+| geldiği buldu | **1.16** | 2.36 | 3.56 |
+| chicago studio | **0.53** | 0.86 | 1.31 |
+| kısım dişli | **0.37** | 0.62 | 1.15 |
+| güzeli zafer | **0.32** | 0.52 | 0.85 |
+| İnternetten hazinem | 0.06 | **0.04** | 0.07 |
+| oyuncudur atlanta | **0.17** | 0.19 | 0.47 |
+| kendisine çıkacağını | **0.36** | 0.67 | 1.17 |
+| ve | **0.95** | 2.80 | 11.34 |
+| if | **0.67** | 1.14 | 1.95 |
+| id | **0.83** | 1.34 | 2.82 |
+| zx | **0.24** | 0.33 | 0.35 |
+| qzxkvwnever | **0.02** | **0.02** | 0.04 |
+| transubstantiationz | **0.01** | 0.02 | 0.03 |
 
 </details>
 
 ## How it works
 
 Each commit is written to a checksummed write-ahead log and then to an
-immutable run: the documents plus their indexes (trigram postings, a sorted
-word dictionary and per-field order caches). Background maintenance merges
+immutable run: the documents (compressed one by one with LZ4) plus their indexes
+(field postings and a sorted word dictionary). Maintenance adds a gram file
+for substring queries and per-field order caches. Background maintenance merges
 small runs and reclaims replaced revisions while readers keep their snapshot
 of the published runs. On open, Siftwake checks each run against a seal
 written by an earlier full verification (or verifies it fully when the seal
@@ -203,13 +205,13 @@ application.
 
 ## Status
 
-0.2.0 is a pre-1.0 release; APIs and the on-disk format may still change,
+0.3.0 is a pre-1.0 release; APIs and the on-disk format may still change,
 with version checks and compatibility tests for every format change. Known
 limits:
 
-- Ingest is about 2× slower than Tantivy and SQLite FTS5 at the same commit
-  size, and the disk footprint is larger.
-- Opening a database takes ~25 ms warm against ~4–6 ms.
+- Maintenance after very large documents takes ~1 s against Tantivy's ~5 ms.
+- The disk footprint is 1.33× Tantivy's.
+- Mapped reads (fewer system calls) are used on Windows only.
 - The light WAL layer for very fast single updates is opt-in.
 - One process owns a database directory; other processes use the JSON Lines
   interface of that process.
@@ -219,7 +221,7 @@ limits:
 - [Getting started](docs/GETTING-STARTED.md): build, test and first use
 - [Rust API](docs/API.md) and [CLI](docs/CLI.md)
 - [Engine contracts](docs/ENGINE.md) and [limits](docs/ENGINE.md#limits)
-- [Performance](docs/PERFORMANCE.md) and [release notes](docs/RELEASE-0.2.0.md)
+- [Performance](docs/PERFORMANCE.md) and [release notes](docs/RELEASE-0.3.0.md)
 - [Documentation index](docs/README.md) · [Brand guide](docs/BRAND.md)
 
 Contributors: run `cargo fmt --check`, `cargo clippy --all-targets -- -D
