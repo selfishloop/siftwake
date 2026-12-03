@@ -24,8 +24,9 @@ or substring while the database keeps taking writes.
 - **Fast first pages.** A first page returns as soon as it is full, with a
   proved lower bound on the total ("50+"). Exact counts, key order or an
   integer field such as `mtime`, and cancellation are part of the query.
-- **Small memory footprint.** About 20 MiB peak while ingesting 50,000
-  documents, about 2 MiB idle. Documents up to 32 MiB each.
+- **Small memory footprint.** About 25 MiB peak while ingesting 50,000
+  documents, about 1 MiB idle, 33 MiB to commit a 32 MiB document (the
+  largest allowed).
 - **Atomic, durable writes.** Each commit is one synced WAL frame with up to
   10,000 puts and deletes, with optional "missing" or version guards.
 - **Consistent readers.** Snapshots keep a committed view while new commits
@@ -115,74 +116,89 @@ independent model.
 
 | | Siftwake 0.3.0 | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
-| 41 queries, first 50 results (sum of medians) | **19.6 ms** | 33.4 ms | 65.8 ms |
-| 41 queries, exact count + 50 results | **23.1 ms** | 37.8 ms | 100.0 ms |
-| Same, with 2–32 MiB documents in the results | **257 ms** | 967 ms | 1,182 ms |
-| Ingest + maintenance | **10.3–11.8 s** | 11.9–13.0 s | 14.0–14.4 s |
-| Disk after maintenance | 169.6 MB | **127.6–128.4 MB** | 223.3 MB |
-| Peak memory while ingesting | 23.2–24.1 MiB | 44.9–46.8 MiB | **17.8 MiB** |
-| Idle memory | 1.2 MiB | 1.0–1.1 MiB | **0.8 MiB** |
-| Open to first result (p50) | **5.4 ms** | 6.4 ms | 5.5 ms |
-| Single update until searchable (p50) | 26.6 ms, 2.4 ms with the light WAL | 44.7 ms | **2.3 ms** |
-| Maintenance after 2–32 MiB documents | 983–1,015 ms | **4.4–4.7 ms** | 745–777 ms |
+| 41 queries, first 50 results (sum of medians) | **19.4 ms** | 34.6 ms | 64.9 ms |
+| 41 queries, exact count + 50 results | **23.0 ms** | 37.9 ms | 98.3 ms |
+| Same, with 2–32 MiB documents in the results | **255 ms** | 975 ms | 998 ms |
+| Whole-word matching, first 50 results | **17.1 ms** | 29.5 ms | 35.7 ms |
+| Ingest + maintenance, two runs | 10.5 s | 9.4–12.4 s | 10.8–13.6 s |
+| Commit of 500 documents (p50) | **65–70 ms** | 89–124 ms | 94–118 ms |
+| Disk after maintenance | 169.6 MB | **128.4 MB** | 223.3 MB |
+| Open to first result (p50) | **5.3 ms** | 6.4 ms | 5.5 ms |
+| Single update until searchable (p50) | 30.2 ms, 1.9 ms with the light WAL | 44.7 ms | **2.1 ms** |
+| Maintenance after 2–32 MiB documents | 984–1,011 ms | 4.3–4.8 ms ¹ | 713–753 ms |
 
-- Siftwake returned the fastest first page in 40 of the 41 queries; the one
-  it trails, by 0.02 ms. Word matching: 16.6 ms against 30.0 and 35.2 ms.
+Memory, private commit of the benchmark process (MiB):
+
+| | Siftwake 0.3.0 | Tantivy 0.27.0 | SQLite FTS5 |
+| --- | ---: | ---: | ---: |
+| Peak while ingesting 50,000 documents | 24.7–25.0 | 42.5–43.9 | **17.8** |
+| Idle after open | 1.1 | 1.0 | **0.8** |
+| After the 41-query run | **47.5** | 53.8 | 49.0 |
+| Committing an 8 MiB document (engine's share) | **9.5** | 77.5 | 45.8 |
+| Committing a 32 MiB document (engine's share) | **33.0** | 250.3 | 141.5 |
+
+- Siftwake returned the fastest first page in all 41 queries, with word-start
+  and with whole-word matching.
+- Ingest times moved between the two runs on every engine this session; the
+  ingest order is not settled by this run.
+- ¹ Tantivy had no merge left to run at this step; SQLite runs `optimize`.
+  Siftwake's maintenance after the large documents peaks at 34.8 MiB
+  ([report](docs/MAINTAIN-PEAK-50K-20261203.md)).
 - Siftwake also keeps a substring index (trigrams over its dictionary words),
   so the same database answers substring queries; the Tantivy and SQLite
   indexes in this run hold words only.
-- Memory is the operating system's private commit for the whole benchmark
-  process. Cold-cache, concurrent-load and Linux performance were not
-  measured.
+- Memory figures include the harness's own share. The engine's share of a
+  commit is its peak minus the memory after the document was built.
+  Cold-cache, concurrent-load and Linux performance were not measured.
 
-[Full report and configurations](docs/THREE-ENGINE-50K-20261203.md) ·
-[Raw logs](docs/benchmarks/three-engine-20261203/)
+[Full report, memory per phase and configurations](docs/THREE-ENGINE-RAM-50K-20261203.md) ·
+[Raw logs](docs/benchmarks/three-engine-ram-20261203/)
 
 <details>
 <summary>Per-query results — first 50 results, median in milliseconds</summary>
 
 | Query | Siftwake | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
-| olduğu | **0.85** | 1.00 | 2.90 |
-| büyük | **0.83** | 1.20 | 3.13 |
-| ayrıca | **0.68** | 0.90 | 2.56 |
-| arasında | **0.77** | 1.03 | 2.91 |
-| birlikte | **0.71** | 1.11 | 2.41 |
-| sanat | **0.74** | 1.15 | 2.28 |
-| görenler | **0.39** | 0.57 | 1.07 |
-| millî | **0.47** | 0.67 | 1.48 |
-| ikinci | **0.69** | 1.10 | 2.33 |
-| toplam | **0.65** | 1.12 | 2.03 |
-| isimli | **0.53** | 1.21 | 1.55 |
-| öldürür | **0.62** | 1.09 | 1.69 |
-| ölümü | **0.58** | 1.04 | 1.70 |
-| akarsu | **0.45** | 0.75 | 1.01 |
-| demokratik | **0.46** | 0.73 | 1.00 |
-| çalışmalarıyla | **0.55** | 0.98 | 1.22 |
-| üreticisi | **0.44** | 0.81 | 0.94 |
-| joseph | **0.49** | 0.92 | 1.16 |
-| leyla | **0.45** | 0.79 | 0.94 |
-| protest | **0.67** | 1.26 | 1.86 |
-| furlong | **0.06** | 0.07 | 0.09 |
-| korkaklığa | **0.09** | 0.17 | 0.19 |
-| ormanların | **0.60** | 0.98 | 1.38 |
-| yanıklarda | **0.08** | 0.15 | 0.19 |
-| külliyatı | **0.41** | 0.72 | 0.95 |
-| timmy | **0.21** | 0.34 | 0.50 |
-| yüklük | **0.11** | 0.16 | 0.20 |
-| ilçesine köyleri | **0.36** | 0.47 | 1.05 |
-| geldiği buldu | **1.16** | 2.36 | 3.56 |
-| chicago studio | **0.53** | 0.86 | 1.31 |
-| kısım dişli | **0.37** | 0.62 | 1.15 |
-| güzeli zafer | **0.32** | 0.52 | 0.85 |
-| İnternetten hazinem | 0.06 | **0.04** | 0.07 |
-| oyuncudur atlanta | **0.17** | 0.19 | 0.47 |
-| kendisine çıkacağını | **0.36** | 0.67 | 1.17 |
-| ve | **0.95** | 2.80 | 11.34 |
-| if | **0.67** | 1.14 | 1.95 |
-| id | **0.83** | 1.34 | 2.82 |
-| zx | **0.24** | 0.33 | 0.35 |
-| qzxkvwnever | **0.02** | **0.02** | 0.04 |
+| olduğu | **0.85** | 1.07 | 2.82 |
+| büyük | **0.84** | 1.21 | 3.08 |
+| ayrıca | **0.67** | 0.87 | 2.48 |
+| arasında | **0.77** | 0.95 | 2.81 |
+| birlikte | **0.69** | 1.27 | 2.34 |
+| sanat | **0.75** | 1.14 | 2.25 |
+| görenler | **0.38** | 0.56 | 1.01 |
+| millî | **0.46** | 0.91 | 1.39 |
+| ikinci | **0.68** | 1.12 | 2.26 |
+| toplam | **0.66** | 1.20 | 1.99 |
+| isimli | **0.53** | 0.93 | 1.56 |
+| öldürür | **0.62** | 1.51 | 1.46 |
+| ölümü | **0.58** | 1.04 | 1.69 |
+| akarsu | **0.46** | 0.71 | 1.10 |
+| demokratik | **0.44** | 0.83 | 1.06 |
+| çalışmalarıyla | **0.54** | 1.14 | 1.38 |
+| üreticisi | **0.41** | 0.67 | 0.89 |
+| joseph | **0.48** | 0.92 | 1.24 |
+| leyla | **0.45** | 0.70 | 1.11 |
+| protest | **0.66** | 1.61 | 1.89 |
+| furlong | **0.06** | 0.07 | 0.12 |
+| korkaklığa | **0.07** | 0.16 | 0.18 |
+| ormanların | **0.60** | 1.07 | 1.39 |
+| yanıklarda | **0.08** | 0.12 | 0.19 |
+| külliyatı | **0.42** | 0.77 | 0.98 |
+| timmy | **0.18** | 0.34 | 0.34 |
+| yüklük | **0.11** | 0.18 | 0.21 |
+| ilçesine köyleri | **0.35** | 0.41 | 0.95 |
+| geldiği buldu | **1.13** | 2.21 | 3.56 |
+| chicago studio | **0.54** | 0.88 | 1.55 |
+| kısım dişli | **0.37** | 0.62 | 0.95 |
+| güzeli zafer | **0.30** | 0.52 | 0.94 |
+| İnternetten hazinem | **0.05** | **0.05** | 0.07 |
+| oyuncudur atlanta | **0.17** | 0.18 | 0.44 |
+| kendisine çıkacağını | **0.33** | 0.66 | 1.09 |
+| ve | **0.97** | 2.91 | 11.01 |
+| if | **0.66** | 1.30 | 1.93 |
+| id | **0.83** | 1.41 | 2.78 |
+| zx | **0.22** | 0.30 | 0.36 |
+| qzxkvwnever | **0.02** | 0.03 | 0.05 |
 | transubstantiationz | **0.01** | 0.02 | 0.03 |
 
 </details>
