@@ -626,6 +626,94 @@ mod bounded_builder_tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// `read_fields` returns the fields of `read_document` for small,
+    /// compressed and large documents, and refuses a damaged payload.
+    #[test]
+    fn read_fields_matches_read_document_and_checks_the_payload() {
+        let dir = std::env::temp_dir().join(format!("siftwake-fields-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut db = Database::open(&dir).unwrap();
+        db.set_derived_indexes(false);
+        let texts = [
+            "kısa".to_owned(),
+            "sıkışır kelime ".repeat(2_000),
+            format!("büyük{} ", "ç".repeat(10)).repeat(40_000),
+            String::new(),
+            "işaretli-belge-zxq".to_owned(),
+        ];
+        let mutations: Vec<Mutation> = texts
+            .iter()
+            .enumerate()
+            .map(|(n, text)| Mutation::Put {
+                document: Document {
+                    key: Key::new("shared", "files", &format!("{n:02}")),
+                    title: format!("başlık {n}"),
+                    text: text.clone(),
+                    fields: BTreeMap::from([
+                        ("mtime".into(), (1_000 + n as i64).into()),
+                        ("rank".into(), (n as i64 * 3).into()),
+                        ("tag".into(), format!("t{n}").into()),
+                    ]),
+                    links: vec![],
+                },
+                guard: Guard::Any,
+            })
+            .collect();
+        db.commit(mutations).unwrap();
+        db.flush().unwrap();
+        let check = |db: &Database| {
+            let run = db
+                .runs
+                .iter()
+                .find(|r| r.source.kind == Kind::Run)
+                .expect("flushed run");
+            assert_eq!(run.index.len(), texts.len());
+            for id in 0..run.index.len() as u32 {
+                let document = run.index.read_document(id).unwrap().document;
+                assert_eq!(
+                    run.index.read_fields(id).unwrap(),
+                    document.fields,
+                    "slot {id}"
+                );
+            }
+        };
+        check(&db);
+        // Sealed, so the reopen below does not check every payload itself.
+        db.maintain_idle().unwrap();
+        check(&db);
+        drop(db);
+        // Damage one byte of the last document's text in the run's source.
+        let marked = "işaretli-belge-zxq".as_bytes();
+        let mut damaged = false;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "fdb") {
+                let mut bytes = std::fs::read(&path).unwrap();
+                if let Some(at) = bytes.windows(marked.len()).position(|w| w == marked) {
+                    bytes[at + marked.len() - 1] ^= 1;
+                    std::fs::write(&path, bytes).unwrap();
+                    damaged = true;
+                    break;
+                }
+            }
+        }
+        assert!(damaged, "marker not found in a source file");
+        let mut db = Database::open(&dir).unwrap();
+        db.set_derived_indexes(false);
+        let run = db
+            .runs
+            .iter()
+            .find(|r| r.source.kind == Kind::Run)
+            .expect("sealed run");
+        let last = texts.len() as u32 - 1;
+        assert!(run.index.read_document(last).is_err());
+        assert!(run.index.read_fields(last).is_err());
+        assert_eq!(run.index.read_fields(0).unwrap()["tag"], "t0");
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn bounded_builder_output_equals_in_memory_builder_byte_for_byte() {
         let dir = std::env::temp_dir().join(format!("siftwake-bounded-{}", std::process::id()));

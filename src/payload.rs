@@ -454,6 +454,10 @@ impl View<'_> {
     pub fn version(&self) -> u64 {
         self.version
     }
+    /// The document's fields alone; title and text are not copied.
+    pub(crate) fn fields(&self) -> Result<BTreeMap<String, Value>> {
+        fields(self.fields, true)
+    }
     pub fn to_document(&self) -> Result<StoredDocument> {
         let (scope, collection, id) = self.key_parts();
         Ok(StoredDocument {

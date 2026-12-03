@@ -1915,6 +1915,33 @@ impl DiskIndex {
         self.decode_document(id, &bytes)
     }
 
+    /// A slot's fields with the checks of `read_document` (CRC, key, version),
+    /// without copying its title and text: order caches read one field of
+    /// every document, and a 32 MiB text would otherwise be held twice.
+    pub(crate) fn read_fields(&self, id: u32) -> Result<BTreeMap<String, serde_json::Value>> {
+        if !self.binary_payload {
+            return Ok(self.read_document(id)?.document.fields);
+        }
+        let r = self.metadata(id)?;
+        let mut bytes = vec![0; r.len as usize];
+        self.read_payload_at(r.offset, &mut bytes)?;
+        if crc(&bytes) != r.checksum {
+            return Err(Error::Corrupt("segment document checksum mismatch".into()));
+        }
+        let inflated = crate::payload::inflated(&bytes)?;
+        let view = crate::payload::checked(&inflated)?;
+        let identity = if let Some(paged) = &self.paged {
+            let key = paged.record(id)?.key;
+            view.key_parts() == (key.scope.as_str(), key.collection.as_str(), key.id.as_str())
+        } else {
+            view.key_parts() == self.key_parts(id)
+        };
+        if !identity || view.version() != r.version {
+            return Err(Error::Corrupt("segment document identity mismatch".into()));
+        }
+        view.fields()
+    }
+
     fn decode_payload(&self, bytes: &[u8]) -> Result<StoredDocument> {
         if self.binary_payload {
             crate::payload::checked(&crate::payload::inflated(bytes)?)?.to_document()

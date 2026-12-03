@@ -215,8 +215,7 @@ pub(crate) fn build(index: &DiskIndex, path: &Path, binding: Binding) -> Result<
         if index.deleted(id) {
             continue;
         }
-        let stored = index.read_document(id)?;
-        mtime[id as usize] = document_mtime(&stored.document.fields);
+        mtime[id as usize] = document_mtime(&index.read_fields(id)?);
         live.push(id);
     }
     write(path, binding, mtime, live)
@@ -237,9 +236,9 @@ pub(crate) fn build_fields(
         if index.deleted(id) {
             continue;
         }
-        let stored = index.read_document(id)?;
+        let document_fields = index.read_fields(id)?;
         for (n, (field, _)) in fields.iter().enumerate() {
-            values[n][id as usize] = field_value(&stored.document.fields, field);
+            values[n][id as usize] = field_value(&document_fields, field);
         }
         live.push(id);
     }

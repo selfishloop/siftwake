@@ -1,0 +1,17 @@
+MiB | fdb | tantivy | sqlite
+Seed (50k load + maintenance): peak private | 23.0–23.1 | 44.2–44.3 | 17.8
+Seed: peak working set | 135.6–137.3 | 66.4–68.1 | 18.7
+Warm open to first result: peak private | 2.0 | 2.7 | 1.9
+Warm open: peak working set | 6.3 | 7.8–7.9 | 6.5
+Idle after open: private | 1.1 | 1.1 | 0.8
+Idle: working set | 5.1 | 5.1 | 5.0
+After 41-query matrix: private | 45.5 | 52.6–52.9 | 47.4
+After matrix: working set | 75.6–75.7 | 73.7–74.1 | 51.6
+Matrix: peak private | 45.5 | 53.2–53.3 | 47.4
+After matrix with large docs: private | 939.3–939.4 | 988.1–988.9 | 940.5–942.0
+After matrix with large docs: working set | 1012.8–1013.0 | 1030.3–1031.0 | 942.5–944.1
+2 MiB document: engine share | 12.4–12.5 | 33.4–33.5 | 17.1–17.3
+8 MiB document: engine share | 9.4–9.5 | 77.2 | 46.1
+32 MiB document: engine share | 32.4–32.9 | 250.4 | 141.3–141.4
+32 MiB document: process peak private | 70.3–70.5 | 287.3–288.0 | 178.1–178.7
+Maintenance after large docs: peak private | 66.5 | 3.5 | 3.4

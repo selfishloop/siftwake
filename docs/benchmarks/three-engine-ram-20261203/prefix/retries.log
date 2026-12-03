@@ -1,0 +1,8 @@
+0 tantivy seed 0-tantivy-seed exited 1: Error: OpenWriteError(IoError { io_error: Os { code: 5, kind: PermissionDenied, message: "Access is denied." }, filepath: "83b0db4504c342cb99bf36525e944b2f.fast" })
+
+1 tantivy seed 1-tantivy-seed exited 1: Error: "Tantivy add at key 6276: An error occurred in a thread: 'An index writer was killed.. A worker thread encountered an error (io::Error most likely) or panicked.'; worker Some(OpenWriteError(IoError { io_error: Os { code: 5, kind: PermissionDenied, message: \"Access is denied.\" }, filepath: \"440bbbce53a8462e9fe046de84b9fce7.pos\" }))"
+
+1 tantivy seed-retry1 1-tantivy-seed-retry1 exited 1: Error: "Tantivy add at key 25386: An error occurred in a thread: 'An index writer was killed.. A worker thread encountered an error (io::Error most likely) or panicked.'; worker Some(OpenWriteError(IoError { io_error: Os { code: 5, kind: PermissionDenied, message: \"Access is denied.\" }, filepath: \"60f82c12468b466cbeb995d3fa12db78.store.temp\" }))"
+
+1 tantivy seed-retry2 1-tantivy-seed-retry2 exited 1: Error: "Tantivy add at key 18073: An error occurred in a thread: 'An index writer was killed.. A worker thread encountered an error (io::Error most likely) or panicked.'; worker Some(OpenWriteError(IoError { io_error: Os { code: 5, kind: PermissionDenied, message: \"Access is denied.\" }, filepath: \"49760a0e15af4940bae055bd74b7ed3c.fieldnorm\" }))"
+

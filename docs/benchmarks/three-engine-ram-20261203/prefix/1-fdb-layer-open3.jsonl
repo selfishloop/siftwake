@@ -1,0 +1,1 @@
+{"arm":"fdb-layer","cpu_ms":0.0,"first_ms":5.2799,"hits":50,"memory":{"os_lifetime_peak_private_commit_bytes":1986560,"os_lifetime_peak_working_set_bytes":6524928,"private_bytes":1847296,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":6443008},"mode":"open","open_ms":2.8313,"segments":null}
