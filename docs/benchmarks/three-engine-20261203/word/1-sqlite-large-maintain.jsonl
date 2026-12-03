@@ -1,0 +1,1 @@
+{"arm":"sqlite","bytes_after":268763136,"bytes_before":264626176,"memory":{"os_lifetime_peak_private_commit_bytes":3600384,"os_lifetime_peak_working_set_bytes":8306688,"private_bytes":1310720,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":6021120},"mode":"large_maintain","ms":733.2677,"segments":0}

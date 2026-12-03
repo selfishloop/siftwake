@@ -1,0 +1,1 @@
+{"arm":"tantivy","cpu_ms":15.625,"first_ms":6.1368,"hits":50,"memory":{"os_lifetime_peak_private_commit_bytes":2498560,"os_lifetime_peak_working_set_bytes":8110080,"private_bytes":2498560,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":8110080},"mode":"open","open_ms":3.6681,"segments":9}

@@ -1,0 +1,1112 @@
+{
+ "fdb": {
+  "seed_total_ms": [
+   10088.828899999999,
+   8916.6968
+  ],
+  "seed_write_ms": [
+   6274.553400000001,
+   6066.2567
+  ],
+  "seed_cpu_ms": [
+   17515.625,
+   14609.375
+  ],
+  "seed_bytes": [
+   169607905,
+   169607905
+  ],
+  "seed_peak_private_mib": [
+   "23.4",
+   "23.6"
+  ],
+  "commit_p50_p95": [
+   [
+    "61.3",
+    "85.9"
+   ],
+   [
+    "58.2",
+    "73.2"
+   ]
+  ],
+  "open_ms_p50_p95": [
+   "3.0",
+   "3.4"
+  ],
+  "first_result_ms_p50_p95": [
+   "5.3",
+   "5.9"
+  ],
+  "idle_private_mib": [
+   "1.2",
+   "1.2"
+  ],
+  "matrix": {
+   "first_median_sum_ms": "16.6",
+   "first_p95_sum_ms": "21.8",
+   "exact_median_sum_ms": "18.2",
+   "exact_p95_sum_ms": "23.6",
+   "round_wall_p50_ms": "39.4",
+   "per_case_median_ms": {
+    "first|0": 0.61,
+    "exact|0": 0.71,
+    "first|17": 0.51,
+    "exact|17": 0.53,
+    "first|34": 0.35,
+    "exact|34": 0.35,
+    "first|10": 0.55,
+    "exact|10": 0.57,
+    "first|27": 0.32,
+    "exact|27": 0.34,
+    "first|3": 0.56,
+    "exact|3": 0.67,
+    "first|20": 0.06,
+    "exact|20": 0.06,
+    "first|37": 0.67,
+    "exact|37": 0.71,
+    "first|13": 0.42,
+    "exact|13": 0.46,
+    "first|30": 0.06,
+    "exact|30": 0.05,
+    "first|6": 0.35,
+    "exact|6": 0.38,
+    "first|23": 0.02,
+    "exact|23": 0.03,
+    "first|40": 0.01,
+    "exact|40": 0.01,
+    "first|16": 0.45,
+    "exact|16": 0.47,
+    "first|33": 0.16,
+    "exact|33": 0.17,
+    "first|9": 0.57,
+    "exact|9": 0.62,
+    "first|26": 0.08,
+    "exact|26": 0.08,
+    "first|2": 0.56,
+    "exact|2": 0.67,
+    "first|19": 0.47,
+    "exact|19": 0.5,
+    "first|36": 0.61,
+    "exact|36": 0.6,
+    "first|12": 0.68,
+    "exact|12": 0.68,
+    "first|29": 0.24,
+    "exact|29": 0.25,
+    "first|5": 0.58,
+    "exact|5": 0.62,
+    "first|22": 0.86,
+    "exact|22": 0.88,
+    "first|39": 0.02,
+    "exact|39": 0.02,
+    "first|15": 0.55,
+    "exact|15": 0.59,
+    "first|32": 0.04,
+    "exact|32": 0.04,
+    "first|8": 0.56,
+    "exact|8": 0.63,
+    "first|25": 0.21,
+    "exact|25": 0.21,
+    "first|1": 0.58,
+    "exact|1": 0.69,
+    "first|18": 0.45,
+    "exact|18": 0.49,
+    "first|35": 0.56,
+    "exact|35": 0.99,
+    "first|11": 0.56,
+    "exact|11": 0.57,
+    "first|28": 1.24,
+    "exact|28": 1.27,
+    "first|4": 0.6,
+    "exact|4": 0.68,
+    "first|21": 0.07,
+    "exact|21": 0.08,
+    "first|38": 0.21,
+    "exact|38": 0.22,
+    "first|14": 0.46,
+    "exact|14": 0.48,
+    "first|31": 0.12,
+    "exact|31": 0.13,
+    "first|7": 0.44,
+    "exact|7": 0.47,
+    "first|24": 0.22,
+    "exact|24": 0.26
+   },
+   "rounds": 24,
+   "files": [
+    "0-fdb-matrix.jsonl",
+    "1-fdb-matrix.jsonl"
+   ]
+  },
+  "matrix-large": {
+   "first_median_sum_ms": "264.2",
+   "first_p95_sum_ms": "333.0",
+   "exact_median_sum_ms": "267.4",
+   "exact_p95_sum_ms": "330.4",
+   "round_wall_p50_ms": "679.9",
+   "per_case_median_ms": {
+    "first|0": 0.87,
+    "exact|0": 1.02,
+    "first|17": 0.63,
+    "exact|17": 0.65,
+    "first|34": 21.18,
+    "exact|34": 21.92,
+    "first|10": 0.83,
+    "exact|10": 0.85,
+    "first|27": 0.4,
+    "exact|27": 0.43,
+    "first|3": 0.65,
+    "exact|3": 0.8,
+    "first|20": 16.8,
+    "exact|20": 17.14,
+    "first|37": 1.09,
+    "exact|37": 0.97,
+    "first|13": 0.54,
+    "exact|13": 0.56,
+    "first|30": 22.45,
+    "exact|30": 21.77,
+    "first|6": 0.62,
+    "exact|6": 0.64,
+    "first|23": 0.04,
+    "exact|23": 0.04,
+    "first|40": 0.02,
+    "exact|40": 0.02,
+    "first|16": 0.58,
+    "exact|16": 0.6,
+    "first|33": 24.38,
+    "exact|33": 23.62,
+    "first|9": 0.92,
+    "exact|9": 0.96,
+    "first|26": 17.66,
+    "exact|26": 17.1,
+    "first|2": 0.86,
+    "exact|2": 0.96,
+    "first|19": 23.9,
+    "exact|19": 24.44,
+    "first|36": 0.89,
+    "exact|36": 0.97,
+    "first|12": 0.86,
+    "exact|12": 0.84,
+    "first|29": 22.02,
+    "exact|29": 22.67,
+    "first|5": 0.9,
+    "exact|5": 0.96,
+    "first|22": 1.1,
+    "exact|22": 1.13,
+    "first|39": 0.03,
+    "exact|39": 0.02,
+    "first|15": 0.69,
+    "exact|15": 0.76,
+    "first|32": 0.06,
+    "exact|32": 0.06,
+    "first|8": 0.67,
+    "exact|8": 0.85,
+    "first|25": 22.64,
+    "exact|25": 22.34,
+    "first|1": 0.87,
+    "exact|1": 1.02,
+    "first|18": 0.56,
+    "exact|18": 0.59,
+    "first|35": 0.68,
+    "exact|35": 1.23,
+    "first|11": 0.7,
+    "exact|11": 0.72,
+    "first|28": 1.52,
+    "exact|28": 1.64,
+    "first|4": 0.74,
+    "exact|4": 0.85,
+    "first|21": 16.87,
+    "exact|21": 18.04,
+    "first|38": 17.52,
+    "exact|38": 16.85,
+    "first|14": 0.72,
+    "exact|14": 0.71,
+    "first|31": 20.85,
+    "exact|31": 21.17,
+    "first|7": 0.65,
+    "exact|7": 0.74,
+    "first|24": 18.22,
+    "exact|24": 18.77
+   },
+   "rounds": 24,
+   "files": [
+    "0-fdb-matrix-large.jsonl",
+    "1-fdb-matrix-large.jsonl"
+   ]
+  },
+  "large0": {
+   "text_mib": [
+    "2.0",
+    "2.0"
+   ],
+   "commit_ms": [
+    "54.2",
+    "71.0"
+   ],
+   "finish_ms": [
+    "1.0",
+    "0.8"
+   ],
+   "built_private_mib": [
+    "5.4",
+    "5.4"
+   ],
+   "opened_private_mib": [
+    "5.7",
+    "5.7"
+   ],
+   "peak_private_mib": [
+    "17.8",
+    "17.8"
+   ],
+   "engine_peak_over_built_mib": [
+    "12.4",
+    "12.4"
+   ],
+   "disk_added_bytes": [
+    2862856,
+    2862856
+   ]
+  },
+  "large1": {
+   "text_mib": [
+    "8.0",
+    "8.0"
+   ],
+   "commit_ms": [
+    "156.4",
+    "224.5"
+   ],
+   "finish_ms": [
+    "0.8",
+    "0.9"
+   ],
+   "built_private_mib": [
+    "12.3",
+    "12.0"
+   ],
+   "opened_private_mib": [
+    "13.1",
+    "13.1"
+   ],
+   "peak_private_mib": [
+    "30.4",
+    "30.3"
+   ],
+   "engine_peak_over_built_mib": [
+    "18.1",
+    "18.3"
+   ],
+   "disk_added_bytes": [
+    10435901,
+    10435901
+   ]
+  },
+  "large2": {
+   "text_mib": [
+    "31.9",
+    "31.9"
+   ],
+   "commit_ms": [
+    "518.8",
+    "666.4"
+   ],
+   "finish_ms": [
+    "0.7",
+    "0.9"
+   ],
+   "built_private_mib": [
+    "37.3",
+    "37.6"
+   ],
+   "opened_private_mib": [
+    "38.3",
+    "38.2"
+   ],
+   "peak_private_mib": [
+    "102.5",
+    "102.3"
+   ],
+   "engine_peak_over_built_mib": [
+    "65.2",
+    "64.7"
+   ],
+   "disk_added_bytes": [
+    38161895,
+    38161895
+   ]
+  },
+  "large_maintain": {
+   "ms": [
+    "987.8",
+    "1061.2"
+   ],
+   "bytes_before": [
+    221068557,
+    221068557
+   ],
+   "bytes_after": [
+    223409100,
+    223409100
+   ],
+   "segments": [
+    3,
+    3
+   ]
+  },
+  "visibility": {
+   "n": 48,
+   "commit_ms_p50_p95_max": [
+    "32.2",
+    "50.2",
+    "52.1"
+   ],
+   "visible_ms_p50_p95_max": [
+    "32.6",
+    "50.6",
+    "52.3"
+   ]
+  }
+ },
+ "tantivy": {
+  "seed_total_ms": [
+   12074.8835,
+   15085.005799999999
+  ],
+  "seed_write_ms": [
+   11960.2513,
+   15047.5321
+  ],
+  "seed_cpu_ms": [
+   21421.875,
+   25921.875
+  ],
+  "seed_bytes": [
+   128427664,
+   128427664
+  ],
+  "seed_peak_private_mib": [
+   "42.9",
+   "43.8"
+  ],
+  "commit_p50_p95": [
+   [
+    "118.1",
+    "143.8"
+   ],
+   [
+    "146.6",
+    "181.0"
+   ]
+  ],
+  "open_ms_p50_p95": [
+   "4.4",
+   "5.1"
+  ],
+  "first_result_ms_p50_p95": [
+   "7.0",
+   "7.5"
+  ],
+  "idle_private_mib": [
+   "1.1",
+   "1.0"
+  ],
+  "matrix": {
+   "first_median_sum_ms": "30.0",
+   "first_p95_sum_ms": "41.5",
+   "exact_median_sum_ms": "33.5",
+   "exact_p95_sum_ms": "43.8",
+   "round_wall_p50_ms": "71.2",
+   "per_case_median_ms": {
+    "first|0": 1.1,
+    "exact|0": 1.35,
+    "first|17": 1,
+    "exact|17": 0.88,
+    "first|34": 0.64,
+    "exact|34": 0.63,
+    "first|10": 0.92,
+    "exact|10": 1.06,
+    "first|27": 0.53,
+    "exact|27": 0.5,
+    "first|3": 0.99,
+    "exact|3": 1.27,
+    "first|20": 0.08,
+    "exact|20": 0.1,
+    "first|37": 1.13,
+    "exact|37": 1.47,
+    "first|13": 0.87,
+    "exact|13": 0.84,
+    "first|30": 0.06,
+    "exact|30": 0.05,
+    "first|6": 0.72,
+    "exact|6": 0.74,
+    "first|23": 0.04,
+    "exact|23": 0.03,
+    "first|40": 0.02,
+    "exact|40": 0.02,
+    "first|16": 0.75,
+    "exact|16": 0.82,
+    "first|33": 0.21,
+    "exact|33": 0.21,
+    "first|9": 1.11,
+    "exact|9": 1.15,
+    "first|26": 0.11,
+    "exact|26": 0.11,
+    "first|2": 0.91,
+    "exact|2": 1.26,
+    "first|19": 0.86,
+    "exact|19": 0.86,
+    "first|36": 1,
+    "exact|36": 1.27,
+    "first|12": 1.68,
+    "exact|12": 1.44,
+    "first|29": 0.39,
+    "exact|29": 0.38,
+    "first|5": 1.09,
+    "exact|5": 1.21,
+    "first|22": 1.68,
+    "exact|22": 1.69,
+    "first|39": 0.02,
+    "exact|39": 0.02,
+    "first|15": 1.09,
+    "exact|15": 1.28,
+    "first|32": 0.03,
+    "exact|32": 0.06,
+    "first|8": 1.2,
+    "exact|8": 1.28,
+    "first|25": 0.26,
+    "exact|25": 0.28,
+    "first|1": 0.96,
+    "exact|1": 1.27,
+    "first|18": 0.74,
+    "exact|18": 0.74,
+    "first|35": 0.68,
+    "exact|35": 1.7,
+    "first|11": 0.9,
+    "exact|11": 0.96,
+    "first|28": 2.47,
+    "exact|28": 2.42,
+    "first|4": 1.08,
+    "exact|4": 1.33,
+    "first|21": 0.15,
+    "exact|21": 0.13,
+    "first|38": 0.32,
+    "exact|38": 0.28,
+    "first|14": 0.73,
+    "exact|14": 0.83,
+    "first|31": 0.14,
+    "exact|31": 0.16,
+    "first|7": 0.89,
+    "exact|7": 1.02,
+    "first|24": 0.41,
+    "exact|24": 0.39
+   },
+   "rounds": 24,
+   "files": [
+    "0-tantivy-matrix.jsonl",
+    "1-tantivy-matrix.jsonl"
+   ]
+  },
+  "matrix-large": {
+   "first_median_sum_ms": "964.9",
+   "first_p95_sum_ms": "1174.0",
+   "exact_median_sum_ms": "971.8",
+   "exact_p95_sum_ms": "1213.8",
+   "round_wall_p50_ms": "2089.5",
+   "per_case_median_ms": {
+    "first|0": 1.62,
+    "exact|0": 1.64,
+    "first|17": 1.35,
+    "exact|17": 1.34,
+    "first|34": 84.53,
+    "exact|34": 85.48,
+    "first|10": 1.5,
+    "exact|10": 1.51,
+    "first|27": 0.69,
+    "exact|27": 0.73,
+    "first|3": 1.2,
+    "exact|3": 1.63,
+    "first|20": 66.23,
+    "exact|20": 65.82,
+    "first|37": 1.61,
+    "exact|37": 1.87,
+    "first|13": 1.13,
+    "exact|13": 1,
+    "first|30": 82.5,
+    "exact|30": 82.97,
+    "first|6": 0.87,
+    "exact|6": 0.99,
+    "first|23": 0.04,
+    "exact|23": 0.03,
+    "first|40": 0.02,
+    "exact|40": 0.02,
+    "first|16": 1.29,
+    "exact|16": 1.01,
+    "first|33": 87.17,
+    "exact|33": 87.98,
+    "first|9": 1.4,
+    "exact|9": 1.66,
+    "first|26": 66.53,
+    "exact|26": 66.28,
+    "first|2": 1.34,
+    "exact|2": 1.71,
+    "first|19": 88.09,
+    "exact|19": 88.93,
+    "first|36": 1.17,
+    "exact|36": 1.26,
+    "first|12": 1.77,
+    "exact|12": 1.88,
+    "first|29": 82.55,
+    "exact|29": 83.39,
+    "first|5": 1.83,
+    "exact|5": 1.9,
+    "first|22": 2.09,
+    "exact|22": 2.08,
+    "first|39": 0.02,
+    "exact|39": 0.02,
+    "first|15": 1.45,
+    "exact|15": 1.6,
+    "first|32": 0.05,
+    "exact|32": 0.04,
+    "first|8": 1.43,
+    "exact|8": 1.55,
+    "first|25": 83.26,
+    "exact|25": 83.16,
+    "first|1": 1.38,
+    "exact|1": 1.8,
+    "first|18": 1.05,
+    "exact|18": 1.23,
+    "first|35": 0.84,
+    "exact|35": 2.14,
+    "first|11": 1.51,
+    "exact|11": 1.4,
+    "first|28": 3.21,
+    "exact|28": 3.21,
+    "first|4": 1.43,
+    "exact|4": 1.78,
+    "first|21": 66.7,
+    "exact|21": 66.15,
+    "first|38": 66.22,
+    "exact|38": 66.72,
+    "first|14": 1.56,
+    "exact|14": 1.25,
+    "first|31": 83.56,
+    "exact|31": 83.56,
+    "first|7": 1.18,
+    "exact|7": 1.47,
+    "first|24": 71.49,
+    "exact|24": 71.58
+   },
+   "rounds": 24,
+   "files": [
+    "0-tantivy-matrix-large.jsonl",
+    "1-tantivy-matrix-large.jsonl"
+   ]
+  },
+  "large0": {
+   "text_mib": [
+    "2.0",
+    "2.0"
+   ],
+   "commit_ms": [
+    "100.9",
+    "125.4"
+   ],
+   "finish_ms": [
+    "1.3",
+    "1.4"
+   ],
+   "built_private_mib": [
+    "5.4",
+    "5.3"
+   ],
+   "opened_private_mib": [
+    "8.8",
+    "8.8"
+   ],
+   "peak_private_mib": [
+    "37.3",
+    "38.8"
+   ],
+   "engine_peak_over_built_mib": [
+    "31.9",
+    "33.5"
+   ],
+   "disk_added_bytes": [
+    1653708,
+    1653708
+   ]
+  },
+  "large1": {
+   "text_mib": [
+    "8.0",
+    "8.0"
+   ],
+   "commit_ms": [
+    "269.7",
+    "298.3"
+   ],
+   "finish_ms": [
+    "663.1",
+    "732.5"
+   ],
+   "built_private_mib": [
+    "12.6",
+    "12.6"
+   ],
+   "opened_private_mib": [
+    "15.4",
+    "15.4"
+   ],
+   "peak_private_mib": [
+    "90.8",
+    "90.8"
+   ],
+   "engine_peak_over_built_mib": [
+    "78.2",
+    "78.2"
+   ],
+   "disk_added_bytes": [
+    3927584,
+    3927584
+   ]
+  },
+  "large2": {
+   "text_mib": [
+    "31.9",
+    "31.9"
+   ],
+   "commit_ms": [
+    "859.8",
+    "1049.2"
+   ],
+   "finish_ms": [
+    "1.1",
+    "1.2"
+   ],
+   "built_private_mib": [
+    "37.5",
+    "37.5"
+   ],
+   "opened_private_mib": [
+    "40.4",
+    "40.4"
+   ],
+   "peak_private_mib": [
+    "287.7",
+    "287.6"
+   ],
+   "engine_peak_over_built_mib": [
+    "250.1",
+    "250.1"
+   ],
+   "disk_added_bytes": [
+    22128337,
+    22128337
+   ]
+  },
+  "large_maintain": {
+   "ms": [
+    "4.2",
+    "4.5"
+   ],
+   "bytes_before": [
+    156137293,
+    156137293
+   ],
+   "bytes_after": [
+    156137293,
+    156137293
+   ],
+   "segments": [
+    5,
+    5
+   ]
+  },
+  "visibility": {
+   "n": 48,
+   "commit_ms_p50_p95_max": [
+    "41.6",
+    "57.4",
+    "83.3"
+   ],
+   "visible_ms_p50_p95_max": [
+    "45.9",
+    "66.5",
+    "90.4"
+   ]
+  }
+ },
+ "sqlite": {
+  "seed_total_ms": [
+   14791.2592,
+   13280.9977
+  ],
+  "seed_write_ms": [
+   13742.561500000002,
+   12334.7875
+  ],
+  "seed_cpu_ms": [
+   13890.625,
+   12625
+  ],
+  "seed_bytes": [
+   223289344,
+   223289344
+  ],
+  "seed_peak_private_mib": [
+   "17.8",
+   "17.8"
+  ],
+  "commit_p50_p95": [
+   [
+    "129.4",
+    "222.3"
+   ],
+   [
+    "116.6",
+    "212.7"
+   ]
+  ],
+  "open_ms_p50_p95": [
+   "1.7",
+   "2.0"
+  ],
+  "first_result_ms_p50_p95": [
+   "3.7",
+   "4.4"
+  ],
+  "idle_private_mib": [
+   "0.8",
+   "0.8"
+  ],
+  "matrix": {
+   "first_median_sum_ms": "35.2",
+   "first_p95_sum_ms": "45.0",
+   "exact_median_sum_ms": "41.0",
+   "exact_p95_sum_ms": "50.1",
+   "round_wall_p50_ms": "82.2",
+   "per_case_median_ms": {
+    "first|0": 1.16,
+    "exact|0": 1.55,
+    "first|17": 1.03,
+    "exact|17": 1.04,
+    "first|34": 0.87,
+    "exact|34": 0.82,
+    "first|10": 1.2,
+    "exact|10": 1.3,
+    "first|27": 0.37,
+    "exact|27": 0.55,
+    "first|3": 1.04,
+    "exact|3": 1.51,
+    "first|20": 0.08,
+    "exact|20": 0.11,
+    "first|37": 1.52,
+    "exact|37": 1.63,
+    "first|13": 0.83,
+    "exact|13": 0.95,
+    "first|30": 0.1,
+    "exact|30": 0.13,
+    "first|6": 0.64,
+    "exact|6": 0.74,
+    "first|23": 0.05,
+    "exact|23": 0.06,
+    "first|40": 0.03,
+    "exact|40": 0.03,
+    "first|16": 1.04,
+    "exact|16": 0.97,
+    "first|33": 0.23,
+    "exact|33": 0.28,
+    "first|9": 1.3,
+    "exact|9": 1.45,
+    "first|26": 0.18,
+    "exact|26": 0.17,
+    "first|2": 1.03,
+    "exact|2": 1.51,
+    "first|19": 1.02,
+    "exact|19": 1.21,
+    "first|36": 1.27,
+    "exact|36": 1.14,
+    "first|12": 1.6,
+    "exact|12": 1.74,
+    "first|29": 0.44,
+    "exact|29": 0.52,
+    "first|5": 1.39,
+    "exact|5": 1.43,
+    "first|22": 2.24,
+    "exact|22": 2.34,
+    "first|39": 0.05,
+    "exact|39": 0.05,
+    "first|15": 1.15,
+    "exact|15": 1.35,
+    "first|32": 0.07,
+    "exact|32": 0.07,
+    "first|8": 1.25,
+    "exact|8": 1.53,
+    "first|25": 0.31,
+    "exact|25": 0.35,
+    "first|1": 1.12,
+    "exact|1": 1.54,
+    "first|18": 0.94,
+    "exact|18": 0.84,
+    "first|35": 0.79,
+    "exact|35": 2.24,
+    "first|11": 1.36,
+    "exact|11": 1.36,
+    "first|28": 3.27,
+    "exact|28": 3.42,
+    "first|4": 1.31,
+    "exact|4": 1.61,
+    "first|21": 0.18,
+    "exact|21": 0.19,
+    "first|38": 0.34,
+    "exact|38": 0.35,
+    "first|14": 0.84,
+    "exact|14": 0.9,
+    "first|31": 0.2,
+    "exact|31": 0.32,
+    "first|7": 0.86,
+    "exact|7": 1.09,
+    "first|24": 0.51,
+    "exact|24": 0.62
+   },
+   "rounds": 24,
+   "files": [
+    "0-sqlite-matrix.jsonl",
+    "1-sqlite-matrix.jsonl"
+   ]
+  },
+  "matrix-large": {
+   "first_median_sum_ms": "1129.8",
+   "first_p95_sum_ms": "1249.3",
+   "exact_median_sum_ms": "1135.3",
+   "exact_p95_sum_ms": "1237.2",
+   "round_wall_p50_ms": "2417.7",
+   "per_case_median_ms": {
+    "first|0": 1.69,
+    "exact|0": 1.91,
+    "first|17": 1.21,
+    "exact|17": 1.24,
+    "first|34": 98.83,
+    "exact|34": 98.08,
+    "first|10": 1.64,
+    "exact|10": 1.7,
+    "first|27": 0.61,
+    "exact|27": 0.73,
+    "first|3": 1.26,
+    "exact|3": 1.73,
+    "first|20": 77.63,
+    "exact|20": 77.96,
+    "first|37": 2.05,
+    "exact|37": 2.16,
+    "first|13": 1.05,
+    "exact|13": 1.1,
+    "first|30": 97.53,
+    "exact|30": 98.11,
+    "first|6": 0.97,
+    "exact|6": 1.14,
+    "first|23": 0.07,
+    "exact|23": 0.11,
+    "first|40": 0.04,
+    "exact|40": 0.04,
+    "first|16": 1.08,
+    "exact|16": 1.12,
+    "first|33": 102.87,
+    "exact|33": 102.52,
+    "first|9": 1.75,
+    "exact|9": 1.7,
+    "first|26": 77.66,
+    "exact|26": 77.81,
+    "first|2": 1.42,
+    "exact|2": 2.07,
+    "first|19": 103.92,
+    "exact|19": 103.75,
+    "first|36": 1.58,
+    "exact|36": 1.46,
+    "first|12": 1.94,
+    "exact|12": 2.01,
+    "first|29": 97.84,
+    "exact|29": 97.55,
+    "first|5": 1.72,
+    "exact|5": 2.05,
+    "first|22": 2.68,
+    "exact|22": 2.63,
+    "first|39": 0.06,
+    "exact|39": 0.06,
+    "first|15": 1.51,
+    "exact|15": 1.53,
+    "first|32": 0.07,
+    "exact|32": 0.13,
+    "first|8": 1.58,
+    "exact|8": 1.75,
+    "first|25": 97.74,
+    "exact|25": 97.59,
+    "first|1": 1.46,
+    "exact|1": 2.09,
+    "first|18": 1.11,
+    "exact|18": 1.14,
+    "first|35": 0.91,
+    "exact|35": 2.8,
+    "first|11": 1.47,
+    "exact|11": 1.65,
+    "first|28": 3.77,
+    "exact|28": 4.09,
+    "first|4": 1.46,
+    "exact|4": 2.01,
+    "first|21": 78.95,
+    "exact|21": 78.17,
+    "first|38": 77.77,
+    "exact|38": 78.23,
+    "first|14": 1.07,
+    "exact|14": 1.45,
+    "first|31": 97.14,
+    "exact|31": 96.96,
+    "first|7": 1.26,
+    "exact|7": 1.37,
+    "first|24": 83.45,
+    "exact|24": 83.61
+   },
+   "rounds": 24,
+   "files": [
+    "0-sqlite-matrix-large.jsonl",
+    "1-sqlite-matrix-large.jsonl"
+   ]
+  },
+  "large0": {
+   "text_mib": [
+    "2.0",
+    "2.0"
+   ],
+   "commit_ms": [
+    "70.8",
+    "63.2"
+   ],
+   "finish_ms": [
+    "10.1",
+    "9.5"
+   ],
+   "built_private_mib": [
+    "5.6",
+    "5.6"
+   ],
+   "opened_private_mib": [
+    "5.9",
+    "5.9"
+   ],
+   "peak_private_mib": [
+    "22.7",
+    "22.7"
+   ],
+   "engine_peak_over_built_mib": [
+    "17.1",
+    "17.1"
+   ],
+   "disk_added_bytes": [
+    0,
+    0
+   ]
+  },
+  "large1": {
+   "text_mib": [
+    "8.0",
+    "8.0"
+   ],
+   "commit_ms": [
+    "318.4",
+    "281.9"
+   ],
+   "finish_ms": [
+    "1.7",
+    "1.6"
+   ],
+   "built_private_mib": [
+    "12.1",
+    "12.3"
+   ],
+   "opened_private_mib": [
+    "12.4",
+    "12.3"
+   ],
+   "peak_private_mib": [
+    "58.0",
+    "58.0"
+   ],
+   "engine_peak_over_built_mib": [
+    "45.9",
+    "45.7"
+   ],
+   "disk_added_bytes": [
+    5222400,
+    5222400
+   ]
+  },
+  "large2": {
+   "text_mib": [
+    "31.9",
+    "31.9"
+   ],
+   "commit_ms": [
+    "1198.5",
+    "1134.9"
+   ],
+   "finish_ms": [
+    "2.5",
+    "5.6"
+   ],
+   "built_private_mib": [
+    "37.8",
+    "37.8"
+   ],
+   "opened_private_mib": [
+    "37.8",
+    "37.8"
+   ],
+   "peak_private_mib": [
+    "179.2",
+    "179.2"
+   ],
+   "engine_peak_over_built_mib": [
+    "141.4",
+    "141.4"
+   ],
+   "disk_added_bytes": [
+    36114432,
+    36114432
+   ]
+  },
+  "large_maintain": {
+   "ms": [
+    "748.1",
+    "733.3"
+   ],
+   "bytes_before": [
+    264626176,
+    264626176
+   ],
+   "bytes_after": [
+    268763136,
+    268763136
+   ],
+   "segments": [
+    0,
+    0
+   ]
+  },
+  "visibility": {
+   "n": 48,
+   "commit_ms_p50_p95_max": [
+    "1.9",
+    "6.1",
+    "10.2"
+   ],
+   "visible_ms_p50_p95_max": [
+    "2.2",
+    "6.6",
+    "10.6"
+   ]
+  }
+ },
+ "retries": [
+  "1 tantivy visibility 1-tantivy-visibility exited 1: Error: OpenWriteError(IoError { io_error: Os { code: 5, kind: PermissionDenied, message: \"Access is denied.\" }, filepath: \"2cd4abe6927c45f5b1404cb9bb2072e3.term\" })"
+ ]
+}

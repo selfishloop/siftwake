@@ -1,0 +1,3 @@
+{"arm":"tantivy","commit_ms":54.9851,"id":2289,"mode":"visibility","ready_ms":56.9965,"sample":21,"text_bytes":67144,"visible_ms":57.4516}
+{"arm":"tantivy","commit_ms":50.6553,"id":3693,"mode":"visibility","ready_ms":54.6526,"sample":22,"text_bytes":76198,"visible_ms":54.9539}
+{"arm":"tantivy","commit_ms":44.5009,"id":5108,"mode":"visibility","ready_ms":51.623200000000004,"sample":23,"text_bytes":76744,"visible_ms":51.9662}
