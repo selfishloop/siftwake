@@ -1,0 +1,4 @@
+tantivy-word-seed1 exit 1: Error: "Tantivy add at key 4557: An error occurred in a thread: 'An index writer was killed.. A worker thread encountered an error (io::Error most likely) or panicked.'; worker Some(OpenWriteError(IoError { io_error: Os { code: 5, kind: PermissionDenied, message: \"Access is denied.\" }, filepath: \"9e26c1c1632041e7b52f6e4e160ee5bd.fieldnorm\" }))"
+
+tantivy-word-seed2 exit 1: Error: "Tantivy add at key 11553: An error occurred in a thread: 'An index writer was killed.. A worker thread encountered an error (io::Error most likely) or panicked.'; worker Some(OpenWriteError(IoError { io_error: Os { code: 5, kind: PermissionDenied, message: \"Access is denied.\" }, filepath: \"5ce291896dd94789818d2b63f7ff3109.fieldnorm\" }))"
+

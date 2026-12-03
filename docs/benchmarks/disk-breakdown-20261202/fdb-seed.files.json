@@ -1,0 +1,78 @@
+[
+  {
+    "name": "generation-000000000000011c.fdb",
+    "bytes": 45
+  },
+  {
+    "name": "generation-0000000000000129.ready",
+    "bytes": 265
+  },
+  {
+    "name": "LOCK",
+    "bytes": 0
+  },
+  {
+    "name": "run-0000000000000124.fdb",
+    "bytes": 60549373
+  },
+  {
+    "name": "run-0000000000000124.grams.idx",
+    "bytes": 6179587
+  },
+  {
+    "name": "run-0000000000000124.idx",
+    "bytes": 3830609
+  },
+  {
+    "name": "run-0000000000000124.order.idx",
+    "bytes": 312096
+  },
+  {
+    "name": "run-0000000000000124.records04.idx",
+    "bytes": 1157910
+  },
+  {
+    "name": "run-0000000000000124.seal.idx",
+    "bytes": 100901
+  },
+  {
+    "name": "run-0000000000000124.vfy",
+    "bytes": 96
+  },
+  {
+    "name": "run-0000000000000124.words.idx",
+    "bytes": 16118557
+  },
+  {
+    "name": "run-0000000000000126.fdb",
+    "bytes": 55632783
+  },
+  {
+    "name": "run-0000000000000126.grams.idx",
+    "bytes": 5732721
+  },
+  {
+    "name": "run-0000000000000126.idx",
+    "bytes": 3571838
+  },
+  {
+    "name": "run-0000000000000126.order.idx",
+    "bytes": 288096
+  },
+  {
+    "name": "run-0000000000000126.records04.idx",
+    "bytes": 1068904
+  },
+  {
+    "name": "run-0000000000000126.seal.idx",
+    "bytes": 98825
+  },
+  {
+    "name": "run-0000000000000126.vfy",
+    "bytes": 92
+  },
+  {
+    "name": "run-0000000000000126.words.idx",
+    "bytes": 14965207
+  }
+]

@@ -1,0 +1,234 @@
+[
+  {
+    "name": ".managed.json",
+    "bytes": 2210
+  },
+  {
+    "name": ".tantivy-meta.lock",
+    "bytes": 0
+  },
+  {
+    "name": ".tantivy-writer.lock",
+    "bytes": 0
+  },
+  {
+    "name": "07713f91ee1b4d0f9914f6b0bb4f90e7.fast",
+    "bytes": 354
+  },
+  {
+    "name": "07713f91ee1b4d0f9914f6b0bb4f90e7.fieldnorm",
+    "bytes": 11105
+  },
+  {
+    "name": "07713f91ee1b4d0f9914f6b0bb4f90e7.idx",
+    "bytes": 7045353
+  },
+  {
+    "name": "07713f91ee1b4d0f9914f6b0bb4f90e7.pos",
+    "bytes": 111
+  },
+  {
+    "name": "07713f91ee1b4d0f9914f6b0bb4f90e7.store",
+    "bytes": 21696515
+  },
+  {
+    "name": "07713f91ee1b4d0f9914f6b0bb4f90e7.term",
+    "bytes": 1087552
+  },
+  {
+    "name": "509bd3300aef4e3b8af06e547609e1f1.fast",
+    "bytes": 354
+  },
+  {
+    "name": "509bd3300aef4e3b8af06e547609e1f1.fieldnorm",
+    "bytes": 11105
+  },
+  {
+    "name": "509bd3300aef4e3b8af06e547609e1f1.idx",
+    "bytes": 7067883
+  },
+  {
+    "name": "509bd3300aef4e3b8af06e547609e1f1.pos",
+    "bytes": 111
+  },
+  {
+    "name": "509bd3300aef4e3b8af06e547609e1f1.store",
+    "bytes": 21792864
+  },
+  {
+    "name": "509bd3300aef4e3b8af06e547609e1f1.term",
+    "bytes": 1017212
+  },
+  {
+    "name": "745c8cc560054d0f9bba315fd0871e0b.fast",
+    "bytes": 470
+  },
+  {
+    "name": "745c8cc560054d0f9bba315fd0871e0b.fieldnorm",
+    "bytes": 18105
+  },
+  {
+    "name": "745c8cc560054d0f9bba315fd0871e0b.idx",
+    "bytes": 11540626
+  },
+  {
+    "name": "745c8cc560054d0f9bba315fd0871e0b.pos",
+    "bytes": 111
+  },
+  {
+    "name": "745c8cc560054d0f9bba315fd0871e0b.store",
+    "bytes": 35936471
+  },
+  {
+    "name": "745c8cc560054d0f9bba315fd0871e0b.term",
+    "bytes": 1309326
+  },
+  {
+    "name": "9230873fd9ee44e0898345deae3c8015.fast",
+    "bytes": 185
+  },
+  {
+    "name": "9230873fd9ee44e0898345deae3c8015.fieldnorm",
+    "bytes": 604
+  },
+  {
+    "name": "9230873fd9ee44e0898345deae3c8015.idx",
+    "bytes": 393968
+  },
+  {
+    "name": "9230873fd9ee44e0898345deae3c8015.pos",
+    "bytes": 111
+  },
+  {
+    "name": "9230873fd9ee44e0898345deae3c8015.store",
+    "bytes": 1148110
+  },
+  {
+    "name": "9230873fd9ee44e0898345deae3c8015.term",
+    "bytes": 242317
+  },
+  {
+    "name": "b4aeb6692ab14c729afb0d0fc77096cf.fast",
+    "bytes": 185
+  },
+  {
+    "name": "b4aeb6692ab14c729afb0d0fc77096cf.fieldnorm",
+    "bytes": 604
+  },
+  {
+    "name": "b4aeb6692ab14c729afb0d0fc77096cf.idx",
+    "bytes": 367998
+  },
+  {
+    "name": "b4aeb6692ab14c729afb0d0fc77096cf.pos",
+    "bytes": 111
+  },
+  {
+    "name": "b4aeb6692ab14c729afb0d0fc77096cf.store",
+    "bytes": 962447
+  },
+  {
+    "name": "b4aeb6692ab14c729afb0d0fc77096cf.term",
+    "bytes": 213028
+  },
+  {
+    "name": "b5a93a853d6347babb4b6deca2eee760.fast",
+    "bytes": 185
+  },
+  {
+    "name": "b5a93a853d6347babb4b6deca2eee760.fieldnorm",
+    "bytes": 604
+  },
+  {
+    "name": "b5a93a853d6347babb4b6deca2eee760.idx",
+    "bytes": 359460
+  },
+  {
+    "name": "b5a93a853d6347babb4b6deca2eee760.pos",
+    "bytes": 111
+  },
+  {
+    "name": "b5a93a853d6347babb4b6deca2eee760.store",
+    "bytes": 929221
+  },
+  {
+    "name": "b5a93a853d6347babb4b6deca2eee760.term",
+    "bytes": 217034
+  },
+  {
+    "name": "b8eeecedc96f4252ba752325848941d0.fast",
+    "bytes": 298
+  },
+  {
+    "name": "b8eeecedc96f4252ba752325848941d0.fieldnorm",
+    "bytes": 7605
+  },
+  {
+    "name": "b8eeecedc96f4252ba752325848941d0.idx",
+    "bytes": 4849265
+  },
+  {
+    "name": "b8eeecedc96f4252ba752325848941d0.pos",
+    "bytes": 111
+  },
+  {
+    "name": "b8eeecedc96f4252ba752325848941d0.store",
+    "bytes": 15544193
+  },
+  {
+    "name": "b8eeecedc96f4252ba752325848941d0.term",
+    "bytes": 882390
+  },
+  {
+    "name": "c7ff2e2fcadf4830a4ab561d216f45ef.fast",
+    "bytes": 185
+  },
+  {
+    "name": "c7ff2e2fcadf4830a4ab561d216f45ef.fieldnorm",
+    "bytes": 604
+  },
+  {
+    "name": "c7ff2e2fcadf4830a4ab561d216f45ef.idx",
+    "bytes": 381171
+  },
+  {
+    "name": "c7ff2e2fcadf4830a4ab561d216f45ef.pos",
+    "bytes": 111
+  },
+  {
+    "name": "c7ff2e2fcadf4830a4ab561d216f45ef.store",
+    "bytes": 1010429
+  },
+  {
+    "name": "c7ff2e2fcadf4830a4ab561d216f45ef.term",
+    "bytes": 246725
+  },
+  {
+    "name": "d1a0b25a93b4475cba3c243b3f5da5dd.fast",
+    "bytes": 184
+  },
+  {
+    "name": "d1a0b25a93b4475cba3c243b3f5da5dd.fieldnorm",
+    "bytes": 604
+  },
+  {
+    "name": "d1a0b25a93b4475cba3c243b3f5da5dd.idx",
+    "bytes": 364388
+  },
+  {
+    "name": "d1a0b25a93b4475cba3c243b3f5da5dd.pos",
+    "bytes": 111
+  },
+  {
+    "name": "d1a0b25a93b4475cba3c243b3f5da5dd.store",
+    "bytes": 918619
+  },
+  {
+    "name": "d1a0b25a93b4475cba3c243b3f5da5dd.term",
+    "bytes": 239206
+  },
+  {
+    "name": "meta.json",
+    "bytes": 2185
+  }
+]
