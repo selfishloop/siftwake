@@ -24,6 +24,14 @@ Releases before 1.0 may still change the API and the format.
   128 KiB.
 - **Faster open.** Seal v3 (binary body, MET04 root check) and masks taken
   from the writer's cache: open to first result 26.0 ms in 0.2.0, 5.4 ms now.
+- **Less memory for large documents.** The word path takes a document's text
+  in 64 KiB pieces: committing a 32 MiB document raises the engine's peak by
+  33 MiB (65 MiB before the fix, 38 MiB in 0.2.0; Tantivy 250, SQLite
+  141). Order caches read only a document's fields: maintenance after the
+  large documents peaks at 34.8 MiB instead of 67.
+  [Commit peak](LARGE-PEAK-50K-20261203.md) ·
+  [Maintenance peak](MAINTAIN-PEAK-50K-20261203.md) ·
+  [Memory per phase](THREE-ENGINE-RAM-50K-20261203.md)
 - **Mapped reads on Windows.** Document bodies under a source lease, word
   dictionaries, gram files and MET04 pages are read through read-only mapped
   views once a file has had 64 positional reads. Windows refuses to shrink a
@@ -88,11 +96,11 @@ setting. Ranges are the two blocks.
   read speed, and the gram file adds 7%.
 - A single update becomes visible in ~27 ms without the light WAL (SQLite
   2.3 ms); the light WAL layer stays opt-in.
-- The table above was measured before the large-document memory fix: a
-  32 MiB commit then raised the engine's peak by 65 MiB. With the fix (word
-  path takes the text in 64 KiB pieces) the same commit raises it by 33 MiB,
-  against 38 MiB in 0.2.0; 50k ingest unchanged.
-  [Report](LARGE-PEAK-50K-20261203.md)
+- The table above was measured before the two memory fixes; a later run
+  with RAM per phase and every query faster than both other engines is in
+  [THREE-ENGINE-RAM-50K-20261203.md](THREE-ENGINE-RAM-50K-20261203.md).
+- Maintenance after a 32 MiB document still holds its stored bytes once
+  (~34 MiB); reading large bodies in pieces is planned.
 - Mapped reads raise the process working set (77 MiB against 50 MiB after the
   query matrix) with clean, file-backed pages; private commit is unchanged.
 - Not measured for 0.3.0: cold cache, concurrent load, Linux, more than 50k
