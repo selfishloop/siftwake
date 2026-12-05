@@ -83,6 +83,6 @@ For text on blue backgrounds, use the supplied white wordmark.
 - [Dark horizontal logo](../assets/brand/siftwake-logo-dark.svg)
 - [Windows icon](../assets/brand/siftwake.ico)
 
-The current version is `0.3.0`. FDB names in engineering history
+The current version is `0.3.1`. FDB names in engineering history
 and storage-format identifiers identify the preceding development work.
 [Version mapping](VERSIONING.md)

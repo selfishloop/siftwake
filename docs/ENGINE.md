@@ -1,6 +1,6 @@
 # Engine contracts
 
-Siftwake `0.3.0` provides an embedded Rust engine with a single database
+Siftwake `0.3.1` provides an embedded Rust engine with a single database
 owner, versioned documents, consistent snapshots and derived search indexes.
 
 ## Data and ordering

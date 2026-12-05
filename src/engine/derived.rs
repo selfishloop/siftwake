@@ -386,15 +386,19 @@ mod tests {
         db.flush().unwrap();
         db.commit(vec![put("c", "kendisine", 5)]).unwrap();
         db.flush().unwrap();
-        let mut steps = 0;
+        // Bounded by time, not steps: under parallel test load the worker
+        // can outlast many quick polls.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
         while db
             .poll_maintenance(std::time::Duration::from_millis(50))
             .unwrap()
             != MaintenanceStep::Idle
         {
-            steps += 1;
-            assert!(steps < 100_000, "maintenance never became idle");
-            std::thread::yield_now();
+            assert!(
+                std::time::Instant::now() < deadline,
+                "maintenance never became idle"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
         assert!(!db.derived_pending());
         let runs: Vec<_> = db

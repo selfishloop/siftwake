@@ -12,8 +12,8 @@ Rust. It runs inside your application: no server, no external engine. You
 store documents with text and metadata, and search them by word, word start
 or substring while the database keeps taking writes.
 
-**0.3.0** · MIT license · APIs may still change before 1.0 ·
-[Release notes](docs/RELEASE-0.3.0.md)
+**0.3.1** · MIT license · APIs may still change before 1.0 ·
+[Release notes](docs/RELEASE-0.3.1.md)
 
 ## Highlights
 
@@ -44,7 +44,7 @@ Add the dependency (Rust 1.89 or newer):
 
 ```toml
 [dependencies]
-siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.3.0" }
+siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.3.1" }
 ```
 
 Store a document and search it:
@@ -221,7 +221,7 @@ application.
 
 ## Status
 
-0.3.0 is a pre-1.0 release; APIs and the on-disk format may still change,
+0.3.1 is a pre-1.0 release; APIs and the on-disk format may still change,
 with version checks and compatibility tests for every format change. Known
 limits:
 
@@ -237,7 +237,7 @@ limits:
 - [Getting started](docs/GETTING-STARTED.md): build, test and first use
 - [Rust API](docs/API.md) and [CLI](docs/CLI.md)
 - [Engine contracts](docs/ENGINE.md) and [limits](docs/ENGINE.md#limits)
-- [Performance](docs/PERFORMANCE.md) and [release notes](docs/RELEASE-0.3.0.md)
+- [Performance](docs/PERFORMANCE.md) and [release notes](docs/RELEASE-0.3.1.md)
 - [Documentation index](docs/README.md) · [Brand guide](docs/BRAND.md)
 
 Contributors: run `cargo fmt --check`, `cargo clippy --all-targets -- -D

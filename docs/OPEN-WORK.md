@@ -1,5 +1,7 @@
 # Siftwake açık işler
 
+5 Aralık — **0.3.1 yayımlandı** (kullanıcı onayıyla): C ABI 2 ve tick düzeltmesi, [sürüm notu](RELEASE-0.3.1.md). Linux derlemesi ve mtime sırasının Tantivy kıyası sonraya.
+
 5 Aralık — **C ABI v2 ve alt dize kıyası** ([rapor](CAPI-50K-20261205.md)). Arama bayrakları: önek, kelime, mtime azalan/artan. `tick` türetilmiş önbellekler bitmeden IDLE dönüyordu; düzeltildi (C ABI alt dize 1.480 → 37 ms, mtime önek 952 → 64 ms). Alt dize Tantivy'ye karşı ilk sayfa 20×, kesin sayım 15× hızlı. Açık: mtime sırası ID sırasından 3–20× yavaş; bakım tepesi ~34 MiB; eşzamanlı yük ve soğuk cache ölçülmedi; Linux derlemesi yok.
 
 27–28 Kasım — **Yazma, açılış ve okuma yolları netleşti** ([plan](PATHS-PLAN-20261127.md), [ilerleme](PATHS-20261127.md)). Bu bitmeden yeni özellik yok.

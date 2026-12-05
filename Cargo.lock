@@ -98,7 +98,7 @@ dependencies = [
 
 [[package]]
 name = "siftwake"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "crc32fast",
  "lz4_flex",
@@ -109,7 +109,7 @@ dependencies = [
 
 [[package]]
 name = "siftwake-capi"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "siftwake",
 ]
