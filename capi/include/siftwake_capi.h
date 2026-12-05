@@ -34,7 +34,20 @@ enum sw_status {
 
 enum sw_total_kind { SW_EXACT = 0, SW_AT_LEAST = 1 };
 enum sw_tick_state { SW_IDLE = 0, SW_PROGRESSED = 1, SW_PENDING = 2 };
-enum sw_search_flags { SW_CONTENT_ONLY = 1 };
+/*
+ * Search flags. Matching: substring when neither SW_MATCH bit is set (terms of
+ * three or more characters), word start or whole word otherwise (any length).
+ * Order: ascending document ID when neither SW_ORDER bit is set, otherwise
+ * mtime with ties by document ID. Setting both bits of a pair, or an unknown
+ * bit, returns SW_INVALID_ARG. Added in ABI version 2.
+ */
+enum sw_search_flags {
+    SW_CONTENT_ONLY = 1,
+    SW_MATCH_PREFIX = 1 << 1,
+    SW_MATCH_WORD = 1 << 2,
+    SW_ORDER_MTIME_DESC = 1 << 3,
+    SW_ORDER_MTIME_ASC = 1 << 4
+};
 enum sw_revision_state {
     SW_REVISION_IDLE = 0,
     SW_REVISION_RUNNING = 1,

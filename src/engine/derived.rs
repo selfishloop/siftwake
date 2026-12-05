@@ -173,6 +173,21 @@ impl Database {
         run.index.word_index().is_none_or(|w| !w.has_grams())
     }
 
+    /// A worker is running, or a live run still lacks a cache that maintenance
+    /// would build. Host tick loops keep polling until this is false.
+    pub(super) fn derived_pending(&self) -> bool {
+        if !self.derived.jobs.is_empty() {
+            return true;
+        }
+        if self.derived.disabled {
+            return false;
+        }
+        let wanted = self.wanted();
+        self.runs
+            .iter()
+            .any(|r| self.missing(r, &wanted) && !self.derived.skipped.contains(&r.source.id))
+    }
+
     /// Start workers for runs without caches, up to limit at once. The sort
     /// budget is shared, so parallel builds keep the same memory ceiling.
     pub(super) fn start_derived_limit(&mut self, limit: usize) -> Result<bool> {
@@ -353,6 +368,49 @@ mod tests {
         db.maintain_idle().unwrap();
         db.wait_for_derived_indexes().unwrap();
         assert!(db.word_index_bytes() > 0);
+        assert_eq!(ids(&db, "kendisine"), vec!["b", "c", "a"]);
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A host tick loop that stops at Idle must leave every run with its
+    /// caches; Idle used to come while the derived worker was still running.
+    #[test]
+    fn poll_maintenance_is_idle_only_after_derived_caches() {
+        use crate::MaintenanceStep;
+        use crate::manifest::Kind;
+        let dir = temp("derived-poll");
+        let mut db = Database::open(&dir).unwrap();
+        db.commit(vec![put("a", "kendisine", 3), put("b", "kendisine", 7)])
+            .unwrap();
+        db.flush().unwrap();
+        db.commit(vec![put("c", "kendisine", 5)]).unwrap();
+        db.flush().unwrap();
+        let mut steps = 0;
+        while db
+            .poll_maintenance(std::time::Duration::from_millis(50))
+            .unwrap()
+            != MaintenanceStep::Idle
+        {
+            steps += 1;
+            assert!(steps < 100_000, "maintenance never became idle");
+            std::thread::yield_now();
+        }
+        assert!(!db.derived_pending());
+        let runs: Vec<_> = db
+            .runs
+            .iter()
+            .filter(|r| r.source.kind == Kind::Run)
+            .collect();
+        assert!(!runs.is_empty());
+        for run in runs {
+            assert!(run.index.order_bytes().is_some(), "order cache missing");
+            assert!(run.index.word_index().is_some_and(|w| w.has_grams()));
+        }
+        assert_eq!(ids(&db, "kendisine"), vec!["b", "c", "a"]);
+        drop(db);
+        let db = Database::open(&dir).unwrap();
+        assert!(!db.derived_pending());
         assert_eq!(ids(&db, "kendisine"), vec!["b", "c", "a"]);
         drop(db);
         std::fs::remove_dir_all(&dir).unwrap();

@@ -1,0 +1,18 @@
+[package]
+name = "siftwake-native-capi-bench"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Measures the C ABI DLL through its exported functions: the DLL is loaded at
+# run time (BENCH_CAPI_DLL), so the numbers include the ABI boundary. The
+# siftwake dependency is for the shared corpus reader only.
+[dependencies]
+siftwake = { path = "../.." }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+crc32fast = "=1.5.0"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,585 @@
+//! C ABI measurement at 50k: writes, maintenance, searches in every matching
+//! mode and order, open and idle memory, all through the DLL's exports.
+//!
+//! `siftwake-native-capi-bench <mode> <slot> [args]`, modes: seed, verify,
+//! open, idle, matrix <block> <samples>. Environment as the other bench
+//! tools (`FDB_BENCH_CORPUS_PATH`, `FDB_BENCH_CORPUS_INDEX`,
+//! `FDB_SCALE_DOCUMENTS=50000`, `FDB_BENCH_ORIGINAL_BODIES=1`), plus
+//! `BENCH_CAPI_DLL` (the DLL) and `BENCH_ORACLE` (oracle cache file).
+#[allow(dead_code)]
+#[path = "../../bench_support/churn.rs"]
+mod churn;
+
+use churn::{Corpus, Result, Row, cpu_ms, emit, memory};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::{
+    collections::BTreeSet,
+    env,
+    ffi::c_void,
+    fs,
+    path::Path,
+    sync::OnceLock,
+    thread,
+    time::{Duration, Instant},
+};
+
+const N: usize = 50_000;
+const BATCH: usize = 500;
+const LIMIT: u32 = 50;
+const MAX_SLOT_BYTES: u64 = 1_500 * 1024 * 1024;
+
+// Flags of `sw_content_search` (siftwake_capi.h).
+const MATCH_PREFIX: u32 = 1 << 1;
+const MATCH_WORD: u32 = 1 << 2;
+const ORDER_MTIME_DESC: u32 = 1 << 3;
+const SW_OK: i32 = 0;
+const SW_TERM_TOO_SHORT: i32 = -5;
+const SW_EXACT: u32 = 0;
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Hit {
+    doc_id: u64,
+    score: i32,
+    position: u32,
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct Stats {
+    struct_size: u32,
+    reserved0: u32,
+    valid_mask: u64,
+    document_count: u64,
+    sequence: u64,
+    generation: u64,
+    run_count: u64,
+    active_wal_bytes: u64,
+    retained_bytes: u64,
+    live_payload_bytes: u64,
+    live_disk_bytes: u64,
+    pinned_retired_bytes: u64,
+    revision_state: u32,
+    pending_revision_jobs: u32,
+    cleanup_pending: u32,
+    reserved1: u32,
+}
+
+type OpenFn = unsafe extern "C" fn(*const u8, u32, *mut u64) -> i32;
+type CloseFn = unsafe extern "C" fn(u64) -> i32;
+type BatchFn = unsafe extern "C" fn(u64, *const u8, u32, *mut u32) -> i32;
+type SearchFn = unsafe extern "C" fn(
+    u64,
+    *const u8,
+    u32,
+    u32,
+    u32,
+    u32,
+    *mut Hit,
+    u32,
+    *mut u32,
+    *mut u32,
+    *mut u32,
+) -> i32;
+type TickFn = unsafe extern "C" fn(u64, u32, *mut u32) -> i32;
+type FlushFn = unsafe extern "C" fn(u64) -> i32;
+type StatsFn = unsafe extern "C" fn(u64, *mut Stats) -> i32;
+type ListFn = unsafe extern "C" fn(u64, *mut u64, u32, *mut u32) -> i32;
+type DocStatFn = unsafe extern "C" fn(u64, u64, *mut i64, *mut u64) -> i32;
+type ErrorFn = unsafe extern "C" fn(u64, *mut u8, u32, *mut u32) -> i32;
+type VersionFn = unsafe extern "C" fn() -> u32;
+
+struct Abi {
+    open: OpenFn,
+    close: CloseFn,
+    upsert_batch: BatchFn,
+    search: SearchFn,
+    tick: TickFn,
+    flush: FlushFn,
+    stats_detailed: StatsFn,
+    list: ListFn,
+    doc_stat: DocStatFn,
+    last_error: ErrorFn,
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn LoadLibraryW(name: *const u16) -> *mut c_void;
+    fn GetProcAddress(module: *mut c_void, name: *const u8) -> *mut c_void;
+}
+
+fn abi() -> &'static Abi {
+    static ABI: OnceLock<Abi> = OnceLock::new();
+    ABI.get_or_init(|| {
+        let path = env::var("BENCH_CAPI_DLL").expect("BENCH_CAPI_DLL");
+        let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
+        let module = unsafe { LoadLibraryW(wide.as_ptr()) };
+        assert!(!module.is_null(), "cannot load {path}");
+        let symbol = |name: &str| {
+            let c = format!("{name}\0");
+            let p = unsafe { GetProcAddress(module, c.as_ptr()) };
+            assert!(!p.is_null(), "missing export {name}");
+            p
+        };
+        unsafe {
+            let version: VersionFn = std::mem::transmute(symbol("sw_abi_version"));
+            assert_eq!(version(), 2, "this bench needs C ABI version 2");
+            Abi {
+                open: std::mem::transmute::<*mut c_void, OpenFn>(symbol("sw_content_open")),
+                close: std::mem::transmute::<*mut c_void, CloseFn>(symbol("sw_content_close")),
+                upsert_batch: std::mem::transmute::<*mut c_void, BatchFn>(symbol(
+                    "sw_content_upsert_batch",
+                )),
+                search: std::mem::transmute::<*mut c_void, SearchFn>(symbol("sw_content_search")),
+                tick: std::mem::transmute::<*mut c_void, TickFn>(symbol("sw_content_tick")),
+                flush: std::mem::transmute::<*mut c_void, FlushFn>(symbol("sw_content_flush")),
+                stats_detailed: std::mem::transmute::<*mut c_void, StatsFn>(symbol(
+                    "sw_content_stats_detailed",
+                )),
+                list: std::mem::transmute::<*mut c_void, ListFn>(symbol("sw_content_list_doc_ids")),
+                doc_stat: std::mem::transmute::<*mut c_void, DocStatFn>(symbol(
+                    "sw_content_doc_stat",
+                )),
+                last_error: std::mem::transmute::<*mut c_void, ErrorFn>(symbol(
+                    "sw_content_last_error",
+                )),
+            }
+        }
+    })
+}
+
+fn error_text(h: u64) -> String {
+    let mut buf = vec![0u8; 4096];
+    let mut len = 0;
+    unsafe { (abi().last_error)(h, buf.as_mut_ptr(), buf.len() as u32, &mut len) };
+    buf.truncate((len as usize).min(buf.len()));
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
+fn check(h: u64, status: i32, what: &str) -> Result<()> {
+    if status == SW_OK {
+        Ok(())
+    } else {
+        Err(format!("{what}: status {status}: {}", error_text(h)).into())
+    }
+}
+
+struct Handle(u64);
+impl Handle {
+    fn open(path: &Path) -> Result<Self> {
+        let path = path.to_str().ok_or("slot path")?;
+        let mut h = 0;
+        let status = unsafe { (abi().open)(path.as_ptr(), path.len() as u32, &mut h) };
+        check(0, status, "open")?;
+        Ok(Self(h))
+    }
+}
+impl Drop for Handle {
+    fn drop(&mut self) {
+        unsafe { (abi().close)(self.0) };
+    }
+}
+
+/// Synthetic mtime: a fixed scramble of the ID, so mtime order differs from
+/// ID order.
+fn mtime(id: usize) -> i64 {
+    ((id as u64).wrapping_mul(2_654_435_761) % 4_000_000_007) as i64
+}
+
+fn corpus() -> Result<Corpus> {
+    let corpus = Corpus::open()?;
+    assert_eq!(corpus.index.entries.len(), N);
+    Ok(corpus)
+}
+
+fn original(corpus: &mut Corpus, id: usize) -> Result<siftwake::Document> {
+    corpus.document(
+        id,
+        &Row {
+            body: id,
+            revision: 0,
+            version: 0,
+        },
+    )
+}
+
+fn ms(since: Instant) -> f64 {
+    since.elapsed().as_secs_f64() * 1000.0
+}
+
+fn size(path: &Path) -> Result<u64> {
+    let mut bytes = 0;
+    for file in fs::read_dir(path)? {
+        let info = file?.metadata()?;
+        assert!(info.is_file(), "unexpected subdirectory");
+        bytes += info.len();
+    }
+    assert!(bytes <= MAX_SLOT_BYTES, "benchmark slot exceeded 1500 MiB");
+    Ok(bytes)
+}
+
+fn packet(corpus: &mut Corpus, ids: std::ops::Range<usize>) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    out.extend((ids.len() as u32).to_le_bytes());
+    for id in ids {
+        let doc = original(corpus, id)?;
+        out.extend((id as u64).to_le_bytes());
+        out.extend(mtime(id).to_le_bytes());
+        out.extend((doc.text.len() as u64).to_le_bytes());
+        out.extend((doc.title.len() as u32).to_le_bytes());
+        out.extend((doc.text.len() as u32).to_le_bytes());
+        out.extend(doc.title.as_bytes());
+        out.extend(doc.text.as_bytes());
+    }
+    Ok(out)
+}
+
+/// The three matching modes with their flag bits.
+const MODES: [(&str, u32); 3] = [
+    ("substring", 0),
+    ("prefix", MATCH_PREFIX),
+    ("word", MATCH_WORD),
+];
+
+/// Matching IDs (ascending) per mode and query, from the documents' text:
+/// the ABI indexes the text only (titles are checked, not stored).
+#[derive(Serialize, Deserialize)]
+struct Oracle {
+    queries: Vec<String>,
+    /// [mode][query] -> ascending IDs.
+    ids: Vec<Vec<Vec<u64>>>,
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+}
+
+fn queries(corpus: &Corpus) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    corpus
+        .index
+        .cases
+        .iter()
+        .map(|c| c.text.clone())
+        .filter(|t| seen.insert(t.clone()))
+        .collect()
+}
+
+fn oracle(corpus: &mut Corpus) -> Result<Oracle> {
+    let cache = env::var("BENCH_ORACLE").map_err(|_| "BENCH_ORACLE is required")?;
+    if let Ok(bytes) = fs::read(&cache) {
+        return Ok(serde_json::from_slice(&bytes)?);
+    }
+    let queries = queries(corpus);
+    let terms: Vec<Vec<String>> = queries
+        .iter()
+        .map(|q| q.split_whitespace().map(churn::fold).collect())
+        .collect();
+    let mut ids = vec![vec![Vec::new(); queries.len()]; MODES.len()];
+    for id in 0..N {
+        let doc = original(corpus, id)?;
+        let folded = churn::fold(&doc.text);
+        let set: BTreeSet<&str> = words(&folded).collect();
+        for (q, terms) in terms.iter().enumerate() {
+            let substring = terms.iter().all(|t| folded.contains(t.as_str()));
+            let prefix = terms.iter().all(|t| {
+                set.range(t.as_str()..)
+                    .next()
+                    .is_some_and(|w| w.starts_with(t.as_str()))
+            });
+            let word = terms.iter().all(|t| set.contains(t.as_str()));
+            for (mode, hit) in [substring, prefix, word].into_iter().enumerate() {
+                if hit {
+                    ids[mode][q].push(id as u64);
+                }
+            }
+        }
+    }
+    let oracle = Oracle { queries, ids };
+    fs::write(&cache, serde_json::to_vec(&oracle)?)?;
+    Ok(oracle)
+}
+
+/// Expected first page: IDs in ID order or newest mtime first (ties by ID).
+fn expected(all: &[u64], by_mtime: bool) -> Vec<u64> {
+    let mut ids = all.to_vec();
+    if by_mtime {
+        ids.sort_by_key(|&id| (std::cmp::Reverse(mtime(id as usize)), id));
+    }
+    ids.truncate(LIMIT as usize);
+    ids
+}
+
+struct Answer {
+    status: i32,
+    ids: Vec<u64>,
+    total: u32,
+    kind: u32,
+}
+
+fn search(h: u64, text: &str, flags: u32) -> Answer {
+    let mut hits = [Hit::default(); 200];
+    let (mut n, mut total, mut kind) = (0, 0, 0);
+    let status = unsafe {
+        (abi().search)(
+            h,
+            text.as_ptr(),
+            text.len() as u32,
+            LIMIT,
+            flags,
+            0,
+            hits.as_mut_ptr(),
+            hits.len() as u32,
+            &mut n,
+            &mut total,
+            &mut kind,
+        )
+    };
+    Answer {
+        status,
+        ids: hits[..n as usize].iter().map(|h| h.doc_id).collect(),
+        total,
+        kind,
+    }
+}
+
+/// Substring terms need three characters.
+fn too_short(text: &str, flags: u32) -> bool {
+    flags & (MATCH_PREFIX | MATCH_WORD) == 0
+        && text.split_whitespace().any(|t| t.chars().count() < 3)
+}
+
+fn verify_answer(got: &Answer, all: &[u64], text: &str, flags: u32) -> Result<()> {
+    if too_short(text, flags) {
+        if got.status != SW_TERM_TOO_SHORT {
+            return Err(format!("{text:?} flags {flags}: status {}", got.status).into());
+        }
+        return Ok(());
+    }
+    let want = expected(all, flags & ORDER_MTIME_DESC != 0);
+    let total_ok = if got.kind == SW_EXACT {
+        got.total as usize == all.len()
+    } else {
+        got.total as usize >= got.ids.len() && got.total as usize <= all.len()
+    };
+    if got.status != SW_OK || got.ids != want || !total_ok {
+        let first = got.ids.iter().zip(&want).position(|(a, b)| a != b);
+        return Err(format!(
+            "{text:?} flags {flags}: status {}, total {} kind {} vs {}, hits {} vs {}, first difference {first:?}",
+            got.status,
+            got.total,
+            got.kind,
+            all.len(),
+            got.ids.len(),
+            want.len()
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// Each query once, in one mode: (sum of ms, checked queries).
+fn round(h: u64, oracle: &Oracle, mode: usize, flags: u32) -> Result<(f64, usize)> {
+    let mut sum = 0.0;
+    let mut n = 0;
+    for (q, text) in oracle.queries.iter().enumerate() {
+        if too_short(text, flags) {
+            continue;
+        }
+        let start = Instant::now();
+        let got = search(h, text, flags);
+        sum += ms(start);
+        verify_answer(&got, &oracle.ids[mode][q], text, flags)?;
+        n += 1;
+    }
+    Ok((sum, n))
+}
+
+fn tick_until_idle(h: u64) -> Result<(f64, usize)> {
+    let start = Instant::now();
+    let mut steps = 0;
+    loop {
+        let mut state = 0;
+        check(h, unsafe { (abi().tick)(h, 50, &mut state) }, "tick")?;
+        steps += 1;
+        if state == 0 {
+            return Ok((ms(start), steps));
+        }
+        if state == 2 {
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+fn stats(h: u64) -> Result<serde_json::Value> {
+    let mut s = Stats {
+        struct_size: std::mem::size_of::<Stats>() as u32,
+        ..Stats::default()
+    };
+    check(h, unsafe { (abi().stats_detailed)(h, &mut s) }, "stats")?;
+    Ok(
+        json!({"documents":s.document_count,"runs":s.run_count,"retained_bytes":s.retained_bytes,
+        "live_disk_bytes":s.live_disk_bytes,"live_payload_bytes":s.live_payload_bytes,
+        "active_wal_bytes":s.active_wal_bytes}),
+    )
+}
+
+fn seed(path: &Path) -> Result<()> {
+    assert!(
+        path.is_dir() && fs::read_dir(path)?.next().is_none(),
+        "seed needs an empty owned slot"
+    );
+    let mut corpus = corpus()?;
+    let oracle = oracle(&mut corpus)?;
+    let h = Handle::open(path)?;
+    let cpu = cpu_ms().unwrap();
+    let start = Instant::now();
+    let mut commits = Vec::new();
+    let mut packet_ms = 0.0;
+    for first in (0..N).step_by(BATCH) {
+        let built = Instant::now();
+        let bytes = packet(&mut corpus, first..first + BATCH)?;
+        packet_ms += ms(built);
+        let at = Instant::now();
+        let mut applied = 0;
+        let status =
+            unsafe { (abi().upsert_batch)(h.0, bytes.as_ptr(), bytes.len() as u32, &mut applied) };
+        check(h.0, status, "upsert_batch")?;
+        assert_eq!(applied as usize, BATCH);
+        commits.push(ms(at));
+    }
+    check(h.0, unsafe { (abi().flush)(h.0) }, "flush")?;
+    let write_ms = ms(start) - packet_ms;
+    let memory_written = memory();
+    let bytes_written = size(path)?;
+    // Substring before maintenance: no gram files yet, so the runs are scanned.
+    let (before_ms, checked) = round(h.0, &oracle, 0, 0)?;
+    let (maintain_ms, ticks) = tick_until_idle(h.0)?;
+    let (after_ms, _) = round(h.0, &oracle, 0, 0)?;
+    emit(
+        json!({"mode":"seed","documents":N,"write_ms":write_ms,"packet_build_ms":packet_ms,
+        "commits_ms":commits,"maintain_ms":maintain_ms,"ticks":ticks,
+        "cpu_ms":cpu_ms().unwrap()-cpu,"bytes_written":bytes_written,"bytes":size(path)?,
+        "substring_queries":checked,"substring_before_maintenance_ms":before_ms,
+        "substring_after_maintenance_ms":after_ms,"stats":stats(h.0)?,
+        "memory_written":memory_written,"memory":memory()}),
+    );
+    Ok(())
+}
+
+fn verify(path: &Path) -> Result<()> {
+    let mut corpus = corpus()?;
+    let h = Handle::open(path)?;
+    let mut n = 0;
+    let status = unsafe { (abi().list)(h.0, std::ptr::null_mut(), 0, &mut n) };
+    assert_eq!(n as usize, N, "list status {status}");
+    let mut ids = vec![0u64; N];
+    check(
+        h.0,
+        unsafe { (abi().list)(h.0, ids.as_mut_ptr(), N as u32, &mut n) },
+        "list",
+    )?;
+    assert!(ids.iter().enumerate().all(|(i, &id)| id == i as u64));
+    for id in 0..N {
+        let (mut m, mut s) = (0, 0);
+        check(
+            h.0,
+            unsafe { (abi().doc_stat)(h.0, id as u64, &mut m, &mut s) },
+            "doc_stat",
+        )?;
+        assert_eq!(
+            (m, s),
+            (mtime(id), original(&mut corpus, id)?.text.len() as u64)
+        );
+    }
+    emit(json!({"mode":"verify","documents":N,"oracle":true}));
+    Ok(())
+}
+
+fn open(path: &Path) -> Result<()> {
+    let mut corpus = corpus()?;
+    let oracle = oracle(&mut corpus)?;
+    let cpu = cpu_ms().unwrap();
+    let start = Instant::now();
+    let h = Handle::open(path)?;
+    let open_ms = ms(start);
+    let text = &oracle.queries[0];
+    let got = search(h.0, text, MATCH_PREFIX | ORDER_MTIME_DESC);
+    let first_ms = ms(start);
+    let cpu_ms = cpu_ms().unwrap() - cpu;
+    verify_answer(
+        &got,
+        &oracle.ids[1][0],
+        text,
+        MATCH_PREFIX | ORDER_MTIME_DESC,
+    )?;
+    emit(
+        json!({"mode":"open","open_ms":open_ms,"first_ms":first_ms,"cpu_ms":cpu_ms,
+        "query":text,"memory":memory()}),
+    );
+    Ok(())
+}
+
+fn idle(path: &Path) -> Result<()> {
+    let _h = Handle::open(path)?;
+    thread::sleep(Duration::from_secs(2));
+    emit(json!({"mode":"idle","memory":memory()}));
+    Ok(())
+}
+
+fn matrix(path: &Path, block: usize, samples: usize) -> Result<()> {
+    let mut corpus = corpus()?;
+    let oracle = oracle(&mut corpus)?;
+    drop(corpus);
+    let h = Handle::open(path)?;
+    let orders = [("id", 0), ("mtime_desc", ORDER_MTIME_DESC)];
+    for (mode, &(mode_name, mode_flags)) in MODES.iter().enumerate() {
+        for &(order_name, order_flags) in &orders {
+            let flags = mode_flags | order_flags;
+            // Warm-up and full check of every query.
+            round(h.0, &oracle, mode, flags)?;
+            for sample in 0..samples {
+                let mut calls = Vec::new();
+                let started = Instant::now();
+                for n in 0..oracle.queries.len() {
+                    let q = (n * 17 + sample * 13 + block * 19) % oracle.queries.len();
+                    let text = &oracle.queries[q];
+                    if too_short(text, flags) {
+                        continue;
+                    }
+                    let at = Instant::now();
+                    let got = search(h.0, text, flags);
+                    let latency = ms(at);
+                    verify_answer(&got, &oracle.ids[mode][q], text, flags)?;
+                    calls.push(json!({"query":q,"text":text,"ms":latency,"total":got.total,
+                        "kind":got.kind,"hits":got.ids.len()}));
+                }
+                emit(
+                    json!({"mode":"matrix","matching":mode_name,"order":order_name,
+                    "block":block,"sample":sample,"wall_ms":ms(started),"calls":calls}),
+                );
+            }
+        }
+    }
+    emit(json!({"mode":"matrix-memory","block":block,"memory":memory()}));
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let args: Vec<String> = env::args().collect();
+    let path = Path::new(args.get(2).ok_or("usage: <mode> <slot> [args]")?);
+    match args[1].as_str() {
+        "seed" => seed(path),
+        "verify" => verify(path),
+        "open" => open(path),
+        "idle" => idle(path),
+        "matrix" => matrix(
+            path,
+            args.get(3).map_or(Ok(0), |a| a.parse())?,
+            args.get(4).map_or(Ok(12), |a| a.parse())?,
+        ),
+        other => Err(format!("unknown mode {other}").into()),
+    }
+}

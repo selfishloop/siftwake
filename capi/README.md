@@ -1,4 +1,4 @@
-# Siftwake Content C ABI v1
+# Siftwake Content C ABI v2
 
 The Windows x64 DLL exposes the embedded Siftwake content index to C and .NET
 P/Invoke. See the [C header](include/siftwake_capi.h) for types, status values
@@ -57,15 +57,34 @@ mismatches and trailing bytes fail the batch. An error raised while a record
 is being parsed includes the zero-based record index in the error message.
 A successful remove is idempotent for an absent document.
 
-Search verifies an AND of space-separated substring terms with Turkish
-folding. Terms shorter than three Unicode scalar values fail with
-`SW_TERM_TOO_SHORT`. Passing max zero selects 50. Explicit max values are
-1–200. Provide a hit buffer of at least max elements. On
-`SW_BUFFER_TOO_SMALL`, `out_count` contains that capacity. Successful hits
-are in ascending document ID order, with score 0 and position
-`UINT32_MAX`. `AtLeast` is a verified lower bound. Frunner can reorder
-these IDs using its own mtime map. The first-page cap applies before that
-reordering. A timeout or close cancels cooperatively and discards partial
+Search verifies an AND of space-separated terms with Turkish folding. The
+`flags` argument selects how terms match and the order of hits (ABI
+version 2; `sw_abi_version` returns 2):
+
+| Flag | Effect |
+| --- | --- |
+| none | Substring matching, hits in ascending document ID order |
+| `SW_MATCH_PREFIX` | A term matches the start of a word: `kitap` finds *kitaplarımızdan* |
+| `SW_MATCH_WORD` | A term matches a whole word |
+| `SW_ORDER_MTIME_DESC` | Newest `mtime` first, ties by document ID |
+| `SW_ORDER_MTIME_ASC` | Oldest `mtime` first, ties by document ID |
+| `SW_CONTENT_ONLY` | Accepted; search always covers the text only |
+
+One matching flag and one order flag may be combined. Both flags of a pair,
+or an unknown bit, return `SW_INVALID_ARG`. A word is a run of letters and
+digits in the folded text. Substring terms shorter than three Unicode scalar
+values fail with `SW_TERM_TOO_SHORT`; word and prefix terms may be shorter.
+Word and prefix terms are answered from per-run word dictionaries; substring
+terms from gram files that maintenance (`tick`) builds, and by scanning the
+documents of runs that have none yet. The mtime order comes from per-run
+order caches, also built by maintenance; runs without one are ranked by
+reading their documents' fields. The page is the first `max` hits of that
+order.
+
+Passing max zero selects 50. Explicit max values are 1–200. Provide a hit
+buffer of at least max elements. On `SW_BUFFER_TOO_SMALL`, `out_count`
+contains that capacity. Hits carry score 0 and position `UINT32_MAX`.
+`AtLeast` is a verified lower bound. A timeout or close cancels cooperatively and discards partial
 search output. Blocked OS I/O can delay cancellation.
 
 For `list_doc_ids`, probe with capacity zero and retry using `out_len`.
@@ -77,8 +96,10 @@ without decoding document bodies.
 
 Call `tick` between batches or on an idle writer loop. A zero budget only
 checks whether there is work. A positive budget lets one maintenance step
-advance. `PENDING` includes unfinished work and files waiting for an existing
-snapshot pin. The budget is soft once filesystem I/O or publication begins.
+advance. `PENDING` includes unfinished work, gram files and order caches not
+yet built for a run, and files waiting for an existing snapshot pin. Tick until
+`IDLE` after a load: at 50k, substring search over runs without gram files
+was ~40× slower and mtime order ~10× slower. The budget is soft once filesystem I/O or publication begins.
 
 Initialize `struct_size` before each stats call. Fields with a cleared
 `valid_mask` bit are absent. Cheap stats provide the publication counters,

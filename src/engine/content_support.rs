@@ -96,7 +96,8 @@ impl Database {
             || self.background_revision.cleanup_pending()
             || self.revision_can_start()
             || self.normal_compaction_range(false).is_some()
-            || self.gc_pending()?)
+            || self.gc_pending()?
+            || self.derived_pending())
     }
 
     /// Run at most one maintenance step. Zero budget only probes for work.

@@ -9,7 +9,7 @@ license = "MIT"
 
 [workspace]
 members = ["capi"]
-exclude = ["tools/native_sqlite", "tools/native_tantivy", "tools/ram_text_probe", "data/**"]
+exclude = ["tools/native_capi", "tools/native_sqlite", "tools/native_tantivy", "tools/ram_text_probe", "data/**"]
 resolver = "3"
 
 [dependencies]

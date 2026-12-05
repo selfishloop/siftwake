@@ -1,5 +1,7 @@
 # Siftwake açık işler
 
+5 Aralık — **C ABI v2 ve alt dize kıyası** ([rapor](CAPI-50K-20261205.md)). Arama bayrakları: önek, kelime, mtime azalan/artan. `tick` türetilmiş önbellekler bitmeden IDLE dönüyordu; düzeltildi (C ABI alt dize 1.480 → 37 ms, mtime önek 952 → 64 ms). Alt dize Tantivy'ye karşı ilk sayfa 20×, kesin sayım 15× hızlı. Açık: mtime sırası ID sırasından 3–20× yavaş; bakım tepesi ~34 MiB; eşzamanlı yük ve soğuk cache ölçülmedi; Linux derlemesi yok.
+
 27–28 Kasım — **Yazma, açılış ve okuma yolları netleşti** ([plan](PATHS-PLAN-20261127.md), [ilerleme](PATHS-20261127.md)). Bu bitmeden yeni özellik yok.
 - Adım 1 yapıldı: her yazma × okuma × durum kombinasyonunu kaba kuvvet modeline karşı sınayan `tests/paths.rs`; 90 test çağrısı `commit_owned`'dan ürün `commit`'ine geçti.
 - Adım 2 yapıldı: bir commit belgelenen 10.000 mutasyonu gerçekten alıyor (önce ~1.900'de reddediliyordu); 10.000'lik commit tepe RAM 8,1–8,7 MiB. SEG05 repack test aracı olarak kaldı.
@@ -279,7 +281,7 @@ Aşağıdaki ölçümden sonra kullanıcı kararıyla varsayılanı `true`. Kapa
 - maliyet 0,60 MB ve ~0,5 s kurulum; ek diskin %99'u sözlüğün;
 - `zx` önbellekle yavaş (232 → 491 ms).
 
-Açık: `zx` gibi kısa terimler; C ABI'de `search_recent` karşılığı yok.
+Açık: `zx` gibi kısa terimler; C ABI'de `search_recent` karşılığı 5 Aralık'ta eklendi (`SW_ORDER_MTIME_DESC`).
 [Rapor](RECENT-ORDER-50K-20261122.md)
 
 21 Kasım — Tantivy kıyası, yeni varsayılan profil (SEG06 + sözlük + sıralama +

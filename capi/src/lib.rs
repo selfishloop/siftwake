@@ -31,6 +31,35 @@ const COLLECTION: &str = "files";
 const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 200;
 const CONTENT_ONLY: u32 = 1;
+/// Search flags: matching mode (substring when neither is set) and result
+/// order (document ID when neither is set).
+const MATCH_PREFIX: u32 = 1 << 1;
+const MATCH_WORD: u32 = 1 << 2;
+const ORDER_MTIME_DESC: u32 = 1 << 3;
+const ORDER_MTIME_ASC: u32 = 1 << 4;
+const SEARCH_FLAGS: u32 =
+    CONTENT_ONLY | MATCH_PREFIX | MATCH_WORD | ORDER_MTIME_DESC | ORDER_MTIME_ASC;
+
+/// Matching mode and sort of the search flags; both bits of a pair are
+/// invalid.
+fn search_mode(flags: u32) -> Option<(siftwake::Match, siftwake::Sort)> {
+    if flags & !SEARCH_FLAGS != 0 {
+        return None;
+    }
+    let matching = match (flags & MATCH_PREFIX != 0, flags & MATCH_WORD != 0) {
+        (false, false) => siftwake::Match::Substring,
+        (true, false) => siftwake::Match::Prefix,
+        (false, true) => siftwake::Match::Word,
+        (true, true) => return None,
+    };
+    let sort = match (flags & ORDER_MTIME_DESC != 0, flags & ORDER_MTIME_ASC != 0) {
+        (false, false) => siftwake::Sort::Key,
+        (true, false) => siftwake::Sort::field("mtime", siftwake::SortOrder::Desc),
+        (false, true) => siftwake::Sort::field("mtime", siftwake::SortOrder::Asc),
+        (true, true) => return None,
+    };
+    Some((matching, sort))
+}
 
 type Result<T> = std::result::Result<T, Failure>;
 struct Failure {
@@ -224,7 +253,7 @@ impl From<ContentStats> for ContentStatsV1 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_abi_version() -> u32 {
-    1
+    2
 }
 
 #[unsafe(no_mangle)]
@@ -427,7 +456,10 @@ pub unsafe extern "C" fn sw_content_search(
         }
         let cap = checked(buf, cap)?;
         let max = if max == 0 { DEFAULT_LIMIT } else { max };
-        if max > MAX_LIMIT || flags & !CONTENT_ONLY != 0 || query_len > 4096 {
+        let Some((matching, sort)) = search_mode(flags) else {
+            return Err(Failure::arg("invalid search flags"));
+        };
+        if max > MAX_LIMIT || query_len > 4096 {
             return Err(Failure::arg("invalid search arguments"));
         }
         let text = utf8(unsafe { input(query, query_len)? })?;
@@ -435,7 +467,14 @@ pub unsafe extern "C" fn sw_content_search(
         if terms.peek().is_none() {
             return Err(Failure::arg("empty query"));
         }
-        if terms.any(|term| term.chars().take(3).count() < 3) {
+        // Substring terms need three characters (the gram length); word and
+        // prefix terms are found in the dictionary at any length.
+        let shortest = if matching == siftwake::Match::Substring {
+            3
+        } else {
+            1
+        };
+        if terms.any(|term| term.chars().take(shortest).count() < shortest) {
             return Err(Failure::new(
                 code::TERM_TOO_SHORT,
                 "term has fewer than 3 characters",
@@ -461,9 +500,9 @@ pub unsafe extern "C" fn sw_content_search(
         q.collection = Some(COLLECTION.into());
         q.text = text.into();
         q.limit = max as usize;
-        // The ABI keeps substring matching and returns ids only: no document
-        // is read for the page.
-        q.matching = siftwake::Match::Substring;
+        // IDs only: no document is read for the page.
+        q.matching = matching;
+        q.sort = sort;
         q.hits = siftwake::Hits::Keys;
         let page = resources.reader.acquire()?.search_cancellable(&q, &token)?;
         let (total, kind) = match page.total {

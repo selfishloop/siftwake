@@ -81,6 +81,10 @@ fn put(h: u64, id: u64, text: &str, ticks: i64) {
 }
 
 fn search(h: u64, q: &str, max: u32, timeout: u32) -> (i32, Vec<u64>, u32, u32) {
+    search_flags(h, q, max, CONTENT_ONLY, timeout)
+}
+
+fn search_flags(h: u64, q: &str, max: u32, flags: u32, timeout: u32) -> (i32, Vec<u64>, u32, u32) {
     let mut hits = [SearchHitV1::default(); 200];
     let (mut n, mut total, mut kind) = (99, 99, 99);
     let status = unsafe {
@@ -89,7 +93,7 @@ fn search(h: u64, q: &str, max: u32, timeout: u32) -> (i32, Vec<u64>, u32, u32) 
             q.as_ptr(),
             q.len() as u32,
             max,
-            CONTENT_ONLY,
+            flags,
             timeout,
             hits.as_mut_ptr(),
             hits.len() as u32,
@@ -167,7 +171,7 @@ fn upsert_batch(h: u64, bytes: &[u8]) -> (i32, u32) {
 
 #[test]
 fn layouts_and_bad_arguments() {
-    assert_eq!(sw_abi_version(), 1);
+    assert_eq!(sw_abi_version(), 2);
     assert_eq!(
         (
             mem::size_of::<SearchHitV1>(),
@@ -206,6 +210,58 @@ fn layouts_and_bad_arguments() {
         code::BUFFER_TOO_SMALL
     );
     assert_eq!(len as usize, siftwake::VERSION.len());
+}
+
+#[test]
+fn search_flags_select_matching_and_mtime_order() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    put(h.0, 1, "Kitaplarımızdan biri", 30);
+    put(h.0, 2, "kitap okuyan", 10);
+    put(h.0, 3, "ankitap ve İstanbul", 20);
+    put(h.0, 4, "Ankara'nın kitabı", 20);
+    let ids = |q: &str, flags: u32| search_flags(h.0, q, 0, flags, 0).1;
+    assert_eq!(ids("kitap", 0), vec![1, 2, 3]);
+    assert_eq!(ids("kitap", MATCH_PREFIX), vec![1, 2]);
+    assert_eq!(ids("kitap", MATCH_WORD), vec![2]);
+    assert_eq!(ids("ankara", MATCH_WORD), vec![4]);
+    assert_eq!(ids("istanbul", MATCH_WORD), vec![3]);
+    assert_eq!(ids("kitap", ORDER_MTIME_DESC), vec![1, 3, 2]);
+    assert_eq!(ids("kitap", ORDER_MTIME_ASC), vec![2, 3, 1]);
+    assert_eq!(ids("an", MATCH_PREFIX | ORDER_MTIME_DESC), vec![3, 4]);
+    assert_eq!(ids("ki", MATCH_PREFIX | ORDER_MTIME_ASC), vec![2, 4, 1]);
+    // Word and prefix terms need no three characters; substring terms do.
+    assert_eq!(search_flags(h.0, "ki", 0, MATCH_PREFIX, 0).0, code::OK);
+    assert_eq!(search_flags(h.0, "ve", 0, MATCH_WORD, 0).1, vec![3]);
+    assert_eq!(search_flags(h.0, "ki", 0, 0, 0).0, code::TERM_TOO_SHORT);
+    for bad in [
+        MATCH_PREFIX | MATCH_WORD,
+        ORDER_MTIME_DESC | ORDER_MTIME_ASC,
+        1 << 5,
+        1 << 31,
+    ] {
+        assert_eq!(
+            search_flags(h.0, "kitap", 0, bad, 0).0,
+            code::INVALID_ARG,
+            "{bad}"
+        );
+    }
+    // The same answers after merge and maintenance, and after a reopen.
+    assert_eq!(sw_content_flush(h.0), code::OK);
+    let mut state = 0;
+    for _ in 0..50 {
+        assert_eq!(unsafe { sw_content_tick(h.0, 50, &mut state) }, code::OK);
+        if state == 0 {
+            break;
+        }
+    }
+    assert_eq!(ids("kitap", MATCH_PREFIX | ORDER_MTIME_DESC), vec![1, 2]);
+    assert_eq!(ids("kitap", ORDER_MTIME_DESC), vec![1, 3, 2]);
+    drop(h);
+    let h = Handle::open(&dir.0);
+    let ids = |q: &str, flags: u32| search_flags(h.0, q, 0, flags, 0).1;
+    assert_eq!(ids("kitap", MATCH_WORD | ORDER_MTIME_ASC), vec![2]);
+    assert_eq!(ids("kitap", ORDER_MTIME_ASC), vec![2, 3, 1]);
 }
 
 #[test]
@@ -450,16 +506,70 @@ fn concurrent_reader_sees_whole_abi_batch() {
 
 type Model = BTreeMap<u64, (i64, &'static str)>;
 
+/// Whether `text` (ASCII in these tests) matches every term of `q`.
+fn model_matches(text: &str, q: &str, flags: u32) -> bool {
+    let words = || {
+        text.split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| !w.is_empty())
+    };
+    q.split_whitespace().all(|term| {
+        if flags & MATCH_PREFIX != 0 {
+            words().any(|w| w.starts_with(term))
+        } else if flags & MATCH_WORD != 0 {
+            words().any(|w| w == term)
+        } else {
+            text.contains(term)
+        }
+    })
+}
+
 fn oracle(h: u64, model: &Model) {
     assert_eq!(list(h), model.keys().copied().collect::<Vec<_>>());
-    for q in ["alpha", "bravo", "alpha bravo", "missing"] {
-        let ids = model
-            .iter()
-            .filter(|(_, (_, text))| q.split_whitespace().all(|term| text.contains(term)))
-            .map(|(&id, _)| id)
-            .collect::<Vec<_>>();
-        let n = ids.len() as u32;
-        assert_eq!(search(h, q, 200, 0), (code::OK, ids, n, 0));
+    for matching in [0, MATCH_PREFIX, MATCH_WORD] {
+        for q in [
+            "alpha",
+            "bravo",
+            "alpha bravo",
+            "mark",
+            "arker",
+            "marker",
+            "missing",
+        ] {
+            let mut found: Vec<(u64, i64)> = model
+                .iter()
+                .filter(|(_, (_, text))| model_matches(text, q, matching))
+                .map(|(&id, &(mtime, _))| (id, mtime))
+                .collect();
+            let n = found.len() as u32;
+            let ids = |found: &[(u64, i64)]| found.iter().map(|&(id, _)| id).collect::<Vec<_>>();
+            let context = format!("{q:?} flags {matching}");
+            assert_eq!(
+                search_flags(h, q, 200, matching, 0),
+                (code::OK, ids(&found), n, 0),
+                "{context}"
+            );
+            // Newest first, ties by document ID.
+            found.sort_by_key(|&(id, mtime)| (std::cmp::Reverse(mtime), id));
+            let (status, got, total, _) = search_flags(h, q, 200, matching | ORDER_MTIME_DESC, 0);
+            assert_eq!(
+                (status, got, total),
+                (code::OK, ids(&found), n),
+                "{context} desc"
+            );
+            let (status, got, _, _) = search_flags(h, q, 3, matching | ORDER_MTIME_DESC, 0);
+            assert_eq!(
+                (status, got),
+                (code::OK, ids(&found[..found.len().min(3)])),
+                "{context} desc 3"
+            );
+            found.sort_by_key(|&(id, mtime)| (mtime, id));
+            let (status, got, total, _) = search_flags(h, q, 200, matching | ORDER_MTIME_ASC, 0);
+            assert_eq!(
+                (status, got, total),
+                (code::OK, ids(&found), n),
+                "{context} asc"
+            );
+        }
     }
     for (&id, &(expected_mtime, expected_text)) in model {
         let (mut mtime, mut size) = (0, 0);
@@ -473,7 +583,7 @@ fn oracle(h: u64, model: &Model) {
 
 #[test]
 fn random_abi_batches_match_model() {
-    const TEXTS: [&str; 3] = ["alpha marker", "bravo marker", "alpha bravo"];
+    const TEXTS: [&str; 3] = ["alpha marker", "bravo markers", "alphabet bravo"];
     for seed in 1..=16 {
         let dir = Temp::new();
         let h = Handle::open(&dir.0);

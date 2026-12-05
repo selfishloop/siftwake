@@ -1,0 +1,31 @@
+block 0 matrix first: fdb 179.9 (p95 204.8) | tantivy 3620.7 (p95 4546.0) | fdb faster 39/41
+block 0 matrix exact: fdb 1250.4 (p95 1364.5) | tantivy 18332.7 (p95 21056.4) | fdb faster 41/41
+block 0 matrix-large first: fdb 421.8 (p95 497.6) | tantivy 6994.4 (p95 7694.1) | fdb faster 39/41
+block 0 matrix-large exact: fdb 1608.9 (p95 1884.0) | tantivy 29573.1 (p95 33333.5) | fdb faster 41/41
+block 0 fdb seed: cpu_ms 19390.6, derived_ms 1335.4, total_ms 11403.5, write_ms 7408.3, bytes 169607905
+block 0 fdb commit p50 72.4 p95 94.5
+block 0 fdb large0: commit_ms 55.8, finish_ms 1.0
+block 0 fdb large1: commit_ms 167.9, finish_ms 0.8
+block 0 fdb large2: commit_ms 567.5, finish_ms 1.0
+block 0 fdb large-maintain: 
+block 0 tantivy seed: cpu_ms 23468.8, derived_ms 0.0, total_ms 17357.2, write_ms 17351.6, bytes 137822505
+block 0 tantivy commit p50 172.4 p95 206.1
+block 0 tantivy large0: commit_ms 145.5, finish_ms 1.3
+block 0 tantivy large1: commit_ms 521.5, finish_ms 392.1
+block 0 tantivy large2: commit_ms 1574.7, finish_ms 1.1
+block 0 tantivy large-maintain: 
+block 1 matrix first: fdb 118.8 (p95 133.2) | tantivy 2753.1 (p95 2837.4) | fdb faster 39/41
+block 1 matrix exact: fdb 947.4 (p95 963.7) | tantivy 13993.7 (p95 14528.7) | fdb faster 41/41
+block 1 matrix-large first: fdb 311.2 (p95 328.0) | tantivy 5580.8 (p95 5785.7) | fdb faster 39/41
+block 1 matrix-large exact: fdb 1171.2 (p95 1206.4) | tantivy 23421.4 (p95 24118.2) | fdb faster 41/41
+block 1 fdb seed: cpu_ms 13359.4, derived_ms 879.4, total_ms 8269.7, write_ms 5613.4, bytes 169607905
+block 1 fdb commit p50 53.6 p95 68.7
+block 1 fdb large0: commit_ms 55.5, finish_ms 1.0
+block 1 fdb large1: commit_ms 162.5, finish_ms 0.7
+block 1 fdb large2: commit_ms 485.8, finish_ms 1.0
+block 1 fdb large-maintain: 
+block 1 tantivy seed: 
+block 1 tantivy large0: commit_ms 137.5, finish_ms 1.5
+block 1 tantivy large1: commit_ms 457.8, finish_ms 379.1
+block 1 tantivy large2: commit_ms 1571.7, finish_ms 1.2
+block 1 tantivy large-maintain: 
