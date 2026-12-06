@@ -39,3 +39,15 @@ getirilmeden çalıştırılmaz. Kod, raporlar ve 0.1 fixture temizliğe dahil d
 `docs/OPEN-WORK.md` iş listesini koru. Sonraki performans sonuçlarında güncel
 işin yanında yazma/bakım, arama regresyonları, RAM/disk ve eşzamanlı yük gibi
 açık kalan başlıkların kısa durumunu hatırlat. İşi ölçüm/kanıt olmadan kapatma.
+
+## Motor değişikliği → C ABI — 2026-12-06 kullanıcı kararı
+
+Motordaki her değişiklik aynı işte C ABI'ye (`capi/`) de taşınır. Değişikliğin
+host yolunda (`sw_tick`/`poll_maintenance`, `sw_content_search` bayrakları,
+istatistikler) da göründüğü kontrol edilir. Gerekirse `capi/src/lib.rs`,
+`capi/include/siftwake_capi.h` ve `capi/README.md` güncellenir; ABI yüzeyi
+değişirse `sw_abi_version` artırılır. C ABI testleri (`capi/src/tests.rs`)
+eklenir ve koşulur. Performansı etkileyen değişikliklerde DLL üzerinden
+`tools/native_capi` ile yeniden ölçülür. Raporda C ABI durumu ayrıca yazılır.
+Yalnız `maintain_idle` ile test etmek yetmez: 0.3.0'da C ABI'nin `tick` yolu
+türetilmiş önbellekleri hiç kurmuyordu.
