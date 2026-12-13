@@ -56,6 +56,10 @@ const QUERIES: &[&str] = &[
     "qqqq",
     "a-b",
     "x",
+    // A dictionary term with one the dictionary can not answer: the run's
+    // candidates come from the dictionary and the other term is verified.
+    "orman a-b",
+    "ve x",
 ];
 const LIMITS: &[usize] = &[1, 7, 50, 199, 200];
 

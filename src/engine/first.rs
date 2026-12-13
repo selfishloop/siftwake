@@ -742,6 +742,10 @@ fn rank(value: i64, order: crate::SortOrder) -> u64 {
 enum RankStream<'a> {
     /// Every verified hit of the source, already sorted.
     Sorted(std::vec::IntoIter<Ranked>),
+    /// Every candidate of a run as (rank, slot), cheapest first. Slot order
+    /// is key order inside a run, so (rank, slot) is (rank, key): a hit is
+    /// verified and its key read only when it is the run's next.
+    Slots(Box<Slots<'a>>),
     /// Walk the run's order cache; stop as soon as enough hits are merged.
     Walk(Box<Walker<'a>>),
 }
@@ -807,6 +811,13 @@ impl<'a> Cursor<'a> {
     }
 }
 
+struct Slots<'a> {
+    source: usize,
+    heap: BinaryHeap<Reverse<(u64, u32)>>,
+    cursor: Candidates<'a>,
+    verifier: Verifier<'a>,
+}
+
 struct Walker<'a> {
     source: usize,
     cursor: Cursor<'a>,
@@ -820,6 +831,21 @@ impl RankStream<'_> {
     fn next(&mut self, token: Option<&CancelToken>) -> Result<Option<Ranked>> {
         match self {
             Self::Sorted(items) => Ok(items.next()),
+            Self::Slots(slots) => {
+                let Slots {
+                    source,
+                    heap,
+                    cursor,
+                    verifier,
+                } = slots.as_mut();
+                while let Some(Reverse((rank, id))) = heap.pop() {
+                    if !verifier.one(id)? {
+                        continue;
+                    }
+                    return Ok(Some((rank, cursor.key(id)?, *source, id)));
+                }
+                Ok(None)
+            }
             Self::Walk(walker) => {
                 let Walker {
                     source,
@@ -920,19 +946,36 @@ impl Database {
                         Candidates::new_cancellable(index, q, &masks[n], &mut budget, token)?
                     };
                     cursor.prepare_pages(&mut budget);
+                    if let Some(c) = columns {
+                        // Values from the cache: no document is read here;
+                        // hits are verified and keyed only as they are merged.
+                        let mut items = Vec::new();
+                        let mut steps = 0usize;
+                        while let Some(id) = cursor.next()? {
+                            steps += 1;
+                            if steps.is_multiple_of(1024) {
+                                crate::cancel::check(token)?;
+                            }
+                            items.push(Reverse((rank(c.values[id as usize], sort), id)));
+                        }
+                        streams.push(RankStream::Slots(Box::new(Slots {
+                            source: n,
+                            heap: BinaryHeap::from(items),
+                            cursor,
+                            verifier,
+                        })));
+                        continue;
+                    }
                     let mut items = Vec::new();
                     while let Some(id) = cursor.next()? {
                         crate::cancel::check(token)?;
                         if !verifier.one(id)? {
                             continue;
                         }
-                        let value = match columns {
-                            Some(c) => c.values[id as usize],
-                            None => crate::segment::order::field_value(
-                                &index.read_selected_document(id)?.document.fields,
-                                field,
-                            ),
-                        };
+                        let value = crate::segment::order::field_value(
+                            &index.read_selected_document(id)?.document.fields,
+                            field,
+                        );
                         items.push((rank(value, sort), cursor.key(id)?, n, id));
                     }
                     items.sort_unstable();
@@ -945,10 +988,10 @@ impl Database {
         for key in self.first_delta(q, token, None)? {
             crate::cancel::check(token)?;
             let key = key.as_ref().clone();
-            let stored = self
-                .get(&key)?
+            let fields = self
+                .get_fields(&key)?
                 .ok_or_else(|| Error::Corrupt("missing delta hit".into()))?;
-            let value = crate::segment::order::field_value(&stored.document.fields, field);
+            let value = crate::segment::order::field_value(&fields, field);
             items.push((rank(value, sort), key, delta, 0));
         }
         items.sort_unstable();
