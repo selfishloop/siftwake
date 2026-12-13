@@ -142,8 +142,10 @@ Memory, private commit of the benchmark process (MiB):
 - Ingest times moved between the two runs on every engine this session; the
   ingest order is not settled by this run.
 - ¹ Tantivy had no merge left to run at this step; SQLite runs `optimize`.
-  Siftwake's maintenance after the large documents peaks at 34.8 MiB
-  ([report](docs/MAINTAIN-PEAK-50K-20261203.md)).
+  Siftwake's maintenance after the large documents peaked at 34.8 MiB in
+  0.3.0; on `main` it reads large documents in 64 KiB pieces and peaks at
+  6.2–6.3 MiB (C ABI `tick`: 7.4 MiB; Tantivy 3.5, SQLite 3.4–3.5)
+  ([report](docs/MAINTAIN-STREAM-50K-20261213.md)).
 - Siftwake also keeps a substring index (trigrams over its dictionary words),
   so the same database answers substring queries; the Tantivy and SQLite
   indexes in this run hold words only.

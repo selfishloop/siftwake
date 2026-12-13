@@ -16,7 +16,7 @@ pub(crate) fn check_native_prefix(
     end: u64,
     expected: u32,
 ) -> Result<(u64, usize)> {
-    visit_native_prefix(file, end, expected, |_, _, _, _| Ok(()))
+    visit(file, end, expected, None)
 }
 
 // Visitors may write only unpublished derived data: the final source CRC is
@@ -28,6 +28,20 @@ pub(crate) fn visit_native_prefix(
     end: u64,
     expected: u32,
     mut accept: impl FnMut(u64, u64, u8, &[u8]) -> Result<()>,
+) -> Result<(u64, usize)> {
+    visit(file, end, expected, Some(&mut accept))
+}
+
+/// A visitor of checked entries: payload offset, sequence, tag and bytes.
+type Accept<'a> = &'a mut dyn FnMut(u64, u64, u8, &[u8]) -> Result<()>;
+
+/// Without a visitor, documents larger than `payload::COMPRESS_MAX` (always
+/// OFF1) are read in pieces: the same checks without holding the document.
+fn visit(
+    file: &mut File,
+    end: u64,
+    expected: u32,
+    mut accept: Option<Accept<'_>>,
 ) -> Result<(u64, usize)> {
     #[cfg(test)]
     SOURCE_PASSES.with(|n| n.set(n.get() + 1));
@@ -90,6 +104,26 @@ pub(crate) fn visit_native_prefix(
             if n > remaining || n > limit {
                 return Err(Error::Corrupt("binary checkpoint entry bounds".into()));
             }
+            if entry[0] == 0 && accept.is_none() && n > crate::payload::COMPRESS_MAX {
+                state = crc_extend(state, &entry);
+                let (meta, dropped) = crate::payload::read_without_text(n, &mut state, |piece| {
+                    Ok(reader.read_exact(piece)?)
+                })?;
+                if dropped > crate::MAX_DOCUMENT_BYTES {
+                    return Err(Error::Corrupt("document exceeds text limit".into()));
+                }
+                let view = crate::payload::checked(&meta)?;
+                view.validate_document(n)
+                    .map_err(|e| Error::Corrupt(e.to_string()))?;
+                if view.version() == 0 || view.version() > seq {
+                    return Err(Error::Corrupt("invalid checkpoint version".into()));
+                }
+                records = records
+                    .checked_add(1)
+                    .ok_or_else(|| Error::Corrupt("source record count overflow".into()))?;
+                remaining -= n;
+                continue;
+            }
             if scratch.capacity() > 256 * 1024 {
                 scratch = Vec::new();
             }
@@ -108,12 +142,14 @@ pub(crate) fn visit_native_prefix(
             } else if let Change::Delete { key } = crate::binary_batch::decode_entry(1, &scratch)? {
                 crate::validate_key(&key).map_err(|e| Error::Corrupt(e.to_string()))?;
             }
-            accept(
-                cursor + HEADER as u64 + (len - remaining) as u64,
-                seq,
-                entry[0],
-                &scratch,
-            )?;
+            if let Some(accept) = accept.as_mut() {
+                accept(
+                    cursor + HEADER as u64 + (len - remaining) as u64,
+                    seq,
+                    entry[0],
+                    &scratch,
+                )?;
+            }
             records = records
                 .checked_add(1)
                 .ok_or_else(|| Error::Corrupt("source record count overflow".into()))?;

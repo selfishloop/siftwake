@@ -265,3 +265,31 @@ fn paged_batch_reuses_checked_leaves_without_skipping_payload_checks() {
             .is_err()
     );
 }
+
+/// Large payloads are copied and read in pieces, with the same record CRC
+/// check at the end; the fields read keeps no text.
+#[test]
+fn piece_copy_and_field_read_check_the_record_crc() {
+    let temp = TempIndex::new();
+    let text = "ışık🦀 ".repeat(150_000);
+    let expected = doc(0, text);
+    let mut index = temp.build(std::slice::from_ref(&expected), false);
+    let stored = crate::payload::encode(&expected).unwrap();
+    assert!(stored.len() > crate::payload::COMPRESS_MAX);
+    let mut copied = Vec::new();
+    index
+        .copy_stored_payload(0, &mut |piece| {
+            assert!(piece.len() <= crate::payload::PIECE);
+            copied.extend_from_slice(piece);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(copied, stored);
+    assert_eq!(index.read_fields(0).unwrap(), expected.document.fields);
+    index.records[0].checksum ^= 1;
+    assert!(matches!(
+        index.copy_stored_payload(0, &mut |_| Ok(())),
+        Err(Error::Corrupt(_))
+    ));
+    assert!(matches!(index.read_fields(0), Err(Error::Corrupt(_))));
+}

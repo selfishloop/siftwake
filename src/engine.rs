@@ -2100,17 +2100,10 @@ impl Database {
             let mut offsets = Vec::new();
             let changes = MergeKeys::new(&inputs)?.map(|item| {
                 let (n, slot) = item?;
-                let index = &inputs[n].index;
-                Ok(if index.deleted(slot) {
-                    format::Copied::Delete(Change::Delete {
-                        key: index.key(slot)?,
-                    })
-                } else {
-                    format::Copied::Put(index.read_stored_payload(slot)?)
-                })
+                format::Copied::of(&inputs[n].index, slot)
             });
             let source = write_source(&dir, id, sequence, changes, |offset, entry, _| {
-                if matches!(entry, format::Copied::Put(_)) {
+                if entry.is_put() {
                     offsets.push(offset);
                 }
                 Ok(())

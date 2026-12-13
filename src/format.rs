@@ -38,6 +38,14 @@ pub(crate) trait SourceEntry {
     fn entry_len(&self) -> Result<usize>;
     /// The entry's tag and payload; `scratch` is reused for encoding.
     fn parts<'a>(&'a self, scratch: &'a mut Vec<u8>) -> Result<(u8, &'a [u8])>;
+    /// A Put payload that `parts` does not hold: its length, and a copy that
+    /// passes its bytes to `out` in pieces. `None` for other entries.
+    fn piece_len(&self) -> Option<usize> {
+        None
+    }
+    fn copy_pieces(&self, _out: &mut dyn FnMut(&[u8]) -> Result<()>) -> Result<()> {
+        Err(Error::Invalid("entry has no pieces".into()))
+    }
 }
 
 impl SourceEntry for Change {
@@ -55,20 +63,57 @@ impl SourceEntry for Change {
 /// or OFZ1), checked against its record's length and CRC, or a tombstone.
 pub(crate) enum Copied {
     Put(Vec<u8>),
+    /// A payload larger than `payload::COMPRESS_MAX`, copied in pieces from
+    /// its run (slot) while its CRC is checked, so it is never held whole.
+    Stored(std::sync::Arc<crate::segment::DiskIndex>, u32, usize),
     Delete(Change),
+}
+
+impl Copied {
+    /// The copy of a live or deleted slot of `index`.
+    pub(crate) fn of(index: &std::sync::Arc<crate::segment::DiskIndex>, slot: u32) -> Result<Self> {
+        if index.deleted(slot) {
+            return Ok(Copied::Delete(Change::Delete {
+                key: index.key(slot)?,
+            }));
+        }
+        let (len, _, _) = index.stored_record(slot)?;
+        Ok(if len as usize > crate::payload::COMPRESS_MAX {
+            Copied::Stored(index.clone(), slot, len as usize)
+        } else {
+            Copied::Put(index.read_stored_payload(slot)?)
+        })
+    }
+    pub(crate) fn is_put(&self) -> bool {
+        !matches!(self, Copied::Delete(_))
+    }
 }
 
 impl SourceEntry for Copied {
     fn entry_len(&self) -> Result<usize> {
         match self {
             Copied::Put(payload) => Ok(5 + payload.len()),
+            Copied::Stored(_, _, len) => Ok(5 + len),
             Copied::Delete(change) => change.entry_len(),
         }
     }
     fn parts<'a>(&'a self, scratch: &'a mut Vec<u8>) -> Result<(u8, &'a [u8])> {
         match self {
             Copied::Put(payload) => Ok((0, payload)),
+            Copied::Stored(..) => Err(Error::Invalid("stored copy has no parts".into())),
             Copied::Delete(change) => change.parts(scratch),
+        }
+    }
+    fn piece_len(&self) -> Option<usize> {
+        match self {
+            Copied::Stored(_, _, len) => Some(*len),
+            _ => None,
+        }
+    }
+    fn copy_pieces(&self, out: &mut dyn FnMut(&[u8]) -> Result<()>) -> Result<()> {
+        match self {
+            Copied::Stored(index, slot, _) => index.copy_stored_payload(*slot, out),
+            _ => Err(Error::Invalid("entry has no pieces".into())),
         }
     }
 }
@@ -342,6 +387,31 @@ pub(crate) fn append_checkpoint_changes_with<E: SourceEntry>(
                     break;
                 }
                 let change = changes.next().unwrap()?;
+                if let Some(n) = change.piece_len() {
+                    let mut head = [0, 0, 0, 0, 0];
+                    head[1..].copy_from_slice(
+                        &u32::try_from(n)
+                            .map_err(|_| Error::Invalid("checkpoint entry too large".into()))?
+                            .to_le_bytes(),
+                    );
+                    writer.write_all(&head)?;
+                    entries = crc_extend(entries, &head);
+                    let mut copied = 0usize;
+                    change.copy_pieces(&mut |piece| {
+                        writer.write_all(piece)?;
+                        entries = crc_extend(entries, piece);
+                        copied += piece.len();
+                        Ok(())
+                    })?;
+                    if copied != n {
+                        return Err(Error::Corrupt("stored payload length changed".into()));
+                    }
+                    // The payload is not held; `written` sees no bytes.
+                    written(start + (HEADER + len + 5) as u64, &change, &[])?;
+                    len += 5 + n;
+                    count += 1;
+                    continue;
+                }
                 let (tag, payload) = change.parts(&mut scratch)?;
                 let mut head = [tag, 0, 0, 0, 0];
                 head[1..].copy_from_slice(

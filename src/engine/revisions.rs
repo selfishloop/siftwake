@@ -306,13 +306,7 @@ pub(super) fn rewrite(
                 maintenance::check()?;
                 let slot = slot as u32;
                 // Live payloads are copied as stored (CRC-checked).
-                let change = if input.index.deleted(slot) {
-                    crate::format::Copied::Delete(Change::Delete {
-                        key: input.index.key(slot)?,
-                    })
-                } else {
-                    crate::format::Copied::Put(input.index.read_stored_payload(slot)?)
-                };
+                let change = crate::format::Copied::of(&input.index, slot)?;
                 copied += crate::format::SourceEntry::entry_len(&change)? as u64;
                 let target =
                     std::time::Duration::from_secs_f64(copied as f64 / (32. * 1024. * 1024.));

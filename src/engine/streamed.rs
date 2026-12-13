@@ -278,6 +278,10 @@ impl super::Recorded for Staged {
             format::Copied::Delete(_) => crate::segment::Written::Delete {
                 key: self.key.clone(),
             },
+            // Staged WAL entries are read whole; pieces are merge copies only.
+            format::Copied::Stored(..) => {
+                return Err(Error::Invalid("staged entry copied in pieces".into()));
+            }
         })
     }
 }

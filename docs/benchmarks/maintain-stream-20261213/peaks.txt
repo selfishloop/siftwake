@@ -1,0 +1,8 @@
+after1   engine maintain peak 6.2 MiB (opened -) 1459 ms | large commit share 2/8/32 MiB: 12.6 / 9.5 / 33.1 | seed peak 23.0 MiB | bytes after 223409100
+after1   capi   maintain peak 7.4 MiB (opened 1.5) 1035 ms | large commit share 2/8/32 MiB: 13.9 / 18.8 / 66.7 | seed peak 30.9 MiB | bytes after 219911207
+after2   engine maintain peak 6.3 MiB (opened -) 1454 ms | large commit share 2/8/32 MiB: 12.7 / 9.4 / 33.1 | seed peak 21.4 MiB | bytes after 223409100
+after2   capi   maintain peak 7.4 MiB (opened 1.5) 1065 ms | large commit share 2/8/32 MiB: 14.3 / 18.4 / 66.5 | seed peak 30.1 MiB | bytes after 219911207
+before1  engine maintain peak 34.6 MiB (opened -) 1462 ms | large commit share 2/8/32 MiB: 12.5 / 9.8 / 33.1 | seed peak 22.4 MiB | bytes after 223409100
+before1  capi   maintain peak 34.3 MiB (opened 1.5) 989 ms | large commit share 2/8/32 MiB: 14.3 / 17.7 / 66.5 | seed peak 30.8 MiB | bytes after 219911207
+before2  engine maintain peak 34.5 MiB (opened -) 1520 ms | large commit share 2/8/32 MiB: 12.5 / 10.8 / 33.1 | seed peak 21.6 MiB | bytes after 223409100
+before2  capi   maintain peak 34.2 MiB (opened 1.6) 1062 ms | large commit share 2/8/32 MiB: 14.3 / 17.9 / 66.9 | seed peak 29.9 MiB | bytes after 219911207

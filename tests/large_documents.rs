@@ -414,3 +414,126 @@ fn process_kill_during_a_large_commit_keeps_it_whole_or_absent() {
         "{outcomes:?}"
     );
 }
+
+/// Runs (`run-*.fdb`) in `dir`, oldest first.
+fn runs(dir: &Path) -> Vec<PathBuf> {
+    let mut runs: Vec<PathBuf> = fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            p.file_name().unwrap().to_str().unwrap().starts_with("run-")
+                && p.extension().is_some_and(|x| x == "fdb")
+        })
+        .collect();
+    runs.sort();
+    runs
+}
+
+/// Merges copy documents above 256 KiB in pieces: a damaged byte inside
+/// one fails the merge with Corrupt, nothing damaged is published, and the
+/// repaired file merges to the same data.
+#[test]
+fn a_merge_refuses_a_damaged_large_document_copied_in_pieces() {
+    let t = Temp::new();
+    let mut db = Database::open(&t.0).unwrap();
+    db.commit([put(doc("big", text(3 * MIB, "parcax")))])
+        .unwrap();
+    // One sealed run: a sealed open does not read the document whole.
+    db.maintain_idle().unwrap();
+    drop(db);
+    let run = runs(&t.0).into_iter().next().unwrap();
+    let original = fs::read(&run).unwrap();
+    for at in [original.len() / 3, original.len() / 2 + 70_001] {
+        let mut bytes = original.clone();
+        bytes[at] ^= 0x20;
+        fs::write(&run, &bytes).unwrap();
+        let mut db = Database::open(&t.0).unwrap();
+        db.commit([put(doc("small", "kucuk belge".into()))])
+            .unwrap();
+        db.flush().unwrap();
+        let r = db.maintain_idle();
+        assert!(matches!(r, Err(Error::Corrupt(_))), "damage at {at}");
+        drop(db);
+        fs::write(&run, &original).unwrap();
+    }
+    let mut db = Database::open(&t.0).unwrap();
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+    assert_eq!(runs(&t.0).len(), 1);
+    assert_eq!(text_len(&db, "big"), Some(3 * MIB));
+    assert_eq!(hits(&db, "parcax"), ["big"]);
+    drop(db);
+    let db = Database::open_with_options(
+        &t.0,
+        Options {
+            check: Check::Strict,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(text_len(&db, "big"), Some(3 * MIB));
+    assert_eq!(text_len(&db, "small"), Some("kucuk belge".len()));
+}
+
+#[test]
+#[ignore = "subprocess helper, started by process_kill_during_a_large_merge"]
+fn large_merge_child() {
+    let dir = std::env::var_os("SIFTWAKE_TEST_MERGE_ROOT").unwrap();
+    let mut db = Database::open(dir).unwrap();
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+}
+
+/// A process running maintenance over large documents is killed at sampled
+/// moments: every reopen (strict) has every document whole.
+#[test]
+fn process_kill_during_a_large_merge_keeps_every_document() {
+    use std::process::{Command, Stdio};
+    let seed = Temp::new();
+    {
+        let mut db = Database::open(&seed.0).unwrap();
+        for (id, mib) in [("a", 8), ("b", 8), ("c", 4)] {
+            db.commit([put(doc(id, text(mib * MIB, &format!("son{id}x"))))])
+                .unwrap();
+            db.flush().unwrap();
+        }
+    }
+    let files: Vec<PathBuf> = fs::read_dir(&seed.0)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    let mut finished = 0;
+    for delay_ms in [0u64, 20, 60, 120, 250, 500, 1000] {
+        let t = Temp::new();
+        for f in &files {
+            fs::copy(f, t.0.join(f.file_name().unwrap())).unwrap();
+        }
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "large_merge_child", "--ignored"])
+            .env("SIFTWAKE_TEST_MERGE_ROOT", &t.0)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+        if child.try_wait().unwrap().is_some() {
+            finished += 1;
+        }
+        let _ = child.kill();
+        child.wait().unwrap();
+        let db = Database::open_with_options(
+            &t.0,
+            Options {
+                check: Check::Strict,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        for (id, mib) in [("a", 8), ("b", 8), ("c", 4)] {
+            assert_eq!(text_len(&db, id), Some(mib * MIB), "delay {delay_ms} {id}");
+            assert_eq!(hits(&db, &format!("son{id}x")), [id], "delay {delay_ms}");
+        }
+    }
+    // Most sampled kills must land before maintenance finished.
+    assert!(finished < 5, "{finished} children finished before the kill");
+}

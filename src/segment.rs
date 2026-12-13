@@ -1864,6 +1864,35 @@ impl DiskIndex {
         Ok(bytes)
     }
 
+    /// Pass a live slot's payload as stored to `out` in `payload::PIECE`
+    /// pieces; its CRC is checked after the last piece, and an error then
+    /// fails the copy (merge outputs are unpublished until complete).
+    pub(crate) fn copy_stored_payload(
+        &self,
+        id: u32,
+        out: &mut dyn FnMut(&[u8]) -> Result<()>,
+    ) -> Result<()> {
+        if id as usize >= self.len() || self.deleted(id) {
+            return Err(Error::Corrupt("cannot copy invalid/tombstone slot".into()));
+        }
+        let r = self.metadata(id)?;
+        let len = r.len as usize;
+        let mut piece = vec![0; crate::payload::PIECE.min(len)];
+        let (mut state, mut at) = (!0, 0usize);
+        while at < len {
+            crate::engine::maintenance::check()?;
+            let n = (len - at).min(piece.len());
+            self.read_payload_at(r.offset + at as u64, &mut piece[..n])?;
+            state = crate::format::crc_extend(state, &piece[..n]);
+            out(&piece[..n])?;
+            at += n;
+        }
+        if !state != r.checksum {
+            return Err(Error::Corrupt("segment document checksum mismatch".into()));
+        }
+        Ok(())
+    }
+
     /// A live slot's stored payload length, CRC and version.
     pub(crate) fn stored_record(&self, id: u32) -> Result<(u32, u32, u64)> {
         if id as usize >= self.len() || self.deleted(id) {
@@ -1923,11 +1952,27 @@ impl DiskIndex {
             return Ok(self.read_document(id)?.document.fields);
         }
         let r = self.metadata(id)?;
-        let mut bytes = vec![0; r.len as usize];
-        self.read_payload_at(r.offset, &mut bytes)?;
-        if crc(&bytes) != r.checksum {
-            return Err(Error::Corrupt("segment document checksum mismatch".into()));
-        }
+        let len = r.len as usize;
+        let bytes = if len > crate::payload::COMPRESS_MAX {
+            // Large payloads are OFF1: read in pieces, keeping no text.
+            let (mut state, mut at) = (!0, r.offset);
+            let (bytes, _) = crate::payload::read_without_text(len, &mut state, |piece| {
+                self.read_payload_at(at, piece)?;
+                at += piece.len() as u64;
+                Ok(())
+            })?;
+            if !state != r.checksum {
+                return Err(Error::Corrupt("segment document checksum mismatch".into()));
+            }
+            bytes
+        } else {
+            let mut bytes = vec![0; len];
+            self.read_payload_at(r.offset, &mut bytes)?;
+            if crc(&bytes) != r.checksum {
+                return Err(Error::Corrupt("segment document checksum mismatch".into()));
+            }
+            bytes
+        };
         let inflated = crate::payload::inflated(&bytes)?;
         let view = crate::payload::checked(&inflated)?;
         let identity = if let Some(paged) = &self.paged {

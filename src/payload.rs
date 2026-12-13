@@ -322,6 +322,138 @@ impl<'a> Cursor<'a> {
         Ok(())
     }
 }
+/// Piece size for reading large stored payloads.
+pub(crate) const PIECE: usize = 64 * 1024;
+
+/// Checks that bytes given in pieces form one UTF-8 string; a sequence may
+/// span pieces.
+#[derive(Default)]
+struct Utf8Pieces {
+    carry: [u8; 4],
+    carried: usize,
+    joined: Vec<u8>,
+}
+impl Utf8Pieces {
+    fn feed(&mut self, mut bytes: &[u8]) -> Result<()> {
+        if self.carried != 0 {
+            // Complete the carried sequence with at most three more bytes.
+            let take = bytes.len().min(4 - self.carried);
+            self.joined.clear();
+            self.joined.extend_from_slice(&self.carry[..self.carried]);
+            self.joined.extend_from_slice(&bytes[..take]);
+            match std::str::from_utf8(&self.joined) {
+                Ok(_) => {
+                    self.carried = 0;
+                    bytes = &bytes[take..];
+                }
+                // The carried sequence completed; later bytes are checked below.
+                Err(e) if e.valid_up_to() > 0 => {
+                    let used = e.valid_up_to() - self.carried;
+                    self.carried = 0;
+                    bytes = &bytes[used..];
+                }
+                Err(e) if e.error_len().is_none() && take == bytes.len() => {
+                    // Still incomplete: the piece ended inside the sequence.
+                    self.carry[..self.joined.len()].copy_from_slice(&self.joined);
+                    self.carried = self.joined.len();
+                    return Ok(());
+                }
+                Err(e) => return Err(failure(e)),
+            }
+        }
+        match simdutf8::compat::from_utf8(bytes) {
+            Ok(_) => Ok(()),
+            Err(e) if e.error_len().is_none() => {
+                let rest = &bytes[e.valid_up_to()..];
+                self.carry[..rest.len()].copy_from_slice(rest);
+                self.carried = rest.len();
+                Ok(())
+            }
+            Err(_) => Err(failure("invalid UTF-8 in a large string")),
+        }
+    }
+    fn finish(&mut self) -> Result<()> {
+        if self.carried != 0 {
+            return Err(failure("truncated UTF-8 in a large string"));
+        }
+        Ok(())
+    }
+}
+
+/// Read an OFF1 stored payload of `len` bytes from `read`, which fills its
+/// buffer with the next bytes, in `PIECE` pieces. Every byte extends `state`
+/// (a raw CRC state, as `crc_extend` takes it); title and text are checked as
+/// UTF-8 and dropped. Returns an OFF1 payload with an empty title and text,
+/// for `checked`, and their dropped length. Memory stays at about one piece
+/// plus the key, fields and links.
+pub(crate) fn read_without_text(
+    len: usize,
+    state: &mut u32,
+    mut read: impl FnMut(&mut [u8]) -> Result<()>,
+) -> Result<(Vec<u8>, usize)> {
+    if len < HEADER {
+        return Err(failure("binary header"));
+    }
+    let mut piece = vec![0; PIECE.min(len)];
+    read(&mut piece[..HEADER])?;
+    *state = crate::format::crc_extend(*state, &piece[..HEADER]);
+    let header: [u8; HEADER] = piece[..HEADER].try_into().unwrap();
+    if &header[..4] != MAGIC {
+        return Err(failure("binary header"));
+    }
+    let mut offsets = [0usize; 8];
+    for (i, offset) in offsets.iter_mut().enumerate() {
+        *offset = u32::from_le_bytes(header[12 + i * 4..16 + i * 4].try_into().unwrap()) as usize;
+    }
+    if offsets[0] != HEADER || offsets[7] != len || !offsets.windows(2).all(|w| w[0] <= w[1]) {
+        return Err(failure("binary offsets"));
+    }
+    let (title, text, kept_tail) = (offsets[3], offsets[4], offsets[5]);
+    let dropped = kept_tail - title;
+    let mut out = Vec::with_capacity(len - dropped);
+    out.extend_from_slice(&header);
+    let mut utf8 = Utf8Pieces::default();
+    let mut at = HEADER;
+    while at < len {
+        crate::engine::maintenance::check()?;
+        let n = (len - at).min(piece.len());
+        read(&mut piece[..n])?;
+        *state = crate::format::crc_extend(*state, &piece[..n]);
+        let mut chunk = &piece[..n];
+        let mut pos = at;
+        while !chunk.is_empty() {
+            // The next boundary: title start, text start, kept tail.
+            let next = [title, text, kept_tail, len]
+                .into_iter()
+                .find(|b| *b > pos)
+                .unwrap();
+            let take = chunk.len().min(next - pos);
+            let (part, rest) = chunk.split_at(take);
+            if pos < title || pos >= kept_tail {
+                out.extend_from_slice(part);
+            } else {
+                utf8.feed(part)?;
+            }
+            pos += take;
+            if pos == text || pos == kept_tail {
+                utf8.finish()?;
+            }
+            chunk = rest;
+        }
+        at += n;
+    }
+    utf8.finish()?;
+    // Title and text become empty; later offsets move back by `dropped`.
+    offsets[4] = title;
+    for offset in &mut offsets[5..] {
+        *offset -= dropped;
+    }
+    for (i, offset) in offsets.iter().enumerate() {
+        out[12 + i * 4..16 + i * 4].copy_from_slice(&size(*offset)?.to_le_bytes());
+    }
+    Ok((out, dropped))
+}
+
 pub struct View<'a> {
     strings: [&'a str; 5],
     version: u64,
@@ -600,5 +732,143 @@ mod document_limit_tests {
                 .is_ok();
             assert_eq!(actual, expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod piece_tests {
+    use super::*;
+
+    /// Feed `bytes` in pieces cut at `cuts`; same verdict as std.
+    fn pieces_ok(bytes: &[u8], cuts: &[usize]) -> bool {
+        let mut utf8 = Utf8Pieces::default();
+        let mut at = 0;
+        for &cut in cuts.iter().chain([bytes.len()].iter()) {
+            let cut = cut.clamp(at, bytes.len());
+            if utf8.feed(&bytes[at..cut]).is_err() {
+                return false;
+            }
+            at = cut;
+        }
+        utf8.finish().is_ok()
+    }
+
+    #[test]
+    fn utf8_pieces_match_std_for_every_cut() {
+        let mut samples: Vec<Vec<u8>> = ["", "a", "ışık", "東京", "🦀x🦀", "aİ東🦀"]
+            .iter()
+            .map(|s| s.as_bytes().to_vec())
+            .collect();
+        let base = "aİ東🦀".as_bytes().to_vec();
+        for at in 0..base.len() {
+            for bad in [0x80, 0xc0, 0xed, 0xf5, 0xff] {
+                let mut b = base.clone();
+                b[at] = bad;
+                samples.push(b);
+            }
+            samples.push(base[..at].to_vec());
+            samples.push(base[at..].to_vec());
+        }
+        for bytes in samples {
+            let expected = std::str::from_utf8(&bytes).is_ok();
+            for a in 0..=bytes.len() {
+                for b in a..=bytes.len() {
+                    assert_eq!(pieces_ok(&bytes, &[a, b]), expected, "{bytes:?} {a} {b}");
+                }
+            }
+        }
+    }
+
+    fn stored(title: String, text: String) -> StoredDocument {
+        StoredDocument {
+            version: 9,
+            document: Document {
+                key: Key::new("şirket", "東京", "büyük"),
+                title,
+                text,
+                fields: BTreeMap::from([
+                    ("mtime".into(), serde_json::json!(1234567)),
+                    ("tag".into(), serde_json::json!(["ışık", {"n": 1.5}])),
+                ]),
+                links: vec![Key::new("şirket", "東京", "hedef")],
+            },
+        }
+    }
+
+    fn run(bytes: &[u8]) -> Result<(Vec<u8>, usize, u32)> {
+        let (mut state, mut at) = (!0, 0);
+        let (meta, dropped) = read_without_text(bytes.len(), &mut state, |piece| {
+            piece.copy_from_slice(&bytes[at..at + piece.len()]);
+            at += piece.len();
+            Ok(())
+        })?;
+        assert_eq!(at, bytes.len());
+        Ok((meta, dropped, !state))
+    }
+
+    #[test]
+    fn read_without_text_matches_the_whole_payload() {
+        // Multi-byte characters land on every position around piece edges.
+        for shift in 0..5 {
+            let title = format!("{}🦀 başlık", "t".repeat(shift));
+            let text = format!(
+                "{}{}",
+                "x".repeat(PIECE - 70 + shift),
+                "ışık東京🦀".repeat(PIECE / 3)
+            );
+            let s = stored(title.clone(), text.clone());
+            let bytes = encode(&s).unwrap();
+            let (meta, dropped, crc) = run(&bytes).unwrap();
+            assert_eq!(crc, crate::format::crc(&bytes));
+            assert_eq!(dropped, title.len() + text.len());
+            let view = checked(&meta).unwrap();
+            let full = checked(&bytes).unwrap();
+            assert_eq!(view.key_parts(), full.key_parts());
+            assert_eq!(view.version(), full.version());
+            assert_eq!(view.fields().unwrap(), s.document.fields);
+            let doc = view.to_document().unwrap();
+            assert_eq!(doc.document.links, s.document.links);
+            assert!(doc.document.title.is_empty() && doc.document.text.is_empty());
+        }
+    }
+
+    #[test]
+    fn read_without_text_refuses_bad_utf8_and_offsets() {
+        let text = format!("{}ışık", "y".repeat(2 * PIECE));
+        let bytes = encode(&stored("başlık".into(), text)).unwrap();
+        // A character split between title and text is two invalid strings.
+        let mut cut = encode(&stored("aı".into(), "b".repeat(PIECE * 2))).unwrap();
+        let title_end = u32::from_le_bytes(cut[28..32].try_into().unwrap()) as usize;
+        let text_start = title_end;
+        cut[16 + 12..16 + 16].copy_from_slice(&((text_start - 1) as u32).to_le_bytes());
+        assert!(run(&cut).is_err(), "split character");
+        // A bad byte in the text, the title, or an offset is refused; other
+        // bytes may parse but change the CRC.
+        let text_at = u32::from_le_bytes(bytes[28..32].try_into().unwrap()) as usize;
+        for at in [
+            0,
+            5,
+            13,
+            30,
+            44,
+            60,
+            text_at + 3,
+            text_at + PIECE,
+            bytes.len() - 2,
+        ] {
+            let mut b = bytes.clone();
+            b[at] = 0xff;
+            match run(&b) {
+                Err(_) => {}
+                Ok((_, _, crc)) => assert_ne!(crc, crate::format::crc(&bytes), "byte {at}"),
+            }
+        }
+        for at in [text_at + 1, text_at + PIECE + 1] {
+            let mut b = bytes.clone();
+            b[at] = 0xc3;
+            b[at + 1] = b'a';
+            assert!(run(&b).is_err(), "bad UTF-8 at {at}");
+        }
+        assert!(run(&bytes[..43]).is_err());
     }
 }

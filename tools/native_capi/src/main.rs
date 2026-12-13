@@ -2,7 +2,8 @@
 //! mode and order, open and idle memory, all through the DLL's exports.
 //!
 //! `siftwake-native-capi-bench <mode> <slot> [args]`, modes: seed, verify,
-//! open, idle, matrix <block> <samples>. Environment as the other bench
+//! open, idle, matrix <block> <samples>, large <i> (commit large document
+//! i of 2/8/32 MiB), large-maintain (tick until idle). Environment as the other bench
 //! tools (`FDB_BENCH_CORPUS_PATH`, `FDB_BENCH_CORPUS_INDEX`,
 //! `FDB_SCALE_DOCUMENTS=50000`, `FDB_BENCH_ORIGINAL_BODIES=1`), plus
 //! `BENCH_CAPI_DLL` (the DLL) and `BENCH_ORACLE` (oracle cache file).
@@ -28,6 +29,8 @@ const N: usize = 50_000;
 const BATCH: usize = 500;
 const LIMIT: u32 = 50;
 const MAX_SLOT_BYTES: u64 = 1_500 * 1024 * 1024;
+/// Large documents as in the engine bench: corpus bodies joined to these sizes.
+const LARGE_TARGETS: [usize; 3] = [2 << 20, 8 << 20, (32 << 20) - (64 << 10)];
 
 // Flags of `sw_content_search` (siftwake_capi.h).
 const MATCH_PREFIX: u32 = 1 << 1;
@@ -567,6 +570,87 @@ fn matrix(path: &Path, block: usize, samples: usize) -> Result<()> {
     Ok(())
 }
 
+/// Bodies joined into large document `i`, from the catalog's text lengths.
+fn large_range(corpus: &Corpus, i: usize) -> std::ops::Range<usize> {
+    let mut start = 0;
+    let mut out = 0..0;
+    for target in &LARGE_TARGETS[..=i] {
+        let mut end = start;
+        let mut bytes = 0;
+        while bytes + corpus.index.entries[end].text_bytes < *target {
+            bytes += corpus.index.entries[end].text_bytes + 1;
+            end += 1;
+        }
+        out = start..end;
+        start = end;
+    }
+    out
+}
+
+/// Commit large document `i` (ID N + i) in its own process. Memory after the
+/// packet is built and after the commit (OS lifetime peak).
+fn large(path: &Path, i: usize) -> Result<()> {
+    let mut corpus = corpus()?;
+    let mut text = String::with_capacity(LARGE_TARGETS[i]);
+    for body in large_range(&corpus, i) {
+        text.push_str(&original(&mut corpus, body)?.text);
+        text.push('\n');
+    }
+    let title = format!("large {i}");
+    let id = (N + i) as u64;
+    let mut bytes = Vec::with_capacity(text.len() + 64);
+    bytes.extend(1u32.to_le_bytes());
+    bytes.extend(id.to_le_bytes());
+    bytes.extend(mtime(N + i).to_le_bytes());
+    bytes.extend((text.len() as u64).to_le_bytes());
+    bytes.extend((title.len() as u32).to_le_bytes());
+    bytes.extend((text.len() as u32).to_le_bytes());
+    bytes.extend(title.as_bytes());
+    bytes.extend(text.as_bytes());
+    let text_bytes = text.len();
+    drop(text);
+    drop(corpus);
+    let built = memory();
+    let h = Handle::open(path)?;
+    let start = Instant::now();
+    let mut applied = 0;
+    let status =
+        unsafe { (abi().upsert_batch)(h.0, bytes.as_ptr(), bytes.len() as u32, &mut applied) };
+    check(h.0, status, "upsert_batch")?;
+    assert_eq!(applied, 1);
+    let commit_ms = ms(start);
+    let committed = memory();
+    let mut stat = (0, 0);
+    check(
+        h.0,
+        unsafe { (abi().doc_stat)(h.0, id, &mut stat.0, &mut stat.1) },
+        "doc_stat",
+    )?;
+    assert_eq!(stat, (mtime(N + i), text_bytes as u64));
+    emit(
+        json!({"mode":"large","doc":i,"text_bytes":text_bytes,"commit_ms":commit_ms,
+        "memory_built":built,"memory_committed":committed,"memory":memory()}),
+    );
+    Ok(())
+}
+
+/// Maintenance after the large documents through `sw_tick` until idle, in its
+/// own process: the OS lifetime peak is the open plus maintenance.
+fn large_maintain(path: &Path) -> Result<()> {
+    let bytes_before = size(path)?;
+    let h = Handle::open(path)?;
+    let opened = memory();
+    let (maintain_ms, ticks) = tick_until_idle(h.0)?;
+    let s = stats(h.0)?;
+    assert_eq!(s["documents"], json!(N + LARGE_TARGETS.len()));
+    emit(
+        json!({"mode":"large-maintain","ms":maintain_ms,"ticks":ticks,"stats":s,
+        "bytes_before":bytes_before,"bytes_after":size(path)?,"memory_opened":opened,
+        "memory":memory()}),
+    );
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().collect();
     let path = Path::new(args.get(2).ok_or("usage: <mode> <slot> [args]")?);
@@ -580,6 +664,8 @@ fn main() -> Result<()> {
             args.get(3).map_or(Ok(0), |a| a.parse())?,
             args.get(4).map_or(Ok(12), |a| a.parse())?,
         ),
+        "large" => large(path, args.get(3).ok_or("large <i>")?.parse()?),
+        "large-maintain" => large_maintain(path),
         other => Err(format!("unknown mode {other}").into()),
     }
 }

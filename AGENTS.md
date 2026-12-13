@@ -24,8 +24,9 @@ belirtilir. RAM sayaçları toplam proses belleği gibi sunulmaz.
 
 Yeni belge corpus'u üretme veya indirme; indeks testlerinde mevcut
 `data/rkyv-corpus-20261009/json.payload-bench` içindeki aynı ilk 10.000 belgeyi
-kullan. Corpus hazırlama araçlarını yeniden çalıştırma. Testleri D: veya başka
-bir diske taşıma. Tarihli/prefix'li yeni veritabanı klasörleri biriktirme.
+kullan. Corpus hazırlama araçlarını yeniden çalıştırma. Testleri repo dışındaki
+bir klasöre veya diske taşıma (repo 2026-12-13 kullanıcı kararıyla
+`D:\Vibeprojects\siftwake` konumuna taşındı). Tarihli/prefix'li yeni veritabanı klasörleri biriktirme.
 Aktif ölçümlerde yalnız `data/benchmark-work/fdb` ve
 `data/benchmark-work/sqlite` sabit çalışma alanları kullanılır. Okuma/arama
 testleri mevcut veritabanını yeniden kullanır; yazma/indeks oluşturma ölçümü
