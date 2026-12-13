@@ -37,6 +37,92 @@ pub struct Document {
     pub links: Vec<Key>,
 }
 
+/// A document whose title and text are borrowed, for
+/// `Database::commit_borrowed`: the commit encodes them straight from the
+/// caller's buffers, with no owned copy.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentRef<'a> {
+    pub key: Key,
+    pub title: &'a str,
+    pub text: &'a str,
+    pub fields: BTreeMap<String, Value>,
+    pub links: Vec<Key>,
+}
+
+/// A `Mutation` whose put borrows its title and text.
+#[derive(Debug, Clone)]
+pub enum MutationRef<'a> {
+    Put {
+        document: DocumentRef<'a>,
+        guard: Guard,
+    },
+    Delete {
+        key: Key,
+        guard: Guard,
+    },
+}
+
+/// A document's parts, borrowed: what a commit encodes and indexes.
+#[derive(Clone, Copy)]
+pub(crate) struct DocView<'a> {
+    pub key: &'a Key,
+    pub title: &'a str,
+    pub text: &'a str,
+    pub fields: &'a BTreeMap<String, Value>,
+    pub links: &'a [Key],
+}
+
+impl Document {
+    pub(crate) fn view(&self) -> DocView<'_> {
+        DocView {
+            key: &self.key,
+            title: &self.title,
+            text: &self.text,
+            fields: &self.fields,
+            links: &self.links,
+        }
+    }
+}
+
+impl DocumentRef<'_> {
+    pub(crate) fn view(&self) -> DocView<'_> {
+        DocView {
+            key: &self.key,
+            title: self.title,
+            text: self.text,
+            fields: &self.fields,
+            links: &self.links,
+        }
+    }
+}
+
+/// One mutation as the commit reads it: a borrowed put or a delete.
+pub(crate) enum MutationView<'a> {
+    Put(DocView<'a>, &'a Guard),
+    Delete(&'a Key, &'a Guard),
+}
+
+/// A mutation the streamed commit accepts: owned or borrowed.
+pub(crate) trait ViewMutation {
+    fn view(&self) -> MutationView<'_>;
+}
+impl ViewMutation for Mutation {
+    fn view(&self) -> MutationView<'_> {
+        match self {
+            Mutation::Put { document, guard } => MutationView::Put(document.view(), guard),
+            Mutation::Delete { key, guard } => MutationView::Delete(key, guard),
+        }
+    }
+}
+impl ViewMutation for MutationRef<'_> {
+    fn view(&self) -> MutationView<'_> {
+        match self {
+            MutationRef::Put { document, guard } => MutationView::Put(document.view(), guard),
+            MutationRef::Delete { key, guard } => MutationView::Delete(key, guard),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct StoredDocument {
     pub document: Document,

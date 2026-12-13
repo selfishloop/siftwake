@@ -25,8 +25,8 @@ or substring while the database keeps taking writes.
   proved lower bound on the total ("50+"). Exact counts, key order or an
   integer field such as `mtime`, and cancellation are part of the query.
 - **Small memory footprint.** About 25 MiB peak while ingesting 50,000
-  documents, about 1 MiB idle, 33 MiB to commit a 32 MiB document (the
-  largest allowed).
+  documents, about 1 MiB idle, about 19 MiB to commit a 32 MiB document
+  (the largest allowed; on `main`, 33 MiB in 0.3.1).
 - **Atomic, durable writes.** Each commit is one synced WAL frame with up to
   10,000 puts and deletes, with optional "missing" or version guards.
 - **Consistent readers.** Snapshots keep a committed view while new commits
@@ -150,7 +150,11 @@ Memory, private commit of the benchmark process (MiB):
   so the same database answers substring queries; the Tantivy and SQLite
   indexes in this run hold words only.
 - Memory figures include the harness's own share. The engine's share of a
-  commit is its peak minus the memory after the document was built.
+  commit is its peak minus the memory after the document was built. On
+  `main` the 32 MiB commit takes 18.3–18.5 MiB (C ABI: 18.7–18.8, 65 in
+  0.3.1): large documents are staged and copied in pieces, and the C ABI
+  commits from the caller's packet
+  ([report](docs/BORROWED-COMMIT-50K-20261213.md)).
   Cold-cache, concurrent-load and Linux performance were not measured.
 
 [Full report, memory per phase and configurations](docs/THREE-ENGINE-RAM-50K-20261203.md) ·

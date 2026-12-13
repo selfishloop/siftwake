@@ -57,6 +57,14 @@ mismatches and trailing bytes fail the batch. An error raised while a record
 is being parsed includes the zero-based record index in the error message.
 A successful remove is idempotent for an absent document.
 
+The DLL does not copy the text: the engine writes it to its staging file
+straight from the caller's packet (`upsert_batch`) or buffer (`upsert`), and keeps
+neither past the call. A document above 256 KiB is staged, indexed and copied
+into its run in pieces, so committing a 32 MiB document costs about 19 MiB of
+private commit on top of the caller's packet at 50k documents (index and word
+work, not a second copy of the text; it was 65 MiB in 0.3.1).
+`doc_stat` reads a document's fields only, never its whole text.
+
 Search verifies an AND of space-separated terms with Turkish folding. The
 `flags` argument selects how terms match and the order of hits (ABI
 version 2; `sw_abi_version` returns 2):

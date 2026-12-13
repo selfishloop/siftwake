@@ -309,6 +309,102 @@ fn cuts_of_a_large_wal_frame_recover_the_previous_commit() {
 }
 
 /// A large document in a run: damage is reported, never read as text.
+/// A large document with more distinct words than the commit's word budget:
+/// its word table spills in the middle of the document. Its words, first and
+/// last, are found once each, before and after merge.
+#[test]
+fn a_document_with_many_distinct_words_spills_its_word_table_midway() {
+    let t = Temp::new();
+    let mut s = String::from("ilkkelime ");
+    let mut n = 0u64;
+    while s.len() < 6 * MIB {
+        n = n
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        // Nearly every word is new: the table passes its budget many times.
+        s.push_str(&format!("kelime{} ortak ", n >> 30));
+    }
+    s.push_str("sonkelime");
+    let mut db = Database::open(&t.0).unwrap();
+    db.commit([
+        put(doc("many", s)),
+        put(doc("other", "ortak ilkkelime değil".into())),
+    ])
+    .unwrap();
+    let check = |db: &Database| {
+        assert_eq!(hits(db, "ilkkelime"), ["many", "other"]);
+        assert_eq!(hits(db, "sonkelime"), ["many"]);
+        assert_eq!(hits(db, "ortak"), ["many", "other"]);
+    };
+    check(&db);
+    db.commit([put(doc("third", "sonkelime ortak".into()))])
+        .unwrap();
+    db.maintain_idle().unwrap();
+    assert_eq!(hits(&db, "sonkelime"), ["many", "third"]);
+    drop(db);
+    let db = Database::open_with_options(
+        &t.0,
+        Options {
+            check: Check::Strict,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(hits(&db, "ilkkelime"), ["many", "other"]);
+    assert_eq!(hits(&db, "ortak"), ["many", "other", "third"]);
+}
+
+#[test]
+fn get_fields_matches_get_without_the_text() {
+    let t = Temp::new();
+    let with_fields = |id: &str, text: String| {
+        let mut d = doc(id, text);
+        d.fields = BTreeMap::from([
+            ("mtime".to_string(), serde_json::json!(5)),
+            ("tag".to_string(), serde_json::json!("büyük")),
+        ]);
+        put(d)
+    };
+    let key = |id: &str| Key::new("shared", "large", id);
+    let check = |db: &Database, id: &str| {
+        let fields = db.get_fields(&key(id)).unwrap();
+        assert_eq!(fields, db.get(&key(id)).unwrap().map(|d| d.document.fields));
+        fields
+    };
+    {
+        let mut db = Database::open(&t.0).unwrap();
+        db.commit([
+            with_fields("big", text(3 * MIB, "alanx")),
+            with_fields("small", "kısa".into()),
+            with_fields("gone", "silinecek".into()),
+        ])
+        .unwrap();
+        db.commit([Mutation::Delete {
+            key: key("gone"),
+            guard: Guard::Any,
+        }])
+        .unwrap();
+        assert_eq!(check(&db, "big").unwrap()["tag"], "büyük");
+        assert!(check(&db, "small").is_some());
+        assert_eq!(check(&db, "gone"), None);
+        assert_eq!(check(&db, "absent"), None);
+        db.maintain_idle().unwrap();
+        assert!(check(&db, "big").is_some());
+    }
+    // A WAL-layer row (small commit) is read from the WAL.
+    let mut db = Database::open_with_options(
+        &t.0,
+        Options {
+            streamed_wal_layer: true,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    db.commit([with_fields("wal", "katman".into())]).unwrap();
+    assert_eq!(check(&db, "wal").unwrap()["mtime"], 5);
+    assert!(check(&db, "big").is_some());
+}
+
 #[test]
 fn damage_inside_a_large_document_is_refused() {
     let t = Temp::new();
@@ -348,6 +444,12 @@ fn damage_inside_a_large_document_is_refused() {
             assert!(
                 matches!(read, Err(Error::Corrupt(_))),
                 "sealed read at {at}"
+            );
+            // Reading only the fields still checks the whole record.
+            let fields = db.get_fields(&Key::new("shared", "large", "big"));
+            assert!(
+                matches!(fields, Err(Error::Corrupt(_))),
+                "sealed fields at {at}"
             );
         }
     }

@@ -1,6 +1,6 @@
 //! OFF1 typed offset payload used by FDBLOG04/TXN2 and FDBSEG04.
 //! Safe borrowed UTF-8 views; typed metadata is validated without allocating.
-use crate::{Document, Key, Result, StoredDocument};
+use crate::{DocView, Document, Key, Result, StoredDocument};
 use serde_json::{Number, Value};
 use std::collections::BTreeMap;
 
@@ -31,8 +31,12 @@ fn checked_utf8(bytes: &[u8]) -> Result<&str> {
 /// Encode `stored` as it is written to a source: OFF1, or OFZ1 when its
 /// length is in `COMPRESS_MIN..COMPRESS_MAX` and compression makes it smaller.
 pub(crate) fn store_into(stored: &StoredDocument, out: &mut Vec<u8>) -> Result<()> {
+    store_view_into(stored.version, stored.document.view(), out)
+}
+
+pub(crate) fn store_view_into(version: u64, d: DocView<'_>, out: &mut Vec<u8>) -> Result<()> {
     let start = out.len();
-    encode_into(stored, out)?;
+    encode_view_into(version, d, out)?;
     let raw = out.len() - start;
     if (COMPRESS_MIN..COMPRESS_MAX).contains(&raw) {
         let packed = lz4_flex::block::compress(&out[start..]);
@@ -150,6 +154,10 @@ fn value(out: &mut Vec<u8>, v: &Value, depth: usize) -> Result<()> {
 
 /// Encoded size without materializing JSON or allocating a payload.
 pub(crate) fn encoded_len(d: &Document) -> Result<usize> {
+    encoded_view_len(d.view())
+}
+
+pub(crate) fn encoded_view_len(d: DocView<'_>) -> Result<usize> {
     fn node(v: &Value, depth: usize) -> Result<usize> {
         if depth > 128 {
             return Err(crate::Error::Invalid(
@@ -183,10 +191,10 @@ pub(crate) fn encoded_len(d: &Document) -> Result<usize> {
         + d.title.len()
         + d.text.len()
         + 8;
-    for (k, v) in &d.fields {
+    for (k, v) in d.fields {
         n += 4 + k.len() + node(v, 0)?;
     }
-    for k in &d.links {
+    for k in d.links {
         n += 12 + k.scope.len() + k.collection.len() + k.id.len();
     }
     Ok(n)
@@ -198,41 +206,61 @@ pub fn encode(stored: &StoredDocument) -> Result<Vec<u8>> {
 }
 
 pub(crate) fn encode_into(stored: &StoredDocument, out: &mut Vec<u8>) -> Result<()> {
-    let d = &stored.document;
-    let start = out.len();
-    out.resize(start + HEADER, 0);
-    out[start..start + 4].copy_from_slice(MAGIC);
-    out[start + 4..start + 12].copy_from_slice(&stored.version.to_le_bytes());
-    let strings = [
-        &d.key.scope,
-        &d.key.collection,
-        &d.key.id,
-        &d.title,
-        &d.text,
-    ];
-    for (i, s) in strings.into_iter().enumerate() {
-        let offset = size(out.len() - start)?.to_le_bytes();
-        out[start + 12 + i * 4..start + 16 + i * 4].copy_from_slice(&offset);
-        out.extend_from_slice(s.as_bytes());
-    }
-    let offset = size(out.len() - start)?.to_le_bytes();
-    out[start + 32..start + 36].copy_from_slice(&offset);
-    out.extend_from_slice(&size(d.fields.len())?.to_le_bytes());
-    for (k, v) in &d.fields {
-        string(out, k)?;
-        value(out, v, 0)?;
-    }
-    let offset = size(out.len() - start)?.to_le_bytes();
-    out[start + 36..start + 40].copy_from_slice(&offset);
-    out.extend_from_slice(&size(d.links.len())?.to_le_bytes());
-    for k in &d.links {
-        string(out, &k.scope)?;
-        string(out, &k.collection)?;
-        string(out, &k.id)?;
-    }
-    let offset = size(out.len() - start)?.to_le_bytes();
-    out[start + 40..start + 44].copy_from_slice(&offset);
+    encode_view_into(stored.version, stored.document.view(), out)
+}
+
+pub(crate) fn encode_view_into(version: u64, d: DocView<'_>, out: &mut Vec<u8>) -> Result<()> {
+    let (head, tail) = off1_parts(version, d)?;
+    out.extend_from_slice(&head);
+    out.extend_from_slice(d.title.as_bytes());
+    out.extend_from_slice(d.text.as_bytes());
+    out.extend_from_slice(&tail);
     Ok(())
+}
+
+/// The OFF1 payload of `d` without its title and text: the head (header and
+/// key) and the tail (fields and links). The payload is head, title, text,
+/// tail, so a large document is written from its own buffers, never copied.
+pub(crate) fn off1_parts(version: u64, d: DocView<'_>) -> Result<(Vec<u8>, Vec<u8>)> {
+    let mut tail = Vec::new();
+    tail.extend_from_slice(&size(d.fields.len())?.to_le_bytes());
+    for (k, v) in d.fields {
+        string(&mut tail, k)?;
+        value(&mut tail, v, 0)?;
+    }
+    let links = tail.len();
+    tail.extend_from_slice(&size(d.links.len())?.to_le_bytes());
+    for k in d.links {
+        string(&mut tail, &k.scope)?;
+        string(&mut tail, &k.collection)?;
+        string(&mut tail, &k.id)?;
+    }
+    let mut head =
+        Vec::with_capacity(HEADER + d.key.scope.len() + d.key.collection.len() + d.key.id.len());
+    head.extend_from_slice(MAGIC);
+    head.extend_from_slice(&version.to_le_bytes());
+    head.resize(HEADER, 0);
+    let mut at = HEADER;
+    let lens = [
+        d.key.scope.len(),
+        d.key.collection.len(),
+        d.key.id.len(),
+        d.title.len(),
+        d.text.len(),
+        links,
+        tail.len() - links,
+    ];
+    for (i, len) in lens.into_iter().enumerate() {
+        head[12 + i * 4..16 + i * 4].copy_from_slice(&size(at)?.to_le_bytes());
+        at = at
+            .checked_add(len)
+            .ok_or_else(|| failure("binary length overflow"))?;
+    }
+    head[40..44].copy_from_slice(&size(at)?.to_le_bytes());
+    for s in [&d.key.scope, &d.key.collection, &d.key.id] {
+        head.extend_from_slice(s.as_bytes());
+    }
+    Ok((head, tail))
 }
 struct Cursor<'a> {
     bytes: &'a [u8],

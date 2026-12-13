@@ -17,7 +17,16 @@ const HEADER: usize = 24;
 /// Staged entry bytes collected before one write to the stage file; the
 /// buffer never grows past it. Larger entries are written on their own.
 const STAGE_WRITE: usize = 128 * 1024;
+/// Largest commit the WAL layer takes as a WAL frame.
+const WAL_LAYER_BYTES: usize = 8 * 1024 * 1024;
 static TEMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// One mutation for the stage: a borrowed put or a delete.
+#[derive(Clone, Copy)]
+enum Item<'a> {
+    Put(crate::DocView<'a>),
+    Delete(&'a Key),
+}
 
 struct Stage {
     path: PathBuf,
@@ -30,6 +39,11 @@ struct Stage {
     large_index_bytes: usize,
     filters: BTreeMap<Key, Arc<super::light::LightFilter>>,
     build_filters: bool,
+    /// Large documents indexed as they were staged, inside the small-commit
+    /// allowance: replays skip them, so they are never read back whole.
+    indexed: std::collections::BTreeSet<Key>,
+    /// The commit's sequence, set by `finish`: every staged put's version.
+    sequence: u64,
     /// The last entries, not written to the file yet: they end at
     /// `HEADER + length`. Written before the file is read.
     pending: Vec<u8>,
@@ -57,6 +71,8 @@ impl Stage {
             large_index_bytes: 0,
             filters: BTreeMap::new(),
             build_filters: false,
+            indexed: Default::default(),
+            sequence: 0,
             pending: Vec::new(),
         })
     }
@@ -73,15 +89,29 @@ impl Stage {
         self.pending.clear();
         Ok(())
     }
-    fn push(&mut self, change: Change) -> Result<()> {
-        let key = match &change {
-            Change::Put { stored } => &stored.document.key,
-            Change::Delete { key } => key,
+    #[cfg(test)]
+    fn push_change(&mut self, change: &Change) -> Result<()> {
+        match change {
+            Change::Put { stored } => self.push(Item::Put(stored.document.view()), stored.version),
+            Change::Delete { key } => self.push(Item::Delete(key), 0),
+        }
+    }
+    /// Stage one mutation. A put larger than `COMPRESS_MAX` (always OFF1) is
+    /// written from the caller's title and text, never encoded whole; a large
+    /// one is indexed here, so no replay reads it back.
+    fn push(&mut self, item: Item<'_>, version: u64) -> Result<()> {
+        let key = match item {
+            Item::Put(d) => d.key,
+            Item::Delete(key) => key,
         };
         if self.rows.contains_key(key) {
             return Err(Error::Invalid("duplicate batch key".into()));
         }
-        let length = crate::binary_batch::entry_len(&change)?;
+        let delete = || Change::Delete { key: key.clone() };
+        let length = match item {
+            Item::Put(d) => crate::binary_batch::put_entry_len(d)?,
+            Item::Delete(_) => crate::binary_batch::entry_len(&delete())?,
+        };
         if length > INPUT_ENTRY_LIMIT {
             return Err(crate::document_too_large(key, length - 5));
         }
@@ -102,16 +132,13 @@ impl Stage {
         if self.key_bytes + cost > KEY_ALLOWANCE {
             return Err(Error::Invalid("streamed transaction key allowance".into()));
         }
-        let bytes = { crate::binary_batch::entry(&change)? };
         let deferred = if self.build_filters { 128 } else { 32 };
         if self.build_filters
             && self.rows.len() < deferred
-            && let Change::Put { stored } = &change
+            && let Item::Put(d) = item
         {
-            self.filters.insert(
-                key.clone(),
-                super::light::LightFilter::new(&stored.document),
-            );
+            self.filters
+                .insert(key.clone(), super::light::LightFilter::of(d.title, d.text));
         }
         // Small transactions need no inverted index until explicit flush.
         // When the small allowance is exceeded, build its earlier entries once.
@@ -131,11 +158,16 @@ impl Stage {
             self.index = index;
             self.large_index_bytes += large;
         }
-        if self.rows.len() >= deferred
-            && let Change::Put { stored } = &change
+        // A large document can not be a WAL-layer frame: index it now.
+        let eager = length > LARGE_ENTRY && (!self.build_filters || length > WAL_LAYER_BYTES);
+        if let Item::Put(d) = item
+            && (self.rows.len() >= deferred || eager)
         {
+            if self.rows.len() < deferred {
+                self.indexed.insert(key.clone());
+            }
             let before = self.index.builder_memory_bytes();
-            self.index.add_builder(stored)?;
+            self.index.add_view(d)?;
             // A large document brings its own index cost (measured: 6.7 MiB
             // at 32 MiB of Turkish text); only the rest shares the allowance.
             if length > LARGE_ENTRY {
@@ -155,6 +187,37 @@ impl Stage {
             )));
         }
         let start = (HEADER + self.length) as u64;
+        if let Item::Put(d) = item
+            && length - 5 >= crate::payload::COMPRESS_MAX
+        {
+            // OFF1, never compressed: head, title, text, tail.
+            self.write_pending()?;
+            let (head, tail) = crate::payload::off1_parts(version, d)?;
+            if head.len() + d.title.len() + d.text.len() + tail.len() != length - 5 {
+                return Err(Error::Invalid("staged payload length".into()));
+            }
+            let mut entry = [0u8; 5];
+            entry[1..].copy_from_slice(&((length - 5) as u32).to_le_bytes());
+            let file = self.file.as_mut().unwrap();
+            file.seek(SeekFrom::Start(start))?;
+            file.write_all(&entry)?;
+            let mut whole = format::crc_extend(!0, &entry);
+            let mut payload = !0;
+            for part in [&head[..], d.title.as_bytes(), d.text.as_bytes(), &tail[..]] {
+                file.write_all(part)?;
+                whole = format::crc_extend(whole, part);
+                payload = format::crc_extend(payload, part);
+            }
+            self.rows
+                .insert(key.clone(), (start, length, !whole, false, !payload));
+            self.length += length;
+            self.key_bytes += cost;
+            return Ok(());
+        }
+        let bytes = match item {
+            Item::Put(d) => crate::binary_batch::put_entry(version, d)?,
+            Item::Delete(_) => crate::binary_batch::entry(&delete())?,
+        };
         if self.pending.len() + bytes.len() > STAGE_WRITE {
             self.write_pending()?;
         }
@@ -174,7 +237,7 @@ impl Stage {
                 start,
                 bytes.len(),
                 format::crc(&bytes),
-                matches!(change, Change::Delete { .. }),
+                matches!(item, Item::Delete(_)),
                 format::crc(&bytes[5..]),
             ),
         );
@@ -183,6 +246,7 @@ impl Stage {
         Ok(())
     }
     fn finish(&mut self, sequence: u64) -> Result<()> {
+        self.sequence = sequence;
         self.write_pending()?;
         let file = self.file.as_mut().unwrap();
         file.seek(SeekFrom::Start(HEADER as u64))?;
@@ -227,12 +291,14 @@ impl Stage {
         }
         Ok(())
     }
+    /// The staged entries not indexed yet, decoded, in key order.
     fn changes(&self) -> Result<impl Iterator<Item = Result<Change>> + '_> {
         debug_assert!(self.pending.is_empty(), "staged entries written");
         let file = self.file.as_ref().unwrap().try_clone()?;
         Ok(self
             .rows
             .iter()
+            .filter(|(key, _)| !self.indexed.contains(*key))
             .map(move |(key, &(offset, len, checksum, _, _))| {
                 let mut bytes = vec![0; len];
                 crate::segment::read_at(&file, offset, &mut bytes)?;
@@ -260,17 +326,61 @@ struct Staged {
     key: Key,
     version: u64,
     entry: format::Copied,
+    /// A put larger than `COMPRESS_MAX`: copied from the stage file in
+    /// pieces (payload offset, length, CRC), never held whole.
+    pieces: Option<(Arc<File>, u64, usize, u32)>,
 }
 impl format::SourceEntry for Staged {
     fn entry_len(&self) -> Result<usize> {
-        self.entry.entry_len()
+        match &self.pieces {
+            Some((_, _, len, _)) => Ok(5 + len),
+            None => self.entry.entry_len(),
+        }
     }
     fn parts<'a>(&'a self, scratch: &'a mut Vec<u8>) -> Result<(u8, &'a [u8])> {
         self.entry.parts(scratch)
     }
+    fn piece_len(&self) -> Option<usize> {
+        self.pieces.as_ref().map(|(_, _, len, _)| *len)
+    }
+    /// The payload in pieces with its CRC, UTF-8 and structure checked as
+    /// it passes; its key and version are checked against the stage row.
+    fn copy_pieces(&self, out: &mut dyn FnMut(&[u8]) -> Result<()>) -> Result<()> {
+        let Some((file, offset, len, checksum)) = &self.pieces else {
+            return Err(Error::Invalid("entry has no pieces".into()));
+        };
+        let mut at = *offset;
+        let mut state = !0;
+        let (head, _) = crate::payload::read_without_text(*len, &mut state, |piece| {
+            crate::segment::read_at(file, at, piece)?;
+            at += piece.len() as u64;
+            out(piece)
+        })?;
+        if !state != *checksum {
+            return Err(Error::Corrupt("staged entry checksum".into()));
+        }
+        let view = crate::payload::checked(&head)?;
+        let key = &self.key;
+        if view.key_parts() != (key.scope.as_str(), key.collection.as_str(), key.id.as_str())
+            || view.version() != self.version
+        {
+            return Err(Error::Corrupt("staged entry identity".into()));
+        }
+        Ok(())
+    }
 }
 impl super::Recorded for Staged {
     fn written(&self, offset: u64, payload: &[u8]) -> Result<crate::segment::Written> {
+        if let Some((_, _, len, checksum)) = &self.pieces {
+            return Ok(crate::segment::Written::Put {
+                key: self.key.clone(),
+                offset,
+                len: u32::try_from(*len)
+                    .map_err(|_| Error::Invalid("checkpoint entry too large".into()))?,
+                checksum: *checksum,
+                version: self.version,
+            });
+        }
         Ok(match self.entry {
             format::Copied::Put(_) => {
                 super::recorded_put(self.key.clone(), self.version, offset, payload)?
@@ -291,12 +401,30 @@ impl Stage {
     /// key and read its version.
     fn copied(&self) -> Result<impl Iterator<Item = Result<Staged>> + '_> {
         debug_assert!(self.pending.is_empty(), "staged entries written");
-        let file = self.file.as_ref().unwrap().try_clone()?;
+        let file = Arc::new(self.file.as_ref().unwrap().try_clone()?);
         let mut inflated = Vec::new();
+        let sequence = self.sequence;
         Ok(self
             .rows
             .iter()
-            .map(move |(key, &(offset, len, checksum, deleted, _))| {
+            .map(move |(key, &(offset, len, checksum, deleted, payload))| {
+                if !deleted && len - 5 >= crate::payload::COMPRESS_MAX {
+                    // Only the entry head is read here; the payload's CRC,
+                    // key and version are checked as it is copied.
+                    let mut head = [0; 5];
+                    crate::segment::read_at(&file, offset, &mut head)?;
+                    if head[0] != 0
+                        || u32::from_le_bytes(head[1..].try_into().unwrap()) as usize != len - 5
+                    {
+                        return Err(Error::Corrupt("staged entry bounds".into()));
+                    }
+                    return Ok(Staged {
+                        key: key.clone(),
+                        version: sequence,
+                        entry: format::Copied::Put(Vec::new()),
+                        pieces: Some((file.clone(), offset + 5, len - 5, payload)),
+                    });
+                }
                 let mut bytes = vec![0; len];
                 crate::segment::read_at(&file, offset, &mut bytes)?;
                 if format::crc(&bytes) != checksum
@@ -316,6 +444,7 @@ impl Stage {
                         key: key.clone(),
                         version: 0,
                         entry: format::Copied::Delete(change),
+                        pieces: None,
                     });
                 }
                 bytes.drain(..5);
@@ -334,6 +463,7 @@ impl Stage {
                     key: key.clone(),
                     version,
                     entry: format::Copied::Put(bytes),
+                    pieces: None,
                 })
             }))
     }
@@ -357,9 +487,9 @@ impl Database {
     ///64MiB WAL and Options watermarks bound backpressure. Larger calls drain
     /// the prefix worker and flush/build a run.
     /// These workspace allowances do not cap caller allocations or process RSS.
-    pub(crate) fn commit_streamed(
+    pub(crate) fn commit_streamed<M: crate::ViewMutation>(
         &mut self,
-        mutations: impl IntoIterator<Item = Result<Mutation>>,
+        mutations: impl IntoIterator<Item = Result<M>>,
     ) -> Result<u64> {
         let _writer = crate::access::WriterScope::enter();
         let _profile = super::profile::Scope::enter(&self.write_profile, self.sequence);
@@ -412,12 +542,13 @@ impl Database {
                 ));
             }
             let mutation = mutation?;
-            let (key, guard) = match &mutation {
-                Mutation::Put { document, guard } => {
-                    large |= validate_doc(document)? > crate::LEGACY_DOCUMENT_BYTES;
-                    (&document.key, guard)
+            let view = mutation.view();
+            let (key, guard) = match view {
+                crate::MutationView::Put(document, guard) => {
+                    large |= crate::validate_view(document)? > crate::LEGACY_DOCUMENT_BYTES;
+                    (document.key, guard)
                 }
-                Mutation::Delete { key, guard } => {
+                crate::MutationView::Delete(key, guard) => {
                     validate_key(key)?;
                     (key, guard)
                 }
@@ -430,20 +561,18 @@ impl Database {
             } {
                 return Err(Error::Conflict(key.clone()));
             }
-            match &mutation {
-                Mutation::Put { .. } if old.is_none() => count += 1,
-                Mutation::Delete { .. } if old.is_some() => count -= 1,
+            match view {
+                crate::MutationView::Put(..) if old.is_none() => count += 1,
+                crate::MutationView::Delete(..) if old.is_some() => count -= 1,
                 _ => {}
             }
-            stage.push(match mutation {
-                Mutation::Put { document, .. } => Change::Put {
-                    stored: StoredDocument {
-                        document,
-                        version: sequence,
-                    },
+            stage.push(
+                match view {
+                    crate::MutationView::Put(document, _) => Item::Put(document),
+                    crate::MutationView::Delete(key, _) => Item::Delete(key),
                 },
-                Mutation::Delete { key, .. } => Change::Delete { key },
-            })?;
+                sequence,
+            )?;
         }
         if stage.rows.is_empty() {
             return Err(Error::Invalid(
@@ -763,14 +892,7 @@ mod tests {
         ];
         let mut stage = Stage::new(&path).unwrap();
         for change in &changes {
-            stage
-                .push(match change {
-                    Change::Put { stored } => Change::Put {
-                        stored: stored.clone(),
-                    },
-                    Change::Delete { key } => Change::Delete { key: key.clone() },
-                })
-                .unwrap();
+            stage.push_change(change).unwrap();
         }
         stage.finish(7).unwrap();
         let copied: Vec<Staged> = stage.copied().unwrap().map(Result::unwrap).collect();
@@ -807,6 +929,113 @@ mod tests {
     /// Entries are collected and written in batches: the file is the
     /// entries back to back, and the earlier entries indexed when the small
     /// allowance is passed are read from it, large entries in between.
+    #[test]
+    fn large_staged_entries_are_written_indexed_and_copied_in_pieces() {
+        use crate::format::SourceEntry;
+        use std::io::{Seek, SeekFrom, Write};
+        let path = std::env::temp_dir().join(format!(
+            "fdb-stage-{}-{}",
+            std::process::id(),
+            TEMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&path).unwrap();
+        let stored = |id: &str, title: &str, text: String| StoredDocument {
+            version: 9,
+            document: crate::Document {
+                key: Key::new("shared", "texts", id),
+                title: title.into(),
+                text,
+                fields: [("mtime".to_string(), 5.into())].into(),
+                links: vec![Key::new("shared", "texts", "a")],
+            },
+        };
+        // Above COMPRESS_MAX, multi-byte characters across every piece edge.
+        let large = "İstanbul ğüşıöç kitapları ".repeat(30_000);
+        assert!(large.len() > 2 * crate::payload::COMPRESS_MAX);
+        let changes = [
+            Change::Put {
+                stored: stored("a", "kısa", "kısa metin".into()),
+            },
+            Change::Put {
+                stored: stored("b", "Büyük başlık", large),
+            },
+            Change::Delete {
+                key: Key::new("shared", "texts", "c"),
+            },
+        ];
+        let mut stage = Stage::new(&path).unwrap();
+        let mut expected = vec![0u8; HEADER + 5];
+        for change in &changes {
+            stage.push_change(change).unwrap();
+            expected.extend_from_slice(&crate::binary_batch::entry(change).unwrap());
+        }
+        stage.finish(9).unwrap();
+        // The pieces written from the document equal the codec's entry.
+        let bytes = std::fs::read(&stage.path).unwrap();
+        assert_eq!(&bytes[HEADER + 5..bytes.len() - 8], &expected[HEADER + 5..]);
+        // The large document was indexed as it was staged; a replay skips it.
+        let b = Key::new("shared", "texts", "b");
+        assert!(stage.indexed.contains(&b));
+        let replayed: Vec<Key> = stage
+            .changes()
+            .unwrap()
+            .map(|c| match c.unwrap() {
+                Change::Put { stored } => stored.document.key,
+                Change::Delete { key } => key,
+            })
+            .collect();
+        assert!(!replayed.contains(&b) && replayed.len() == 2);
+        let records = stage
+            .rows
+            .keys()
+            .enumerate()
+            .map(|(id, key)| (key.clone(), id as u32))
+            .collect();
+        assert_eq!(stage.index.checkpoint_ids(&records).unwrap().map().len(), 1);
+        // The copy passes the stored bytes in pieces and records their CRC.
+        let payload = crate::binary_batch::entry(&changes[1]).unwrap()[5..].to_vec();
+        let copy = |stage: &Stage| -> Result<Vec<u8>> {
+            let staged = stage.copied()?.nth(1).unwrap()?;
+            assert_eq!(staged.piece_len(), Some(payload.len()));
+            let mut out = Vec::new();
+            staged.copy_pieces(&mut |piece| {
+                assert!(piece.len() <= crate::payload::PIECE);
+                out.extend_from_slice(piece);
+                Ok(())
+            })?;
+            let written = super::super::Recorded::written(&staged, 77, &[])?;
+            assert!(matches!(
+                written,
+                crate::segment::Written::Put { offset: 77, len, checksum, version: 9, .. }
+                    if len as usize == payload.len() && checksum == format::crc(&payload)
+            ));
+            Ok(out)
+        };
+        assert_eq!(copy(&stage).unwrap(), payload);
+        // A changed byte inside the text fails the copy.
+        let (offset, ..) = stage.rows[&b];
+        let at = offset + 5 + payload.len() as u64 / 2;
+        let flip = |stage: &Stage| {
+            let mut file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&stage.path)
+                .unwrap();
+            let mut byte = [0];
+            crate::segment::read_at(&file, at, &mut byte).unwrap();
+            file.seek(SeekFrom::Start(at)).unwrap();
+            file.write_all(&[byte[0] ^ 1]).unwrap();
+        };
+        flip(&stage);
+        assert!(matches!(copy(&stage), Err(Error::Corrupt(_))));
+        flip(&stage);
+        assert_eq!(copy(&stage).unwrap(), payload);
+        // A row whose sequence is not the payload's version is refused.
+        stage.sequence = 10;
+        assert!(matches!(copy(&stage), Err(Error::Corrupt(_))));
+        drop(stage);
+        std::fs::remove_dir_all(path).unwrap();
+    }
     #[test]
     fn batched_stage_writes_match_the_entries_written_one_by_one() {
         let path = std::env::temp_dir().join(format!(
@@ -850,7 +1079,7 @@ mod tests {
                 assert!(entry.len() >= STAGE_WRITE);
             }
             expected.extend_from_slice(&entry);
-            stage.push(change(n)).unwrap();
+            stage.push_change(&change(n)).unwrap();
         }
         assert!(expected.len() > 4 * STAGE_WRITE);
         // Every Put past the small allowance is in the index, the earlier ones read back.
@@ -866,7 +1095,12 @@ mod tests {
         stage.finish(3).unwrap();
         let bytes = std::fs::read(&stage.path).unwrap();
         assert_eq!(&bytes[HEADER + 5..bytes.len() - 8], &expected[HEADER + 5..]);
-        for (n, got) in stage.changes().unwrap().enumerate() {
+        // Entry 20 is large: indexed as it was staged, so the replay skips it.
+        assert!(stage.indexed.iter().map(|k| k.id.as_str()).eq(["k0020"]));
+        let replayed = (0..120).filter(|&n| n != 20);
+        let mut count = 0;
+        for (n, got) in replayed.zip(stage.changes().unwrap()) {
+            count += 1;
             let want = change(n);
             let got = got.unwrap();
             assert_eq!(
@@ -874,6 +1108,7 @@ mod tests {
                 crate::binary_batch::entry(&want).unwrap()
             );
         }
+        assert_eq!(count, 119);
         drop(stage);
         std::fs::remove_dir(path).unwrap();
     }
@@ -897,12 +1132,12 @@ mod tests {
         };
         let mut stage = Stage::new(&path).unwrap();
         stage
-            .push(Change::Put {
+            .push_change(&Change::Put {
                 stored: stored("b"),
             })
             .unwrap();
         stage
-            .push(Change::Put {
+            .push_change(&Change::Put {
                 stored: stored("a"),
             })
             .unwrap();

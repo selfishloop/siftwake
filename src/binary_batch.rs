@@ -26,6 +26,22 @@ pub(crate) fn encoded_len(batch: &Batch) -> Result<usize> {
     })
 }
 
+/// Entry length of a put: tag, u32 length and its OFF1 payload (an upper
+/// bound: a payload under `COMPRESS_MAX` may be stored compressed).
+pub(crate) fn put_entry_len(d: crate::DocView<'_>) -> Result<usize> {
+    Ok(5 + crate::payload::encoded_view_len(d)?)
+}
+
+/// A put entry as stored: tag, u32 length, payload (OFF1 or OFZ1).
+pub(crate) fn put_entry(version: u64, d: crate::DocView<'_>) -> Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(put_entry_len(d)?);
+    out.extend_from_slice(&[0; 5]);
+    crate::payload::store_view_into(version, d, &mut out)?;
+    let len = u32::try_from(out.len() - 5).map_err(|_| invalid())?;
+    out[1..5].copy_from_slice(&len.to_le_bytes());
+    Ok(out)
+}
+
 pub(crate) fn entry(change: &Change) -> Result<Vec<u8>> {
     let mut bytes = Vec::with_capacity(entry_len(change)?);
     write_entry(&mut bytes, change)?;

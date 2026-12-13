@@ -588,27 +588,31 @@ fn large_range(corpus: &Corpus, i: usize) -> std::ops::Range<usize> {
 }
 
 /// Commit large document `i` (ID N + i) in its own process. Memory after the
-/// packet is built and after the commit (OS lifetime peak).
+/// packet is built and after the commit (OS lifetime peak). The text is
+/// written into the packet directly, so building it holds one copy: the
+/// commit's peak is not hidden under the build's.
 fn large(path: &Path, i: usize) -> Result<()> {
     let mut corpus = corpus()?;
-    let mut text = String::with_capacity(LARGE_TARGETS[i]);
-    for body in large_range(&corpus, i) {
-        text.push_str(&original(&mut corpus, body)?.text);
-        text.push('\n');
-    }
     let title = format!("large {i}");
     let id = (N + i) as u64;
-    let mut bytes = Vec::with_capacity(text.len() + 64);
+    let mut bytes = Vec::with_capacity(LARGE_TARGETS[i] + 64);
     bytes.extend(1u32.to_le_bytes());
     bytes.extend(id.to_le_bytes());
     bytes.extend(mtime(N + i).to_le_bytes());
-    bytes.extend((text.len() as u64).to_le_bytes());
+    let size_at = bytes.len();
+    bytes.extend(0u64.to_le_bytes());
     bytes.extend((title.len() as u32).to_le_bytes());
-    bytes.extend((text.len() as u32).to_le_bytes());
+    let text_len_at = bytes.len();
+    bytes.extend(0u32.to_le_bytes());
     bytes.extend(title.as_bytes());
-    bytes.extend(text.as_bytes());
-    let text_bytes = text.len();
-    drop(text);
+    let text_at = bytes.len();
+    for body in large_range(&corpus, i) {
+        bytes.extend(original(&mut corpus, body)?.text.as_bytes());
+        bytes.push(b'\n');
+    }
+    let text_bytes = bytes.len() - text_at;
+    bytes[size_at..size_at + 8].copy_from_slice(&(text_bytes as u64).to_le_bytes());
+    bytes[text_len_at..text_len_at + 4].copy_from_slice(&(text_bytes as u32).to_le_bytes());
     drop(corpus);
     let built = memory();
     let h = Handle::open(path)?;

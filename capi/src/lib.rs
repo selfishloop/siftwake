@@ -294,7 +294,7 @@ pub unsafe extern "C" fn sw_content_upsert_batch(
         let mut packet = batch::Packet::parse(unsafe { input(bytes, len)? })?;
         let mut parse_error = None;
         session.write(resources, |db| {
-            let commit = db.commit(packet.by_ref().map(|row| {
+            let commit = db.commit_borrowed(packet.by_ref().map(|row| {
                 row.map_err(|error| {
                     parse_error = Some(error);
                     Error::Invalid("invalid ABI batch".into())
@@ -327,7 +327,7 @@ pub unsafe extern "C" fn sw_content_upsert(
         utf8(unsafe { input(title, title_len)? })?;
         let text = utf8(unsafe { input(text, text_len)? })?;
         session.write(resources, |db| {
-            db.commit(std::iter::once(Ok(batch::put(id, mtime, size, text))))
+            db.commit_borrowed(std::iter::once(Ok(batch::put(id, mtime, size, text))))
                 .map_err(|error| Failure::from(error).at(0))?;
             Ok(())
         })
@@ -345,7 +345,7 @@ pub unsafe extern "C" fn sw_content_remove_batch(handle: u64, ids: *const u64, c
         batch::count(count)?;
         let ids = unsafe { input(ids, count)? };
         session.write(resources, |db| {
-            db.commit(ids.iter().copied().map(|id| Ok(batch::delete(id))))?;
+            db.commit_borrowed(ids.iter().copied().map(|id| Ok(batch::delete(id))))?;
             Ok(())
         })
     })
@@ -363,21 +363,18 @@ pub unsafe extern "C" fn sw_content_doc_stat(
             reset(mtime)?;
             reset(size)?;
         }
-        let stored = resources
+        // Fields only: a large document's text is never read whole.
+        let fields = resources
             .reader
             .acquire()?
-            .get(&key(id))?
+            .get_fields(&key(id))?
             .ok_or_else(|| Failure::new(code::NOT_FOUND, "document not found"))?;
         let metadata = || Failure::new(code::REBUILD_REQUIRED, "invalid content metadata");
-        let ticks = stored
-            .document
-            .fields
+        let ticks = fields
             .get("mtime")
             .and_then(|v| v.as_i64())
             .ok_or_else(metadata)?;
-        let bytes = stored
-            .document
-            .fields
+        let bytes = fields
             .get("size")
             .and_then(|v| v.as_u64())
             .ok_or_else(metadata)?;

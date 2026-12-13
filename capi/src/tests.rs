@@ -375,6 +375,55 @@ fn engine(h: u64, work: impl FnOnce(&mut siftwake::Database) -> siftwake::Result
 }
 
 #[test]
+fn large_batch_text_is_committed_from_the_packet() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    // Above the engine's 256 KiB compression range: staged from the packet.
+    let large = format!(
+        "{} zebrakelime son",
+        "İstanbul ğüşıöç kitapları ".repeat(40_000)
+    );
+    let mut bad = large.clone().into_bytes();
+    bad.push(0xff);
+    assert_eq!(
+        upsert_batch(h.0, &packet(&[(1, 5, b"kisa"), (2, 6, &bad)])).0,
+        code::INVALID_UTF8
+    );
+    assert_eq!(stats(h.0, false).document_count, 0);
+    assert_eq!(
+        upsert_batch(h.0, &packet(&[(1, 5, b"kisa"), (2, 6, large.as_bytes())])),
+        (code::OK, 2)
+    );
+    assert_eq!(
+        search_flags(h.0, "zebrakelime", 0, MATCH_WORD, 0).1,
+        vec![2]
+    );
+    let check = |h: u64| {
+        engine(h, |db| {
+            let got = db.get(&key(2))?.unwrap();
+            assert_eq!(got.document.text, large);
+            assert_eq!(got.document.fields["mtime"], 6);
+            Ok(())
+        })
+    };
+    check(h.0);
+    // doc_stat reads the fields only.
+    let mut stat = (0, 0);
+    assert_eq!(
+        unsafe { sw_content_doc_stat(h.0, 2, &mut stat.0, &mut stat.1) },
+        code::OK
+    );
+    assert_eq!(stat, (6, large.len() as u64));
+    drop(h);
+    let h = Handle::open(&dir.0);
+    check(h.0);
+    assert_eq!(
+        search_flags(h.0, "zebrakelime", 0, MATCH_WORD, 0).1,
+        vec![2]
+    );
+}
+
+#[test]
 fn panic_poison_and_corrupt_profile_or_source() {
     let dir = Temp::new();
     let h = Handle::open(&dir.0);
@@ -404,7 +453,8 @@ fn panic_poison_and_corrupt_profile_or_source() {
     let unrelated = Temp::new();
     {
         let mut db = siftwake::Database::open(&unrelated.0).unwrap();
-        db.commit(vec![batch::put(9, 0, 0, "old profile")]).unwrap();
+        db.commit_borrowed([Ok(batch::put(9, 0, 0, "old profile"))])
+            .unwrap();
     }
     assert_eq!(open(&unrelated.0), (code::REBUILD_REQUIRED, 0));
 

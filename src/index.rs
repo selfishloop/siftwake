@@ -353,8 +353,12 @@ impl Index {
     }
 
     pub(crate) fn add_builder(&mut self, stored: &StoredDocument) -> crate::Result<()> {
-        let doc = &stored.document;
-        if self.key_ids.contains_key(&doc.key) {
+        self.add_view(stored.document.view())
+    }
+
+    /// Index one document from its borrowed parts.
+    pub(crate) fn add_view(&mut self, doc: crate::DocView<'_>) -> crate::Result<()> {
+        if self.key_ids.contains_key(doc.key) {
             return Err(crate::Error::Corrupt("duplicate delta index key".into()));
         }
         self.check_capacity(1)?;
@@ -368,7 +372,7 @@ impl Index {
             (key.scope.clone(), key.collection.clone()),
             posting_key,
         );
-        for (name, value) in &doc.fields {
+        for (name, value) in doc.fields {
             if value.is_array() || value.is_object() {
                 continue;
             }
@@ -387,12 +391,12 @@ impl Index {
                 add(self.numeric.entry(nk).or_default(), n, posting_key);
             }
         }
-        for target in &doc.links {
+        for target in doc.links {
             add(&mut self.links, target.clone(), posting_key);
         }
         // Text terms live in the run's word dictionary, not in this index.
         if let Some(words) = &mut self.words {
-            words.add(&doc.title, &doc.text, posting_key)?;
+            words.add(doc.title, doc.text, posting_key)?;
         }
         self.slots.push(key);
         Ok(())
@@ -601,8 +605,8 @@ pub(crate) enum Words {
     Thread(WordThread),
 }
 
-/// Slot, title, a piece of the text, and whether it is the document's last.
-type WordJob = (u32, String, String, bool);
+/// Slot, title and a piece of the text.
+type WordJob = (u32, String, String);
 
 /// A document with this title makes the word thread fail (tests only).
 #[cfg(test)]
@@ -620,7 +624,7 @@ pub(crate) struct WordThread {
 impl WordThread {
     /// Hand one piece to the worker, waiting while `WORDS_IN_FLIGHT` bytes
     /// are queued. A stopped worker reports its error at `finish`.
-    fn send(&self, slot: u32, title: &str, text: &str, last: bool) {
+    fn send(&self, slot: u32, title: &str, text: &str) {
         let len = title.len() + text.len();
         {
             let mut bytes = self.flight.bytes.lock().unwrap();
@@ -632,8 +636,7 @@ impl WordThread {
         #[cfg(test)]
         LARGEST_WORD_JOB.with(|n| n.set(n.get().max(len)));
         if let Some(s) = &self.sender
-            && s.send((slot, title.to_owned(), text.to_owned(), last))
-                .is_err()
+            && s.send((slot, title.to_owned(), text.to_owned())).is_err()
         {
             *self.flight.bytes.lock().unwrap() -= len;
         }
@@ -673,9 +676,9 @@ impl Words {
             .name("siftwake-words".into())
             .spawn(move || {
                 let mut result = Ok(());
-                for (slot, title, text, last) in receiver {
+                for (slot, title, text) in receiver {
                     if result.is_ok() {
-                        result = pairs.add_part(&fold(&title), &fold_body(&text), slot, last);
+                        result = pairs.add_part(&fold(&title), &fold_body(&text), slot);
                     }
                     #[cfg(test)]
                     if title == WORD_THREAD_FAILURE {
@@ -706,10 +709,8 @@ impl Words {
             let piece = pieces.next().unwrap_or("");
             let last = pieces.peek().is_none();
             match self {
-                Self::Inline(pairs) => {
-                    pairs.add_part(&fold(title), &fold_body(piece), slot, last)?
-                }
-                Self::Thread(t) => t.send(slot, title, piece, last),
+                Self::Inline(pairs) => pairs.add_part(&fold(title), &fold_body(piece), slot)?,
+                Self::Thread(t) => t.send(slot, title, piece),
             }
             if last {
                 return Ok(());

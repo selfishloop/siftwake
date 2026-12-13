@@ -1,0 +1,8 @@
+after1   engine 2|8|32 MiB commit share/final, time: 12.5/12.5 49 ms HIDDEN | 10.4/10.4 152 ms | 18.5/18.5 555 ms || maintain peak 5.9 MiB
+after1   capi   2|8|32 MiB commit share/final, time: 13.9/13.9 49 ms HIDDEN | 13.6/13.6 164 ms | 18.7/18.7 579 ms || maintain peak 7.1 MiB
+after2   engine 2|8|32 MiB commit share/final, time: 12.6/12.6 49 ms HIDDEN | 10.3/10.3 160 ms | 18.3/18.3 581 ms || maintain peak 5.9 MiB
+after2   capi   2|8|32 MiB commit share/final, time: 13.8/13.8 49 ms HIDDEN | 13.3/13.3 168 ms | 18.8/18.8 572 ms || maintain peak 7.1 MiB
+before1  engine 2|8|32 MiB commit share/final, time: 12.6/12.6 58 ms HIDDEN | 9.7/9.7 164 ms | 32.8/32.8 547 ms || maintain peak 6.2 MiB
+before1  capi   2|8|32 MiB commit share/final, time: 14.4/14.4 56 ms HIDDEN | 17.8/17.8 201 ms | 65.0/65.5 585 ms || maintain peak 7.4 MiB
+before2  engine 2|8|32 MiB commit share/final, time: 12.5/12.5 53 ms HIDDEN | 9.3/9.3 159 ms | 32.9/32.9 535 ms || maintain peak 7.1 MiB
+before2  capi   2|8|32 MiB commit share/final, time: 13.9/13.9 56 ms HIDDEN | 17.6/17.6 170 ms | 65.3/66.6 639 ms || maintain peak 7.3 MiB

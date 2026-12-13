@@ -29,7 +29,9 @@ SQLite arms use the safe settings.
 
 - 32 MiB row: measured before the large-document memory fix. With the fix
   the engine's share is 33 MiB (65 before, 38 in 0.2.0), same session, paired
-  binaries ([report](LARGE-PEAK-50K-20261203.md)).
+  binaries ([report](LARGE-PEAK-50K-20261203.md)). On `main` after 0.3.1
+  it is 18.3–18.5 MiB, and 18.7–18.8 MiB through the C ABI (65 before)
+  ([report](BORROWED-COMMIT-50K-20261213.md)).
 - Siftwake had the fastest first page in 40 of 41 prefix and 40 of 41 word
   queries; where it trails, by at most 0.02 ms.
 - Not measured: cold cache, concurrent load, Linux (mapped reads are

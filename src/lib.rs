@@ -272,10 +272,14 @@ pub(crate) fn document_too_large(key: &Key, bytes: usize) -> Error {
 
 /// Checks one document and returns its encoded length.
 fn validate_doc(doc: &Document) -> Result<usize> {
-    validate_key(&doc.key)?;
+    validate_view(doc.view())
+}
+
+fn validate_view(doc: DocView<'_>) -> Result<usize> {
+    validate_key(doc.key)?;
     if doc.title.len() + doc.text.len() > MAX_DOCUMENT_BYTES {
         return Err(document_too_large(
-            &doc.key,
+            doc.key,
             doc.title.len() + doc.text.len(),
         ));
     }
@@ -292,7 +296,7 @@ fn validate_doc(doc: &Document) -> Result<usize> {
     if doc.fields.keys().any(|s| s.is_empty() || s.len() > 256) {
         return Err(Error::Invalid("invalid field name".into()));
     }
-    for link in &doc.links {
+    for link in doc.links {
         validate_key(link)?;
         if link.scope != doc.key.scope {
             return Err(Error::Invalid(
@@ -300,9 +304,9 @@ fn validate_doc(doc: &Document) -> Result<usize> {
             ));
         }
     }
-    let encoded = payload::encoded_len(doc)?;
+    let encoded = payload::encoded_view_len(doc)?;
     if encoded > MAX_DOCUMENT_BYTES {
-        return Err(document_too_large(&doc.key, encoded));
+        return Err(document_too_large(doc.key, encoded));
     }
     Ok(encoded)
 }

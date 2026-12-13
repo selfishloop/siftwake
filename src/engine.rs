@@ -1428,6 +1428,30 @@ impl Database {
         }
         Ok(None)
     }
+    /// A document's fields without its title and text: a large document is
+    /// read in pieces and its text is not kept.
+    pub fn get_fields(
+        &self,
+        key: &Key,
+    ) -> Result<Option<std::collections::BTreeMap<String, serde_json::Value>>> {
+        let _reader = self.maintenance_activity.read();
+        self.healthy()?;
+        validate_key(key)?;
+        if let Some(row) = self.light.get(key) {
+            // WAL-layer rows are small commits (8 MiB at most).
+            return row.read(&self.log, key).map(|s| Some(s.document.fields));
+        }
+        if self.shadow.contains(key) {
+            return Ok(None);
+        }
+        for run in self.runs.iter().rev() {
+            self.ensure_run(run)?;
+            if run.index.contains_key(key)? {
+                return run.index.get_fields(key);
+            }
+        }
+        Ok(None)
+    }
     fn needs_flush(&self) -> bool {
         self.shadow.len() >= self.options.max_delta_keys
             || self.delta_bytes >= self.options.max_delta_bytes
@@ -1447,6 +1471,15 @@ impl Database {
     {
         use crate::IntoMutation;
         self.commit_streamed(mutations.into_iter().map(IntoMutation::into_mutation))
+    }
+    /// `commit` for puts whose title and text are borrowed: they are
+    /// written to the stage straight from the caller's buffers, so a large
+    /// document costs no owned copy (a C ABI caller's packet, say).
+    pub fn commit_borrowed<'a, I>(&mut self, mutations: I) -> Result<u64>
+    where
+        I: IntoIterator<Item = Result<crate::MutationRef<'a>>>,
+    {
+        self.commit_streamed(mutations)
     }
     /// One page hit: the whole document, or with `Hits::Keys` only its key
     /// and version, from the index record of a run or from the delta, so

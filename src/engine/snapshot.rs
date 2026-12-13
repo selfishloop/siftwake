@@ -290,6 +290,13 @@ impl Snapshot {
     pub fn get(&self, key: &Key) -> Result<Option<StoredDocument>> {
         self.view().get(key)
     }
+    /// `Database::get_fields` on this snapshot.
+    pub fn get_fields(
+        &self,
+        key: &Key,
+    ) -> Result<Option<std::collections::BTreeMap<String, serde_json::Value>>> {
+        self.view().get_fields(key)
+    }
     /// `Database::search` on this snapshot.
     pub fn search(&self, query: &Query) -> Result<crate::Page> {
         self.view().search(query)

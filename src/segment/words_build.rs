@@ -770,12 +770,16 @@ pub(crate) fn write_records(
                 .map_err(|_| Error::Invalid("word dictionary size".into()))?,
         );
         stats.tokens = offsets.len() as u64 - 1;
-        let mut bytes = Vec::with_capacity(offsets.len() * 4);
-        for o in &offsets {
-            bytes.extend_from_slice(&o.to_le_bytes());
+        // The offset table in pieces: never a second copy of it.
+        let mut bytes = Vec::with_capacity(64 * 1024);
+        for chunk in offsets.chunks(16 * 1024) {
+            bytes.clear();
+            for o in chunk {
+                bytes.extend_from_slice(&o.to_le_bytes());
+            }
+            blocks.feed(&bytes);
+            out.write_all(&bytes)?;
         }
-        blocks.feed(&bytes);
-        out.write_all(&bytes)?;
         let off_offsets = HEADER + records_len;
         let data_end = off_offsets + offsets.len() as u64 * 4;
         let table = blocks.finish();
@@ -1107,21 +1111,16 @@ impl WordPairs {
     }
 
     /// Add the distinct words of one part of a document's folded title and
-    /// text; `last` marks its final part.
+    /// text.
     /// Parts of one document arrive together, and a repeated word adds its
-    /// slot once. The table spills only after a document's last part, so
-    /// one document's pairs never span two spill files.
-    pub(crate) fn add_part(
-        &mut self,
-        title: &str,
-        text: &str,
-        slot: u32,
-        last: bool,
-    ) -> Result<()> {
+    /// slot once per table. The table spills whenever it is over budget, in
+    /// the middle of a large document too; a word of that document can then
+    /// be in two spill files, and `MappedGroups` drops the repeated slot.
+    pub(crate) fn add_part(&mut self, title: &str, text: &str, slot: u32) -> Result<()> {
         for word in super::words::words_of(title).chain(super::words::words_of(text)) {
             self.insert(word.as_bytes(), slot)?;
         }
-        if last && self.bytes > COMMIT_WORDS_BUDGET {
+        if self.bytes > COMMIT_WORDS_BUDGET {
             self.spill()?;
         }
         Ok(())
@@ -1412,8 +1411,10 @@ impl WordGroups for MappedGroups<'_> {
             }
         }
         self.map(&taken)?;
-        // Builder slots are in intake order, record IDs in key order.
+        // Builder slots are in intake order, record IDs in key order. A
+        // document split over spill files gives its slot more than once.
         self.slots.sort_unstable();
+        self.slots.dedup();
         Ok(true)
     }
     fn word(&self) -> &[u8] {

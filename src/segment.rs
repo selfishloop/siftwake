@@ -1848,6 +1848,16 @@ impl DiskIndex {
             .map(|id| self.read_document(id))
             .transpose()
     }
+    /// A live document's fields; a large one's text is not kept.
+    pub(crate) fn get_fields(
+        &self,
+        key: &Key,
+    ) -> Result<Option<BTreeMap<String, serde_json::Value>>> {
+        self.find(key)?
+            .filter(|id| !self.deleted(*id))
+            .map(|id| self.read_fields(id))
+            .transpose()
+    }
 
     /// A live slot's payload as stored (OFF1 or OFZ1), checked against its
     /// record's length and CRC; for copying into a merge.

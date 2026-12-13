@@ -12,11 +12,14 @@ struct Counting;
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 static TRACE: AtomicBool = AtomicBool::new(false);
+/// Smallest traced allocation: `PROBE_TRACE_KIB`, 4 MiB by default. Read
+/// once before tracing starts; the allocator itself must not allocate.
+static TRACE_MIN: AtomicUsize = AtomicUsize::new(4 * MIB);
 const MIB: usize = 1024 * 1024;
 thread_local! { static IN_TRACE: Cell<bool> = const { Cell::new(false) }; }
 
 fn note(size: usize) {
-    if size >= 4 * MIB && TRACE.load(Ordering::Relaxed) {
+    if TRACE.load(Ordering::Relaxed) && size >= TRACE_MIN.load(Ordering::Relaxed) {
         IN_TRACE.with(|t| {
             if !t.get() {
                 t.set(true);
@@ -85,7 +88,13 @@ fn phase<T>(name: &str, f: impl FnOnce() -> T) -> T {
     out
 }
 
+/// Text of `bytes` from five stems and `PROBE_WORDS` numeric suffixes (5000 by
+/// default; real text has far more distinct words).
 fn text(bytes: usize, seed: u64) -> String {
+    let words: u64 = std::env::var("PROBE_WORDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(5000);
     let mut s = String::with_capacity(bytes);
     let mut n = seed;
     while s.len() + 24 < bytes {
@@ -93,7 +102,7 @@ fn text(bytes: usize, seed: u64) -> String {
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
         s.push_str(["kartal", "zeytin", "limon", "pusula", "deniz"][(n >> 60) as usize % 5]);
-        s.push_str(&format!("{} ", (n >> 40) % 5000));
+        s.push_str(&format!("{} ", (n >> 24) % words));
     }
     while s.len() < bytes {
         s.push(' ');
@@ -123,23 +132,43 @@ fn maintain_peak_after_large_documents() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut db = Database::open(&dir).unwrap();
-    for batch in 0..4u64 {
+    // `PROBE_BATCHES` x 500 small documents before the large ones (4 by default).
+    let batches = std::env::var("PROBE_BATCHES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(4u64);
+    for batch in 0..batches {
         let docs: Vec<_> = (0..500)
             .map(|i| put(format!("s{batch}-{i}"), text(2000, batch * 1000 + i), i))
             .collect();
         db.commit(docs).unwrap();
     }
-    for (i, mib) in [2usize, 8, 32].into_iter().enumerate() {
-        let doc = put(
-            format!("large{i}"),
-            text(mib * MIB - 4096, 77 + i as u64),
-            9,
-        );
-        phase(&format!("commit {mib} MiB"), || {
-            db.commit(vec![doc]).unwrap()
-        });
+    if let Some(k) = std::env::var("PROBE_TRACE_KIB")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+    {
+        TRACE_MIN.store(k * 1024, Ordering::Relaxed);
     }
     TRACE.store(std::env::var_os("PROBE_TRACE").is_some(), Ordering::Relaxed);
+    for (i, mib) in [2usize, 8, 32].into_iter().enumerate() {
+        // The text stays alive through the commit, as a C ABI packet does:
+        // the phase peak is the engine's whole cost, not net of a moved document.
+        let body = text(mib * MIB - 4096, 77 + i as u64);
+        let doc = siftwake::MutationRef::Put {
+            document: siftwake::DocumentRef {
+                key: Key::new("frunner", "files", &format!("large{i}")),
+                title: "",
+                text: &body,
+                fields: [("mtime".to_string(), serde_json::json!(9))].into(),
+                links: Vec::new(),
+            },
+            guard: siftwake::Guard::Any,
+        };
+        phase(&format!("commit {mib} MiB"), || {
+            db.commit_borrowed([Ok(doc)]).unwrap()
+        });
+        drop(body);
+    }
     phase("maintain_idle", || db.maintain_idle().unwrap());
     phase("wait_for_derived_indexes", || {
         db.wait_for_derived_indexes().unwrap()

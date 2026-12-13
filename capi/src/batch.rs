@@ -1,5 +1,5 @@
 use crate::{Failure, Result, code, key, utf8};
-use siftwake::{Document, Guard, Mutation};
+use siftwake::{DocumentRef, Guard, MutationRef};
 use std::collections::BTreeMap;
 
 pub(crate) const MAX_RECORDS: u32 = 10_000;
@@ -18,12 +18,14 @@ pub(crate) fn count(n: u32) -> Result<()> {
     }
 }
 
-pub(crate) fn put(id: u64, mtime: i64, size: u64, text: &str) -> Mutation {
-    Mutation::Put {
-        document: Document {
+/// A put that borrows the caller's text: the engine writes it from the
+/// packet, so the DLL holds no copy of it.
+pub(crate) fn put(id: u64, mtime: i64, size: u64, text: &str) -> MutationRef<'_> {
+    MutationRef::Put {
+        document: DocumentRef {
             key: key(id),
-            title: String::new(),
-            text: text.to_owned(),
+            title: "",
+            text,
             fields: BTreeMap::from([("mtime".into(), mtime.into()), ("size".into(), size.into())]),
             links: Vec::new(),
         },
@@ -31,8 +33,8 @@ pub(crate) fn put(id: u64, mtime: i64, size: u64, text: &str) -> Mutation {
     }
 }
 
-pub(crate) fn delete(id: u64) -> Mutation {
-    Mutation::Delete {
+pub(crate) fn delete(id: u64) -> MutationRef<'static> {
+    MutationRef::Delete {
         key: key(id),
         guard: Guard::Any,
     }
@@ -71,7 +73,7 @@ impl<'a> Packet<'a> {
         Ok(self.take(N)?.try_into().unwrap())
     }
 
-    fn record(&mut self) -> Result<Mutation> {
+    fn record(&mut self) -> Result<MutationRef<'a>> {
         let id = u64::from_le_bytes(self.number()?);
         let mtime = i64::from_le_bytes(self.number()?);
         let size = u64::from_le_bytes(self.number()?);
@@ -100,8 +102,8 @@ pub(crate) fn check_entry(title_len: usize, text_len: usize) -> Result<()> {
     Ok(())
 }
 
-impl Iterator for Packet<'_> {
-    type Item = Result<Mutation>;
+impl<'a> Iterator for Packet<'a> {
+    type Item = Result<MutationRef<'a>>;
     fn next(&mut self) -> Option<Self::Item> {
         if self.consumed == self.count {
             return None;

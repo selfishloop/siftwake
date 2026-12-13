@@ -8,8 +8,12 @@ pub(super) struct LightFilter {
 }
 impl LightFilter {
     pub(super) fn new(doc: &crate::Document) -> Arc<Self> {
+        Self::of(doc.title.as_str(), doc.text.as_str())
+    }
+
+    pub(super) fn of(title: &str, text: &str) -> Arc<Self> {
         let mut folded = String::new();
-        crate::index::fold_into(&format!("{}\n{}", doc.title, doc.text), &mut folded);
+        crate::index::fold_into(&format!("{title}\n{text}"), &mut folded);
         let mut out = Self {
             short: vec![0; 18304usize.div_ceil(64)].into_boxed_slice(),
             grams: vec![0; 128].into_boxed_slice(),
