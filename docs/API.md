@@ -93,6 +93,13 @@ and the estimated index-builder memory to 4 MiB (24 MiB with large
 documents); either can reject a batch before the frame limit. These constraints should be handled as input
 errors. See [Limits](ENGINE.md#limits).
 
+`commit_borrowed` is `commit` for documents whose title and text the caller
+already holds: it takes `Result<MutationRef<'_>>` items, and a
+`DocumentRef` borrows `title` and `text` as `&str`. The engine writes them to
+its staging file straight from those buffers, so a large document is not
+copied first. Guards, limits and the returned sequence are the same as for
+`commit`.
+
 `commit_chunked` is an explicitly non-atomic helper. It targets at most 32
 mutations and 512 KiB of encoded entries per chunk. Each entry still passes
 the entry limit. The success report includes acknowledged sequences and chunk

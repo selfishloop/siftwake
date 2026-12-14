@@ -1,6 +1,6 @@
 # Kelime sözlüğü blok düzeni (SWWRD005) — 50k, 14–15 Aralık 2026
 
-Durum: kod, testler ve ölçüm tamam; commit edilmedi.
+Durum: kod, testler ve ölçüm tamam; `c7862bd` ile commit edildi, 0.3.2 ile yayımlandı.
 
 ## Ne değişti
 

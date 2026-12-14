@@ -3,6 +3,39 @@
 Results describe the named corpus, implementation, settings, physical layout
 and session. The reports preserve failed runs and known limitations.
 
+## Siftwake 0.3.2, Tantivy and SQLite FTS5, 50k (15 December 2026)
+
+Same harness, corpus and method as the 3 December section below
+([script](benchmarks/three-engine-20261215/run.ps1), unchanged). Binaries
+built from `c7862bd`; the Tantivy arm again without `lz4_flex` safe-decode.
+All engines ran 1.1–1.5× slower than on 3 December, so compare within this
+session.
+
+| Measurement (prefix matching) | Siftwake 0.3.2 | Siftwake + light WAL | Tantivy 0.27.0 | SQLite FTS5 |
+| --- | ---: | ---: | ---: | ---: |
+| 41 queries, first page, sum of medians (p95) | 28.3 (43.0) ms | 26.7 (39.3) ms | 52.4 (71.8) ms | 86.9 (117.5) ms |
+| 41 queries, exact count, sum of medians | 33.9 ms | 31.5 ms | 57.2 ms | 131.2 ms |
+| Word matching, first page / exact | 20.8 / 22.8 ms | — | 42.1 / 47.6 ms | 40.7 / 46.8 ms |
+| With large documents, first page | 306.1 ms | 268.3 ms | 1,080.7 ms | 1,237.5 ms |
+| Ingest + maintenance | 12.0–13.6 s | 12.1–12.4 s | 12.8–13.4 s | 10.8–15.7 s |
+| Retained disk | 134.0 MB | 134.0 MB | 127.6–128.4 MB | 223.3 MB |
+| Ingest peak private commit | 22.0–25.2 MiB | 22.6–23.9 MiB | 45.8–48.1 MiB | 17.8–17.9 MiB |
+| Idle private commit | 1.2–1.4 MiB | 1.3 MiB | 1.0 MiB | 0.8 MiB |
+| Reader ready to first result, p50 | 7.8–8.6 ms | 8.7 ms | 12.1 ms | 4.0–7.5 ms |
+| Single update until visible, p50 / p95 | 27.7–30.4 / 41.9–49.6 ms | 2.4 / 4.7 ms | 43.3–47.4 / 64.5–77.7 ms | 2.2–2.7 / 8.1–8.2 ms |
+| 32 MiB document: engine peak share | 17.7–18.6 MiB | 64.6–64.8 MiB | 250.0–250.2 MiB | 140.9–141.4 MiB |
+| Maintenance after large documents | 1,356–1,465 ms | 1,360–1,395 ms | 7.8–8.1 ms | 681–1,037 ms |
+| Maintenance after large documents: peak private | 5.1–5.3 MiB | 5.3 MiB | 3.5 MiB | 3.4–3.5 MiB |
+
+- Siftwake had the fastest first page in 41 of 41 prefix and 41 of 41 word
+  queries.
+- The light WAL arm still takes 65 MiB for a 32 MiB commit: the large-document
+  path in pieces does not cover the WAL layer yet.
+- Not measured: cold cache, concurrent load, Linux, more than 50k documents,
+  substring matching against the other engines in this session.
+
+[Report](THREE-ENGINE-50K-20261215.md)
+
 ## Siftwake 0.3.0, Tantivy and SQLite FTS5, 50k (3 December 2026)
 
 Same harness and method as the 0.2.0 section below: first 50,000 documents

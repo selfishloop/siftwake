@@ -1,0 +1,19 @@
+measure | fdb | tantivy | sqlite
+seed total ms | 13.07 s / 12.01 s | 13.40 s / 12.80 s | 15.68 s / 10.75 s
+seed write ms | 8.59 s / 7.81 s | 13.30 s / 12.65 s | 14.70 s / 10.06 s
+seed cpu | 21.8 s / 20.4 s | 23.7 s / 23.3 s | 14.8 s / 10.4 s
+disk MB | 134.0 / 134.0 | 128.4 / 127.6 | 223.3 / 223.3
+peak private MiB | 22.0 / 22.6 | 45.8 / 48.1 | 17.8 / 17.8
+commit p50/p95 | 81.7/107.2 / 72.3/105.3 | 128.6/154.1 / 122.8/140.9 | 131.9/236.6 / 88.8/154.1
+open p50/p95 | 5.1 / 7.7 | 8.5 / 9.8 | 1.5 / 2.0
+open->first p50/p95 | 7.8 / 10.3 | 12.1 / 13.6 | 4.0 / 5.4
+idle MiB | 1.3 / 1.3 | 1.0 / 1.0 | 0.8 / 0.8
+matrix first med sum (p95) | 20.8 (29.9) | 42.1 (59.4) | 40.7 (65.9)
+matrix exact med sum | 22.8 | 47.6 | 46.8
+large first med sum | 257.7 | 1051.4 | 1171.0
+32MiB commit | 798.8 / 720.4 | 1175.6 / 1129.7 | 1691.2 / 1045.1
+32MiB built MiB | 37.8 / 37.4 | 38.0 / 38.0 | 37.8 / 37.8
+large maintain ms | 1396.8 / 1371.5 | 7.8 / 8.1 | 1036.9 / 681.3
+disk after large MB | 185.3 / 185.3 | 156.1 / 155.5 | 268.8 / 268.8
+visible p50/p95 | 27.7 / 41.9 | 43.3 / 64.5 | 2.2 / 8.1
+fastest first page of 41 {"fdb":41,"tantivy":0,"sqlite":0} fdb max behind 0.00 ms
