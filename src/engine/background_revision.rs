@@ -102,6 +102,7 @@ impl Database {
                     &dir,
                     id,
                     &runs[range.clone()],
+                    super::payload_dict::shared(&runs),
                     plan,
                     true,
                     Some(worker_control),

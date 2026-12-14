@@ -1,0 +1,32 @@
+
+== before12
+engine seed: write 7.69 s, maintain+derived 3.82 s (derived 1.30), cpu 20.2 s, disk 169.6 MB, peak private 22.5 MiB
+capi seed: write 7.25 s, maintain 4.73 s (848 ticks), cpu 22.8 s, disk 166.1 MB, peak private 30.4 MiB, substring after maintenance 47.2 ms
+engine matrix sum of medians ms: first-page 178.6, exact-count 1326.6, private after 51.5 MiB
+capi matrix sum of medians ms: substring/id 26.6, substring/mtime_desc 36.1, prefix/id 8.4, prefix/mtime_desc 14.3, word/id 4.2, word/mtime_desc 10.2
+== encb3
+engine seed: write 7.91 s, maintain+derived 5.49 s (derived 1.28), cpu 21.8 s, disk 140.8 MB, peak private 24.5 MiB
+capi seed: write 7.14 s, maintain 6.26 s (1126 ticks), cpu 24.7 s, disk 143.8 MB, peak private 32.4 MiB, substring after maintenance 46.8 ms
+engine matrix sum of medians ms: first-page 180.5, exact-count 1290.5, private after 51.6 MiB
+capi matrix sum of medians ms: substring/id 27.3, substring/mtime_desc 37.1, prefix/id 8.5, prefix/mtime_desc 14.5, word/id 4.3, word/mtime_desc 10.0
+== shared1
+engine seed: write 7.54 s, maintain+derived 4.22 s (derived 1.29), cpu 19.6 s, disk 141.3 MB, peak private 23.6 MiB
+capi seed: write 7.25 s, maintain 5.17 s (931 ticks), cpu 23.6 s, disk 144.3 MB, peak private 32.2 MiB, substring after maintenance 46.5 ms
+engine matrix sum of medians ms: first-page 180.9, exact-count 1301.6, private after 52.5 MiB
+capi matrix sum of medians ms: substring/id 26.3, substring/mtime_desc 35.4, prefix/id 8.8, prefix/mtime_desc 14.4, word/id 4.7, word/mtime_desc 10.4
+== before13
+engine seed: write 7.58 s, maintain+derived 3.92 s (derived 1.33), cpu 20.3 s, disk 169.6 MB, peak private 22.6 MiB
+capi seed: write 7.09 s, maintain 4.98 s (889 ticks), cpu 23.3 s, disk 166.1 MB, peak private 29.4 MiB, substring after maintenance 49.0 ms
+engine matrix sum of medians ms: first-page 177.6, exact-count 1317.8, private after 52.1 MiB
+capi matrix sum of medians ms: substring/id 26.5, substring/mtime_desc 36.0, prefix/id 8.4, prefix/mtime_desc 15.5, word/id 4.0, word/mtime_desc 10.4
+== encb4
+engine seed: write 7.85 s, maintain+derived 5.41 s (derived 1.28), cpu 21.7 s, disk 140.8 MB, peak private 24.6 MiB
+capi seed: write 7.16 s, maintain 6.32 s (1139 ticks), cpu 25.0 s, disk 143.8 MB, peak private 30.6 MiB, substring after maintenance 46.5 ms
+engine matrix sum of medians ms: first-page 180.9, exact-count 1312.2, private after 52.6 MiB
+capi matrix sum of medians ms: substring/id 26.0, substring/mtime_desc 36.7, prefix/id 8.8, prefix/mtime_desc 15.2, word/id 4.1, word/mtime_desc 10.4
+== shared2
+engine seed: write 7.61 s, maintain+derived 4.18 s (derived 1.31), cpu 20.0 s, disk 141.3 MB, peak private 23.4 MiB
+capi seed: write 7.16 s, maintain 5.42 s (973 ticks), cpu 23.8 s, disk 144.3 MB, peak private 30.2 MiB, substring after maintenance 47.2 ms
+engine matrix sum of medians ms: first-page 176.8, exact-count 1349.6, private after 52.0 MiB
+capi matrix sum of medians ms: substring/id 27.7, substring/mtime_desc 39.2, prefix/id 9.9, prefix/mtime_desc 15.9, word/id 4.5, word/mtime_desc 11.3
+

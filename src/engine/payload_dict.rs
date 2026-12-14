@@ -1,10 +1,13 @@
 //! Payload dictionaries for the runs maintenance writes (FDBLOG05).
 //!
-//! A merge or rewrite output keeps the dictionary of its largest input that
-//! has one, so payloads already compressed with it are copied as they are.
-//! Without one, a dictionary is sampled from the inputs: the first bytes
-//! after the OFF1 head of documents spread over all live slots. Small outputs
-//! get none: 64 KiB would cost more than it saves.
+//! The database keeps one dictionary: every merge or rewrite output that gets
+//! one uses the dictionary of the largest run that has one (`shared`), so
+//! payloads already compressed with it are copied as they are and a document
+//! is compressed with a dictionary once. Per-output dictionaries made merges
+//! of two dictionary runs decode and compress one side again (50k: 1.4 times
+//! per document). Without any, a dictionary is sampled from the inputs: the
+//! first bytes after the OFF1 head of documents spread over all live slots.
+//! Small outputs get none: 64 KiB would cost more than it saves.
 use super::Run;
 use crate::Result;
 use crate::payload::{COMPRESS_MAX, Dict};
@@ -22,10 +25,22 @@ const PROBE: usize = 16;
 const MIN_DICT: usize = 8 * 1024;
 const OFF1_HEAD: usize = 44;
 
-/// The dictionary of a run written from `inputs`, or `None`.
-pub(super) fn for_output(inputs: &[Run]) -> Result<Option<Arc<Dict>>> {
+/// The database's dictionary: that of its largest run with one.
+pub(super) fn shared(runs: &[Run]) -> Option<Arc<Dict>> {
+    runs.iter()
+        .filter_map(|r| r.index.dictionary().map(|d| (r.source.end, d)))
+        .max_by_key(|(end, _)| *end)
+        .map(|(_, d)| d.clone())
+}
+
+/// The dictionary of a run written from `inputs`, or `None`; `shared` is
+/// the database's (`shared` over all runs when the job was planned).
+pub(super) fn for_output(inputs: &[Run], shared: Option<Arc<Dict>>) -> Result<Option<Arc<Dict>>> {
     if inputs.iter().map(|r| r.source.end).sum::<u64>() < MIN_SOURCE {
         return Ok(None);
+    }
+    if shared.is_some() {
+        return Ok(shared);
     }
     let inherited = inputs
         .iter()

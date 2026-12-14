@@ -1,10 +1,10 @@
 # Gövde sözlüğü (FDBLOG05 / OFZ2), 50k — 13 Aralık
 
-> **Güncel durum (14 Aralık):** OFZ2 kendi sıkıştırıcımızla yazılıp kendi
-> çözücümüzle, sıcak yollarda kopyasız açılıyor. 50k: disk 169,6 →
-> **140,8 MB**, motor arama sorgu medyanı +%0,5–0,9 (önceyle aynı seviye),
-> bakım +~1,6 s. Ayrıntı en sondaki "Kendi sıkıştırıcı" bölümünde. Aşağıdaki
-> ilk sayılar `lz4_flex` ile alındı.
+> **Güncel durum (14 Aralık, akşam):** veritabanında tek ortak sözlük, kendi
+> sıkıştırıcı ve kopyasız kendi çözücü. 50k: disk 169,6 → **141,3 MB**,
+> arama önceyle aynı (sorgu medyanı +%0,8), bakım **+0,3 s**, CPU aynı.
+> Ayrıntı en sondaki "Ortak sözlük" bölümünde. Aşağıdaki ilk sayılar
+> `lz4_flex` ile alındı.
 
 Soru: [Disk probunun](DISK-PROBE-50K-20261213.md) en büyük kalemi, gövdeleri
 run başına paylaşılan bir sözlükle sıkıştırmak, motorda ne kazandırır, neye
@@ -350,3 +350,68 @@ en iyi koşu, belge başına; log `benchmarks/disk-probe-20261213/encode-configs
     olabilir);
   - bakımın kalan +1,6 s'si;
   - soğuk cache, eşzamanlı yük, Linux, 50k üstü ölçülmedi.
+
+## Ortak sözlük: tekrar kodlamaların kaldırılması (14 Aralık, akşam)
+
+**Sayım:** `diag::payload_recodes()` (yeni; süreç boyunca, ölçüm ve testler
+için) merge'ün her küçük payload için ne yaptığını sayıyor. 50k seed
+(`benchmarks/recode-count-20261214/`):
+
+| | Bayt kopyası | Sözlükle ilk kodlama | Başka sözlükten yeniden kodlama | Bakım (tek koşu) |
+| --- | ---: | ---: | ---: | ---: |
+| Run başına sözlük | 27.999 | 50.012 | **69.989** | 5,25 s |
+| Ortak sözlük | 97.990 | 50.010 | **0** | 4,16 s |
+
+- Sebep: ara merge'ler her biri kendi sözlüğünü kuruyordu. Bu run'lar
+  birleşince birinin belgeleri açılıp öbür sözlükle yeniden sıkıştırılıyordu
+  (belge başına ~1,4 gereksiz tur).
+- Değişiklik (`payload_dict::shared`): sözlük alan her çıktı (merge,
+  revizyon yeniden yazımı, arka plan revizyonu), veritabanındaki sözlüklü en
+  büyük run'ın sözlüğünü kullanıyor. Sözlük yalnız hiç yokken örnekleniyor.
+- Bedel: sözlük ilk büyük merge'ün belgelerinden geliyor. 50k'da disk
+  +0,5 MB. Uzun ömürlü ve içeriği değişen veritabanlarında sözlüğün
+  eskimesi ölçülmedi.
+- Test: `later_merges_use_the_database_dictionary`. Sözlük run'ını
+  içermeyen merge'ler de aynı sözlüğü alıyor. Ortak sözlüğü yok sayan bozma
+  yakalandı.
+- `cargo test --workspace --no-fail-fast`: 363 geçti, 0 düştü, 27 yok
+  sayıldı. fmt ve clippy temiz.
+- C ABI: `tick` aynı merge yolunu kullanıyor; arayüz değişmedi. Sayaçlar
+  C ABI'de yok.
+
+**50k ölçümü:**
+- Sıra: `before12`, `encb3`, `shared1`, `before13`, `encb4`,
+  `shared2`.
+- Ortak sözlük: bench `CC33AF14…`, DLL `0CF345C3…`.
+- Özet `summary-shared.txt`, sorgu başına `per-query-shared.txt`.
+- Doğrulama ve matris oracle'a eşit.
+
+| Motor | Önce | Run başına sözlük | **Ortak sözlük** |
+| --- | ---: | ---: | ---: |
+| Disk | 169,6 MB | 140,8 | **141,3** |
+| Bakım + türetilmiş | 3,82–3,92 s | 5,41–5,49 | **4,18–4,22** |
+| CPU (seed toplamı) | 20,2–20,3 s | 21,7–21,8 | **19,6–20,0** |
+| Yazma | 7,58–7,69 s | 7,85–7,91 | 7,54–7,61 |
+| İlk sayfa toplamı | 177,6–178,6 ms | 180,5–180,9 | 176,8–180,9 |
+| Sorgu medyanı oranı (sayfa / sayım) | — | — | 1,008 / 1,008 |
+
+- **C ABI:** disk 166,1 → 144,3 MB; bakım 4,73–4,98 → 5,17–5,42 s (run
+  başına sözlükte 6,26–6,32).
+- C ABI sorgu medyanı +%1–3. Aynı "önce"nin iki koşusu arasında bile
+  ±%2–9 oynama var; fark gürültü içinde.
+- **RAM (private commit):** seed tepesi motor 22,5–22,6 → 23,4–23,6 MiB;
+  matristen sonra 51,5–52,1 → 52,0–52,5 MiB.
+
+## Son durum
+
+- **Kazanç:**
+  - disk −28,3 MB (motor, %17), C ABI −21,8 MB;
+  - Tantivy farkı +42 → +14 MB.
+- **Bedel:**
+  - arama ölçülebilir değil (medyan +%0,8, gürültü düzeyinde);
+  - bakım +0,3 s (50k), CPU aynı;
+  - RAM +~1 MiB.
+- **Açık:**
+  - sözlüğün uzun ömürde eskimesi;
+  - sorgu başına 64 KiB sözlük kopyası;
+  - soğuk cache, eşzamanlı yük, Linux, 50k üstü.

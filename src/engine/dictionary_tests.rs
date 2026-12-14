@@ -207,6 +207,36 @@ fn a_merge_keeps_the_dictionary_and_copies_its_payloads() {
 }
 
 #[test]
+fn later_merges_use_the_database_dictionary() {
+    let temp = Temp::new();
+    let mut db = populated(&temp.0, 40);
+    let crc = dictionary_runs(&db)[0].index.dictionary().unwrap().crc();
+    // New runs merged without the dictionary run get the same dictionary,
+    // so a later merge with it copies their payloads instead of recoding.
+    let mut separate = 0;
+    for round in 0..4 {
+        for chunk in 0..4 {
+            let first = 100 + round * 200 + chunk * 40;
+            db.commit((first..first + 40).map(put).collect::<Vec<_>>())
+                .unwrap();
+        }
+        db.compact().unwrap();
+        db.wait_for_compaction().unwrap();
+        let runs = dictionary_runs(&db);
+        separate = separate.max(runs.len());
+        for run in runs {
+            assert_eq!(run.index.dictionary().unwrap().crc(), crc, "round {round}");
+        }
+    }
+    assert!(separate >= 2, "a merge without the dictionary run happened");
+    let old = 0..40;
+    for n in old.chain((0..4).flat_map(|round| 100 + round * 200..100 + round * 200 + 160)) {
+        let key = Key::new("shared", "texts", &format!("{n:03}"));
+        assert_eq!(db.get(&key).unwrap().unwrap().document, document(n), "{n}");
+    }
+}
+
+#[test]
 fn small_outputs_get_no_dictionary() {
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();

@@ -319,6 +319,7 @@ fn seed(arm: Arm, path: &Path) -> Result<()> {
     };
     emit(
         json!({"mode":"seed","arm":arm.name(),"documents":N,"segments":segments,
+        "recodes":format!("{:?}", siftwake::diag::payload_recodes()),
         "write_ms":write_ms,"derived_ms":derived_ms,"total_ms":ms(start),"cpu_ms":cpu_ms().unwrap()-cpu,
         "commits_ms":commits,"bytes":size(path)?,"memory":memory()}),
     );

@@ -2112,6 +2112,7 @@ impl Database {
             return Ok(false);
         };
         let inputs = self.runs[start..end].to_vec();
+        let shared = payload_dict::shared(&self.runs);
         let descriptors = inputs.iter().map(|r| r.source.clone()).collect();
         let dir = self.dir.clone();
         let id = self.allocate()?;
@@ -2155,7 +2156,7 @@ impl Database {
             // run's records come from the copies, so its source is not read
             // back: offset, and length and CRC of the bytes written (a large
             // payload copied in pieces keeps its record's).
-            let dict = payload_dict::for_output(&inputs)?;
+            let dict = payload_dict::for_output(&inputs, shared)?;
             let mut offsets = Vec::new();
             let changes = MergeKeys::new(&inputs)?.map(|item| {
                 let (n, slot) = item?;

@@ -73,6 +73,7 @@ impl Database {
             return Ok(false);
         };
         let inputs = self.runs[plan.start..plan.end].to_vec();
+        let shared = super::payload_dict::shared(&self.runs);
         let descriptors = inputs.iter().map(|r| r.source.clone()).collect();
         let dir = self.dir.clone();
         let id = self.allocate()?;
@@ -83,7 +84,7 @@ impl Database {
             super::enter_background_lane();
             #[cfg(test)]
             test_jobs::wait(&dir);
-            rewrite(&dir, id, &inputs, plan, responsive, worker_cancel)
+            rewrite(&dir, id, &inputs, shared, plan, responsive, worker_cancel)
         });
         self.job = Some(Job {
             inputs: descriptors,
@@ -253,6 +254,7 @@ pub(super) fn rewrite(
     dir: &Path,
     id: u64,
     inputs: &[Run],
+    shared: Option<Arc<crate::payload::Dict>>,
     plan: RevisionPlan,
     responsive: bool,
     cancel: Option<Arc<maintenance::Control>>,
@@ -264,7 +266,7 @@ pub(super) fn rewrite(
     let _writer = crate::access::WriterScope::enter();
     let _scope = maintenance::Scope::enter(cancel.clone());
     let result = (|| -> Result<JobOutput> {
-        let dict = super::payload_dict::for_output(std::slice::from_ref(input))?;
+        let dict = super::payload_dict::for_output(std::slice::from_ref(input), shared)?;
         for run in inputs {
             maintenance::check()?;
             let mut file = File::open(run.source.path(dir, "fdb"))?;

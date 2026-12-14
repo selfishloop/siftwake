@@ -1,0 +1,8 @@
+engine shared1+shared2 vs before12+before13 : page 1.008 | count 1.008
+engine shared1 vs before12 : page 1.001 | count 0.989
+engine shared2 vs before13 : page 1.023 | count 1.014
+engine before13 vs before12 : page 1.015 | count 0.976
+capi shared1+shared2 vs before12+before13 : substring/id 1.016 | substring/mtime_desc 1.007 | prefix/id 1.032 | prefix/mtime_desc 0.986 | word/mtime_desc 1.032
+capi shared1 vs before12 : substring/id 1.008 | substring/mtime_desc 0.956 | prefix/id 1.016 | prefix/mtime_desc 1.020 | word/mtime_desc 1.041
+capi shared2 vs before13 : substring/id 1.015 | substring/mtime_desc 1.089 | prefix/id 1.158 | prefix/mtime_desc 0.945 | word/mtime_desc 0.982
+capi before13 vs before12 : substring/id 1.011 | substring/mtime_desc 1.005 | prefix/id 0.982 | prefix/mtime_desc 1.094 | word/mtime_desc 0.975

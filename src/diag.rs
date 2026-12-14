@@ -238,3 +238,25 @@ pub fn builder_cost(document: &crate::Document) -> Result<usize> {
     })?;
     Ok(index.builder_memory_bytes())
 }
+
+/// How maintenance carried small payloads into its outputs since the process
+/// started (all databases). Counts payloads in the compressed size range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PayloadRecodes {
+    /// Copied as stored: already in the output's form.
+    pub copied: u64,
+    /// Decoded and compressed with the output's dictionary (from OFZ1/OFF1).
+    pub encoded: u64,
+    /// Decoded from another dictionary and compressed again.
+    pub foreign: u64,
+}
+
+pub fn payload_recodes() -> PayloadRecodes {
+    use std::sync::atomic::Ordering::Relaxed;
+    let r = &crate::payload::RECODES;
+    PayloadRecodes {
+        copied: r.copied.load(Relaxed),
+        encoded: r.encoded.load(Relaxed),
+        foreign: r.foreign.load(Relaxed),
+    }
+}

@@ -98,6 +98,19 @@ fn compress_into(raw: &[u8], dict: Option<&Dict>, out: &mut Vec<u8>) -> bool {
     written
 }
 
+/// Process-wide counts of `recode` outcomes (`diag::payload_recodes`).
+pub(crate) struct Recodes {
+    pub(crate) copied: std::sync::atomic::AtomicU64,
+    pub(crate) encoded: std::sync::atomic::AtomicU64,
+    pub(crate) foreign: std::sync::atomic::AtomicU64,
+}
+
+pub(crate) static RECODES: Recodes = Recodes {
+    copied: std::sync::atomic::AtomicU64::new(0),
+    encoded: std::sync::atomic::AtomicU64::new(0),
+    foreign: std::sync::atomic::AtomicU64::new(0),
+};
+
 /// A dictionary's identity: address, CRC and length.
 type DictKey = (usize, u32, usize);
 
@@ -118,12 +131,14 @@ pub(crate) fn recode(
     from: Option<&Dict>,
     to: Option<&Dict>,
 ) -> Result<Option<Vec<u8>>> {
+    use std::sync::atomic::Ordering::Relaxed;
     let foreign = match stored.get(..4) {
         Some(m) if m == DICTIONARY_COMPRESSED => {
             let crc = stored
                 .get(8..12)
                 .map(|b| u32::from_le_bytes(b.try_into().unwrap()));
             if to.is_some_and(|d| Some(d.crc()) == crc) {
+                RECODES.copied.fetch_add(1, Relaxed);
                 return Ok(None);
             }
             true
@@ -131,7 +146,13 @@ pub(crate) fn recode(
         _ => false,
     };
     if to.is_none() && !foreign {
+        RECODES.copied.fetch_add(1, Relaxed);
         return Ok(None);
+    }
+    if foreign {
+        RECODES.foreign.fetch_add(1, Relaxed);
+    } else {
+        RECODES.encoded.fetch_add(1, Relaxed);
     }
     let raw = inflated_with(stored, from)?;
     let mut out = Vec::new();
