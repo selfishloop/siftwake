@@ -423,6 +423,79 @@ fn large_batch_text_is_committed_from_the_packet() {
     );
 }
 
+/// Text of pseudo-words: compresses, unlike noise, but not to nothing.
+fn varied_text(id: u64, words: usize) -> String {
+    const SYLLABLES: [&str; 16] = [
+        "ka", "le", "mi", "şo", "ru", "ten", "ız", "ar", "bü", "ğe", "lan", "do", "çi", "ve",
+        "sun", "nak",
+    ];
+    let mut state = 0x9e37_79b9_7f4a_7c15u64 ^ id.wrapping_mul(0x2545_f491_4f6c_dd1d);
+    let mut out = format!("belge{id} ");
+    for _ in 0..words {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        for k in 0..2 + state % 3 {
+            out.push_str(SYLLABLES[((state >> (8 * k)) % 16) as usize]);
+        }
+        out.push(' ');
+    }
+    out
+}
+
+/// `tick` maintenance merges the commits into runs with a payload
+/// dictionary (FDBLOG05); every read through the ABI returns the text.
+#[test]
+fn tick_writes_runs_with_a_payload_dictionary() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    let texts: Vec<String> = (0..4000).map(|id| varied_text(id, 400)).collect();
+    for first in (0..4000).step_by(500) {
+        let records: Vec<_> = (first..first + 500)
+            .map(|id| (id as u64, id as i64, texts[id].as_bytes()))
+            .collect();
+        assert_eq!(upsert_batch(h.0, &packet(&records)), (code::OK, 500));
+    }
+    // Ticks return at once while a background merge runs: tick until idle.
+    let started = std::time::Instant::now();
+    let mut state = 1;
+    while state != 0 {
+        assert!(started.elapsed().as_secs() < 300, "maintenance never idle");
+        assert_eq!(unsafe { sw_content_tick(h.0, 50, &mut state) }, code::OK);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let heads: Vec<[u8; 8]> = std::fs::read_dir(&dir.0)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            let name = p.file_name().unwrap().to_string_lossy();
+            name.starts_with("run-") && name.ends_with(".fdb")
+        })
+        .map(|p| std::fs::read(p).unwrap()[..8].try_into().unwrap())
+        .collect();
+    assert!(heads.iter().any(|h| h == b"FDBLOG05"), "{heads:?}");
+    let check = |h: u64| {
+        engine(h, |db| {
+            for id in (0..4000).step_by(37) {
+                let got = db.get(&key(id as u64))?.unwrap();
+                assert_eq!(got.document.text, texts[id]);
+            }
+            Ok(())
+        });
+        assert_eq!(search_flags(h, "belge1234", 0, MATCH_WORD, 0).1, vec![1234]);
+        let mut stat = (0, 0);
+        assert_eq!(
+            unsafe { sw_content_doc_stat(h, 77, &mut stat.0, &mut stat.1) },
+            code::OK
+        );
+        assert_eq!(stat, (77, texts[77].len() as u64));
+    };
+    check(h.0);
+    drop(h);
+    let h = Handle::open(&dir.0);
+    check(h.0);
+}
+
 #[test]
 fn panic_poison_and_corrupt_profile_or_source() {
     let dir = Temp::new();

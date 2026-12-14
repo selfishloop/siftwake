@@ -1,0 +1,8 @@
+{"best_of5_ms":18.372200000000003,"documents":10000,"mode":"decode-probe","set":"pages","us_per_document":1.8372200000000005,"way":"plain"}
+{"best_of5_ms":29.5563,"documents":10000,"mode":"decode-probe","set":"pages","us_per_document":2.9556299999999998,"way":"lz4_flex-dict"}
+{"best_of5_ms":24.5384,"documents":10000,"mode":"decode-probe","set":"pages","us_per_document":2.4538399999999996,"way":"prefix-own"}
+{"best_of5_ms":25.0287,"documents":10000,"mode":"decode-probe","set":"pages","us_per_document":2.50287,"way":"plain-own"}
+{"best_of5_ms":86.076,"documents":50000,"mode":"decode-probe","set":"all","us_per_document":1.72152,"way":"plain"}
+{"best_of5_ms":141.66500000000002,"documents":50000,"mode":"decode-probe","set":"all","us_per_document":2.8333000000000004,"way":"lz4_flex-dict"}
+{"best_of5_ms":118.242,"documents":50000,"mode":"decode-probe","set":"all","us_per_document":2.36484,"way":"prefix-own"}
+{"best_of5_ms":119.02690000000001,"documents":50000,"mode":"decode-probe","set":"all","us_per_document":2.380538,"way":"plain-own"}

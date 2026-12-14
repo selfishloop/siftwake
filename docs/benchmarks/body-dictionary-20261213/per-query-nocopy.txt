@@ -1,0 +1,24 @@
+== after3 vs before5-7
+count|ve|0 133.48 175.48 1.315
+count|zx|0 151.87 193.53 1.274
+page|zx|0 82.43 104.39 1.266
+count|id|0 288.67 333.28 1.155
+page|arasında|0 1.06 1.21 1.140
+page median ratio 1.105 max 1.266
+count median ratio 1.097 max 1.315
+== prefix3 vs before5-7
+count|ve|0 133.48 140.09 1.049
+page|zx|0 82.43 85.94 1.043
+page|geldiği buldu|0 1.32 1.37 1.037
+page|olduğu|0 2.06 2.14 1.037
+count|zx|0 151.87 157.41 1.036
+page median ratio 1.037 max 1.043
+count median ratio 1.033 max 1.049
+== nocopy1+nocopy2+nocopy3 vs before5-7
+count|arasında|0 1.17 1.23 1.050
+count|olduğu|0 1.05 1.08 1.030
+page|geldiği buldu|0 1.32 1.36 1.028
+count|ve|0 133.48 136.28 1.021
+page|büyük|0 2.28 2.33 1.021
+page median ratio 1.019 max 1.028
+count median ratio 1.024 max 1.050

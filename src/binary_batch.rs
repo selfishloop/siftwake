@@ -149,9 +149,19 @@ pub(crate) fn decode(payload: &[u8]) -> Result<Batch> {
 }
 
 pub(crate) fn decode_entry(tag: u8, bytes: &[u8]) -> Result<Change> {
+    decode_entry_with(tag, bytes, None)
+}
+
+/// `decode_entry` for an entry of a run source with `dict`.
+pub(crate) fn decode_entry_with(
+    tag: u8,
+    bytes: &[u8],
+    dict: Option<&crate::payload::Dict>,
+) -> Result<Change> {
     Ok(if tag == 0 {
         Change::Put {
-            stored: crate::payload::checked(&crate::payload::inflated(bytes)?)?.to_document()?,
+            stored: crate::payload::checked(&crate::payload::inflated_with(bytes, dict)?)?
+                .to_document()?,
         }
     } else if tag == 1 {
         let mut position = 0usize;

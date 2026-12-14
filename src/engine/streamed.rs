@@ -448,7 +448,7 @@ impl Stage {
                     });
                 }
                 bytes.drain(..5);
-                let view = if crate::payload::inflate_into(&bytes, &mut inflated)? {
+                let view = if crate::payload::inflate_into(&bytes, None, &mut inflated)? {
                     crate::payload::checked(&inflated)?
                 } else {
                     crate::payload::checked(&bytes)?

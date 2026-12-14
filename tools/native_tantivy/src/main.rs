@@ -937,7 +937,6 @@ fn merge_all(path: &Path) -> Result<()> {
     Ok(())
 }
 
-
 /// Compression probe: each document's JSON payload compressed alone, or in
 /// blocks of 4, 16 and 64 KiB, with LZ4 (lz4_flex). Reports bytes, compress
 /// time, and the time to read one document and a 50-document page.
@@ -949,21 +948,30 @@ fn compress_probe() -> Result<()> {
     }
     let raw: usize = docs.iter().map(Vec::len).sum();
     // 50-document pages: ascending ids from a spread of starting points.
-    let pages: Vec<Vec<usize>> = (0..200).map(|p| (0..50).map(|i| (p * 241 + i * 7) % N).collect()).collect();
+    let pages: Vec<Vec<usize>> = (0..200)
+        .map(|p| (0..50).map(|i| (p * 241 + i * 7) % N).collect())
+        .collect();
     // Per document.
     let start = Instant::now();
-    let single: Vec<Vec<u8>> = docs.iter().map(|d| lz4_flex::block::compress_prepend_size(d)).collect();
+    let single: Vec<Vec<u8>> = docs
+        .iter()
+        .map(|d| lz4_flex::block::compress_prepend_size(d))
+        .collect();
     let compress_ms = ms(start);
     let packed: usize = single.iter().map(Vec::len).sum();
     let start = Instant::now();
     let mut check = 0usize;
     for page in &pages {
         for &id in page {
-            check += lz4_flex::block::decompress_size_prepended(&single[id]).unwrap().len();
+            check += lz4_flex::block::decompress_size_prepended(&single[id])
+                .unwrap()
+                .len();
         }
     }
     let page_ms = ms(start) / pages.len() as f64;
-    emit(json!({"mode":"compress","layout":"document","raw":raw,"packed":packed,"ratio":raw as f64/packed as f64,"compress_ms":compress_ms,"page50_ms":page_ms,"check":check}));
+    emit(
+        json!({"mode":"compress","layout":"document","raw":raw,"packed":packed,"ratio":raw as f64/packed as f64,"compress_ms":compress_ms,"page50_ms":page_ms,"check":check}),
+    );
     for block in [4 << 10, 16 << 10, 64 << 10] {
         // Documents fill a block until it reaches the size; a larger
         // document is a block of its own.
@@ -972,10 +980,17 @@ fn compress_probe() -> Result<()> {
         let mut current: Vec<u8> = Vec::new();
         let mut members: Vec<usize> = Vec::new();
         let start = Instant::now();
-        let flush = |current: &mut Vec<u8>, members: &mut Vec<usize>, blocks: &mut Vec<Vec<u8>>, place: &mut Vec<(usize, usize, usize)>| {
-            if current.is_empty() { return; }
+        let flush = |current: &mut Vec<u8>,
+                     members: &mut Vec<usize>,
+                     blocks: &mut Vec<Vec<u8>>,
+                     place: &mut Vec<(usize, usize, usize)>| {
+            if current.is_empty() {
+                return;
+            }
             let b = blocks.len();
-            for m in members.iter() { place[*m].0 = b; }
+            for m in members.iter() {
+                place[*m].0 = b;
+            }
             blocks.push(lz4_flex::block::compress_prepend_size(current));
             current.clear();
             members.clear();
@@ -1001,7 +1016,9 @@ fn compress_probe() -> Result<()> {
             }
         }
         let page_ms = ms(start) / pages.len() as f64;
-        emit(json!({"mode":"compress","layout":format!("block{}k", block >> 10),"raw":raw,"packed":packed,"ratio":raw as f64/packed as f64,"compress_ms":compress_ms,"page50_ms":page_ms,"blocks":blocks.len(),"check":check}));
+        emit(
+            json!({"mode":"compress","layout":format!("block{}k", block >> 10),"raw":raw,"packed":packed,"ratio":raw as f64/packed as f64,"compress_ms":compress_ms,"page50_ms":page_ms,"blocks":blocks.len(),"check":check}),
+        );
     }
     // Uncompressed: copying the same documents.
     let start = Instant::now();
@@ -1011,7 +1028,434 @@ fn compress_probe() -> Result<()> {
             check += docs[id].to_vec().len();
         }
     }
-    emit(json!({"mode":"compress","layout":"none","raw":raw,"packed":raw,"ratio":1.0,"compress_ms":0.0,"page50_ms":ms(start) / pages.len() as f64,"check":check}));
+    emit(
+        json!({"mode":"compress","layout":"none","raw":raw,"packed":raw,"ratio":1.0,"compress_ms":0.0,"page50_ms":ms(start) / pages.len() as f64,"check":check}),
+    );
+    Ok(())
+}
+
+/// Disk probe (13 Dec): stored fields per name, an OFF1-like body size, and
+/// per-document LZ4 with a shared dictionary (64 KiB window) against plain
+/// per-document LZ4. Reads the corpus only; writes nothing.
+fn disk_probe() -> Result<()> {
+    use std::collections::{BTreeMap, HashMap, HashSet};
+    let mut corpus = corpus()?;
+    let mut docs = Vec::with_capacity(N);
+    let mut fields: BTreeMap<String, (usize, HashSet<String>, usize)> = BTreeMap::new();
+    let (mut key_bytes, mut links, mut titles, mut texts, mut field_json) =
+        (0usize, 0usize, 0usize, 0usize, 0usize);
+    for id in 0..N {
+        let d = original(&mut corpus, id)?;
+        key_bytes += d.key.scope.len() + d.key.collection.len() + d.key.id.len();
+        links += d.links.len();
+        titles += d.title.len();
+        texts += d.text.len();
+        for (name, value) in &d.fields {
+            let v = value.to_string();
+            let e = fields.entry(name.clone()).or_default();
+            e.0 += 1;
+            e.2 += v.len();
+            e.1.insert(v);
+        }
+        let f = serde_json::to_vec(&d.fields)?;
+        field_json += f.len();
+        // OFF1-like: 44-byte head, key strings, title, text, fields.
+        let mut b = Vec::with_capacity(44 + d.title.len() + d.text.len() + f.len() + 40);
+        b.extend_from_slice(&(id as u64).to_le_bytes());
+        for len in [
+            d.key.scope.len(),
+            d.key.collection.len(),
+            d.key.id.len(),
+            d.title.len(),
+            d.text.len(),
+            f.len(),
+            d.links.len(),
+            0,
+            0,
+        ] {
+            b.extend_from_slice(&(len as u32).to_le_bytes());
+        }
+        b.extend_from_slice(d.key.scope.as_bytes());
+        b.extend_from_slice(d.key.collection.as_bytes());
+        b.extend_from_slice(d.key.id.as_bytes());
+        b.extend_from_slice(d.title.as_bytes());
+        b.extend_from_slice(d.text.as_bytes());
+        b.extend_from_slice(&f);
+        docs.push(b);
+    }
+    for (name, (docs_with, distinct, bytes)) in &fields {
+        emit(
+            json!({"mode":"disk-probe","part":"field","name":name,"documents":docs_with,"distinct":distinct.len(),"value_bytes":bytes}),
+        );
+    }
+    let raw: usize = docs.iter().map(Vec::len).sum();
+    emit(
+        json!({"mode":"disk-probe","part":"documents","documents":N,"raw":raw,"key_bytes":key_bytes,"title_bytes":titles,"text_bytes":texts,"field_json_bytes":field_json,"links":links}),
+    );
+    let pages: Vec<Vec<usize>> = (0..200)
+        .map(|p| (0..50).map(|i| (p * 241 + i * 7) % N).collect())
+        .collect();
+    // Frequent word-start shingles of `len` bytes from the sample, packed
+    // up to `size`; the most frequent last (nearest the document).
+    let shingles = |sample: &[usize], len: usize, size: usize| -> Vec<u8> {
+        let mut counts: HashMap<&[u8], u32> = HashMap::new();
+        for &id in sample {
+            let d = &docs[id][44..];
+            for at in 0..d.len().saturating_sub(len) {
+                if at == 0 || d[at - 1] == b' ' {
+                    *counts.entry(&d[at..at + len]).or_default() += 1;
+                }
+            }
+        }
+        let mut v: Vec<(&[u8], u32)> = counts.into_iter().filter(|e| e.1 > 1).collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        let mut picked = Vec::new();
+        let mut total = 0;
+        for (s, _) in v {
+            if total + s.len() > size {
+                break;
+            }
+            total += s.len();
+            picked.push(s);
+        }
+        picked.reverse();
+        picked.concat()
+    };
+    let spread: Vec<usize> = (0..2000).map(|i| i * (N / 2000)).collect();
+    let head: Vec<usize> = (0..2000).collect();
+    let mut variants: Vec<(String, Vec<u8>)> = vec![("none".into(), Vec::new())];
+    variants.push(("head-64k".into(), {
+        let mut d: Vec<u8> = docs
+            .iter()
+            .take(64)
+            .flat_map(|d| d[44..].iter().copied())
+            .collect();
+        d.truncate(64 << 10);
+        d
+    }));
+    variants.push((
+        "spread-64x1k".into(),
+        spread
+            .iter()
+            .step_by(2000 / 64)
+            .take(64)
+            .flat_map(|&i| docs[i][44..].iter().take(1024).copied())
+            .collect(),
+    ));
+    for (len, size) in [
+        (16, 64usize << 10),
+        (32, 64 << 10),
+        (32, 32 << 10),
+        (32, 16 << 10),
+        (64, 64 << 10),
+    ] {
+        variants.push((
+            format!("shingle{len}-{}k", size >> 10),
+            shingles(&spread, len, size),
+        ));
+    }
+    variants.push((
+        "shingle32-64k-first2000".into(),
+        shingles(&head, 32, 64 << 10),
+    ));
+    for (name, dict) in &variants {
+        let start = Instant::now();
+        let packed: Vec<Vec<u8>> = docs
+            .iter()
+            .map(|d| lz4_flex::block::compress_prepend_size_with_dict(d, dict))
+            .collect();
+        let compress_ms = ms(start);
+        let bytes: usize = packed.iter().map(Vec::len).sum();
+        for (d, p) in docs.iter().zip(&packed) {
+            assert_eq!(
+                &lz4_flex::block::decompress_size_prepended_with_dict(p, dict).unwrap(),
+                d
+            );
+        }
+        let mut best = f64::MAX;
+        for _ in 0..5 {
+            let start = Instant::now();
+            let mut check = 0usize;
+            for page in &pages {
+                for &id in page {
+                    check +=
+                        lz4_flex::block::decompress_size_prepended_with_dict(&packed[id], dict)
+                            .unwrap()
+                            .len();
+                }
+            }
+            assert!(check > 0);
+            best = best.min(ms(start) / pages.len() as f64);
+        }
+        // Holdout: the second half only (dictionaries built from the first
+        // 2000 documents never saw it).
+        let second: usize = packed[N / 2..].iter().map(Vec::len).sum();
+        emit(
+            json!({"mode":"disk-probe","part":"lz4","dict":name,"dict_bytes":dict.len(),"raw":raw,"packed":bytes,"second_half_packed":second,"ratio":raw as f64 / bytes as f64,"compress_ms":compress_ms,"page50_ms_best_of5":best}),
+        );
+    }
+    Ok(())
+}
+
+/// LZ4 block decode into `out[start..start + raw]`, where `out[..start]`
+/// is the dictionary: dictionary matches are ordinary back references.
+/// `out` must hold `start + raw + 32` bytes (wild copies stay inside).
+fn lz4_prefix_decode(input: &[u8], out: &mut [u8], start: usize, raw: usize) -> Option<usize> {
+    let end = start + raw;
+    let (mut i, mut o) = (0usize, start);
+    // Hot path bounds: 16 literal bytes and a 2-byte offset readable, and
+    // 16 + 18 bytes writable after `o` (`out` has 32 bytes of slack).
+    let safe_in = input.len().saturating_sub(18);
+    let safe_out = end.saturating_sub(2);
+    loop {
+        let token = *input.get(i)?;
+        i += 1;
+        let (lit, code) = ((token >> 4) as usize, (token & 15) as usize);
+        if lit < 15 && code < 15 && i <= safe_in && o + lit < safe_out {
+            let src: &[u8; 16] = input[i..i + 16].try_into().unwrap();
+            out[o..o + 16].copy_from_slice(src);
+            i += lit;
+            o += lit;
+            let off = u16::from_le_bytes([input[i], input[i + 1]]) as usize;
+            i += 2;
+            let ml = code + 4;
+            if off == 0 || off > o || o + ml > end {
+                return None;
+            }
+            let from = o - off;
+            if off >= 18 {
+                let (done, rest) = out.split_at_mut(o);
+                let src: &[u8; 18] = done[from..from + 18].try_into().unwrap();
+                rest[..18].copy_from_slice(src);
+            } else {
+                for k in 0..ml {
+                    out[o + k] = out[from + k];
+                }
+            }
+            o += ml;
+            continue;
+        }
+        let mut lit = lit;
+        if lit == 15 {
+            loop {
+                let b = *input.get(i)?;
+                i += 1;
+                lit += b as usize;
+                if b != 255 {
+                    break;
+                }
+            }
+        }
+        if o + lit > end {
+            return None;
+        }
+        out[o..o + lit].copy_from_slice(input.get(i..i + lit)?);
+        i += lit;
+        o += lit;
+        if i == input.len() {
+            break;
+        }
+        let off = u16::from_le_bytes([*input.get(i)?, *input.get(i + 1)?]) as usize;
+        i += 2;
+        let mut ml = code + 4;
+        if code == 15 {
+            loop {
+                let b = *input.get(i)?;
+                i += 1;
+                ml += b as usize;
+                if b != 255 {
+                    break;
+                }
+            }
+        }
+        if off == 0 || off > o || o + ml > end {
+            return None;
+        }
+        let from = o - off;
+        if off >= ml {
+            let (done, rest) = out.split_at_mut(o);
+            rest[..ml].copy_from_slice(&done[from..from + ml]);
+        } else {
+            for k in 0..ml {
+                out[o + k] = out[from + k];
+            }
+        }
+        o += ml;
+    }
+    (o == end).then_some(raw)
+}
+
+/// Decode cost (13 Dec): plain per-document LZ4, `lz4_flex` with a
+/// dictionary, and the same dictionary bytes decoded with the dictionary
+/// placed before the output (`lz4_prefix_decode`).
+fn decode_probe() -> Result<()> {
+    let mut corpus = corpus()?;
+    let mut docs = Vec::with_capacity(N);
+    for id in 0..N {
+        let d = original(&mut corpus, id)?;
+        let mut b = serde_json::to_vec(&d.fields)?;
+        b.extend_from_slice(d.title.as_bytes());
+        b.extend_from_slice(d.text.as_bytes());
+        docs.push(b);
+    }
+    let dict: Vec<u8> = (0..64)
+        .map(|i| i * (N / 64))
+        .flat_map(|i| docs[i].iter().take(1024).copied())
+        .collect();
+    let plain: Vec<Vec<u8>> = docs.iter().map(|d| lz4_flex::block::compress(d)).collect();
+    let packed: Vec<Vec<u8>> = docs
+        .iter()
+        .map(|d| lz4_flex::block::compress_with_dict(d, &dict))
+        .collect();
+    let pages: Vec<Vec<usize>> = (0..200).map(|p| (0..50).map(|i| (p * 241 + i * 7) % N).collect()).collect();
+    let all: Vec<usize> = (0..N).collect();
+    let mut buffer = dict.clone();
+    let mut out = Vec::new();
+    // Every document decodes equal in all three ways.
+    for id in 0..N {
+        out.clear();
+        out.resize(docs[id].len(), 0);
+        lz4_flex::block::decompress_into_with_dict(&packed[id], &mut out, &dict).unwrap();
+        assert_eq!(out, docs[id]);
+        buffer.resize(dict.len() + docs[id].len() + 32, 0);
+        lz4_prefix_decode(&packed[id], &mut buffer, dict.len(), docs[id].len()).unwrap();
+        assert_eq!(&buffer[dict.len()..dict.len() + docs[id].len()], &docs[id][..]);
+    }
+    for (set, ids) in [("pages", pages.concat()), ("all", all)] {
+        for way in ["plain", "lz4_flex-dict", "prefix-own", "plain-own"] {
+            let mut best = f64::MAX;
+            for _ in 0..5 {
+                let start = Instant::now();
+                let mut check = 0usize;
+                for &id in &ids {
+                    let raw = docs[id].len();
+                    match way {
+                        "plain" => {
+                            out.clear();
+                            out.resize(raw, 0);
+                            check += lz4_flex::block::decompress_into(&plain[id], &mut out).unwrap();
+                        }
+                        "lz4_flex-dict" => {
+                            out.clear();
+                            out.resize(raw, 0);
+                            check += lz4_flex::block::decompress_into_with_dict(&packed[id], &mut out, &dict).unwrap();
+                        }
+                        "prefix-own" => {
+                            buffer.resize(dict.len() + raw + 32, 0);
+                            check += lz4_prefix_decode(&packed[id], &mut buffer, dict.len(), raw).unwrap();
+                        }
+                        _ => {
+                            out.clear();
+                            out.resize(raw + 32, 0);
+                            check += lz4_prefix_decode(&plain[id], &mut out, 0, raw).unwrap();
+                        }
+                    }
+                }
+                assert!(check > 0);
+                best = best.min(ms(start));
+            }
+            emit(json!({"mode":"decode-probe","set":set,"way":way,"documents":ids.len(),"best_of5_ms":best,"us_per_document":best * 1000.0 / ids.len() as f64}));
+        }
+    }
+    Ok(())
+}
+
+#[path = "../../../src/payload/dict_lz4.rs"]
+#[allow(dead_code)]
+mod dict_lz4;
+
+/// Dictionary compression cost (14 Dec): `lz4_flex::compress_with_dict`
+/// (rebuilds its table from the dictionary per document) against the
+/// engine's prepared-table encoder, same 50k documents and dictionary.
+fn encode_probe() -> Result<()> {
+    let mut corpus = corpus()?;
+    let mut docs = Vec::with_capacity(N);
+    for id in 0..N {
+        let d = original(&mut corpus, id)?;
+        let mut b = serde_json::to_vec(&d.fields)?;
+        b.extend_from_slice(d.title.as_bytes());
+        b.extend_from_slice(d.text.as_bytes());
+        docs.push(b);
+    }
+    // Same range the engine compresses (128 B .. 256 KiB).
+    let docs: Vec<Vec<u8>> = docs.into_iter().filter(|d| (128..256 * 1024).contains(&d.len())).collect();
+    let dict: Vec<u8> = (0..64)
+        .map(|i| i * (docs.len() / 64))
+        .flat_map(|i| docs[i].iter().take(1024).copied())
+        .collect();
+    let raw: usize = docs.iter().map(Vec::len).sum();
+    // Every prepared-encoder block decodes back (checked outside the timing).
+    {
+        let mut encoder = dict_lz4::DictEncoder::new(&dict);
+        let (mut out, mut back) = (Vec::new(), Vec::new());
+        for d in &docs {
+            out.clear();
+            if encoder.compress(d, d.len(), &mut out) {
+                back.clear();
+                back.resize(d.len(), 0);
+                lz4_flex::block::decompress_into_with_dict(&out, &mut back, &dict).unwrap();
+                assert_eq!(&back, d);
+            }
+        }
+    }
+    // Size, encode and decode cost (prefix decoder) per configuration.
+    let mut configs: Vec<(String, Option<(u32, usize)>)> = vec![("lz4_flex-dict".into(), None)];
+    for bits in [13u32, 14, 15] {
+        for min in [4usize, 5, 6, 7] {
+            configs.push((format!("prepared-b{bits}-m{min}"), Some((bits, min))));
+        }
+    }
+    let mut buffer = dict.clone();
+    for (name, config) in configs {
+        let mut blocks: Vec<Option<Vec<u8>>> = Vec::with_capacity(docs.len());
+        let mut encode_best = f64::MAX;
+        for _ in 0..3 {
+            blocks.clear();
+            let start = Instant::now();
+            match config {
+                None => {
+                    for d in &docs {
+                        let b = lz4_flex::block::compress_with_dict(d, &dict);
+                        blocks.push((b.len() + 12 < d.len()).then_some(b));
+                    }
+                }
+                Some((bits, min)) => {
+                    let mut encoder = dict_lz4::DictEncoder::with(&dict, bits, min);
+                    for d in &docs {
+                        let mut out = Vec::new();
+                        let ok = encoder.compress(d, d.len() - 13, &mut out);
+                        blocks.push(ok.then_some(out));
+                    }
+                }
+            }
+            encode_best = encode_best.min(ms(start));
+        }
+        let bytes: usize = blocks.iter().zip(&docs).map(|(b, d)| b.as_ref().map_or(d.len(), |b| b.len() + 12)).sum();
+        let mut decode_best = f64::MAX;
+        for _ in 0..5 {
+            let start = Instant::now();
+            for (b, d) in blocks.iter().zip(&docs) {
+                if let Some(b) = b {
+                    buffer.truncate(dict.len());
+                    buffer.resize(dict.len() + d.len() + 32, 0);
+                    lz4_prefix_decode(b, &mut buffer, dict.len(), d.len()).unwrap();
+                }
+            }
+            decode_best = decode_best.min(ms(start));
+        }
+        // Correctness outside the timing.
+        for (b, d) in blocks.iter().zip(&docs) {
+            if let Some(b) = b {
+                buffer.truncate(dict.len());
+                buffer.resize(dict.len() + d.len() + 32, 0);
+                lz4_prefix_decode(b, &mut buffer, dict.len(), d.len()).unwrap();
+                assert_eq!(&buffer[dict.len()..dict.len() + d.len()], &d[..]);
+            }
+        }
+        emit(json!({"mode":"encode-probe","way":name,"documents":docs.len(),"raw_bytes":raw,"stored_bytes":bytes,
+            "encode_us_per_document":encode_best * 1000.0 / docs.len() as f64,
+            "decode_us_per_document":decode_best * 1000.0 / docs.len() as f64}));
+    }
     Ok(())
 }
 
@@ -1041,6 +1485,9 @@ fn main() -> Result<()> {
         "probe" => probe(arm, path, args[3].parse()?),
         "merge-all" => merge_all(path),
         "compress-probe" => compress_probe(),
+        "disk-probe" => disk_probe(),
+        "decode-probe" => decode_probe(),
+        "encode-probe" => encode_probe(),
         _ => Err("unknown mode".into()),
     }
 }

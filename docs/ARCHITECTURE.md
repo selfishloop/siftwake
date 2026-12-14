@@ -987,6 +987,38 @@ düzeni bu ölçümde de değişmedi.
 Aşağıdaki JSON/SEG03 ve deneysel performans bölümleri önceki sürümleri ve
 ölçüm geçmişini açıklar. Kalıcı payload/codec için bu bölüm güncel sözleşmedir.
 
+### Run sözlüğü: FDBLOG05 / OFZ2 (13 Aralık)
+
+Bakımın yazdığı run'lar (merge ve revizyon yeniden yazımı) bir payload
+sözlüğü taşıyabilir. Sözlük kaynak veridir, `.fdb`'nin başındadır:
+
+- `FDBLOG05`, u32 uzunluk, sözlük (en çok 64 KiB, LZ4 penceresi), u32 CRC
+  (uzunluk + sözlük); ardından FDBLOG04 ile aynı TXN2 frame'leri. Kaynak
+  CRC'si sözlüğü de kapsar.
+- `OFZ2` payload: `OFZ2`, u32 OFF1 uzunluğu, u32 sözlük CRC'si, sözlükle
+  sıkıştırılmış LZ4 bloğu. Her payload yine tek başına açılır; yalnız run'ın
+  sözlüğü gerekir. Açarken sözlük CRC'si payload'dakiyle karşılaştırılır:
+  başka bir sözlükle (bozuk ya da değiştirilmiş) açılmaz, `Corrupt` olur.
+- Seçim: çıktı, sözlüğü olan en büyük girdinin sözlüğünü korur; o sözlükle
+  sıkıştırılmış payload'lar bayt bayt kopyalanır. Sözlüğü olan girdi yoksa
+  bütün girdilerin canlı slotlarına yayılmış 64 belgenin OFF1 başlığından
+  sonraki ilk 1 KiB'ı alınır. Girdiler 4 MiB kaynaktan küçükse sözlük yok
+  (FDBLOG04).
+- Kopyalama: OFZ1, OFF1 ya da başka sözlüğün OFZ2'si yeni sözlükle yeniden
+  kodlanır (daha küçükse; başka sözlüğün OFZ2'si her zaman). Yeni run'ın
+  kayıt uzunluğu ve CRC'si yazılan baytlardan alınır.
+- Commit'ler ve WAL değişmedi: OFZ1/FDBLOG04. 256 KiB üstü payload'lar her
+  zaman OFF1 (parça parça okunur).
+- Kodlayıcılar kendimizin (standart LZ4 blok biçimi, `lz4_flex` de açar):
+  `payload/dict_lz4.rs` sözlüğün hash tablosunu (2^15 giriş, 6 baytlık
+  anahtar) run başına bir kez kurar ve her belgede kopyalar;
+  `payload/prefix_lz4.rs` sözlüğü tamponun önünde tutarak açar ve sıcak
+  okuma yollarına belgeyi kopyasız ödünç verir (`payload::Inflater`).
+  OFZ1 ikisinde de `lz4_flex`.
+- `DiskIndex` sözlüğü run kaynağına bağlanırken okur ve CRC'sini denetler;
+  native denetim, indeks yeniden kurulumu ve sayfalı okuma aynı sözlüğü
+  kullanır.
+
 ## Deneysel commit sync kontrolü
 
 `experimental-wal-sync-control` altında `Database::set_wal_sync(false)` yalnız

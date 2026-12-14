@@ -12,6 +12,7 @@ mod content_support;
 mod derived;
 pub(crate) mod maintenance;
 mod open_masks;
+mod payload_dict;
 mod revisions;
 pub use content_support::{ContentStats, MaintenanceStep};
 mod snapshot;
@@ -419,7 +420,7 @@ fn sealed_run(dir: &Path, source: &Source, seal_path: &Path) -> Result<Option<Ru
     }
     let mut magic = [0; 8];
     crate::segment::read_at(&file, 0, &mut magic)?;
-    if &magic != format::MAGIC_V4 {
+    if !format::is_native(&magic) {
         return Ok(None);
     }
     let mut index = DiskIndex::open_sealed(
@@ -463,7 +464,7 @@ fn open_source_with(
     } else if source.kind == Kind::Run && !legacy_unknown {
         let mut magic = [0; 8];
         crate::segment::read_at(&file, 0, &mut magic)?;
-        if &magic == format::MAGIC_V4 {
+        if format::is_native(&magic) {
             let (sequence, count) =
                 format::check_native_prefix(&mut file, source.end, source.checksum)?;
             if sequence != source.sequence || count != source.keys {
@@ -512,7 +513,7 @@ fn open_source_with(
     let rebuilt_sequence = if index.is_none() && source.kind == Kind::Run {
         let mut magic = [0; 8];
         crate::segment::read_at(&file, 0, &mut magic)?;
-        if &magic == format::MAGIC_V4 {
+        if format::is_native(&magic) {
             let (built, sequence) =
                 Builder::from_native(&target, &mut file, source.end, checksum, true)?;
             builder = Some(built);
@@ -803,10 +804,11 @@ fn write_run_built<E: format::SourceEntry>(
     dir: &Path,
     id: u64,
     sequence: u64,
+    dict: Option<&crate::payload::Dict>,
     changes: impl Iterator<Item = Result<E>>,
     prepare: impl FnOnce(&Source) -> Result<DiskIndex>,
 ) -> Result<Run> {
-    write_run_ready(dir, id, sequence, changes, |source| {
+    write_run_ready(dir, id, sequence, dict, changes, |source| {
         let index = prepare(source)?;
         open_source_built(dir, source.clone(), index).map(Some)
     })
@@ -819,7 +821,7 @@ fn write_run_prepared(
     changes: impl Iterator<Item = Result<Change>>,
     prepare: impl FnOnce(&Source) -> Result<()>,
 ) -> Result<Run> {
-    write_run_ready(dir, id, sequence, changes, |source| {
+    write_run_ready(dir, id, sequence, None, changes, |source| {
         prepare(source)?;
         Ok(None)
     })
@@ -952,10 +954,17 @@ fn write_run_recorded<E: Recorded>(
     prepare: impl FnOnce(&Source, Builder) -> Result<DiskIndex>,
 ) -> Result<Run> {
     let mut entries = Vec::new();
-    let source = write_source(dir, id, sequence, changes, |offset, entry, payload| {
-        entries.push(entry.written(offset, payload)?);
-        Ok(())
-    })?;
+    let source = write_source(
+        dir,
+        id,
+        sequence,
+        None,
+        changes,
+        |offset, entry, payload| {
+            entries.push(entry.written(offset, payload)?);
+            Ok(())
+        },
+    )?;
     let _builder_working = crate::write_budget::WorkingScope::builder()?;
     let _builder_workspace = builder_workspace()?;
     let builder = Builder::from_written(
@@ -973,10 +982,11 @@ fn write_run_ready<E: format::SourceEntry>(
     dir: &Path,
     id: u64,
     sequence: u64,
+    dict: Option<&crate::payload::Dict>,
     changes: impl Iterator<Item = Result<E>>,
     prepare: impl FnOnce(&Source) -> Result<Option<Run>>,
 ) -> Result<Run> {
-    let source = write_source(dir, id, sequence, changes, |_, _, _| Ok(()))?;
+    let source = write_source(dir, id, sequence, dict, changes, |_, _, _| Ok(()))?;
     // The large source Batch/encode buffers have been dropped before waiting.
     // Per lane, one source writer and one builder may overlap, never two of either.
     let _builder_working = crate::write_budget::WorkingScope::builder()?;
@@ -989,10 +999,12 @@ fn write_run_ready<E: format::SourceEntry>(
 }
 
 /// Writes and syncs one unpublished run source; its CRC is read from the file.
+/// With `dict` it is FDBLOG05: the entries must be encoded for it.
 fn write_source<E: format::SourceEntry>(
     dir: &Path,
     id: u64,
     sequence: u64,
+    dict: Option<&crate::payload::Dict>,
     changes: impl Iterator<Item = Result<E>>,
     written: impl FnMut(u64, &E, &[u8]) -> Result<()>,
 ) -> Result<Source> {
@@ -1010,7 +1022,18 @@ fn write_source<E: format::SourceEntry>(
         .write(true)
         .create_new(true)
         .open(source.path(dir, "fdb"))?;
-    file.write_all(format::MAGIC_V4)?;
+    file.write_all(&format::source_head(dict))?;
+    #[cfg(test)]
+    if dict.is_some()
+        && let Some(marker) = std::env::var_os("FDB_TEST_DICTIONARY_MARKER")
+    {
+        // Parks a merge after its FDBLOG05 head until the test kills it.
+        file.sync_all()?;
+        std::fs::write(marker, b"")?;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    }
     format::append_checkpoint_changes_with(&mut file, sequence, changes, written)?;
     source.end = file.metadata()?.len();
     source.checksum = format::prefix_crc(&mut file, source.end)?;
@@ -2128,19 +2151,31 @@ impl Database {
                 maps
             };
             // Live payloads are copied as stored (CRC-checked against their
-            // records): no decoding, no recompression. The new run's records
-            // come from the copies, so its source is not read back.
+            // records), recoded only for the new run's dictionary. The new
+            // run's records come from the copies, so its source is not read
+            // back: offset, and length and CRC of the bytes written (a large
+            // payload copied in pieces keeps its record's).
+            let dict = payload_dict::for_output(&inputs)?;
             let mut offsets = Vec::new();
             let changes = MergeKeys::new(&inputs)?.map(|item| {
                 let (n, slot) = item?;
-                format::Copied::of(&inputs[n].index, slot)
+                format::Copied::of(&inputs[n].index, slot, dict.as_deref())
             });
-            let source = write_source(&dir, id, sequence, changes, |offset, entry, _| {
-                if entry.is_put() {
-                    offsets.push(offset);
-                }
-                Ok(())
-            })?;
+            let source = write_source(
+                &dir,
+                id,
+                sequence,
+                dict.as_deref(),
+                changes,
+                |offset, entry, payload| {
+                    if entry.is_put() {
+                        let written = (!payload.is_empty())
+                            .then(|| (payload.len() as u32, format::crc(payload)));
+                        offsets.push((offset, written));
+                    }
+                    Ok(())
+                },
+            )?;
             let _builder_working = crate::write_budget::WorkingScope::builder()?;
             let _builder_workspace = builder_workspace()?;
             let mut offsets = offsets.into_iter();
@@ -2152,9 +2187,10 @@ impl Database {
                     crate::segment::Written::Delete { key }
                 } else {
                     let (len, checksum, version) = index.stored_record(slot)?;
-                    let offset = offsets
+                    let (offset, written) = offsets
                         .next()
                         .ok_or_else(|| Error::Corrupt("merge copy offsets".into()))?;
+                    let (len, checksum) = written.unwrap_or((len, checksum));
                     crate::segment::Written::Put {
                         key,
                         offset,
@@ -2412,6 +2448,8 @@ impl Drop for Database {
     }
 }
 
+#[cfg(test)]
+mod dictionary_tests;
 #[cfg(test)]
 mod options_tests;
 #[cfg(test)]

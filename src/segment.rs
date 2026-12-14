@@ -263,8 +263,8 @@ struct QueryTextScratch {
     matching: Option<crate::Match>,
     reuse_crc: bool,
     payload: Vec<u8>,
-    /// OFF1 form of a compressed payload (reused).
-    inflated: Vec<u8>,
+    /// Decodes compressed payloads and lends their OFF1 form (reused).
+    inflated: crate::payload::Inflater,
     record_cursor: paged::TextCursor,
     read_window_enabled: bool,
     read_base: u64,
@@ -1275,6 +1275,8 @@ pub(crate) struct DiskIndex {
     packed: bool,
     source_references: bool,
     payload_source: Option<File>,
+    /// The payload dictionary of the bound run source (FDBLOG05).
+    dictionary: Option<std::sync::Arc<crate::payload::Dict>>,
     /// View of the payload source, only while its lease denies writers.
     payload_view: Option<mapped::LazyView>,
     covering: covering::Covering,
@@ -1483,6 +1485,7 @@ impl DiskIndex {
             packed,
             source_references: true,
             payload_source: None,
+            dictionary: None,
             payload_view: None,
             covering: covering::Covering::new(&metadata),
             file,
@@ -1587,6 +1590,7 @@ impl DiskIndex {
                 packed,
                 source_references,
                 payload_source: None,
+                dictionary: None,
                 payload_view: None,
                 covering,
                 file,
@@ -1621,6 +1625,7 @@ impl DiskIndex {
                 packed,
                 source_references,
                 payload_source: None,
+                dictionary: None,
                 payload_view: None,
                 covering,
                 file,
@@ -1929,7 +1934,7 @@ impl DiskIndex {
         cursor: &mut paged::TextCursor,
     ) -> Result<StoredDocument> {
         if let Some(paged) = &self.paged {
-            paged.text_document(id, cursor, self.payload_file()?)
+            paged.text_document(id, cursor, self.payload_file()?, self.dict())
         } else {
             self.read_document(id)
         }
@@ -1983,7 +1988,7 @@ impl DiskIndex {
             }
             bytes
         };
-        let inflated = crate::payload::inflated(&bytes)?;
+        let inflated = crate::payload::inflated_with(&bytes, self.dict())?;
         let view = crate::payload::checked(&inflated)?;
         let identity = if let Some(paged) = &self.paged {
             let key = paged.record(id)?.key;
@@ -1999,10 +2004,14 @@ impl DiskIndex {
 
     fn decode_payload(&self, bytes: &[u8]) -> Result<StoredDocument> {
         if self.binary_payload {
-            crate::payload::checked(&crate::payload::inflated(bytes)?)?.to_document()
+            crate::payload::checked(&crate::payload::inflated_with(bytes, self.dict())?)?
+                .to_document()
         } else {
-            crate::payload::decode(bytes)
+            crate::payload::decode_with(bytes, self.dict())
         }
+    }
+    fn dict(&self) -> Option<&crate::payload::Dict> {
+        self.dictionary.as_deref()
     }
 
     fn binary_matches(
@@ -2074,11 +2083,7 @@ impl DiskIndex {
         let bytes = std::mem::take(&mut scratch.payload);
         let mut raw = std::mem::take(&mut scratch.inflated);
         let result = (|| {
-            let body: &[u8] = if crate::payload::inflate_into(&bytes, &mut raw)? {
-                &raw
-            } else {
-                &bytes
-            };
+            let body = raw.body(&bytes, self.dict())?;
             let view = { crate::payload::checked(body)? };
             if !self.query_identity(id, scratch, view.key_parts())? || view.version() != r.version {
                 return Err(Error::Corrupt("segment document identity mismatch".into()));
@@ -2195,12 +2200,7 @@ impl DiskIndex {
         let bytes = std::mem::take(&mut scratch.payload);
         let mut raw = std::mem::take(&mut scratch.inflated);
         let result = (|| {
-            let stored = &bytes[payload_range];
-            let body: &[u8] = if crate::payload::inflate_into(stored, &mut raw)? {
-                &raw
-            } else {
-                stored
-            };
+            let body = raw.body(&bytes[payload_range], self.dict())?;
             let view = { crate::payload::checked(body)? };
             if !self.query_identity(id, scratch, view.key_parts())? || view.version() != r.version {
                 return Err(Error::Corrupt("segment document identity mismatch".into()));
@@ -2491,10 +2491,15 @@ impl DiskIndex {
     }
     pub(crate) fn bind_text_source(&mut self, path: PathBuf, lease: SourceLease) -> Result<()> {
         if self.source_references {
+            self.dictionary = crate::format::source_dictionary(&lease)?.map(std::sync::Arc::new);
             self.payload_source = Some(lease.try_clone()?);
             self.payload_view = lease.pinned().then(mapped::LazyView::default);
         }
         self.covering.bind_source(path, lease)
+    }
+    /// The bound run source's payload dictionary.
+    pub(crate) fn dictionary(&self) -> Option<&std::sync::Arc<crate::payload::Dict>> {
+        self.dictionary.as_ref()
     }
     /// Every text term is checked against the document unless the word
     /// dictionary answers it.

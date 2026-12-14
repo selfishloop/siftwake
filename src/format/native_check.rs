@@ -27,13 +27,15 @@ pub(crate) fn visit_native_prefix(
     file: &mut File,
     end: u64,
     expected: u32,
-    mut accept: impl FnMut(u64, u64, u8, &[u8]) -> Result<()>,
+    mut accept: impl FnMut(u64, u64, u8, &[u8], Option<&crate::payload::Dict>) -> Result<()>,
 ) -> Result<(u64, usize)> {
     visit(file, end, expected, Some(&mut accept))
 }
 
-/// A visitor of checked entries: payload offset, sequence, tag and bytes.
-type Accept<'a> = &'a mut dyn FnMut(u64, u64, u8, &[u8]) -> Result<()>;
+/// A visitor of checked entries: payload offset, sequence, tag, bytes, and
+/// the source's dictionary.
+type Accept<'a> =
+    &'a mut dyn FnMut(u64, u64, u8, &[u8], Option<&crate::payload::Dict>) -> Result<()>;
 
 /// Without a visitor, documents larger than `payload::COMPRESS_MAX` (always
 /// OFF1) are read in pieces: the same checks without holding the document.
@@ -52,11 +54,19 @@ fn visit(
     let mut reader = BufReader::with_capacity(64 * 1024, file.take(end));
     let mut magic = [0; 8];
     reader.read_exact(&mut magic)?;
-    if &magic != MAGIC_V4 {
+    if !is_native(&magic) {
         return Err(Error::Corrupt("native validation requires FDBLOG04".into()));
     }
     let mut source_crc = crc(&magic);
     let mut cursor = 8u64;
+    let dict = if &magic == MAGIC_V5 {
+        let (block, dict) = read_dictionary(&mut reader, end - 8)?;
+        source_crc = !crc_extend(!source_crc, &block);
+        cursor += block.len() as u64;
+        Some(dict)
+    } else {
+        None
+    };
     let mut sequence = None;
     let mut records = 0usize;
     let mut scratch = Vec::new();
@@ -132,7 +142,7 @@ fn visit(
             state = crc_extend(state, &entry);
             state = crc_extend(state, &scratch);
             if entry[0] == 0 {
-                let raw = crate::payload::inflated(&scratch)?;
+                let raw = crate::payload::inflated_with(&scratch, dict.as_ref())?;
                 let view = crate::payload::checked(&raw)?;
                 view.validate_document(raw.len())
                     .map_err(|e| Error::Corrupt(e.to_string()))?;
@@ -148,6 +158,7 @@ fn visit(
                     seq,
                     entry[0],
                     &scratch,
+                    dict.as_ref(),
                 )?;
             }
             records = records

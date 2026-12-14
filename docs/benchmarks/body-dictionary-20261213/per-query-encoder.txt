@@ -1,0 +1,4 @@
+engine nocopy page med 1.044 max 1.190 | count med 1.035 max 1.176
+engine encb page med 1.005 max 1.133 | count med 1.009 max 1.218
+capi nocopy substring/id med 0.924 max 0.999 | substring/mtime_desc med 0.896 max 0.998 | prefix/id med 0.790 max 0.940 | prefix/mtime_desc med 0.845 max 0.980 | word/mtime_desc med 0.869 max 0.971
+capi encb substring/id med 0.998 max 1.037 | substring/mtime_desc med 0.992 max 1.080 | prefix/id med 0.862 max 1.001 | prefix/mtime_desc med 0.953 max 1.037 | word/mtime_desc med 0.990 max 1.039

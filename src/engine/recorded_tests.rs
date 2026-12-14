@@ -93,7 +93,7 @@ fn recorded_run_is_byte_identical_to_a_run_built_from_its_read_back_source() {
     })
     .unwrap();
     let read_back = Temp::new();
-    let reference = write_run_built(&read_back.0, 3, sequence, copy(&changes), |source| {
+    let reference = write_run_built(&read_back.0, 3, sequence, None, copy(&changes), |source| {
         reused_builder(&read_back.0, source)?.finish_delta(&index, &records)
     })
     .unwrap();

@@ -1,0 +1,3 @@
+{"best_of3_ms":1453.6362000000001,"bits":12,"compressed_bytes":92224501,"documents":50000,"mode":"encode-probe","raw_bytes":164551003,"us_per_document":29.072724000000004,"way":"lz4_flex-dict"}
+{"best_of3_ms":694.5833,"bits":12,"compressed_bytes":93293635,"documents":50000,"mode":"encode-probe","raw_bytes":164551003,"us_per_document":13.891666,"way":"prepared"}
+{"best_of3_ms":510.2372,"bits":12,"compressed_bytes":110085567,"documents":50000,"mode":"encode-probe","raw_bytes":164551003,"us_per_document":10.204744,"way":"lz4_flex-plain"}

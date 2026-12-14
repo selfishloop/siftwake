@@ -43,7 +43,7 @@ fn noise(n: usize, chars: usize) -> String {
         .collect()
 }
 
-fn document(n: usize) -> crate::Document {
+pub(super) fn document(n: usize) -> crate::Document {
     let text = match n % 5 {
         0 => format!("kısa {n}"),                           // under 128 bytes: raw
         1 => prose(n, 300),                                 // compressed
@@ -67,7 +67,7 @@ fn document(n: usize) -> crate::Document {
     }
 }
 
-fn put(n: usize) -> Mutation {
+pub(super) fn put(n: usize) -> Mutation {
     Mutation::Put {
         document: document(n),
         guard: Guard::Any,
@@ -82,14 +82,17 @@ fn source_bytes(dir: &Path) -> (u64, usize) {
         if path.extension().is_some_and(|e| e == "fdb") {
             let bytes = std::fs::read(&path).unwrap();
             total += bytes.len() as u64;
-            compressed += bytes.windows(4).filter(|w| w == b"OFZ1").count();
+            compressed += bytes
+                .windows(4)
+                .filter(|w| w == b"OFZ1" || w == b"OFZ2")
+                .count();
         }
     }
     (total, compressed)
 }
 
 /// Every document reads back equal, and word and prefix pages find each one.
-fn check(db: &mut Database, count: usize) {
+pub(super) fn check(db: &mut Database, count: usize) {
     for n in 0..count {
         let key = Key::new("shared", "texts", &format!("{n:03}"));
         let stored = db.get(&key).unwrap().unwrap();
@@ -513,6 +516,13 @@ fn a_written_index_matches_the_one_parsed_from_its_files() {
 
 #[test]
 fn merge_copies_stored_payloads_byte_for_byte() {
+    // The OFF1 form of each stored payload read from `index`.
+    fn raw(index: &crate::segment::DiskIndex, slot: u32) -> Vec<u8> {
+        let stored = index.read_stored_payload(slot).unwrap();
+        crate::payload::inflated_with(&stored, index.dictionary().map(|d| &**d))
+            .unwrap()
+            .into_owned()
+    }
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
     db.commit((0..10).map(put).collect::<Vec<_>>()).unwrap();
@@ -520,17 +530,23 @@ fn merge_copies_stored_payloads_byte_for_byte() {
     db.wait_for_compaction().unwrap();
     assert!(db.runs.len() >= 2, "{} runs", db.runs.len());
     // The stored bytes of every input payload, before the merge.
-    let stored: std::collections::BTreeSet<Vec<u8>> = db
+    let stored: std::collections::BTreeSet<(Vec<u8>, Vec<u8>)> = db
         .runs
         .iter()
         .flat_map(|run| {
             (0..run.index.len() as u32)
                 .filter(|&slot| !run.index.deleted(slot))
-                .map(|slot| run.index.read_stored_payload(slot).unwrap())
+                .map(|slot| {
+                    (
+                        run.index.read_stored_payload(slot).unwrap(),
+                        raw(&run.index, slot),
+                    )
+                })
                 .collect::<Vec<_>>()
         })
         .collect();
-    // A merge of undamaged inputs copies them byte for byte.
+    // A merge of undamaged inputs copies them byte for byte, or, for a new
+    // payload dictionary, recodes them to the same OFF1 bytes.
     let copy = Temp::new();
     for entry in std::fs::read_dir(&temp.0).unwrap() {
         let path = entry.unwrap().path();
@@ -555,10 +571,16 @@ fn merge_copies_stored_payloads_byte_for_byte() {
         merged.wait_for_compaction().unwrap();
         assert_eq!(merged.runs.len(), 1);
         let output = &merged.runs[0].index;
+        if output.dictionary().is_none() {
+            let copied: std::collections::BTreeSet<Vec<u8>> = (0..output.len() as u32)
+                .map(|slot| output.read_stored_payload(slot).unwrap())
+                .collect();
+            assert_eq!(copied, stored.iter().map(|(s, _)| s.clone()).collect());
+        }
         let copied: std::collections::BTreeSet<Vec<u8>> = (0..output.len() as u32)
-            .map(|slot| output.read_stored_payload(slot).unwrap())
+            .map(|slot| raw(output, slot))
             .collect();
-        assert_eq!(copied, stored);
+        assert_eq!(copied, stored.iter().map(|(_, r)| r.clone()).collect());
         check(&mut merged, 20);
     }
     // A damaged input payload never reaches the copy: an unsealed run does

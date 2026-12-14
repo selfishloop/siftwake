@@ -1,0 +1,6 @@
+{"best_of3_ms":1448.8791999999999,"bits":13,"compressed_bytes":92224501,"documents":50000,"mode":"encode-probe","raw_bytes":164551003,"us_per_document":28.977584,"way":"lz4_flex-dict"}
+{"best_of3_ms":758.5260000000001,"bits":13,"compressed_bytes":90145987,"documents":50000,"mode":"encode-probe","raw_bytes":164551003,"us_per_document":15.170520000000002,"way":"prepared"}
+{"best_of3_ms":510.26859999999994,"bits":13,"compressed_bytes":110085567,"documents":50000,"mode":"encode-probe","raw_bytes":164551003,"us_per_document":10.205371999999999,"way":"lz4_flex-plain"}
+{"best_of3_ms":1487.4837,"bits":13,"compressed_bytes":92224501,"documents":50000,"mode":"encode-probe","raw_bytes":164551003,"us_per_document":29.749674,"way":"lz4_flex-dict"}
+{"best_of3_ms":755.8003,"bits":13,"compressed_bytes":90145987,"documents":50000,"mode":"encode-probe","raw_bytes":164551003,"us_per_document":15.116006,"way":"prepared"}
+{"best_of3_ms":505.12579999999997,"bits":13,"compressed_bytes":110085567,"documents":50000,"mode":"encode-probe","raw_bytes":164551003,"us_per_document":10.102516,"way":"lz4_flex-plain"}

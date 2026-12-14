@@ -1,0 +1,13 @@
+{"decode_us_per_document":1.431132,"documents":50000,"encode_us_per_document":22.805686,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":92824501,"way":"lz4_flex-dict"}
+{"decode_us_per_document":1.662646,"documents":50000,"encode_us_per_document":13.104769999999998,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":90487864,"way":"prepared-b13-m4"}
+{"decode_us_per_document":1.4237060000000004,"documents":50000,"encode_us_per_document":11.748958,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":89024743,"way":"prepared-b13-m5"}
+{"decode_us_per_document":1.38792,"documents":50000,"encode_us_per_document":10.480417999999998,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":92682583,"way":"prepared-b13-m6"}
+{"decode_us_per_document":1.3954179999999998,"documents":50000,"encode_us_per_document":9.675254,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":98953741,"way":"prepared-b13-m7"}
+{"decode_us_per_document":1.71632,"documents":50000,"encode_us_per_document":13.638265999999998,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":88968030,"way":"prepared-b14-m4"}
+{"decode_us_per_document":1.43967,"documents":50000,"encode_us_per_document":13.435426000000001,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":85155599,"way":"prepared-b14-m5"}
+{"decode_us_per_document":1.338346,"documents":50000,"encode_us_per_document":12.261662,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":87737798,"way":"prepared-b14-m6"}
+{"decode_us_per_document":1.3479,"documents":50000,"encode_us_per_document":11.514687999999998,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":93252038,"way":"prepared-b14-m7"}
+{"decode_us_per_document":1.7456319999999999,"documents":50000,"encode_us_per_document":14.7257,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":88184865,"way":"prepared-b15-m4"}
+{"decode_us_per_document":1.464348,"documents":50000,"encode_us_per_document":15.734850000000002,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":83338847,"way":"prepared-b15-m5"}
+{"decode_us_per_document":1.3331819999999999,"documents":50000,"encode_us_per_document":15.507933999999999,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":84916533,"way":"prepared-b15-m6"}
+{"decode_us_per_document":1.321154,"documents":50000,"encode_us_per_document":14.978198,"mode":"encode-probe","raw_bytes":164551003,"stored_bytes":89712255,"way":"prepared-b15-m7"}

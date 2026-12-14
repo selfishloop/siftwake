@@ -1,5 +1,8 @@
 //! OFF1 typed offset payload used by FDBLOG04/TXN2 and FDBSEG04.
 //! Safe borrowed UTF-8 views; typed metadata is validated without allocating.
+mod dict_lz4;
+mod prefix_lz4;
+
 use crate::{DocView, Document, Key, Result, StoredDocument};
 use serde_json::{Number, Value};
 use std::collections::BTreeMap;
@@ -8,6 +11,10 @@ const HEADER: usize = 44;
 const MAGIC: &[u8; 4] = b"OFF1";
 /// A stored payload compressed with LZ4: `OFZ1`, u32 OFF1 length, LZ4 block.
 const COMPRESSED: &[u8; 4] = b"OFZ1";
+/// A stored payload compressed with LZ4 against its run's dictionary:
+/// `OFZ2`, u32 OFF1 length, u32 CRC of the dictionary, LZ4 block. Only a
+/// run source with that dictionary (FDBLOG05) holds it.
+const DICTIONARY_COMPRESSED: &[u8; 4] = b"OFZ2";
 /// Payloads in this range are stored compressed when that is smaller.
 /// Larger documents stay OFF1 so reads can take only a window of the text.
 pub(crate) const COMPRESS_MIN: usize = 128;
@@ -28,6 +35,115 @@ fn checked_utf8(bytes: &[u8]) -> Result<&str> {
         .map_err(failure)
 }
 
+/// A run's payload dictionary: text the LZ4 window starts with, so each
+/// payload is still compressed and read on its own. Source data: it is
+/// stored in the run's `.fdb` and checked by CRC like the payloads.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Dict {
+    bytes: Vec<u8>,
+    crc: u32,
+}
+
+impl Dict {
+    /// The LZ4 window: bytes further back are never referenced.
+    pub(crate) const MAX: usize = 64 * 1024;
+    pub(crate) fn new(bytes: Vec<u8>) -> Result<Self> {
+        if bytes.is_empty() || bytes.len() > Self::MAX {
+            return Err(crate::Error::Invalid("payload dictionary size".into()));
+        }
+        let crc = crate::format::crc(&bytes);
+        Ok(Self { bytes, crc })
+    }
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+    pub(crate) fn crc(&self) -> u32 {
+        self.crc
+    }
+}
+
+/// Append the compressed form of the OFF1 bytes `raw` to `out` when it is
+/// smaller (OFZ2 with `dict`, else OFZ1); `false` when nothing is appended.
+fn compress_into(raw: &[u8], dict: Option<&Dict>, out: &mut Vec<u8>) -> bool {
+    if !(COMPRESS_MIN..COMPRESS_MAX).contains(&raw.len()) {
+        return false;
+    }
+    let Some(d) = dict else {
+        let packed = lz4_flex::block::compress(raw);
+        if packed.len() + 8 >= raw.len() {
+            return false;
+        }
+        out.extend_from_slice(COMPRESSED);
+        out.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+        out.extend_from_slice(&packed);
+        return true;
+    };
+    let start = out.len();
+    out.extend_from_slice(DICTIONARY_COMPRESSED);
+    out.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+    out.extend_from_slice(&d.crc().to_le_bytes());
+    // Kept only when the whole OFZ2 payload is smaller than OFF1.
+    let limit = raw.len() - 12 - 1;
+    let written = DICT_ENCODER.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let key = (d.bytes().as_ptr() as usize, d.crc(), d.bytes().len());
+        if slot.as_ref().map(|(k, _)| *k) != Some(key) {
+            *slot = Some((key, dict_lz4::DictEncoder::new(d.bytes())));
+        }
+        slot.as_mut().unwrap().1.compress(raw, limit, out)
+    });
+    if !written {
+        out.truncate(start);
+    }
+    written
+}
+
+/// A dictionary's identity: address, CRC and length.
+type DictKey = (usize, u32, usize);
+
+thread_local! {
+    /// The last dictionary prepared for compression on this thread (a merge
+    /// compresses with one dictionary).
+    static DICT_ENCODER: std::cell::RefCell<Option<(DictKey, dict_lz4::DictEncoder)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Stored payload bytes (checked against their record) for a run whose
+/// dictionary is `to`, read from a run whose dictionary is `from`. `None`
+/// when the bytes are copied as they are: already compressed with `to`, or
+/// smaller than compressing them again. OFZ2 of another dictionary is always
+/// recoded, since the new run can not read it.
+pub(crate) fn recode(
+    stored: &[u8],
+    from: Option<&Dict>,
+    to: Option<&Dict>,
+) -> Result<Option<Vec<u8>>> {
+    let foreign = match stored.get(..4) {
+        Some(m) if m == DICTIONARY_COMPRESSED => {
+            let crc = stored
+                .get(8..12)
+                .map(|b| u32::from_le_bytes(b.try_into().unwrap()));
+            if to.is_some_and(|d| Some(d.crc()) == crc) {
+                return Ok(None);
+            }
+            true
+        }
+        _ => false,
+    };
+    if to.is_none() && !foreign {
+        return Ok(None);
+    }
+    let raw = inflated_with(stored, from)?;
+    let mut out = Vec::new();
+    if compress_into(&raw, to, &mut out) || compress_into(&raw, None, &mut out) {
+        if foreign || out.len() < stored.len() {
+            return Ok(Some(out));
+        }
+        return Ok(None);
+    }
+    Ok(foreign.then(|| raw.into_owned()))
+}
+
 /// Encode `stored` as it is written to a source: OFF1, or OFZ1 when its
 /// length is in `COMPRESS_MIN..COMPRESS_MAX` and compression makes it smaller.
 pub(crate) fn store_into(stored: &StoredDocument, out: &mut Vec<u8>) -> Result<()> {
@@ -37,14 +153,11 @@ pub(crate) fn store_into(stored: &StoredDocument, out: &mut Vec<u8>) -> Result<(
 pub(crate) fn store_view_into(version: u64, d: DocView<'_>, out: &mut Vec<u8>) -> Result<()> {
     let start = out.len();
     encode_view_into(version, d, out)?;
-    let raw = out.len() - start;
-    if (COMPRESS_MIN..COMPRESS_MAX).contains(&raw) {
-        let packed = lz4_flex::block::compress(&out[start..]);
-        if packed.len() + 8 < raw {
-            out.truncate(start);
-            out.extend_from_slice(COMPRESSED);
-            out.extend_from_slice(&(raw as u32).to_le_bytes());
-            out.extend_from_slice(&packed);
+    // Only payloads in the compressed range are moved out (never a large one).
+    if (COMPRESS_MIN..COMPRESS_MAX).contains(&(out.len() - start)) {
+        let raw = out.split_off(start);
+        if !compress_into(&raw, None, out) {
+            out.extend_from_slice(&raw);
         }
     }
     Ok(())
@@ -52,36 +165,97 @@ pub(crate) fn store_view_into(version: u64, d: DocView<'_>, out: &mut Vec<u8>) -
 
 /// Whether stored payload bytes are compressed.
 pub(crate) fn is_compressed(bytes: &[u8]) -> bool {
-    bytes.starts_with(COMPRESSED)
+    bytes.starts_with(COMPRESSED) || bytes.starts_with(DICTIONARY_COMPRESSED)
 }
 
 /// Write the OFF1 form of compressed stored payload bytes into `out`
 /// (reused); `false` when the bytes are not compressed and `out` is unused.
 /// Call after the transport CRC of the stored bytes has been checked.
-pub(crate) fn inflate_into(bytes: &[u8], out: &mut Vec<u8>) -> Result<bool> {
-    if !is_compressed(bytes) {
+/// OFZ2 needs `dict`, the dictionary of the run the bytes were read from.
+pub(crate) fn inflate_into(bytes: &[u8], dict: Option<&Dict>, out: &mut Vec<u8>) -> Result<bool> {
+    let Some((with_dict, raw)) = compressed_head(bytes)? else {
         return Ok(false);
-    }
-    if bytes.len() < 8 {
-        return Err(failure("compressed header"));
-    }
-    let raw = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
-    if !(COMPRESS_MIN..COMPRESS_MAX).contains(&raw) || bytes.len() >= raw {
-        return Err(failure("compressed length"));
-    }
-    out.clear();
-    out.resize(raw, 0);
-    let n = lz4_flex::block::decompress_into(&bytes[8..], out).map_err(failure)?;
+    };
+    let n = if with_dict {
+        let dict = matching_dict(bytes, dict)?;
+        prefix_lz4::decode_with_dict(&bytes[12..], dict.bytes(), dict.crc(), raw, out)
+            .ok_or_else(|| failure("compressed block"))?;
+        raw
+    } else {
+        out.clear();
+        out.resize(raw, 0);
+        lz4_flex::block::decompress_into(&bytes[8..], out).map_err(failure)?
+    };
     if n != raw || !out.starts_with(MAGIC) {
         return Err(failure("compressed content"));
     }
     Ok(true)
 }
 
-/// The OFF1 form of stored payload bytes.
-pub(crate) fn inflated(bytes: &[u8]) -> Result<std::borrow::Cow<'_, [u8]>> {
+/// `(dictionary?, OFF1 length)` of a compressed payload; `None` for OFF1.
+fn compressed_head(bytes: &[u8]) -> Result<Option<(bool, usize)>> {
+    let with_dict = bytes.starts_with(DICTIONARY_COMPRESSED);
+    if !with_dict && !bytes.starts_with(COMPRESSED) {
+        return Ok(None);
+    }
+    let head = if with_dict { 12 } else { 8 };
+    if bytes.len() < head {
+        return Err(failure("compressed header"));
+    }
+    let raw = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+    if !(COMPRESS_MIN..COMPRESS_MAX).contains(&raw) || bytes.len() >= raw {
+        return Err(failure("compressed length"));
+    }
+    Ok(Some((with_dict, raw)))
+}
+
+/// `dict` when it is the dictionary an OFZ2 payload names.
+fn matching_dict<'d>(bytes: &[u8], dict: Option<&'d Dict>) -> Result<&'d Dict> {
+    let crc = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
+    dict.filter(|d| d.crc() == crc)
+        .ok_or_else(|| failure("compressed with another dictionary"))
+}
+
+/// Reusable decoding buffer for hot read paths: lends the OFF1 form of a
+/// stored payload without copying it out (a dictionary payload is decoded
+/// right after the dictionary kept at the buffer's front).
+#[derive(Default)]
+pub(crate) struct Inflater(prefix_lz4::Prefixed);
+
+impl Inflater {
+    /// The OFF1 bytes of `bytes`: `bytes` itself when uncompressed, else
+    /// decoded into this buffer. Call after the transport CRC was checked.
+    pub(crate) fn body<'a>(&'a mut self, bytes: &'a [u8], dict: Option<&Dict>) -> Result<&'a [u8]> {
+        let Some((with_dict, raw)) = compressed_head(bytes)? else {
+            return Ok(bytes);
+        };
+        let body = if with_dict {
+            let dict = matching_dict(bytes, dict)?;
+            self.0
+                .decode_with_dict(&bytes[12..], dict.bytes(), dict.crc(), raw)
+                .ok_or_else(|| failure("compressed block"))?
+        } else {
+            let n = lz4_flex::block::decompress_into(&bytes[8..], self.0.plain_slot(raw))
+                .map_err(failure)?;
+            if n != raw {
+                return Err(failure("compressed content"));
+            }
+            self.0.plain(raw)
+        };
+        if !body.starts_with(MAGIC) {
+            return Err(failure("compressed content"));
+        }
+        Ok(body)
+    }
+}
+
+/// The OFF1 form of stored payload bytes read from a run with `dict`.
+pub(crate) fn inflated_with<'a>(
+    bytes: &'a [u8],
+    dict: Option<&Dict>,
+) -> Result<std::borrow::Cow<'a, [u8]>> {
     let mut out = Vec::new();
-    Ok(if inflate_into(bytes, &mut out)? {
+    Ok(if inflate_into(bytes, dict, &mut out)? {
         std::borrow::Cow::Owned(out)
     } else {
         std::borrow::Cow::Borrowed(bytes)
@@ -90,8 +264,13 @@ pub(crate) fn inflated(bytes: &[u8]) -> Result<std::borrow::Cow<'_, [u8]>> {
 
 /// Legacy parsing is confined to replay/cache reads; new writes always use OFF1.
 pub(crate) fn decode(bytes: &[u8]) -> Result<StoredDocument> {
+    decode_with(bytes, None)
+}
+
+/// `decode` for payload bytes read from a run with `dict`.
+pub(crate) fn decode_with(bytes: &[u8], dict: Option<&Dict>) -> Result<StoredDocument> {
     if is_compressed(bytes) {
-        return decode(&inflated(bytes)?);
+        return decode(&inflated_with(bytes, dict)?);
     }
     if bytes.starts_with(MAGIC) {
         checked(bytes)?.to_document()

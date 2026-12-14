@@ -438,6 +438,7 @@ impl PagedRecords {
         slot: u32,
         cursor: &mut TextCursor,
         payload: &File,
+        dict: Option<&crate::payload::Dict>,
     ) -> Result<StoredDocument> {
         self.query_leaf(slot, cursor)?;
         let local = slot as usize % LEAF;
@@ -452,7 +453,7 @@ impl PagedRecords {
             {
                 cursor.requests += 1;
             }
-            return decode_text_payload(&cursor.bytes, local, &record, &bytes);
+            return decode_text_payload(&cursor.bytes, local, &record, &bytes, dict);
         }
         let record_end = record
             .offset
@@ -497,7 +498,7 @@ impl PagedRecords {
             .payload
             .get(begin..begin + record.len as usize)
             .ok_or_else(|| corrupt("text slice bounds"))?;
-        decode_text_payload(&cursor.bytes, local, &record, bytes)
+        decode_text_payload(&cursor.bytes, local, &record, bytes, dict)
     }
     pub fn bounds(&self) -> Option<(&Key, &Key)> {
         Some((&self.roots.first()?.key, self.last.as_ref()?))
@@ -654,11 +655,12 @@ fn decode_text_payload(
     local: usize,
     record: &PackedRecord,
     bytes: &[u8],
+    dict: Option<&crate::payload::Dict>,
 ) -> Result<StoredDocument> {
     if bytes.len() != record.len as usize || crc(bytes) != record.checksum {
         return Err(corrupt("text payload checksum"));
     }
-    let stored = crate::payload::decode(bytes)?;
+    let stored = crate::payload::decode_with(bytes, dict)?;
     if stored.version != record.version
         || compare_leaf_key(leaf, local, &stored.document.key)? != std::cmp::Ordering::Equal
     {
@@ -946,7 +948,7 @@ mod tests {
             assert_eq!(
                 serde_json::to_value(
                     paged
-                        .text_document(slot, &mut text_cursor, &source.file)
+                        .text_document(slot, &mut text_cursor, &source.file, None)
                         .unwrap()
                 )
                 .unwrap(),
@@ -1042,7 +1044,7 @@ mod tests {
             assert_eq!(
                 serde_json::to_value(
                     paged
-                        .text_document(slot, &mut cursor, &source.file)
+                        .text_document(slot, &mut cursor, &source.file, None)
                         .unwrap()
                 )
                 .unwrap(),
@@ -1066,15 +1068,15 @@ mod tests {
         let mut metadata = record;
         metadata.len = changed.len() as u32;
         metadata.checksum = crc(&changed);
-        assert!(decode_text_payload(&bytes, 0, &metadata, &changed).is_err());
+        assert!(decode_text_payload(&bytes, 0, &metadata, &changed, None).is_err());
         value.document.key.id = "00000000".into();
         value.version = 2;
         let changed = crate::payload::encode(&value).unwrap();
         metadata.len = changed.len() as u32;
         metadata.checksum = crc(&changed);
-        assert!(decode_text_payload(&bytes, 0, &metadata, &changed).is_err());
+        assert!(decode_text_payload(&bytes, 0, &metadata, &changed, None).is_err());
         payload[0] ^= 1;
-        assert!(decode_text_payload(&bytes, 0, &record, &payload).is_err());
+        assert!(decode_text_payload(&bytes, 0, &record, &payload, None).is_err());
         bytes.truncate(4);
         assert!(numeric_metadata(&bytes, 0).is_err());
         let unselected = source.record(1).unwrap();
@@ -1084,9 +1086,11 @@ mod tests {
         file.flush().unwrap();
         let mut fresh = TextCursor::default();
         // Slot 1 is inside slot 0's read window, but is not parsed until selected.
-        paged.text_document(0, &mut fresh, &source.file).unwrap();
+        paged
+            .text_document(0, &mut fresh, &source.file, None)
+            .unwrap();
         assert!(matches!(
-            paged.text_document(1, &mut fresh, &source.file),
+            paged.text_document(1, &mut fresh, &source.file, None),
             Err(Error::Corrupt(_))
         ));
     }

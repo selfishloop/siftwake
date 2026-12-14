@@ -1,0 +1,21 @@
+file                             31083764 31.08 MB
+header                                256 0.00 MB
+records                          27141340 27.14 MB
+offset_table                      3940268 3.94 MB
+gram_postings                           0 0.00 MB
+gram_directory                          0 0.00 MB
+tail                                 1900 0.00 MB
+tokens                             985065 
+slots_bound                         50000 
+word_len_varint                    985070 0.99 MB
+word_text                         8829083 8.83 MB
+front_coded_text                  3613533 3.61 MB
+count_varint                       997387 1.00 MB
+slot_varints                     16329800 16.33 MB
+words_df128plus                     12315 
+slot_bytes_df128plus              7370851 
+slots_bitpacked_or_bitmap        14317754 14.32 MB
+words_df2_127                      395096 
+slot_bytes_df2_127                7605862 
+words_df1                          577654 
+slot_bytes_df1                    1353087 

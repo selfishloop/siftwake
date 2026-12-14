@@ -9,6 +9,77 @@ use std::io::{Read, Seek, SeekFrom, Write};
 pub(crate) const MAGIC: &[u8; 8] = b"FDBLOG01";
 pub(crate) const MAGIC_V4: &[u8; 8] = b"FDBLOG04";
 pub(crate) const MAGIC_V3: &[u8; 8] = b"FDBLOG03";
+/// A run source with a payload dictionary: FDBLOG05, u32 length, the
+/// dictionary, u32 CRC of the length and dictionary, then FDBLOG04 frames.
+/// Its OFZ2 payloads are read with that dictionary.
+pub(crate) const MAGIC_V5: &[u8; 8] = b"FDBLOG05";
+
+/// FDBLOG04 or FDBLOG05: binary frames checked by the native validator.
+pub(crate) fn is_native(magic: &[u8; 8]) -> bool {
+    magic == MAGIC_V4 || magic == MAGIC_V5
+}
+
+/// The bytes of a run source before its first frame.
+pub(crate) fn source_head(dict: Option<&crate::payload::Dict>) -> Vec<u8> {
+    let Some(dict) = dict else {
+        return MAGIC_V4.to_vec();
+    };
+    let mut head = MAGIC_V5.to_vec();
+    head.extend_from_slice(&(dict.bytes().len() as u32).to_le_bytes());
+    head.extend_from_slice(dict.bytes());
+    let checksum = crc(&head[8..]);
+    head.extend_from_slice(&checksum.to_le_bytes());
+    head
+}
+
+/// After an FDBLOG05 magic: the dictionary block (`end` bytes at most), as
+/// read, and its dictionary.
+pub(crate) fn read_dictionary(
+    reader: &mut impl Read,
+    end: u64,
+) -> Result<(Vec<u8>, crate::payload::Dict)> {
+    let mut len = [0; 4];
+    reader.read_exact(&mut len)?;
+    let n = u32::from_le_bytes(len) as usize;
+    if n == 0 || n > crate::payload::Dict::MAX || (n + 8) as u64 > end {
+        return Err(Error::Corrupt("source dictionary length".into()));
+    }
+    let mut block = vec![0; n + 8];
+    block[..4].copy_from_slice(&len);
+    reader.read_exact(&mut block[4..])?;
+    let checksum = u32::from_le_bytes(block[n + 4..].try_into().unwrap());
+    if crc(&block[..n + 4]) != checksum {
+        return Err(Error::Corrupt("source dictionary checksum".into()));
+    }
+    let dict = crate::payload::Dict::new(block[4..n + 4].to_vec())
+        .map_err(|e| Error::Corrupt(e.to_string()))?;
+    Ok((block, dict))
+}
+
+/// The dictionary of a run source file, `None` for FDBLOG04.
+pub(crate) fn source_dictionary(file: &File) -> Result<Option<crate::payload::Dict>> {
+    let mut magic = [0; 8];
+    crate::segment::read_at(file, 0, &mut magic)?;
+    if &magic != MAGIC_V5 {
+        return Ok(None);
+    }
+    let len = file.metadata()?.len();
+    let mut reader = PositionedReader { file, at: 8 };
+    Ok(Some(read_dictionary(&mut reader, len.saturating_sub(8))?.1))
+}
+
+struct PositionedReader<'a> {
+    file: &'a File,
+    at: u64,
+}
+impl Read for PositionedReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        crate::segment::read_at(self.file, self.at, buf)
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        self.at += buf.len() as u64;
+        Ok(buf.len())
+    }
+}
 pub(crate) const MAX_FRAME: usize = 64 * 1024 * 1024;
 const HEADER: usize = 24;
 const FOOTER: &[u8; 8] = b"FDBDONE1";
@@ -59,8 +130,9 @@ impl SourceEntry for Change {
     }
 }
 
-/// A merge or rewrite entry: a live document's stored payload bytes (OFF1
-/// or OFZ1), checked against its record's length and CRC, or a tombstone.
+/// A merge or rewrite entry: a live document's stored payload bytes (OFF1,
+/// OFZ1 or OFZ2), checked against its record's length and CRC and recoded
+/// for the new run's dictionary when needed, or a tombstone.
 pub(crate) enum Copied {
     Put(Vec<u8>),
     /// A payload larger than `payload::COMPRESS_MAX`, copied in pieces from
@@ -70,8 +142,13 @@ pub(crate) enum Copied {
 }
 
 impl Copied {
-    /// The copy of a live or deleted slot of `index`.
-    pub(crate) fn of(index: &std::sync::Arc<crate::segment::DiskIndex>, slot: u32) -> Result<Self> {
+    /// The copy of a live or deleted slot of `index` for a run whose
+    /// dictionary is `dict`.
+    pub(crate) fn of(
+        index: &std::sync::Arc<crate::segment::DiskIndex>,
+        slot: u32,
+        dict: Option<&crate::payload::Dict>,
+    ) -> Result<Self> {
         if index.deleted(slot) {
             return Ok(Copied::Delete(Change::Delete {
                 key: index.key(slot)?,
@@ -81,7 +158,9 @@ impl Copied {
         Ok(if len as usize > crate::payload::COMPRESS_MAX {
             Copied::Stored(index.clone(), slot, len as usize)
         } else {
-            Copied::Put(index.read_stored_payload(slot)?)
+            let stored = index.read_stored_payload(slot)?;
+            let from = index.dictionary().map(|d| &**d);
+            Copied::Put(crate::payload::recode(&stored, from, dict)?.unwrap_or(stored))
         })
     }
     pub(crate) fn is_put(&self) -> bool {
@@ -507,10 +586,17 @@ pub(crate) fn replay_prefix_changes(
     }
     let mut magic = [0; 8];
     file.read_exact(&mut magic)?;
-    if &magic != MAGIC && &magic != MAGIC_V3 && &magic != MAGIC_V4 {
+    if &magic != MAGIC && &magic != MAGIC_V3 && !is_native(&magic) {
         return Err(Error::Corrupt("unsupported file format".into()));
     }
     let mut cursor = 8u64;
+    let dict = if &magic == MAGIC_V5 {
+        let (block, dict) = read_dictionary(file, end - 8)?;
+        cursor += block.len() as u64;
+        Some(dict)
+    } else {
+        None
+    };
     let mut sequence = None;
     let mut buffer = [0; 64 * 1024];
     while cursor < end {
@@ -519,7 +605,7 @@ pub(crate) fn replay_prefix_changes(
         }
         let mut header = [0; HEADER];
         file.read_exact(&mut header)?;
-        if ((&magic == MAGIC_V4 && &header[..4] != b"TXN2")
+        if ((is_native(&magic) && &header[..4] != b"TXN2")
             || (&header[..4] != b"TXN1" && &header[..4] != b"TXN2"))
             || crc(&header[..20]) != u32::from_le_bytes(header[20..24].try_into().unwrap())
         {
@@ -580,7 +666,11 @@ pub(crate) fn replay_prefix_changes(
                 reader.read_exact(&mut scratch)?;
                 emit(
                     seq,
-                    Some(crate::binary_batch::decode_entry(entry[0], &scratch)?),
+                    Some(crate::binary_batch::decode_entry_with(
+                        entry[0],
+                        &scratch,
+                        dict.as_ref(),
+                    )?),
                 )?;
                 remaining -= n;
             }

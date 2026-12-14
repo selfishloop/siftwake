@@ -1,0 +1,22 @@
+
+== prefix3
+engine seed: write 6.16 s, maintain+derived 4.34 s (derived 0.83), cpu 15.8 s, disk 149.3 MB, peak private 25.4 MiB
+capi seed: write 5.84 s, maintain 5.10 s (924 ticks), cpu 18.5 s, disk 152.1 MB, peak private 32.5 MiB, substring after maintenance 37.6 ms
+engine matrix sum of medians ms: first-page 123.5, exact-count 979.6, private after 53.0 MiB
+capi matrix sum of medians ms: substring/id 20.4, substring/mtime_desc 27.0, prefix/id 6.5, prefix/mtime_desc 11.2, word/id 3.8, word/mtime_desc 8.0
+== after3
+engine seed: write 6.14 s, maintain+derived 4.43 s (derived 0.86), cpu 16.1 s, disk 149.3 MB, peak private 22.9 MiB
+capi seed: write 5.90 s, maintain 5.24 s (946 ticks), cpu 18.7 s, disk 152.1 MB, peak private 32.5 MiB, substring after maintenance 38.1 ms
+engine matrix sum of medians ms: first-page 144.1, exact-count 1127.8, private after 51.4 MiB
+capi matrix sum of medians ms: substring/id 21.3, substring/mtime_desc 28.4, prefix/id 6.5, prefix/mtime_desc 10.8, word/id 3.2, word/mtime_desc 7.6
+== nocopy3
+engine seed: write 6.08 s, maintain+derived 4.35 s (derived 0.88), cpu 15.6 s, disk 149.3 MB, peak private 24.2 MiB
+capi seed: write 5.94 s, maintain 5.11 s (924 ticks), cpu 18.3 s, disk 152.1 MB, peak private 30.8 MiB, substring after maintenance 36.8 ms
+engine matrix sum of medians ms: first-page 122.3, exact-count 965.6, private after 51.9 MiB
+capi matrix sum of medians ms: substring/id 20.4, substring/mtime_desc 27.1, prefix/id 6.5, prefix/mtime_desc 10.7, word/id 3.2, word/mtime_desc 7.7
+== before7
+engine seed: write 5.19 s, maintain+derived 2.78 s (derived 0.85), cpu 13.5 s, disk 169.6 MB, peak private 21.6 MiB
+capi seed: write 5.26 s, maintain 3.14 s (564 ticks), cpu 15.9 s, disk 166.1 MB, peak private 31.0 MiB, substring after maintenance 35.9 ms
+engine matrix sum of medians ms: first-page 118.8, exact-count 953.8, private after 52.0 MiB
+capi matrix sum of medians ms: substring/id 20.0, substring/mtime_desc 26.1, prefix/id 6.5, prefix/mtime_desc 10.8, word/id 3.2, word/mtime_desc 7.6
+

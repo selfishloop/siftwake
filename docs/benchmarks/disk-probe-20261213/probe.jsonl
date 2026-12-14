@@ -1,0 +1,15 @@
+{"distinct":1,"documents":50000,"mode":"disk-probe","name":"attributes","part":"field","value_bytes":2200000}
+{"distinct":9593,"documents":50000,"mode":"disk-probe","name":"bytes","part":"field","value_bytes":186428}
+{"distinct":1,"documents":50000,"mode":"disk-probe","name":"ext","part":"field","value_bytes":350000}
+{"distinct":1,"documents":50000,"mode":"disk-probe","name":"source","part":"field","value_bytes":600000}
+{"distinct":1,"documents":50000,"mode":"disk-probe","name":"tags","part":"field","value_bytes":750000}
+{"documents":50000,"field_json_bytes":6536428,"key_bytes":1050000,"links":50000,"mode":"disk-probe","part":"documents","raw":167801003,"text_bytes":157147725,"title_bytes":866850}
+{"compress_ms":582.4256,"dict":"none","dict_bytes":0,"mode":"disk-probe","packed":113073314,"page50_ms_best_of5":0.11220849999999999,"part":"lz4","ratio":1.4840018131952868,"raw":167801003,"second_half_packed":56665903}
+{"compress_ms":1680.3333999999998,"dict":"head-64k","dict_bytes":65536,"mode":"disk-probe","packed":95531832,"page50_ms_best_of5":0.156423,"part":"lz4","ratio":1.7564930922710662,"raw":167801003,"second_half_packed":47925619}
+{"compress_ms":1649.3158,"dict":"spread-64x1k","dict_bytes":62953,"mode":"disk-probe","packed":94386765,"page50_ms_best_of5":0.16291150000000001,"part":"lz4","ratio":1.777802248016446,"raw":167801003,"second_half_packed":47324772}
+{"compress_ms":1701.7758999999999,"dict":"shingle16-64k","dict_bytes":65536,"mode":"disk-probe","packed":101819802,"page50_ms_best_of5":0.1530805,"part":"lz4","ratio":1.6480193410708066,"raw":167801003,"second_half_packed":51047209}
+{"compress_ms":1739.9724,"dict":"shingle32-64k","dict_bytes":65536,"mode":"disk-probe","packed":103026643,"page50_ms_best_of5":0.145077,"part":"lz4","ratio":1.6287146519954068,"raw":167801003,"second_half_packed":51673286}
+{"compress_ms":1304.084,"dict":"shingle32-32k","dict_bytes":32768,"mode":"disk-probe","packed":102737135,"page50_ms_best_of5":0.1667385,"part":"lz4","ratio":1.633304286711908,"raw":167801003,"second_half_packed":51508831}
+{"compress_ms":1096.3187,"dict":"shingle32-16k","dict_bytes":16384,"mode":"disk-probe","packed":104655411,"page50_ms_best_of5":0.1510825,"part":"lz4","ratio":1.603366719375838,"raw":167801003,"second_half_packed":52464387}
+{"compress_ms":1885.1927,"dict":"shingle64-64k","dict_bytes":65536,"mode":"disk-probe","packed":102104161,"page50_ms_best_of5":0.14319099999999998,"part":"lz4","ratio":1.6434296247730786,"raw":167801003,"second_half_packed":51208550}
+{"compress_ms":1825.5851,"dict":"shingle32-64k-first2000","dict_bytes":65536,"mode":"disk-probe","packed":102439704,"page50_ms_best_of5":0.14895,"part":"lz4","ratio":1.6380465429693158,"raw":167801003,"second_half_packed":51383777}

@@ -248,6 +248,10 @@ impl Corpus {
         assert_eq!(crc32fast::hash(&bytes), e.crc);
         let mut doc: StoredDocument = serde_json::from_slice(&bytes)?;
         doc.document.key = key(id);
+        // Disk probe (13 Dec): the same documents without their links.
+        if std::env::var_os("FDB_BENCH_NO_LINKS").is_some() {
+            doc.document.links.clear();
+        }
         if self.original_bodies {
             if row.revision != 0 {
                 if std::env::var_os("FDB_BENCH_50K_WRITE").is_some() {

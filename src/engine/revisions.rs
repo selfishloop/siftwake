@@ -264,6 +264,7 @@ pub(super) fn rewrite(
     let _writer = crate::access::WriterScope::enter();
     let _scope = maintenance::Scope::enter(cancel.clone());
     let result = (|| -> Result<JobOutput> {
+        let dict = super::payload_dict::for_output(std::slice::from_ref(input))?;
         for run in inputs {
             maintenance::check()?;
             let mut file = File::open(run.source.path(dir, "fdb"))?;
@@ -305,8 +306,9 @@ pub(super) fn rewrite(
             .map(|slot| {
                 maintenance::check()?;
                 let slot = slot as u32;
-                // Live payloads are copied as stored (CRC-checked).
-                let change = crate::format::Copied::of(&input.index, slot)?;
+                // Live payloads are copied as stored (CRC-checked), recoded
+                // only for the new run's dictionary.
+                let change = crate::format::Copied::of(&input.index, slot, dict.as_deref())?;
                 copied += crate::format::SourceEntry::entry_len(&change)? as u64;
                 let target =
                     std::time::Duration::from_secs_f64(copied as f64 / (32. * 1024. * 1024.));
@@ -326,48 +328,60 @@ pub(super) fn rewrite(
             });
         {
             if responsive {
-                return write_run_ready(dir, id, input.source.sequence, changes, |source| {
-                    // Pin BEFORE the final native CRC/schema validation;
-                    // carry that same immutable handle into published reads.
-                    let mut lease =
-                        crate::segment::SourceLease::immutable(&source.path(dir, "fdb"))?;
-                    let before = lease.metadata()?;
-                    if before.len() != source.end {
-                        return Err(Error::Corrupt("prepared source length".into()));
-                    }
-                    let (builder, sequence) = Builder::from_native_records(
-                        &source.path(dir, "idx"),
-                        &mut lease,
-                        source.end,
-                        source.checksum,
-                    )?;
-                    if sequence != source.sequence {
-                        return Err(Error::Corrupt("prepared source sequence".into()));
-                    }
-                    let mut index = builder.finish_reused(&[(&input.index, &maps)])?;
-                    let after = lease.metadata()?;
-                    if before.len() != after.len()
-                        || before.modified().ok() != after.modified().ok()
-                        || index.sequence != source.sequence
-                    {
-                        return Err(Error::Corrupt(
-                            "prepared source/index identity changed".into(),
-                        ));
-                    }
-                    index.enable_paging(&source.path(dir, "idx"))?;
-                    index.bind_text_source(source.path(dir, "fdb"), lease)?;
-                    let mut source = source.clone();
-                    source.keys = index.len();
-                    Ok(Some(Run {
-                        source,
-                        index: Arc::new(index),
-                    }))
-                })
+                return write_run_ready(
+                    dir,
+                    id,
+                    input.source.sequence,
+                    dict.as_deref(),
+                    changes,
+                    |source| {
+                        // Pin BEFORE the final native CRC/schema validation;
+                        // carry that same immutable handle into published reads.
+                        let mut lease =
+                            crate::segment::SourceLease::immutable(&source.path(dir, "fdb"))?;
+                        let before = lease.metadata()?;
+                        if before.len() != source.end {
+                            return Err(Error::Corrupt("prepared source length".into()));
+                        }
+                        let (builder, sequence) = Builder::from_native_records(
+                            &source.path(dir, "idx"),
+                            &mut lease,
+                            source.end,
+                            source.checksum,
+                        )?;
+                        if sequence != source.sequence {
+                            return Err(Error::Corrupt("prepared source sequence".into()));
+                        }
+                        let mut index = builder.finish_reused(&[(&input.index, &maps)])?;
+                        let after = lease.metadata()?;
+                        if before.len() != after.len()
+                            || before.modified().ok() != after.modified().ok()
+                            || index.sequence != source.sequence
+                        {
+                            return Err(Error::Corrupt(
+                                "prepared source/index identity changed".into(),
+                            ));
+                        }
+                        index.enable_paging(&source.path(dir, "idx"))?;
+                        index.bind_text_source(source.path(dir, "fdb"), lease)?;
+                        let mut source = source.clone();
+                        source.keys = index.len();
+                        Ok(Some(Run {
+                            source,
+                            index: Arc::new(index),
+                        }))
+                    },
+                )
                 .map(JobOutput::Replace);
             }
-            write_run_built(dir, id, input.source.sequence, changes, |source| {
-                reused_builder(dir, source)?.finish_reused(&[(&input.index, &maps)])
-            })
+            write_run_built(
+                dir,
+                id,
+                input.source.sequence,
+                dict.as_deref(),
+                changes,
+                |source| reused_builder(dir, source)?.finish_reused(&[(&input.index, &maps)]),
+            )
             .map(JobOutput::Replace)
         }
     })();

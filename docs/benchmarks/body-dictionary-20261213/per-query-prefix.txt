@@ -1,0 +1,18 @@
+== after1+after2 vs before1+before2
+count|id|0 379.96 436.50
+count|ve|0 174.73 230.46
+count|if|0 472.48 527.24
+count|zx|0 200.15 253.99
+page|zx|0 126.01 160.84
+page|sanat|0 7.63 8.39
+page median ratio 1.103
+count median ratio 1.111
+== prefix1+prefix2 vs before3+before4
+count|if|0 470.43 498.25
+count|id|0 380.99 400.23
+page|zx|0 124.61 143.07
+count|zx|0 201.44 218.78
+count|ve|0 177.40 194.13
+page|sanat|0 7.83 8.23
+page median ratio 1.067
+count median ratio 1.060

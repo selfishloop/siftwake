@@ -167,14 +167,17 @@ impl Builder {
         index_terms: bool,
     ) -> Result<(Self, u64)> {
         let mut builder = None;
-        let (sequence, count) =
-            crate::format::visit_native_prefix(file, end, checksum, |offset, seq, tag, bytes| {
+        let (sequence, count) = crate::format::visit_native_prefix(
+            file,
+            end,
+            checksum,
+            |offset, seq, tag, bytes, dict| {
                 if builder.is_none() {
                     builder = Some(Self::new_layout(target, seq, end, checksum, true)?);
                 }
                 let b = builder.as_mut().unwrap();
                 if tag == 0 {
-                    let raw = crate::payload::inflated(bytes)?;
+                    let raw = crate::payload::inflated_with(bytes, dict)?;
                     let view = crate::payload::checked(&raw)?;
                     let (scope, collection, id) = view.key_parts();
                     let key = Key::new(scope, collection, id);
@@ -205,7 +208,8 @@ impl Builder {
                     b.add_delete(&key)?;
                 }
                 Ok(())
-            })?;
+            },
+        )?;
         let builder = match builder {
             Some(builder) => builder,
             None => Self::new_layout(target, sequence, end, checksum, true)?,
@@ -569,10 +573,10 @@ impl DiskIndex {
                 &mut source,
                 end,
                 checksum,
-                |position, seq, tag, bytes| {
+                |position, seq, tag, bytes, dict| {
                     let mut r = self.record(slot)?;
                     if tag == 0 {
-                        let raw = crate::payload::inflated(bytes)?;
+                        let raw = crate::payload::inflated_with(bytes, dict)?;
                         let view = crate::payload::checked(&raw)?;
                         if view.key_parts()
                             != (
