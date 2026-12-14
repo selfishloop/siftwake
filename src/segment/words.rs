@@ -1,6 +1,13 @@
-//! Word dictionary (SWWRD004) for one immutable run. Commits and merges write
-//! it with the word records only; maintenance builds a complete one with the
-//! gram lists. A fence table holds the first gram of every 128-entry
+//! Word dictionary (SWWRD005) for one immutable run. Commits and merges write
+//! it with the words and their slot lists only; maintenance builds a complete
+//! one with the gram lists.
+//!
+//! Words are stored in blocks of `WORDS_PER_BLOCK`, front-coded against the
+//! previous word of the block; the first word of a block is whole, so a block
+//! decodes on its own. Each word carries the byte length of its slot list.
+//! The slot lists sit in their own section in word order, and one table
+//! entry per block gives the block's text offset and its first slot list.
+//! Word-only reads (searches by text, gram builds) never touch slot lists. A fence table holds the first gram of every 128-entry
 //! directory chunk, so one positional read finds a gram. Other versions are
 //! ignored and rebuilt.
 //!
@@ -21,11 +28,14 @@ use crate::format::crc;
 #[cfg(test)]
 use std::collections::BTreeMap;
 use std::collections::HashMap;
-#[cfg(test)]
 use std::io::Write;
 
-pub(super) const MAGIC: &[u8; 8] = b"SWWRD004";
-pub(super) const VERSION: u32 = 4;
+pub(super) const MAGIC: &[u8; 8] = b"SWWRD005";
+pub(super) const VERSION: u32 = 5;
+/// Words per front-coded block.
+pub(super) const WORDS_PER_BLOCK: u32 = 16;
+/// Block table entry: text offset and slot-list offset, u32 each.
+pub(super) const BLOCK_ENTRY: u64 = 8;
 /// Header flag (bytes 36..40): the file holds the gram lists over its words.
 pub(super) const FLAG_GRAMS: u32 = 1;
 pub(super) const BLOCK: u64 = 64 * 1024;
@@ -66,29 +76,58 @@ const SCATTER_BYTE_GAP: u64 = 4 * 1024;
 /// Prefix-range searches finish in one window once at most this many
 /// tokens remain.
 const WINDOW_TOKENS: u32 = 1024;
-/// Record bytes per prefix-range window, and windows per search.
+const WINDOW_BLOCKS: u32 = WINDOW_TOKENS / WORDS_PER_BLOCK;
+/// Word-text bytes per prefix-range window, and windows per search.
 const PROBE_WINDOW: u64 = 32 * 1024;
 const PROBE_WINDOWS: u32 = 4;
 
-/// Consecutive token records read at once by `token_window`.
+/// Words of consecutive blocks, decoded by `WordIndex::decode`.
 #[derive(Default)]
-struct TokenWindow {
+pub(crate) struct Decoded {
+    /// Id of the first word.
     first: u32,
-    len: u32,
-    offsets: Vec<u8>,
-    records: Vec<u8>,
+    text: Vec<u8>,
+    /// End of each word in `text`.
+    ends: Vec<u32>,
+    /// Slot-list start of each word, then the end of the last one, relative
+    /// to the slot-list section.
+    postings: Vec<u64>,
+    /// Table entries and text of the loaded blocks, from block `block`.
+    table: Vec<u8>,
+    raw: Vec<u8>,
+    block: u32,
 }
-impl TokenWindow {
-    /// Text of the `k`-th token of the window.
-    fn text(&self, k: u32) -> Result<&[u8]> {
-        debug_assert!(k < self.len, "token {} of window at {}", k, self.first);
-        let at = |k: u32| u32_at(&self.offsets, k as usize * 4) as usize;
-        let record = &self.records[at(k) - at(0)..at(k + 1) - at(0)];
-        let mut pos = 0;
-        let len = usize::try_from(varint(record, &mut pos)?).unwrap_or(usize::MAX);
-        pos.checked_add(len)
-            .and_then(|end| record.get(pos..end))
-            .ok_or_else(|| Error::Corrupt("word dictionary token bounds".into()))
+
+/// Outcome of one `window_bound`.
+enum Window {
+    /// The first block did not fit the window.
+    Empty,
+    Found(u32),
+    /// Every loaded word is before; the search goes on from here.
+    Continue(u32),
+}
+
+impl Decoded {
+    fn text_at(&self, b: u32) -> u64 {
+        u64::from(u32_at(&self.table, b as usize * BLOCK_ENTRY as usize))
+    }
+    fn post_at(&self, b: u32) -> u64 {
+        u64::from(u32_at(&self.table, b as usize * BLOCK_ENTRY as usize + 4))
+    }
+    fn len(&self) -> u32 {
+        self.ends.len() as u32
+    }
+    /// Id after the last decoded word.
+    fn end(&self) -> u32 {
+        self.first + self.len()
+    }
+    fn word(&self, k: u32) -> &[u8] {
+        let k = k as usize;
+        let start = if k == 0 { 0 } else { self.ends[k - 1] as usize };
+        &self.text[start..self.ends[k] as usize]
+    }
+    fn posting(&self, k: u32) -> (u64, u64) {
+        (self.postings[k as usize], self.postings[k as usize + 1])
     }
 }
 
@@ -100,8 +139,11 @@ pub(crate) struct Plan {
     /// Words that start with the term (prefix), or the word equal to it
     /// (word). Word and prefix plans only.
     pub(crate) range: std::ops::Range<u32>,
-    /// Record bytes of `range`.
+    /// Slot-list bytes of `range`.
     pub(crate) range_bytes: u64,
+    /// Slot-list span of the one word of a word plan: read without decoding
+    /// its block again.
+    exact: Option<(u64, u64)>,
     boundary: bool,
 }
 impl Plan {
@@ -144,7 +186,10 @@ struct Header {
     table_crc: u32,
     tokens: u64,
     grams: u64,
-    off_offsets: u64,
+    /// Slot lists run from `HEADER` to `off_text`, front-coded word blocks
+    /// to `off_blocks`, and the block table to `off_gram_postings`.
+    off_text: u64,
+    off_blocks: u64,
     off_gram_postings: u64,
     off_gram_directory: u64,
     data_end: u64,
@@ -312,7 +357,8 @@ impl WordIndex {
             },
             tokens: u64_at(&h, 56),
             grams: u64_at(&h, 64),
-            off_offsets: u64_at(&h, 80),
+            off_text: u64_at(&h, 72),
+            off_blocks: u64_at(&h, 80),
             off_gram_postings: u64_at(&h, 88),
             off_gram_directory: u64_at(&h, 96),
             data_end: u64_at(&h, 104),
@@ -323,16 +369,25 @@ impl WordIndex {
         if !header.grams_built && header.grams != 0 {
             return Err(Error::Corrupt("word dictionary gram flag".into()));
         }
-        let ordered = u64_at(&h, 72) == HEADER
-            && HEADER <= header.off_offsets
-            && header.off_offsets.checked_add((header.tokens + 1) * 4)
+        let table = header
+            .tokens
+            .div_ceil(u64::from(WORDS_PER_BLOCK))
+            .checked_add(1)
+            .and_then(|n| n.checked_mul(BLOCK_ENTRY));
+        let ordered = header.tokens < u64::from(u32::MAX)
+            && HEADER <= header.off_text
+            && header.off_text <= header.off_blocks
+            && table.and_then(|t| header.off_blocks.checked_add(t))
                 == Some(header.off_gram_postings)
             && header.off_gram_postings <= header.off_gram_directory
-            && header.off_gram_directory.checked_add(
-                header.grams * GRAM_ENTRY + header.grams.div_ceil(CHUNK) * FENCE_ENTRY,
-            ) == Some(header.data_end)
-            && header.off_gram_postings - header.off_offsets <= u64::from(u32::MAX) + 4
-            && header.tokens < u64::from(u32::MAX);
+            && header
+                .grams
+                .checked_mul(GRAM_ENTRY)
+                .and_then(|d| d.checked_add(header.grams.div_ceil(CHUNK) * FENCE_ENTRY))
+                .and_then(|d| header.off_gram_directory.checked_add(d))
+                == Some(header.data_end)
+            && header.off_text - HEADER <= u64::from(u32::MAX)
+            && header.off_blocks - header.off_text <= u64::from(u32::MAX);
         let blocks = (header.data_end - HEADER).div_ceil(BLOCK);
         if !ordered || size != header.data_end + blocks * 4 {
             return Err(Error::Corrupt("word dictionary section bounds".into()));
@@ -547,164 +602,408 @@ impl WordIndex {
                 ..Plan::default()
             }));
         }
+        // The search leaves the block of its last bound decoded; the slot
+        // spans come from it when they can.
+        let mut decoded = Decoded::default();
         let range = if mode == crate::Match::Word {
-            self.exact_word(term)?
+            self.exact_word_in(term, &mut decoded)?
         } else {
-            self.prefix_range(term)?
+            self.prefix_range_in(term, &mut decoded)?
         };
-        let range_bytes = if range.is_empty() {
-            0
+        let (range_bytes, exact) = if range.is_empty() {
+            (0, None)
         } else {
-            let (start, _) = self.token_bounds(range.start)?;
-            let (_, end) = self.token_bounds(range.end - 1)?;
-            end - start
+            let end = self.posting_bounds(range.end - 1, &mut decoded)?;
+            let start = self.posting_bounds(range.start, &mut decoded)?;
+            let exact = (mode == crate::Match::Word && range.len() == 1).then_some(start);
+            (end.1 - start.0, exact)
         };
         Ok(Some(Plan {
             tokens: Vec::new(),
             range,
             range_bytes,
+            exact,
             boundary: true,
         }))
     }
 
     /// Ids of the words that contain `term`; `None` when more than
     /// `MAX_TERM_TOKENS` do (the term is then verified on the documents).
+    ///
+    /// Words are rebuilt in one buffer straight from the loaded blocks. A
+    /// word shares its first `shared` bytes with the previous one, so an
+    /// occurrence there carries over and only the bytes from `shared - n + 1`
+    /// on are searched. Candidates are checked again on decoded blocks.
     fn scan_containing(&self, term: &str) -> Result<Option<Vec<u32>>> {
         let needle = term.as_bytes();
-        let finder = |text: &[u8]| text.windows(needle.len()).any(|w| w == needle);
+        let n = needle.len();
+        let corrupt = || Error::Corrupt("word dictionary word block".into());
         let mut tokens = Vec::new();
-        let mut records = self.records();
+        let mut loaded = Decoded::default();
+        let mut word: Vec<u8> = Vec::new();
         let mut id = 0u32;
-        while let Some(text) = records.next_word()? {
-            if text.len() >= needle.len() && finder(text) {
-                if tokens.len() as u32 == MAX_TERM_TOKENS {
-                    return Ok(None);
+        let blocks = self.block_count();
+        let mut block = 0;
+        while block < blocks {
+            let count = RECORDS_BLOCKS.min(blocks - block);
+            self.load_blocks(block..block + count, None, &mut loaded)?;
+            let base = loaded.text_at(0);
+            for b in 0..count {
+                let raw = &loaded.raw
+                    [(loaded.text_at(b) - base) as usize..(loaded.text_at(b + 1) - base) as usize];
+                let words = (self.header.tokens
+                    - u64::from(block + b) * u64::from(WORDS_PER_BLOCK))
+                .min(u64::from(WORDS_PER_BLOCK));
+                let mut at = 0;
+                // Start of the first occurrence in `word`, if any.
+                let mut found: Option<usize> = None;
+                word.clear();
+                for k in 0..words {
+                    let shared = usize::try_from(varint(raw, &mut at)?).unwrap_or(usize::MAX);
+                    let suffix = usize::try_from(varint(raw, &mut at)?).unwrap_or(usize::MAX);
+                    if (k == 0 && shared != 0) || shared > word.len() || suffix == 0 {
+                        return Err(corrupt());
+                    }
+                    let bytes = at
+                        .checked_add(suffix)
+                        .and_then(|e| raw.get(at..e))
+                        .ok_or_else(corrupt)?;
+                    at += suffix;
+                    varint(raw, &mut at)?;
+                    word.truncate(shared);
+                    word.extend_from_slice(bytes);
+                    found = match found {
+                        Some(p) if p + n <= shared => Some(p),
+                        _ => {
+                            let from = shared.saturating_sub(n.saturating_sub(1));
+                            word[from..]
+                                .windows(n)
+                                .position(|w| w == needle)
+                                .map(|p| from + p)
+                        }
+                    };
+                    if found.is_some() {
+                        if tokens.len() as u32 == MAX_TERM_TOKENS {
+                            return Ok(None);
+                        }
+                        tokens.push(id);
+                    }
+                    id += 1;
                 }
-                tokens.push(id);
+                if at != raw.len() {
+                    return Err(corrupt());
+                }
             }
-            id += 1;
+            block += count;
         }
         Ok(Some(tokens))
     }
 
     /// The word equal to `term`, as a range of zero or one word.
+    #[cfg(test)]
     fn exact_word(&self, term: &str) -> Result<std::ops::Range<u32>> {
+        self.exact_word_in(term, &mut Decoded::default())
+    }
+
+    /// `exact_word`; `decoded` keeps the block of the word.
+    fn exact_word_in(&self, term: &str, decoded: &mut Decoded) -> Result<std::ops::Range<u32>> {
         let t = term.as_bytes();
         let tokens = self.header.tokens as u32;
-        let mut window = TokenWindow::default();
-        let start = self.token_bound(0, tokens, &mut window, &|s| s < t)?;
+        let start = self.token_bound(0, tokens, decoded, &|s| s < t)?;
         if start == tokens {
             return Ok(start..start);
         }
-        let mut text = Vec::new();
-        self.token_text(start, &mut text)?;
-        Ok(if text == t {
+        let block = start / WORDS_PER_BLOCK;
+        if start < decoded.first || start >= decoded.end() {
+            self.decode(block..block + 1, None, decoded)?;
+        }
+        Ok(if decoded.word(start - decoded.first) == t {
             start..start + 1
         } else {
             start..start
         })
     }
 
-    /// Record start and end of one token, relative to the record section.
-    fn token_bounds(&self, token: u32) -> Result<(u64, u64)> {
-        let mut offsets = [0u8; 8];
-        self.read(self.header.off_offsets + u64::from(token) * 4, &mut offsets)?;
-        let (start, end) = (
-            u64::from(u32_at(&offsets, 0)),
-            u64::from(u32_at(&offsets, 4)),
-        );
-        if start >= end || HEADER + end > self.header.off_offsets {
-            return Err(Error::Corrupt("word dictionary token offsets".into()));
-        }
-        Ok((start, end))
+    fn block_count(&self) -> u32 {
+        self.header.tokens.div_ceil(u64::from(WORDS_PER_BLOCK)) as u32
     }
 
-    fn token_text(&self, token: u32, out: &mut Vec<u8>) -> Result<()> {
-        let (start, end) = self.token_bounds(token)?;
-        out.resize((end - start).min(32) as usize, 0);
-        self.read(HEADER + start, out)?;
+    /// Decode `blocks` into `out` with one table read and one text read:
+    /// as many as fit in `limit` text bytes. Returns how many were decoded;
+    /// 0 when the first block alone is larger. Every word is checked to
+    /// follow the previous one, and every block's slot-list lengths to add
+    /// up to the table.
+    fn decode(
+        &self,
+        blocks: std::ops::Range<u32>,
+        limit: Option<u64>,
+        out: &mut Decoded,
+    ) -> Result<u32> {
+        let n = self.load_blocks(blocks, limit, out)?;
+        if n > 0 {
+            self.decode_loaded(out, 0..n)?;
+        }
+        Ok(n)
+    }
+
+    /// Read the table entries and text of `blocks` into `out` without
+    /// decoding them: as many as fit in `limit` text bytes (0 when the first
+    /// block alone is larger). Clears the decoded words.
+    fn load_blocks(
+        &self,
+        blocks: std::ops::Range<u32>,
+        limit: Option<u64>,
+        out: &mut Decoded,
+    ) -> Result<u32> {
+        if blocks.start >= blocks.end || blocks.end > self.block_count() {
+            return Err(Error::Corrupt("word dictionary block range".into()));
+        }
+        let n = blocks.end - blocks.start;
+        out.table.resize((n as usize + 1) * BLOCK_ENTRY as usize, 0);
+        self.read(
+            self.header.off_blocks + u64::from(blocks.start) * BLOCK_ENTRY,
+            &mut out.table,
+        )?;
+        let text_span = self.header.off_blocks - self.header.off_text;
+        let post_span = self.header.off_text - HEADER;
+        let text_at = out.text_at(0);
+        let mut fit = 0;
+        while fit < n {
+            let (t1, p1) = (out.text_at(fit + 1), out.post_at(fit + 1));
+            if out.text_at(fit) >= t1 || t1 > text_span || out.post_at(fit) >= p1 || p1 > post_span
+            {
+                return Err(Error::Corrupt("word dictionary block table".into()));
+            }
+            if limit.is_some_and(|l| t1 - text_at > l) {
+                break;
+            }
+            fit += 1;
+        }
+        out.block = blocks.start;
+        out.first = blocks.start * WORDS_PER_BLOCK;
+        out.text.clear();
+        out.ends.clear();
+        out.postings.clear();
+        if fit > 0 {
+            out.raw.resize((out.text_at(fit) - text_at) as usize, 0);
+            self.read(self.header.off_text + text_at, &mut out.raw)?;
+        }
+        Ok(fit)
+    }
+
+    /// Decode the loaded blocks `range` (relative to the loaded ones).
+    fn decode_loaded(&self, out: &mut Decoded, range: std::ops::Range<u32>) -> Result<()> {
+        let post_span = self.header.off_text - HEADER;
+        let base = out.text_at(0);
+        let corrupt = || Error::Corrupt("word dictionary word block".into());
+        out.first = (out.block + range.start) * WORDS_PER_BLOCK;
+        out.text.clear();
+        out.ends.clear();
+        out.postings.clear();
+        let mut previous = 0..0;
+        for b in range.clone() {
+            let block = u64::from(out.block + b);
+            let words = (self.header.tokens - block * u64::from(WORDS_PER_BLOCK))
+                .min(u64::from(WORDS_PER_BLOCK));
+            let (from, to) = (
+                (out.text_at(b) - base) as usize,
+                (out.text_at(b + 1) - base) as usize,
+            );
+            let mut posting = out.post_at(b);
+            let end_posting = out.post_at(b + 1);
+            let Decoded {
+                raw,
+                text,
+                ends,
+                postings,
+                ..
+            } = out;
+            let raw = &raw[from..to];
+            let mut at = 0;
+            for k in 0..words {
+                let shared = usize::try_from(varint(raw, &mut at)?).unwrap_or(usize::MAX);
+                let suffix = usize::try_from(varint(raw, &mut at)?).unwrap_or(usize::MAX);
+                if (k == 0 && shared != 0) || shared > previous.len() || suffix == 0 {
+                    return Err(corrupt());
+                }
+                let bytes = at
+                    .checked_add(suffix)
+                    .and_then(|e| raw.get(at..e))
+                    .ok_or_else(corrupt)?;
+                at += suffix;
+                let start = text.len();
+                text.extend_from_within(previous.start..previous.start + shared);
+                text.extend_from_slice(bytes);
+                if !previous.is_empty() && text[previous.clone()] >= text[start..] {
+                    return Err(Error::Corrupt("word dictionary word order".into()));
+                }
+                let len = varint(raw, &mut at)?;
+                postings.push(posting);
+                posting = posting
+                    .checked_add(len)
+                    .filter(|&p| len > 0 && p <= post_span)
+                    .ok_or_else(corrupt)?;
+                ends.push(
+                    u32::try_from(text.len())
+                        .map_err(|_| Error::Corrupt("word dictionary block size".into()))?,
+                );
+                previous = start..text.len();
+            }
+            if at != raw.len() || posting != end_posting {
+                return Err(corrupt());
+            }
+        }
+        out.postings.push(out.post_at(range.end));
+        Ok(())
+    }
+
+    /// First word of loaded block `b`, read from the loaded text.
+    fn loaded_first_word<'a>(&self, out: &'a Decoded, b: u32) -> Result<&'a [u8]> {
+        let base = out.text_at(0);
+        let raw = &out.raw[(out.text_at(b) - base) as usize..(out.text_at(b + 1) - base) as usize];
         let mut at = 0;
-        let len = varint(out, &mut at)? as usize;
-        if (at + len) as u64 > end - start {
-            return Err(Error::Corrupt("word dictionary token bounds".into()));
+        let shared = varint(raw, &mut at)?;
+        let len = usize::try_from(varint(raw, &mut at)?).unwrap_or(usize::MAX);
+        if shared != 0 || len == 0 {
+            return Err(Error::Corrupt("word dictionary word block".into()));
+        }
+        at.checked_add(len)
+            .and_then(|e| raw.get(at..e))
+            .ok_or_else(|| Error::Corrupt("word dictionary word block".into()))
+    }
+
+    /// One window of `lo..hi` for `token_bound`: the blocks are read at
+    /// once, searched by their first words, and only the block holding the
+    /// bound is decoded.
+    fn window_bound(
+        &self,
+        lo: u32,
+        hi: u32,
+        limit: Option<u64>,
+        out: &mut Decoded,
+        before: &dyn Fn(&[u8]) -> bool,
+    ) -> Result<Window> {
+        let blocks = lo / WORDS_PER_BLOCK..(hi - 1) / WORDS_PER_BLOCK + 1;
+        let wanted = blocks.end - blocks.start;
+        let n = self.load_blocks(blocks, limit, out)?;
+        if n == 0 {
+            return Ok(Window::Empty);
+        }
+        // The last loaded block whose first word is before (or the first).
+        let (mut a, mut b) = (1, n);
+        while a < b {
+            let mid = a + (b - a) / 2;
+            if before(self.loaded_first_word(out, mid)?) {
+                a = mid + 1;
+            } else {
+                b = mid;
+            }
+        }
+        let k = a - 1;
+        self.decode_loaded(out, k..k + 1)?;
+        let end = out.end().min(hi);
+        let (mut x, mut y) = (lo.max(out.first) - out.first, end - out.first);
+        if before(out.word(y - 1)) {
+            // The next block starts with a word not before, or `hi` is near.
+            return Ok(if k + 1 < n || n == wanted {
+                Window::Found(end)
+            } else {
+                Window::Continue(end)
+            });
+        }
+        while x < y {
+            let mid = x + (y - x) / 2;
+            if before(out.word(mid)) {
+                x = mid + 1;
+            } else {
+                y = mid;
+            }
+        }
+        Ok(Window::Found(out.first + x))
+    }
+
+    /// First word of `block`: one table read and one short text read.
+    fn first_word(&self, block: u32, out: &mut Vec<u8>) -> Result<()> {
+        if block >= self.block_count() {
+            return Err(Error::Corrupt("word dictionary block range".into()));
+        }
+        let mut entry = [0u8; 2 * BLOCK_ENTRY as usize];
+        self.read(
+            self.header.off_blocks + u64::from(block) * BLOCK_ENTRY,
+            &mut entry,
+        )?;
+        let (start, end) = (
+            u64::from(u32_at(&entry, 0)),
+            u64::from(u32_at(&entry, BLOCK_ENTRY as usize)),
+        );
+        if start >= end || end > self.header.off_blocks - self.header.off_text {
+            return Err(Error::Corrupt("word dictionary block table".into()));
+        }
+        out.resize((end - start).min(32) as usize, 0);
+        self.read(self.header.off_text + start, out)?;
+        let mut at = 0;
+        let shared = varint(out, &mut at)?;
+        let len = usize::try_from(varint(out, &mut at)?).unwrap_or(usize::MAX);
+        if shared != 0 || len == 0 || at.saturating_add(len) as u64 > end - start {
+            return Err(Error::Corrupt("word dictionary word block".into()));
         }
         if at + len > out.len() {
             out.resize(at + len, 0);
-            self.read(HEADER + start, out)?;
+            self.read(self.header.off_text + start, out)?;
         }
         out.truncate(at + len);
         out.drain(..at);
         Ok(())
     }
 
-    /// Records of tokens `lo..` read with one offsets read and one record
-    /// read: as many as fit in `PROBE_WINDOW` bytes, at most `hi - lo`.
-    /// Returns how many were read; 0 when the first record alone is larger.
-    fn token_window(&self, lo: u32, hi: u32, window: &mut TokenWindow) -> Result<u32> {
-        let n = hi - lo;
-        window.first = lo;
-        window.offsets.resize((n + 1) as usize * 4, 0);
-        self.read(
-            self.header.off_offsets + u64::from(lo) * 4,
-            &mut window.offsets,
-        )?;
-        let at = |k: u32| u64::from(u32_at(&window.offsets, k as usize * 4));
-        let mut fit = 0;
-        while fit < n {
-            if at(fit) >= at(fit + 1) || HEADER + at(fit + 1) > self.header.off_offsets {
-                return Err(Error::Corrupt("word dictionary token offsets".into()));
-            }
-            if at(fit + 1) - at(0) > PROBE_WINDOW {
-                break;
-            }
-            fit += 1;
+    #[cfg(test)]
+    fn token_text(&self, token: u32, out: &mut Vec<u8>) -> Result<()> {
+        let mut decoded = Decoded::default();
+        let block = token / WORDS_PER_BLOCK;
+        self.decode(block..block + 1, None, &mut decoded)?;
+        out.clear();
+        out.extend_from_slice(decoded.word(token - decoded.first));
+        Ok(())
+    }
+
+    /// Slot-list start and end of one word, relative to their section.
+    fn posting_bounds(&self, token: u32, decoded: &mut Decoded) -> Result<(u64, u64)> {
+        if token < decoded.first || token >= decoded.end() {
+            let block = token / WORDS_PER_BLOCK;
+            self.decode(block..block + 1, None, decoded)?;
         }
-        if fit > 0 {
-            window.records.resize((at(fit) - at(0)) as usize, 0);
-            self.read(HEADER + at(0), &mut window.records)?;
-        }
-        window.len = fit;
-        Ok(fit)
+        Ok(decoded.posting(token - decoded.first))
     }
 
     /// Lowest token in `lo..hi` for which `before` is false; `before` must
-    /// hold for a prefix of the sorted list. Single probes until at most
-    /// `WINDOW_TOKENS` remain; then up to `PROBE_WINDOWS` windows are read in
-    /// order and searched in memory, and single probes finish the rest.
+    /// hold for a prefix of the sorted list. Single probes on block first
+    /// words until at most `WINDOW_BLOCKS` blocks remain; then up to
+    /// `PROBE_WINDOWS` windows of blocks are decoded in order and searched in
+    /// memory, and single probes finish the rest.
     fn token_bound(
         &self,
         mut lo: u32,
         mut hi: u32,
-        window: &mut TokenWindow,
+        decoded: &mut Decoded,
         before: &dyn Fn(&[u8]) -> bool,
     ) -> Result<u32> {
         let mut text = Vec::new();
         let mut level = 0;
         let mut windows = PROBE_WINDOWS;
         while lo < hi {
-            if hi - lo <= WINDOW_TOKENS && windows > 0 {
-                windows -= 1;
-                let n = self.token_window(lo, hi, window)?;
-                if n == 0 {
-                    windows = 0;
-                    continue;
+            let (blo, bhi) = (lo / WORDS_PER_BLOCK, (hi - 1) / WORDS_PER_BLOCK + 1);
+            if (bhi - blo <= WINDOW_BLOCKS && windows > 0) || bhi - blo == 1 {
+                let limit = (windows > 0).then_some(PROBE_WINDOW);
+                windows = windows.saturating_sub(1);
+                match self.window_bound(lo, hi, limit, decoded, before)? {
+                    Window::Empty => windows = 0,
+                    Window::Found(bound) => return Ok(bound),
+                    Window::Continue(next) => lo = next,
                 }
-                if before(window.text(n - 1)?) {
-                    lo += n;
-                    continue;
-                }
-                let (mut a, mut b) = (0, n);
-                while a < b {
-                    let mid = a + (b - a) / 2;
-                    if before(window.text(mid)?) {
-                        a = mid + 1;
-                    } else {
-                        b = mid;
-                    }
-                }
-                return Ok(lo + a);
+                continue;
             }
-            let mid = lo + (hi - lo) / 2;
+            // At least two blocks: the middle one starts after `lo`.
+            let mid = blo + (bhi - blo) / 2;
             let cached = self
                 .probes
                 .lock()
@@ -713,7 +1012,7 @@ impl WordIndex {
             match cached {
                 Some(t) => text = t,
                 None => {
-                    self.token_text(mid, &mut text)?;
+                    self.first_word(mid, &mut text)?;
                     if level < CACHED_PROBE_LEVELS
                         && let Ok(mut p) = self.probes.lock()
                     {
@@ -723,9 +1022,9 @@ impl WordIndex {
             }
             level += 1;
             if before(&text) {
-                lo = mid + 1;
+                lo = mid * WORDS_PER_BLOCK + 1;
             } else {
-                hi = mid;
+                hi = mid * WORDS_PER_BLOCK;
             }
         }
         Ok(lo)
@@ -733,40 +1032,44 @@ impl WordIndex {
 
     /// Tokens that start with `term`: a contiguous range of the sorted list.
     /// The end is first looked for in one window after the start; past it,
-    /// galloping probes bound the end and a search finds it.
+    /// galloping probes on block first words bound the end and a search
+    /// finds it.
+    #[cfg(test)]
     pub(crate) fn prefix_range(&self, term: &str) -> Result<std::ops::Range<u32>> {
+        self.prefix_range_in(term, &mut Decoded::default())
+    }
+
+    fn prefix_range_in(&self, term: &str, decoded: &mut Decoded) -> Result<std::ops::Range<u32>> {
         let t = term.as_bytes();
         let tokens = self.header.tokens as u32;
-        let mut window = TokenWindow::default();
-        let start = self.token_bound(0, tokens, &mut window, &|s| s < t)?;
-        let hi = tokens.min(start.saturating_add(WINDOW_TOKENS));
-        let n = if start < hi {
-            self.token_window(start, hi, &mut window)?
-        } else {
-            0
-        };
-        for k in 0..n {
-            if !window.text(k)?.starts_with(t) {
-                return Ok(start..start + k);
-            }
+        let start = self.token_bound(0, tokens, decoded, &|s| s < t)?;
+        if start == tokens {
+            return Ok(start..start);
         }
-        // A longer range: gallop to a token past its end, then search.
-        let mut lo = start + n;
-        let mut step = WINDOW_TOKENS;
+        let hi = tokens.min(start.saturating_add(WINDOW_TOKENS));
+        let mut lo = start;
+        let within = |s: &[u8]| s.starts_with(t);
+        match self.window_bound(start, hi, Some(PROBE_WINDOW), decoded, &within)? {
+            Window::Found(end) if end < hi || hi == tokens => return Ok(start..end),
+            Window::Found(next) | Window::Continue(next) => lo = next,
+            Window::Empty => {}
+        }
+        // A longer range: gallop to a block past its end, then search.
+        let mut step = WINDOW_BLOCKS;
         let mut text = Vec::new();
         let hi = loop {
-            let probe = lo.saturating_add(step);
-            if probe >= tokens {
+            let probe = (lo / WORDS_PER_BLOCK).saturating_add(step);
+            if probe >= self.block_count() {
                 break tokens;
             }
-            self.token_text(probe, &mut text)?;
+            self.first_word(probe, &mut text)?;
             if !text.starts_with(t) {
-                break probe;
+                break probe * WORDS_PER_BLOCK;
             }
-            lo = probe + 1;
+            lo = probe * WORDS_PER_BLOCK + 1;
             step = step.saturating_mul(2);
         };
-        let end = self.token_bound(lo, hi, &mut window, &|s| s.starts_with(t))?;
+        let end = self.token_bound(lo, hi, decoded, &|s| s.starts_with(t))?;
         Ok(start..end)
     }
 
@@ -776,26 +1079,9 @@ impl WordIndex {
         let mut text = Vec::new();
         let mut search =
             |mut lo: u32, mut hi: u32, before: &dyn Fn(&[u8]) -> bool| -> Result<u32> {
-                let mut level = 0;
                 while lo < hi {
                     let mid = lo + (hi - lo) / 2;
-                    let cached = self
-                        .probes
-                        .lock()
-                        .ok()
-                        .and_then(|p| p.get(&mid).map(|t| t.to_vec()));
-                    match cached {
-                        Some(t) => text = t,
-                        None => {
-                            self.token_text(mid, &mut text)?;
-                            if level < CACHED_PROBE_LEVELS
-                                && let Ok(mut p) = self.probes.lock()
-                            {
-                                p.insert(mid, text.as_slice().into());
-                            }
-                        }
-                    }
-                    level += 1;
+                    self.token_text(mid, &mut text)?;
                     if before(&text) {
                         lo = mid + 1;
                     } else {
@@ -866,45 +1152,44 @@ impl WordIndex {
         mode: crate::Match,
     ) -> Result<Vec<u32>> {
         let mut slots = Vec::new();
-        let mut record = Vec::new();
-        let mut offsets = Vec::new();
+        let mut decoded = Decoded::default();
+        let mut picks = Vec::new();
+        let mut buffer = Vec::new();
         self.scattered_slots(
             &plan.tokens,
             term,
             mode,
             cancel,
-            &mut offsets,
-            &mut record,
+            &mut decoded,
+            &mut picks,
+            &mut buffer,
             &mut slots,
         )?;
+        if let Some(span) = plan.exact {
+            self.read_slots(&[span], cancel, &mut buffer, &mut slots)?;
+            return Ok(slots);
+        }
         let mut first = plan.range.start;
         while first < plan.range.end {
             crate::cancel::check(cancel)?;
             let last = plan.range.end.min(first + RANGE_TOKENS);
-            offsets.resize((last - first + 1) as usize * 4, 0);
-            self.read(self.header.off_offsets + u64::from(first) * 4, &mut offsets)?;
-            let at = |n: u32| u64::from(u32_at(&offsets, (n - first) as usize * 4));
-            if at(last) > self.header.off_offsets - HEADER {
-                return Err(Error::Corrupt("word dictionary token offsets".into()));
+            self.decode(
+                first / WORDS_PER_BLOCK..(last - 1) / WORDS_PER_BLOCK + 1,
+                None,
+                &mut decoded,
+            )?;
+            picks.clear();
+            for id in first..last {
+                let k = id - decoded.first;
+                let word = decoded.word(k);
+                if !word.starts_with(term.as_bytes()) {
+                    return Err(Error::Corrupt("word dictionary token order".into()));
+                }
+                if word_matches(word, term, mode)? {
+                    picks.push(decoded.posting(k));
+                }
             }
-            let mut n = first;
-            while n < last {
-                // A window of whole records; one record may exceed it.
-                let mut m = n + 1;
-                while m < last && at(m + 1).saturating_sub(at(n)) <= RANGE_WINDOW {
-                    m += 1;
-                }
-                if (n..m).any(|k| at(k) >= at(k + 1)) {
-                    return Err(Error::Corrupt("word dictionary token offsets".into()));
-                }
-                record.resize((at(m) - at(n)) as usize, 0);
-                self.read(HEADER + at(n), &mut record)?;
-                for k in n..m {
-                    let r = &record[(at(k) - at(n)) as usize..(at(k + 1) - at(n)) as usize];
-                    self.record_slots(r, term, mode, true, &mut slots)?;
-                }
-                n = m;
-            }
+            self.read_slots(&picks, cancel, &mut buffer, &mut slots)?;
             first = last;
         }
         slots.sort_unstable();
@@ -913,8 +1198,8 @@ impl WordIndex {
     }
 
     /// Slots of sorted, scattered `tokens` outside a prefix range. Nearby
-    /// tokens share one offsets read and one record read: a positional read
-    /// costs far more than the few unused bytes between them.
+    /// tokens share one read of their blocks; only blocks holding a token are
+    /// decoded, and only the slot lists of matching words are read.
     #[allow(clippy::too_many_arguments)]
     fn scattered_slots(
         &self,
@@ -922,11 +1207,11 @@ impl WordIndex {
         term: &str,
         mode: crate::Match,
         cancel: Option<&crate::CancelToken>,
-        offsets: &mut Vec<u8>,
-        record: &mut Vec<u8>,
+        decoded: &mut Decoded,
+        picks: &mut Vec<(u64, u64)>,
+        buffer: &mut Vec<u8>,
         slots: &mut Vec<u32>,
     ) -> Result<()> {
-        let records_end = self.header.off_offsets - HEADER;
         let mut i = 0;
         while i < tokens.len() {
             crate::cancel::check(cancel)?;
@@ -938,80 +1223,157 @@ impl WordIndex {
             {
                 j += 1;
             }
-            // Offsets of tokens[i..j] and the end of the last record.
-            let last = tokens[j - 1] + 1;
-            if u64::from(last) > self.header.tokens {
+            let last = tokens[j - 1];
+            if u64::from(last) >= self.header.tokens {
                 return Err(Error::Corrupt("word dictionary token id".into()));
             }
-            offsets.resize((last - first + 1) as usize * 4, 0);
-            self.read(self.header.off_offsets + u64::from(first) * 4, offsets)?;
-            let at = |n: u32| u64::from(u32_at(offsets, (n - first) as usize * 4));
-            let mut previous_end = 0;
-            for &t in &tokens[i..j] {
-                if at(t) < previous_end || at(t) >= at(t + 1) || at(t + 1) > records_end {
-                    return Err(Error::Corrupt("word dictionary token offsets".into()));
-                }
-                previous_end = at(t + 1);
-            }
+            let span = first / WORDS_PER_BLOCK;
+            self.load_blocks(span..last / WORDS_PER_BLOCK + 1, None, decoded)?;
+            picks.clear();
             let mut k = i;
             while k < j {
-                let mut m = k + 1;
-                while m < j
-                    && at(tokens[m] + 1) - at(tokens[k]) <= RANGE_WINDOW
-                    && at(tokens[m]) - at(tokens[m - 1] + 1) <= SCATTER_BYTE_GAP
-                {
-                    m += 1;
+                let block = tokens[k] / WORDS_PER_BLOCK - span;
+                self.decode_loaded(decoded, block..block + 1)?;
+                while k < j && tokens[k] / WORDS_PER_BLOCK - span == block {
+                    let at = tokens[k] - decoded.first;
+                    if word_matches(decoded.word(at), term, mode)? {
+                        picks.push(decoded.posting(at));
+                    }
+                    k += 1;
                 }
-                crate::cancel::check(cancel)?;
-                let base = at(tokens[k]);
-                record.resize((at(tokens[m - 1] + 1) - base) as usize, 0);
-                self.read(HEADER + base, record)?;
-                for &t in &tokens[k..m] {
-                    let r = &record[(at(t) - base) as usize..(at(t + 1) - base) as usize];
-                    self.record_slots(r, term, mode, false, slots)?;
-                }
-                k = m;
+            }
+            self.read_slots(picks, cancel, buffer, slots)?;
+            i = j;
+        }
+        Ok(())
+    }
+
+    /// Slot lists at the ascending spans `picks`. Nearby lists share one
+    /// read: a positional read costs far more than the few unused bytes
+    /// between them.
+    fn read_slots(
+        &self,
+        picks: &[(u64, u64)],
+        cancel: Option<&crate::CancelToken>,
+        buffer: &mut Vec<u8>,
+        slots: &mut Vec<u32>,
+    ) -> Result<()> {
+        let mut i = 0;
+        while i < picks.len() {
+            let base = picks[i].0;
+            let mut j = i + 1;
+            while j < picks.len()
+                && picks[j].1 - base <= RANGE_WINDOW
+                && picks[j].0 - picks[j - 1].1 <= SCATTER_BYTE_GAP
+            {
+                j += 1;
+            }
+            crate::cancel::check(cancel)?;
+            buffer.resize((picks[j - 1].1 - base) as usize, 0);
+            self.read(HEADER + base, buffer)?;
+            for &(start, end) in &picks[i..j] {
+                self.slot_list(
+                    &buffer[(start - base) as usize..(end - base) as usize],
+                    slots,
+                )?;
             }
             i = j;
         }
         Ok(())
     }
 
-    /// Adds one token record's slots when its text matches. A token is a
-    /// whitespace-free run of the folded text, so word boundaries inside it
-    /// are exact for every mode. Range tokens must start with the term.
-    fn record_slots(
-        &self,
-        record: &[u8],
-        term: &str,
-        mode: crate::Match,
-        in_range: bool,
-        slots: &mut Vec<u32>,
-    ) -> Result<()> {
+    /// Appends one slot list: its length, then the ascending slots as gaps.
+    fn slot_list(&self, bytes: &[u8], slots: &mut Vec<u32>) -> Result<()> {
+        let limit = self.header.binding.slots;
         let mut at = 0;
-        let len = varint(record, &mut at)? as usize;
-        let text = record
-            .get(at..at + len)
-            .ok_or_else(|| Error::Corrupt("word dictionary token bounds".into()))?;
-        let Ok(token) = std::str::from_utf8(text) else {
-            return Err(Error::Corrupt("word dictionary token UTF-8".into()));
-        };
-        at += len;
-        if in_range && !token.starts_with(term) {
-            return Err(Error::Corrupt("word dictionary token order".into()));
-        }
-        if !token.contains(term) || !crate::index::term_in(token, term, mode) {
-            return Ok(());
-        }
-        let df = varint(record, &mut at)?;
-        if df == 0 || df > self.header.binding.slots {
+        let count = varint(bytes, &mut at)?;
+        if count == 0 || count > limit {
             return Err(Error::Corrupt("word dictionary document frequency".into()));
         }
-        read_sorted(record, &mut at, df, self.header.binding.slots, slots)?;
-        if at != record.len() {
-            return Err(Error::Corrupt("word dictionary token record length".into()));
+        read_sorted(bytes, &mut at, count, limit, slots)?;
+        if at != bytes.len() {
+            return Err(Error::Corrupt("word dictionary slot list length".into()));
         }
         Ok(())
+    }
+}
+
+/// Whether a dictionary word matches `term` under `mode`. A word is a
+/// whitespace-free run of the folded text, so word boundaries inside it are
+/// exact for every mode.
+fn word_matches(word: &[u8], term: &str, mode: crate::Match) -> Result<bool> {
+    let Ok(token) = std::str::from_utf8(word) else {
+        return Err(Error::Corrupt("word dictionary token UTF-8".into()));
+    };
+    Ok(token.contains(term) && crate::index::term_in(token, term, mode))
+}
+
+/// Front-coded word blocks and their table, written as words arrive in
+/// order. Each word records the byte length of its slot list.
+#[derive(Default)]
+pub(super) struct BlockEncoder {
+    previous: Vec<u8>,
+    words: u64,
+    text_len: u64,
+    slots_len: u64,
+    buffer: Vec<u8>,
+}
+impl BlockEncoder {
+    pub(super) fn push(
+        &mut self,
+        word: &[u8],
+        slots_len: u64,
+        text: &mut impl Write,
+        table: &mut impl Write,
+    ) -> Result<()> {
+        let shared = if self.words.is_multiple_of(u64::from(WORDS_PER_BLOCK)) {
+            table.write_all(&self.entry()?)?;
+            0
+        } else {
+            self.previous
+                .iter()
+                .zip(word)
+                .take_while(|(a, b)| a == b)
+                .count()
+        };
+        self.buffer.clear();
+        put_varint(&mut self.buffer, shared as u64);
+        put_varint(&mut self.buffer, (word.len() - shared) as u64);
+        self.buffer.extend_from_slice(&word[shared..]);
+        put_varint(&mut self.buffer, slots_len);
+        text.write_all(&self.buffer)?;
+        self.text_len += self.buffer.len() as u64;
+        self.slots_len += slots_len;
+        self.words += 1;
+        self.previous.clear();
+        self.previous.extend_from_slice(word);
+        Ok(())
+    }
+    fn entry(&self) -> Result<[u8; BLOCK_ENTRY as usize]> {
+        let size =
+            |v: u64| u32::try_from(v).map_err(|_| Error::Invalid("word dictionary size".into()));
+        let mut entry = [0u8; BLOCK_ENTRY as usize];
+        entry[..4].copy_from_slice(&size(self.text_len)?.to_le_bytes());
+        entry[4..].copy_from_slice(&size(self.slots_len)?.to_le_bytes());
+        Ok(entry)
+    }
+    /// The table's closing entry; returns the text bytes written.
+    pub(super) fn finish(&mut self, table: &mut impl Write) -> Result<u64> {
+        table.write_all(&self.entry()?)?;
+        Ok(self.text_len)
+    }
+}
+
+/// One slot list: its length, then the ascending slots as gaps.
+pub(super) fn put_slot_list(out: &mut Vec<u8>, slots: &[u32]) {
+    put_varint(out, slots.len() as u64);
+    let mut previous = None;
+    for &v in slots {
+        put_varint(
+            out,
+            previous.map_or(u64::from(v), |p: u32| u64::from(v - p)),
+        );
+        previous = Some(v);
     }
 }
 
@@ -1176,133 +1538,77 @@ impl WordIndex {
     pub(crate) fn slots(&self) -> u64 {
         self.header.binding.slots
     }
-    /// Every word record in word order, each block checked once.
+    /// Every word in word order, each block checked once.
     pub(crate) fn records(&self) -> Records<'_> {
         Records {
             index: self,
             next: 0,
-            offsets: Vec::new(),
-            offsets_first: 0,
+            decoded: Decoded::default(),
             window: Vec::new(),
             window_start: 0,
-            token: Vec::new(),
             slots: Vec::new(),
         }
     }
 }
 
-/// Sequential reader over a dictionary's word records.
+/// Sequential reader over a dictionary's words and, on request, their slot
+/// lists. Words alone never read the slot-list section.
 pub(crate) struct Records<'a> {
     index: &'a WordIndex,
     next: u32,
-    /// Record offsets of tokens `offsets_first..`, one extra at the end.
-    offsets: Vec<u32>,
-    offsets_first: u32,
-    /// Record bytes from `window_start` (relative to the record section).
+    /// Blocks around `next`.
+    decoded: Decoded,
+    /// Slot-list bytes from `window_start` (relative to their section).
     window: Vec<u8>,
     window_start: u64,
-    token: Vec<u8>,
     slots: Vec<u32>,
 }
 
-/// Offsets and record bytes read per refill.
-const RECORDS_OFFSETS: u32 = 4096;
+/// Blocks decoded and slot-list bytes read per refill.
+const RECORDS_BLOCKS: u32 = 4096 / WORDS_PER_BLOCK;
 const RECORDS_WINDOW: u64 = 256 * 1024;
 
 impl Records<'_> {
-    /// Bytes of the next record in the window, or `None` after the last.
-    fn record(&mut self) -> Result<Option<(usize, usize)>> {
-        let header = self.index.header;
-        let tokens = header.tokens as u32;
-        if self.next >= tokens {
+    /// Index of the next word in `decoded`, or `None` after the last.
+    fn advance(&mut self) -> Result<Option<u32>> {
+        if u64::from(self.next) >= self.index.header.tokens {
             return Ok(None);
         }
-        let rel = self.next - self.offsets_first;
-        if self.offsets.is_empty() || rel as usize + 1 >= self.offsets.len() {
-            let count = RECORDS_OFFSETS.min(tokens - self.next) + 1;
-            let mut bytes = vec![0u8; count as usize * 4];
+        if self.next >= self.decoded.end() || self.decoded.ends.is_empty() {
+            let block = self.next / WORDS_PER_BLOCK;
+            let count = RECORDS_BLOCKS.min(self.index.block_count() - block);
             self.index
-                .read(header.off_offsets + u64::from(self.next) * 4, &mut bytes)?;
-            self.offsets = bytes
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| u32::from_le_bytes(*b))
-                .collect();
-            if self.offsets.windows(2).any(|w| w[0] >= w[1]) {
-                return Err(Error::Corrupt("word dictionary offset order".into()));
-            }
-            self.offsets_first = self.next;
+                .decode(block..block + count, None, &mut self.decoded)?;
         }
-        let rel = (self.next - self.offsets_first) as usize;
-        let (start, end) = (
-            u64::from(self.offsets[rel]),
-            u64::from(self.offsets[rel + 1]),
-        );
-        if HEADER + end > header.off_offsets {
-            return Err(Error::Corrupt("word dictionary record bounds".into()));
-        }
+        let k = self.next - self.decoded.first;
+        self.next += 1;
+        Ok(Some(k))
+    }
+
+    /// The next word, its slots not read.
+    pub(crate) fn next_word(&mut self) -> Result<Option<&[u8]>> {
+        Ok(self.advance()?.map(|k| self.decoded.word(k)))
+    }
+
+    /// Next word with its sorted slots, or `None` after the last word.
+    pub(crate) fn next(&mut self) -> Result<Option<(&[u8], &[u32])>> {
+        let Some(k) = self.advance()? else {
+            return Ok(None);
+        };
+        let (start, end) = self.decoded.posting(k);
         let window_end = self.window_start + self.window.len() as u64;
         if start < self.window_start || end > window_end {
-            let len = (header.off_offsets - HEADER - start).min(RECORDS_WINDOW.max(end - start));
+            let last = *self.decoded.postings.last().unwrap_or(&end);
+            let len = (last - start).min(RECORDS_WINDOW.max(end - start));
             self.window.resize(len as usize, 0);
             self.index.read(HEADER + start, &mut self.window)?;
             self.window_start = start;
         }
-        self.next += 1;
-        Ok(Some((
-            (start - self.window_start) as usize,
-            (end - self.window_start) as usize,
-        )))
-    }
-
-    /// The word of the next record, its slots not decoded.
-    pub(crate) fn next_word(&mut self) -> Result<Option<&[u8]>> {
-        let Some((a, b)) = self.record()? else {
-            return Ok(None);
-        };
-        let record = &self.window[a..b];
-        let mut at = 0;
-        let len = usize::try_from(varint(record, &mut at)?).unwrap_or(usize::MAX);
-        let text = at
-            .checked_add(len)
-            .and_then(|e| record.get(at..e))
-            .ok_or_else(|| Error::Corrupt("word dictionary token bounds".into()))?;
-        Ok(Some(text))
-    }
-
-    /// Next record as (word, sorted slots), or `None` after the last word.
-    pub(crate) fn next(&mut self) -> Result<Option<(&[u8], &[u32])>> {
-        let header = self.index.header;
-        let Some((a, b)) = self.record()? else {
-            return Ok(None);
-        };
-        let record = &self.window[a..b];
-        let mut at = 0;
-        let len = usize::try_from(varint(record, &mut at)?).unwrap_or(usize::MAX);
-        let text = at
-            .checked_add(len)
-            .and_then(|e| record.get(at..e))
-            .ok_or_else(|| Error::Corrupt("word dictionary token bounds".into()))?;
-        self.token.clear();
-        self.token.extend_from_slice(text);
-        at += len;
-        let count = varint(record, &mut at)?;
-        if count == 0 || count > header.binding.slots {
-            return Err(Error::Corrupt("word dictionary record count".into()));
-        }
         self.slots.clear();
-        read_sorted(
-            record,
-            &mut at,
-            count,
-            header.binding.slots,
-            &mut self.slots,
-        )?;
-        if at != record.len() {
-            return Err(Error::Corrupt("word dictionary record length".into()));
-        }
-        Ok(Some((&self.token, &self.slots)))
+        let bytes =
+            &self.window[(start - self.window_start) as usize..(end - self.window_start) as usize];
+        self.index.slot_list(bytes, &mut self.slots)?;
+        Ok(Some((self.decoded.word(k), &self.slots)))
     }
 }
 
@@ -1351,28 +1657,21 @@ pub(crate) fn build_in_memory(
     tokens.sort_unstable_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
     stats.tokens = tokens.len() as u64;
 
-    let mut records = Vec::new();
-    let mut offsets = Vec::with_capacity((tokens.len() + 1) * 4);
+    let mut postings = Vec::new();
+    let (mut text, mut blocks) = (Vec::new(), Vec::new());
+    let mut encoder = BlockEncoder::default();
+    let mut list = Vec::new();
     let mut grams: BTreeMap<Vec<u8>, Vec<u32>> = BTreeMap::new();
-    for (t, (text, slots)) in tokens.iter().enumerate() {
-        offsets.extend_from_slice(
-            &u32::try_from(records.len())
-                .map_err(|_| Error::Invalid("word dictionary size".into()))?
-                .to_le_bytes(),
-        );
-        put_varint(&mut records, text.len() as u64);
-        records.extend_from_slice(text.as_bytes());
-        put_varint(&mut records, slots.len() as u64);
-        put_sorted(&mut records, slots);
-        for g in token_grams(text) {
+    for (t, (word, slots)) in tokens.iter().enumerate() {
+        list.clear();
+        put_slot_list(&mut list, slots);
+        postings.extend_from_slice(&list);
+        encoder.push(word.as_bytes(), list.len() as u64, &mut text, &mut blocks)?;
+        for g in token_grams(word) {
             grams.entry(g.into_bytes()).or_default().push(t as u32);
         }
     }
-    offsets.extend_from_slice(
-        &u32::try_from(records.len())
-            .map_err(|_| Error::Invalid("word dictionary size".into()))?
-            .to_le_bytes(),
-    );
+    encoder.finish(&mut blocks)?;
     drop(tokens);
     let mut gram_postings = Vec::new();
     let mut directory = Vec::with_capacity(grams.len() * GRAM_ENTRY as usize);
@@ -1398,8 +1697,9 @@ pub(crate) fn build_in_memory(
     stats.grams = grams.len() as u64;
     drop(grams);
 
-    let off_offsets = HEADER + records.len() as u64;
-    let off_gram_postings = off_offsets + offsets.len() as u64;
+    let off_text = HEADER + postings.len() as u64;
+    let off_blocks = off_text + text.len() as u64;
+    let off_gram_postings = off_blocks + blocks.len() as u64;
     let off_gram_directory = off_gram_postings + gram_postings.len() as u64;
     let mut fences = Vec::with_capacity(directory.len() / CHUNK as usize + FENCE_ENTRY as usize);
     for chunk in directory.chunks(GRAM_ENTRY as usize * CHUNK as usize) {
@@ -1411,7 +1711,14 @@ pub(crate) fn build_in_memory(
 
     let mut table = Vec::new();
     let mut block = Vec::with_capacity(BLOCK as usize);
-    for section in [&records, &offsets, &gram_postings, &directory, &fences] {
+    for section in [
+        &postings,
+        &text,
+        &blocks,
+        &gram_postings,
+        &directory,
+        &fences,
+    ] {
         let mut rest: &[u8] = section;
         while !rest.is_empty() {
             let take = (BLOCK as usize - block.len()).min(rest.len());
@@ -1439,8 +1746,8 @@ pub(crate) fn build_in_memory(
     h[48..56].copy_from_slice(&binding.slots.to_le_bytes());
     h[56..64].copy_from_slice(&stats.tokens.to_le_bytes());
     h[64..72].copy_from_slice(&stats.grams.to_le_bytes());
-    h[72..80].copy_from_slice(&HEADER.to_le_bytes());
-    h[80..88].copy_from_slice(&off_offsets.to_le_bytes());
+    h[72..80].copy_from_slice(&off_text.to_le_bytes());
+    h[80..88].copy_from_slice(&off_blocks.to_le_bytes());
     h[88..96].copy_from_slice(&off_gram_postings.to_le_bytes());
     h[96..104].copy_from_slice(&off_gram_directory.to_le_bytes());
     h[104..112].copy_from_slice(&data_end.to_le_bytes());
@@ -1470,8 +1777,9 @@ pub(crate) fn build_in_memory(
         );
         output.write_all(&h)?;
         for section in [
-            &records,
-            &offsets,
+            &postings,
+            &text,
+            &blocks,
             &gram_postings,
             &directory,
             &fences,
@@ -1623,6 +1931,335 @@ mod tests {
         assert_eq!(ids(&db, "kendisine çıkacağ"), vec!["a"]);
         assert_eq!(ids(&db, "kendi"), vec!["a", "b"]);
         drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod format_tests {
+    use super::*;
+    use crate::segment::words_build::{WordGroups, write_sorted};
+
+    struct Listed {
+        items: Vec<(Vec<u8>, Vec<u32>)>,
+        at: usize,
+    }
+    impl WordGroups for Listed {
+        fn advance(&mut self) -> Result<bool> {
+            self.at = self.at.wrapping_add(1);
+            Ok(self.at < self.items.len())
+        }
+        fn word(&self) -> &[u8] {
+            &self.items[self.at].0
+        }
+        fn slots(&self) -> &[u32] {
+            &self.items[self.at].1
+        }
+    }
+
+    const BINDING: Binding = Binding {
+        run: 7,
+        end: 9,
+        checksum: 11,
+        sequence: 13,
+        slots: 500,
+    };
+
+    /// Sorted words with long shared prefixes, prefixes of other words,
+    /// multi-byte characters and words longer than one short read, each with
+    /// a deterministic slot list.
+    fn words() -> Vec<(Vec<u8>, Vec<u32>)> {
+        let long = "uzun".repeat(12);
+        let stems = [
+            "k",
+            "ka",
+            "kar",
+            "kara",
+            "karaca",
+            "karadeniz",
+            "çok",
+            "çökmek",
+            "ğ",
+            "z",
+        ];
+        let mut words: Vec<String> = stems.iter().map(|s| (*s).to_owned()).collect();
+        for (n, stem) in stems.iter().chain([&long.as_str()]).enumerate() {
+            for i in 0..(17 + n * 9) {
+                words.push(format!("{stem}{i}"));
+            }
+        }
+        words.push(long);
+        words.sort();
+        words.dedup();
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        words
+            .into_iter()
+            .map(|w| {
+                let mut slots = Vec::new();
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+                let mut slot = (state >> 40) as u32 % 50;
+                for _ in 0..1 + (state >> 20) % 12 {
+                    slots.push(slot);
+                    state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    slot += 1 + (state >> 50) as u32 % 40;
+                    if u64::from(slot) >= BINDING.slots {
+                        break;
+                    }
+                }
+                (w.into_bytes(), slots)
+            })
+            .collect()
+    }
+
+    fn write(dir: &Path, name: &str, grams: bool) -> std::path::PathBuf {
+        let path = dir.join(name);
+        let mut source = Listed {
+            items: words(),
+            at: usize::MAX,
+        };
+        write_sorted(&mut source, &path, BINDING, 4096, grams).unwrap();
+        path
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("siftwake-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Recompute the block checksums, the table checksum and the header
+    /// checksum, so only the decoder's own checks see a change.
+    fn reseal(bytes: &mut [u8]) {
+        let data_end = u64_at(bytes, 104) as usize;
+        let (header, block) = (HEADER as usize, BLOCK as usize);
+        let blocks = (data_end - header).div_ceil(block);
+        for n in 0..blocks {
+            let start = header + n * block;
+            let c = crc(&bytes[start..(start + block).min(data_end)]);
+            bytes[data_end + n * 4..data_end + n * 4 + 4].copy_from_slice(&c.to_le_bytes());
+        }
+        let table = crc(&bytes[data_end..data_end + blocks * 4]);
+        bytes[112..116].copy_from_slice(&table.to_le_bytes());
+        let h = crc(&bytes[..124]);
+        bytes[124..128].copy_from_slice(&h.to_le_bytes());
+    }
+
+    #[test]
+    fn front_coded_blocks_round_trip_and_answer_like_a_sorted_list() {
+        let dir = scratch("word-blocks");
+        let expected = words();
+        assert!(expected.len() as u32 > 10 * WORDS_PER_BLOCK);
+        for (name, grams) in [("records.words.idx", false), ("full.words.idx", true)] {
+            let w = WordIndex::load(&write(&dir, name, grams), BINDING).unwrap();
+            assert_eq!(w.tokens(), expected.len() as u64);
+            assert_eq!(w.has_grams(), grams);
+            let mut records = w.records();
+            for (word, slots) in &expected {
+                let (got, got_slots) = records.next().unwrap().unwrap();
+                assert_eq!((got, got_slots), (word.as_slice(), slots.as_slice()));
+            }
+            assert!(records.next().unwrap().is_none());
+            let mut records = w.records();
+            for (word, _) in &expected {
+                assert_eq!(records.next_word().unwrap().unwrap(), word.as_slice());
+            }
+            assert!(records.next_word().unwrap().is_none());
+
+            // Substrings: the word scan without gram lists, the gram lists
+            // with them. Occurrences in shared prefixes, across the shared
+            // boundary and repeated ones.
+            for term in [
+                "a", "ar", "ara", "aca", "deniz", "1", "11", "0", "zun", "uzunuzun", "nu", "ök",
+                "çok1", "k", "q", "ğ1",
+            ] {
+                let Some(plan) = w.plan_for(term, crate::Match::Substring).unwrap() else {
+                    assert!(grams, "{term}");
+                    continue;
+                };
+                let mut want: Vec<u32> = expected
+                    .iter()
+                    .filter(|(w, _)| std::str::from_utf8(w).unwrap().contains(term))
+                    .flat_map(|(_, s)| s.iter().copied())
+                    .collect();
+                want.sort_unstable();
+                want.dedup();
+                let got = w
+                    .term_slots(term, &plan, None, crate::Match::Substring)
+                    .unwrap();
+                assert_eq!(got, want, "{term}");
+            }
+
+            // Every prefix of every word, and terms between and past them.
+            let mut terms: Vec<String> = vec!["a".into(), "kb".into(), "zz".into(), "ü".into()];
+            for (word, _) in &expected {
+                let word = std::str::from_utf8(word).unwrap();
+                for (i, _) in word.char_indices().skip(1) {
+                    terms.push(word[..i].to_owned());
+                }
+                terms.push(word.to_owned());
+                terms.push(format!("{word}0"));
+            }
+            terms.sort();
+            terms.dedup();
+            for term in &terms {
+                let t = term.as_bytes();
+                let start = expected.partition_point(|(w, _)| w.as_slice() < t) as u32;
+                let end =
+                    expected.partition_point(|(w, _)| w.as_slice() < t || w.starts_with(t)) as u32;
+                assert_eq!(w.prefix_range(term).unwrap(), start..end, "{term}");
+                assert_eq!(w.prefix_range_bisect(term).unwrap(), start..end, "{term}");
+                let exact = expected.binary_search_by(|(w, _)| w.as_slice().cmp(t));
+                let want = exact.map_or(start..start, |n| n as u32..n as u32 + 1);
+                assert_eq!(w.exact_word(term).unwrap(), want, "{term}");
+                for mode in [crate::Match::Word, crate::Match::Prefix] {
+                    // One-character terms go to the gram lists when present.
+                    let Some(plan) = w.plan_for(term, mode).unwrap() else {
+                        assert!(grams && term.chars().nth(1).is_none(), "{term}");
+                        continue;
+                    };
+                    let mut want: Vec<u32> = expected
+                        .iter()
+                        .filter(|(w, _)| {
+                            let w = std::str::from_utf8(w).unwrap();
+                            w.contains(term.as_str()) && crate::index::term_in(w, term, mode)
+                        })
+                        .flat_map(|(_, s)| s.iter().copied())
+                        .collect();
+                    want.sort_unstable();
+                    want.dedup();
+                    assert_eq!(w.term_slots(term, &plan, None, mode).unwrap(), want);
+                }
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Prefix ranges longer than one search window end at every position of
+    /// a block, past the galloping probes; each equals the sorted answer.
+    #[test]
+    fn long_prefix_ranges_end_anywhere_in_a_block() {
+        let dir = scratch("word-blocks-long");
+        // Long tails make a window of blocks exceed its byte limit, so the
+        // search continues past a partial window.
+        let long = "ğ".repeat(40);
+        let cases = (2040..2070)
+            .chain([3000, 4111, 9007])
+            .map(|c| (c, ""))
+            .chain([
+                (1500, long.as_str()),
+                (2051, long.as_str()),
+                (5003, long.as_str()),
+            ]);
+        for (n, (count, tail)) in cases.enumerate() {
+            let mut items = vec![(b"a".to_vec(), vec![0])];
+            for i in 0..count {
+                items.push((format!("b{i:05}{tail}").into_bytes(), vec![i % 500]));
+            }
+            items.push((b"c".to_vec(), vec![1]));
+            let path = dir.join(format!("{n}.words.idx"));
+            let mut source = Listed {
+                items: items.clone(),
+                at: usize::MAX,
+            };
+            write_sorted(&mut source, &path, BINDING, 4096, false).unwrap();
+            let w = WordIndex::load(&path, BINDING).unwrap();
+            for term in [
+                "b", "b0", "b02", "b020", "b0204", "b03", "b09", "b1", "c", "bz",
+            ] {
+                let t = term.as_bytes();
+                let start = items.partition_point(|(w, _)| w.as_slice() < t) as u32;
+                let end =
+                    items.partition_point(|(w, _)| w.as_slice() < t || w.starts_with(t)) as u32;
+                assert_eq!(w.prefix_range(term).unwrap(), start..end, "{count} {term}");
+            }
+            if count == 9007 || !tail.is_empty() {
+                // Every word, so some search ends at each position of a
+                // probed block.
+                for (id, (word, _)) in items.iter().enumerate() {
+                    let term = std::str::from_utf8(word).unwrap();
+                    let id = id as u32;
+                    assert_eq!(w.exact_word(term).unwrap(), id..id + 1, "{term}");
+                }
+            }
+            drop(w);
+            std::fs::remove_file(&path).unwrap();
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A damaged word block, block table or slot list with valid checksums
+    /// is an error or a different answer, never a panic or a hang.
+    #[test]
+    fn damaged_blocks_with_valid_checksums_never_panic() {
+        let dir = scratch("word-blocks-damage");
+        let path = write(&dir, "records.words.idx", false);
+        let original = std::fs::read(&path).unwrap();
+        let data_end = u64_at(&original, 104);
+        let step = ((data_end - HEADER) / 300).max(1);
+        let terms = ["k", "kara", "karaca1", "çok", "z", "uzunuzun", "a", "zz"];
+        let (mut refused, mut tried) = (0, 0);
+        for at in (HEADER..data_end).step_by(step as usize) {
+            for flip in [0x01u8, 0x80] {
+                let mut bytes = original.clone();
+                bytes[at as usize] ^= flip;
+                reseal(&mut bytes);
+                std::fs::write(&path, &bytes).unwrap();
+                tried += 1;
+                let Ok(w) = WordIndex::load(&path, BINDING) else {
+                    refused += 1;
+                    continue;
+                };
+                let mut failed = false;
+                let mut records = w.records();
+                loop {
+                    match records.next() {
+                        Ok(Some(_)) => {}
+                        Ok(None) => break,
+                        Err(_) => {
+                            failed = true;
+                            break;
+                        }
+                    }
+                }
+                for term in terms {
+                    for mode in [
+                        crate::Match::Word,
+                        crate::Match::Prefix,
+                        crate::Match::Substring,
+                    ] {
+                        match w.plan_for(term, mode) {
+                            Ok(Some(plan)) => {
+                                failed |= w.term_slots(term, &plan, None, mode).is_err();
+                            }
+                            Ok(None) => {}
+                            Err(_) => failed = true,
+                        }
+                    }
+                }
+                refused += usize::from(failed);
+            }
+        }
+        // Most damage is caught by the decoder's own checks.
+        assert!(refused * 2 > tried, "{refused} of {tried}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A dictionary of the previous version is ignored, so the run is
+    /// rebuilt; nothing reads its layout.
+    #[test]
+    fn previous_version_is_refused() {
+        let dir = scratch("word-blocks-version");
+        let path = write(&dir, "full.words.idx", true);
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes[..8].copy_from_slice(b"SWWRD004");
+        bytes[8..12].copy_from_slice(&4u32.to_le_bytes());
+        reseal(&mut bytes);
+        std::fs::write(&path, &bytes).unwrap();
+        assert!(matches!(
+            WordIndex::load(&path, BINDING),
+            Err(Error::Corrupt(m)) if m.contains("header/version")
+        ));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

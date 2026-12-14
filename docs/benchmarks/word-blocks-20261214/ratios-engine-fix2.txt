@@ -1,0 +1,6 @@
+engine ws1/shared7 first-page: n=41 geomean 0.953 median 0.961
+engine ws1/shared7 exact-count: n=41 geomean 0.976 median 0.968
+engine ws2/shared8 first-page: n=41 geomean 0.996 median 1.000
+engine ws2/shared8 exact-count: n=41 geomean 1.020 median 1.009
+engine shared8/shared7 first-page: n=41 geomean 1.057 median 1.056
+engine shared8/shared7 exact-count: n=41 geomean 1.047 median 1.036

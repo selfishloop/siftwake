@@ -1,8 +1,9 @@
-//! Bounded-memory builder for the SWWRD003 word dictionary.
+//! Bounded-memory builder for the SWWRD005 word dictionary.
 //!
 //! (token, slot) pairs collect in a fixed buffer, are sorted and spilled to
-//! scratch files, then merged as a stream. Each merged token writes its record
-//! and feeds its trigrams to a second bounded sorter for the gram lists. The
+//! scratch files, then merged as a stream. Each merged token writes its slot
+//! list and its front-coded word, and feeds its trigrams to a second bounded
+//! sorter for the gram lists. The
 //! sections go to scratch files and are copied into one file with the block
 //! table computed on the way. The output is byte-identical to the in-memory
 //! builder. Scratch files use the `.build-…` family strict open removes.
@@ -10,6 +11,7 @@ use super::words::{
     BLOCK, Binding, CHUNK, FENCE_ENTRY, FLAG_GRAMS, GRAM_ENTRY, GRAMS_MAGIC, GRAMS_VERSION, HEADER,
     MAGIC, MAX_GRAM_BYTES, VERSION, WordBuildStats, put_varint,
 };
+use super::words::{BlockEncoder, put_slot_list};
 use super::{DiskIndex, Error, Path, Result};
 use crate::format::crc;
 use std::fs::{File, OpenOptions};
@@ -366,6 +368,25 @@ fn put_sorted_to(out: &mut impl Write, values: &[u32], scratch: &mut Vec<u8>) ->
     Ok(scratch.len() as u64)
 }
 
+/// Append a scratch section to `out`, feeding the block checksums.
+fn copy_section(
+    section: &mut File,
+    out: &mut impl Write,
+    blocks: &mut Blocks,
+    chunk: &mut [u8],
+) -> Result<()> {
+    section.flush()?;
+    section.seek(SeekFrom::Start(0))?;
+    loop {
+        let n = section.read(chunk)?;
+        if n == 0 {
+            return Ok(());
+        }
+        blocks.feed(&chunk[..n]);
+        out.write_all(&chunk[..n])?;
+    }
+}
+
 /// Streaming CRC of 64 KiB blocks across consecutive writes.
 struct Blocks {
     block: Vec<u8>,
@@ -628,16 +649,7 @@ pub(crate) fn build_grams(
         };
         let mut chunk = vec![0u8; BLOCK as usize];
         for section in [&mut postings, &mut directory] {
-            section.flush()?;
-            section.seek(SeekFrom::Start(0))?;
-            loop {
-                let n = section.read(&mut chunk)?;
-                if n == 0 {
-                    break;
-                }
-                blocks.feed(&chunk[..n]);
-                out.write_all(&chunk[..n])?;
-            }
+            copy_section(section, &mut out, &mut blocks, &mut chunk)?;
         }
         blocks.feed(&fences);
         out.write_all(&fences)?;
@@ -684,10 +696,11 @@ pub(crate) fn build_grams(
     }
 }
 
-/// Word records only, written straight into `path` for a run that is not
-/// published yet: no scratch sections, copy or rename. The record offsets
-/// stay in memory (4 bytes per word) and block checksums are computed as the
-/// bytes are written. A crash leaves the file of an unpublished run, which
+/// Words and slot lists only, written straight into `path` for a run that
+/// is not published yet: no copy or rename of the output. The slot lists
+/// stream to the file; the front-coded words go to one scratch file and are
+/// appended after them, and the block table (8 bytes per 16 words) stays in
+/// memory. Block checksums are computed as the bytes are written. A crash leaves the file of an unpublished run, which
 /// maintenance collects with that run's other files.
 fn write_records_direct(
     source: &mut impl WordGroups,
@@ -707,7 +720,8 @@ pub(crate) struct PendingRecords {
     file: File,
     path: PathBuf,
     slots: u64,
-    off_offsets: u64,
+    off_text: u64,
+    off_blocks: u64,
     data_end: u64,
     table_crc: u32,
     stats: WordBuildStats,
@@ -728,14 +742,24 @@ pub(crate) fn write_records(
             block: Vec::with_capacity(BLOCK as usize),
             table: Vec::new(),
         };
-        let mut offsets: Vec<u32> = Vec::new();
-        let mut records_len = 0u64;
+        // Front-coded words go to a scratch file (removed on drop; strict
+        // open removes one left by a crash) and follow the slot lists.
+        let mut scratch = Scratch {
+            base: temporary_for(path)?,
+            next: 0,
+            files: Vec::new(),
+        };
+        let (_, text_file) = scratch.create()?;
+        let mut text = BufWriter::with_capacity(READ_BUFFER, text_file);
+        let mut encoder = BlockEncoder::default();
+        let mut table = Vec::new();
+        let mut postings_len = 0u64;
         let mut record = Vec::new();
         let mut previous: Vec<u8> = Vec::new();
         while source.advance()? {
             let (token, run_slots) = (source.word(), source.slots());
             if token.is_empty()
-                || (!offsets.is_empty() && previous.as_slice() >= token)
+                || (stats.tokens > 0 && previous.as_slice() >= token)
                 || run_slots.is_empty()
                 || run_slots.windows(2).any(|w| w[0] >= w[1])
                 || u64::from(*run_slots.last().unwrap()) >= slots
@@ -745,43 +769,28 @@ pub(crate) fn write_records(
             previous.clear();
             previous.extend_from_slice(token);
             stats.word_postings += run_slots.len() as u64;
-            offsets.push(
-                u32::try_from(records_len)
-                    .map_err(|_| Error::Invalid("word dictionary size".into()))?,
-            );
             record.clear();
-            put_varint(&mut record, token.len() as u64);
-            record.extend_from_slice(token);
-            put_varint(&mut record, run_slots.len() as u64);
-            let mut last = None;
-            for &v in run_slots {
-                put_varint(
-                    &mut record,
-                    last.map_or(u64::from(v), |p: u32| u64::from(v - p)),
-                );
-                last = Some(v);
-            }
+            put_slot_list(&mut record, run_slots);
             blocks.feed(&record);
             out.write_all(&record)?;
-            records_len += record.len() as u64;
-        }
-        offsets.push(
-            u32::try_from(records_len)
-                .map_err(|_| Error::Invalid("word dictionary size".into()))?,
-        );
-        stats.tokens = offsets.len() as u64 - 1;
-        // The offset table in pieces: never a second copy of it.
-        let mut bytes = Vec::with_capacity(64 * 1024);
-        for chunk in offsets.chunks(16 * 1024) {
-            bytes.clear();
-            for o in chunk {
-                bytes.extend_from_slice(&o.to_le_bytes());
+            postings_len += record.len() as u64;
+            encoder.push(token, record.len() as u64, &mut text, &mut table)?;
+            stats.tokens += 1;
+            if stats.tokens >= u64::from(u32::MAX) {
+                return Err(Error::Invalid("word dictionary token count".into()));
             }
-            blocks.feed(&bytes);
-            out.write_all(&bytes)?;
         }
-        let off_offsets = HEADER + records_len;
-        let data_end = off_offsets + offsets.len() as u64 * 4;
+        let text_len = encoder.finish(&mut table)?;
+        let mut text = text.into_inner().map_err(|e| Error::Io(e.into_error()))?;
+        let mut chunk = vec![0u8; READ_BUFFER];
+        copy_section(&mut text, &mut out, &mut blocks, &mut chunk)?;
+        drop(text);
+        drop(scratch);
+        blocks.feed(&table);
+        out.write_all(&table)?;
+        let off_text = HEADER + postings_len;
+        let off_blocks = off_text + text_len;
+        let data_end = off_blocks + table.len() as u64;
         let table = blocks.finish();
         out.write_all(&table)?;
         stats.bytes = data_end + table.len() as u64;
@@ -789,7 +798,8 @@ pub(crate) fn write_records(
             file: out.into_inner().map_err(|e| Error::Io(e.into_error()))?,
             path: path.to_path_buf(),
             slots,
-            off_offsets,
+            off_text,
+            off_blocks,
             data_end,
             table_crc: crc(&table),
             stats,
@@ -819,8 +829,8 @@ impl PendingRecords {
             h[40..48].copy_from_slice(&binding.sequence.to_le_bytes());
             h[48..56].copy_from_slice(&binding.slots.to_le_bytes());
             h[56..64].copy_from_slice(&self.stats.tokens.to_le_bytes());
-            h[72..80].copy_from_slice(&HEADER.to_le_bytes());
-            h[80..88].copy_from_slice(&self.off_offsets.to_le_bytes());
+            h[72..80].copy_from_slice(&self.off_text.to_le_bytes());
+            h[80..88].copy_from_slice(&self.off_blocks.to_le_bytes());
             h[88..96].copy_from_slice(&self.data_end.to_le_bytes());
             h[96..104].copy_from_slice(&self.data_end.to_le_bytes());
             h[104..112].copy_from_slice(&self.data_end.to_le_bytes());
@@ -865,13 +875,16 @@ fn write_groups(
         next: 0,
         files: Vec::new(),
     };
-    // 2. Token records and offsets; trigram pairs for the gram lists.
-    let (_, records_file) = scratch.create()?;
-    let (_, offsets_file) = scratch.create()?;
-    let mut records = BufWriter::with_capacity(READ_BUFFER, records_file);
-    let mut offsets = BufWriter::with_capacity(READ_BUFFER, offsets_file);
+    // 2. Slot lists and front-coded words in scratch files, the block table
+    // in memory; trigram pairs for the gram lists.
+    let (_, postings_file) = scratch.create()?;
+    let (_, text_file) = scratch.create()?;
+    let mut word_postings = BufWriter::with_capacity(READ_BUFFER, postings_file);
+    let mut word_text = BufWriter::with_capacity(READ_BUFFER, text_file);
+    let mut table = Vec::new();
+    let mut encoder = BlockEncoder::default();
     let mut grams = Sorter::new(budget);
-    let mut records_len = 0u64;
+    let mut slots_len = 0u64;
     let mut buffer = Vec::new();
     let (mut bounds, mut windows) = (Vec::new(), Vec::new());
     let mut token_id = 0u32;
@@ -891,21 +904,11 @@ fn write_groups(
         previous.clear();
         previous.extend_from_slice(token);
         stats.word_postings += slots.len() as u64;
-        offsets.write_all(
-            &u32::try_from(records_len)
-                .map_err(|_| Error::Invalid("word dictionary size".into()))?
-                .to_le_bytes(),
-        )?;
         buffer.clear();
-        put_varint(&mut buffer, token.len() as u64);
-        records.write_all(&buffer)?;
-        records.write_all(token)?;
-        records_len += (buffer.len() + token.len()) as u64;
-        buffer.clear();
-        put_varint(&mut buffer, slots.len() as u64);
-        records.write_all(&buffer)?;
-        records_len += buffer.len() as u64;
-        records_len += put_sorted_to(&mut records, slots, &mut buffer)?;
+        put_slot_list(&mut buffer, slots);
+        word_postings.write_all(&buffer)?;
+        slots_len += buffer.len() as u64;
+        encoder.push(token, buffer.len() as u64, &mut word_text, &mut table)?;
         if with_grams {
             for_each_gram(text, &mut bounds, &mut windows, |g| {
                 grams.push(&mut scratch, g, token_id)
@@ -913,18 +916,15 @@ fn write_groups(
         }
         token_id = token_id
             .checked_add(1)
+            .filter(|&t| t < u32::MAX)
             .ok_or_else(|| Error::Invalid("word dictionary token count".into()))?;
     }
-    offsets.write_all(
-        &u32::try_from(records_len)
-            .map_err(|_| Error::Invalid("word dictionary size".into()))?
-            .to_le_bytes(),
-    )?;
+    let text_len = encoder.finish(&mut table)?;
     stats.tokens = u64::from(token_id);
-    let mut records = records
+    let mut word_postings = word_postings
         .into_inner()
         .map_err(|e| Error::Io(e.into_error()))?;
-    let mut offsets = offsets
+    let mut word_text = word_text
         .into_inner()
         .map_err(|e| Error::Io(e.into_error()))?;
 
@@ -934,8 +934,9 @@ fn write_groups(
     let (mut postings, mut directory, fences, postings_len) =
         gram_sections(grams, &mut scratch, stats)?;
 
-    let off_offsets = HEADER + records_len;
-    let off_gram_postings = off_offsets + (stats.tokens + 1) * 4;
+    let off_text = HEADER + slots_len;
+    let off_blocks = off_text + text_len;
+    let off_gram_postings = off_blocks + table.len() as u64;
     let off_gram_directory = off_gram_postings + postings_len;
     let data_end = off_gram_directory + stats.grams * GRAM_ENTRY + fences.len() as u64;
 
@@ -954,18 +955,12 @@ fn write_groups(
             table: Vec::new(),
         };
         let mut chunk = vec![0u8; BLOCK as usize];
-        for section in [&mut records, &mut offsets, &mut postings, &mut directory] {
-            section.flush()?;
-            section.seek(SeekFrom::Start(0))?;
-            loop {
-                let n = section.read(&mut chunk)?;
-                if n == 0 {
-                    break;
-                }
-                blocks.feed(&chunk[..n]);
-                out.write_all(&chunk[..n])?;
-            }
-        }
+        copy_section(&mut word_postings, &mut out, &mut blocks, &mut chunk)?;
+        copy_section(&mut word_text, &mut out, &mut blocks, &mut chunk)?;
+        blocks.feed(&table);
+        out.write_all(&table)?;
+        copy_section(&mut postings, &mut out, &mut blocks, &mut chunk)?;
+        copy_section(&mut directory, &mut out, &mut blocks, &mut chunk)?;
         blocks.feed(&fences);
         out.write_all(&fences)?;
         let table = blocks.finish();
@@ -983,8 +978,8 @@ fn write_groups(
         h[48..56].copy_from_slice(&binding.slots.to_le_bytes());
         h[56..64].copy_from_slice(&stats.tokens.to_le_bytes());
         h[64..72].copy_from_slice(&stats.grams.to_le_bytes());
-        h[72..80].copy_from_slice(&HEADER.to_le_bytes());
-        h[80..88].copy_from_slice(&off_offsets.to_le_bytes());
+        h[72..80].copy_from_slice(&off_text.to_le_bytes());
+        h[80..88].copy_from_slice(&off_blocks.to_le_bytes());
         h[88..96].copy_from_slice(&off_gram_postings.to_le_bytes());
         h[96..104].copy_from_slice(&off_gram_directory.to_le_bytes());
         h[104..112].copy_from_slice(&data_end.to_le_bytes());

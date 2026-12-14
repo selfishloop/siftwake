@@ -999,8 +999,10 @@ sözlüğü taşıyabilir. Sözlük kaynak veridir, `.fdb`'nin başındadır:
   sıkıştırılmış LZ4 bloğu. Her payload yine tek başına açılır; yalnız run'ın
   sözlüğü gerekir. Açarken sözlük CRC'si payload'dakiyle karşılaştırılır:
   başka bir sözlükle (bozuk ya da değiştirilmiş) açılmaz, `Corrupt` olur.
-- Seçim: çıktı, sözlüğü olan en büyük girdinin sözlüğünü korur; o sözlükle
-  sıkıştırılmış payload'lar bayt bayt kopyalanır. Sözlüğü olan girdi yoksa
+- Seçim: veritabanında tek sözlük. Sözlük alan her çıktı, sözlüğü olan en
+  büyük run'ın (tüm run'lar arasında) sözlüğünü kullanır; o sözlükle
+  sıkıştırılmış payload'lar bayt bayt kopyalanır ve bir belge sözlükle bir
+  kez sıkıştırılır (`diag::payload_recodes` bunu sayar). Sözlüğü olan girdi yoksa
   bütün girdilerin canlı slotlarına yayılmış 64 belgenin OFF1 başlığından
   sonraki ilk 1 KiB'ı alınır. Girdiler 4 MiB kaynaktan küçükse sözlük yok
   (FDBLOG04).
@@ -1018,6 +1020,35 @@ sözlüğü taşıyabilir. Sözlük kaynak veridir, `.fdb`'nin başındadır:
 - `DiskIndex` sözlüğü run kaynağına bağlanırken okur ve CRC'sini denetler;
   native denetim, indeks yeniden kurulumu ve sayfalı okuma aynı sözlüğü
   kullanır.
+
+### Kelime sözlüğü: SWWRD005 blok düzeni (14 Aralık)
+
+`words.idx` türetilmiş önbellektir; SWWRD004 ve diğer sürümler yok sayılır,
+bakımda yeniden kurulur. Kelime numaraları ve `grams.idx` (SWGRM001) değişmedi.
+
+- **Bölümler:** başlık (128 B), belge listeleri (kelime sırasıyla; uzunluk +
+  artan slot farkları), kelime blokları, blok tablosu, sonra gram listeleri,
+  gram dizini, çitler ve 64 KiB blok CRC tablosu. Başlıkta 72 = kelime
+  bloklarının, 80 = blok tablosunun başı.
+- **Kelime blokları:** 16 kelime; her kelime blok içindeki öncekiyle ortak
+  önek uzunluğu, kalan bayt sayısı, kalan baytlar ve belge listesinin bayt
+  uzunluğu. Bloğun ilk kelimesi tamdır, blok tek başına çözülür.
+- **Blok tablosu:** blok başına iki u32 (metin ofseti, ilk belge listesinin
+  ofseti) ve kapanış girdisi. Kelime başına 4 baytlık ofset tablosu kalktı.
+- **Okuma:** ikili arama blok ilk kelimeleri üzerinde, son adım bellekte
+  çözülen pencerede. Kelime metni taramaları (gram kurma, gram'sız alt dizi
+  araması) belge listelerine dokunmaz; aday kelimelerde yalnız eşleşenlerin
+  listeleri okunur. Çözücü sırayı (kelimeler artan), önek ve uzunlukları,
+  liste uzunluklarının tabloyla toplamını denetler; bozuk veri `Corrupt`.
+- **Yazma:** commit/merge yazıcısı listeleri dosyaya akıtır, kelime
+  bloklarını `.build-…` geçici dosyasına yazıp arkasına ekler; bellekte
+  yalnız blok tablosu (16 kelimede 8 B) kalır. Bakım kurucusu da kelime
+  bloklarını geçici dosyada toplar.
+- **Arama ayrıntıları:** son pencere tek okumayla gelir, ilk kelimeler
+  üzerinde aranır, tek blok çözülür; kelime planı bulduğu listenin aralığını
+  taşır. Gram'sız alt dize taraması kelimeleri tek tamponda kurar, ortak
+  önekteki eşleşmeyi taşır ve yalnız yeni kısmı arar.
+  [Ölçüm](WORD-BLOCKS-50K-20261214.md).
 
 ## Deneysel commit sync kontrolü
 

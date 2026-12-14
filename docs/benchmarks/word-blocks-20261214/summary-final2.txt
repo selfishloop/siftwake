@@ -1,0 +1,28 @@
+== final3
+engine seed: write 7.42 s, maintain+derived 3.65 s (derived 1.10), cpu 17.9 s, disk 134.0 MB, peak private 22.7 MiB
+capi seed: write 7.11 s, maintain 4.27 s (770 ticks), cpu 22.8 s, disk 137.0 MB, peak private 29.6 MiB, substring after maintenance 35.5 ms
+engine files MB: fdb 87.8, words.idx 23.8, grams.idx 11.9, idx 7.4, records04.idx 2.2, order.idx 0.6, seal.idx 0.2, ready 0.0, vfy 0.0, wal 0.0, LOCK 0.0
+capi files MB: fdb 87.3, words.idx 23.8, grams.idx 11.9, idx 10.9, records04.idx 2.2, order.idx 0.6, seal.idx 0.2, ready 0.0, vfy 0.0, siftwake-content-v1.profile 0.0, wal 0.0, LOCK 0.0
+engine matrix sum of medians ms: first-page 149.4, exact-count 967.4, private after 52.0 MiB
+capi matrix sum of medians ms: substring/id 20.7, substring/mtime_desc 27.7, prefix/id 6.5, prefix/mtime_desc 10.7, word/id 3.0, word/mtime_desc 7.7
+== shared11
+engine seed: write 7.21 s, maintain+derived 3.27 s (derived 1.09), cpu 16.8 s, disk 141.3 MB, peak private 24.4 MiB
+capi seed: write 6.97 s, maintain 4.15 s (748 ticks), cpu 19.5 s, disk 144.3 MB, peak private 29.9 MiB, substring after maintenance 35.5 ms
+engine files MB: fdb 87.8, words.idx 31.1, grams.idx 11.9, idx 7.4, records04.idx 2.2, order.idx 0.6, seal.idx 0.2, ready 0.0, vfy 0.0, wal 0.0, LOCK 0.0
+capi files MB: fdb 87.3, words.idx 31.1, grams.idx 11.9, idx 10.9, records04.idx 2.2, order.idx 0.6, seal.idx 0.2, ready 0.0, vfy 0.0, siftwake-content-v1.profile 0.0, wal 0.0, LOCK 0.0
+engine matrix sum of medians ms: first-page 146.9, exact-count 977.1, private after 52.2 MiB
+capi matrix sum of medians ms: substring/id 20.4, substring/mtime_desc 26.4, prefix/id 6.5, prefix/mtime_desc 10.9, word/id 3.6, word/mtime_desc 8.0
+== final4
+engine seed: write 7.26 s, maintain+derived 3.58 s (derived 1.08), cpu 17.0 s, disk 134.0 MB, peak private 21.7 MiB
+capi seed: write 6.97 s, maintain 4.32 s (779 ticks), cpu 22.5 s, disk 137.0 MB, peak private 30.9 MiB, substring after maintenance 35.4 ms
+engine files MB: fdb 87.8, words.idx 23.8, grams.idx 11.9, idx 7.4, records04.idx 2.2, order.idx 0.6, seal.idx 0.2, ready 0.0, vfy 0.0, wal 0.0, LOCK 0.0
+capi files MB: fdb 87.3, words.idx 23.8, grams.idx 11.9, idx 10.9, records04.idx 2.2, order.idx 0.6, seal.idx 0.2, ready 0.0, vfy 0.0, siftwake-content-v1.profile 0.0, wal 0.0, LOCK 0.0
+engine matrix sum of medians ms: first-page 146.5, exact-count 993.2, private after 52.1 MiB
+capi matrix sum of medians ms: substring/id 20.9, substring/mtime_desc 27.1, prefix/id 6.5, prefix/mtime_desc 10.9, word/id 3.0, word/mtime_desc 7.4
+== shared12
+engine seed: write 7.48 s, maintain+derived 3.77 s (derived 1.10), cpu 18.2 s, disk 141.3 MB, peak private 22.8 MiB
+capi seed: write 6.97 s, maintain 4.29 s (775 ticks), cpu 19.8 s, disk 144.3 MB, peak private 30.7 MiB, substring after maintenance 36.0 ms
+engine files MB: fdb 87.8, words.idx 31.1, grams.idx 11.9, idx 7.4, records04.idx 2.2, order.idx 0.6, seal.idx 0.2, ready 0.0, vfy 0.0, wal 0.0, LOCK 0.0
+capi files MB: fdb 87.3, words.idx 31.1, grams.idx 11.9, idx 10.9, records04.idx 2.2, order.idx 0.6, seal.idx 0.2, ready 0.0, vfy 0.0, siftwake-content-v1.profile 0.0, wal 0.0, LOCK 0.0
+engine matrix sum of medians ms: first-page 144.2, exact-count 993.7, private after 52.2 MiB
+capi matrix sum of medians ms: substring/id 20.8, substring/mtime_desc 27.1, prefix/id 6.3, prefix/mtime_desc 10.6, word/id 3.3, word/mtime_desc 7.6

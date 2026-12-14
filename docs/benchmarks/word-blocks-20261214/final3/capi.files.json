@@ -1,0 +1,82 @@
+[
+  {
+    "name": "generation-0000000000000119.fdb",
+    "bytes": 45
+  },
+  {
+    "name": "generation-0000000000000129.ready",
+    "bytes": 267
+  },
+  {
+    "name": "LOCK",
+    "bytes": 0
+  },
+  {
+    "name": "run-0000000000000125.fdb",
+    "bytes": 45531781
+  },
+  {
+    "name": "run-0000000000000125.grams.idx",
+    "bytes": 6177431
+  },
+  {
+    "name": "run-0000000000000125.idx",
+    "bytes": 5674939
+  },
+  {
+    "name": "run-0000000000000125.order.idx",
+    "bytes": 312096
+  },
+  {
+    "name": "run-0000000000000125.records04.idx",
+    "bytes": 1148269
+  },
+  {
+    "name": "run-0000000000000125.seal.idx",
+    "bytes": 126784
+  },
+  {
+    "name": "run-0000000000000125.vfy",
+    "bytes": 124
+  },
+  {
+    "name": "run-0000000000000125.words.idx",
+    "bytes": 12364895
+  },
+  {
+    "name": "run-0000000000000128.fdb",
+    "bytes": 41741811
+  },
+  {
+    "name": "run-0000000000000128.grams.idx",
+    "bytes": 5730708
+  },
+  {
+    "name": "run-0000000000000128.idx",
+    "bytes": 5273040
+  },
+  {
+    "name": "run-0000000000000128.order.idx",
+    "bytes": 288096
+  },
+  {
+    "name": "run-0000000000000128.records04.idx",
+    "bytes": 1059720
+  },
+  {
+    "name": "run-0000000000000128.seal.idx",
+    "bytes": 122684
+  },
+  {
+    "name": "run-0000000000000128.vfy",
+    "bytes": 120
+  },
+  {
+    "name": "run-0000000000000128.words.idx",
+    "bytes": 11437998
+  },
+  {
+    "name": "siftwake-content-v1.profile",
+    "bytes": 53
+  }
+]

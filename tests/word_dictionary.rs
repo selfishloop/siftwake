@@ -443,7 +443,7 @@ fn cost_rule_uses_dictionary_for_exact_and_trigram_for_cheap_first_pages() {
     drop(db);
     let files = words_files(&t.0);
     assert_eq!(files.len(), 1);
-    // Damage only blocks wholly inside the token record section; the gram
+    // Damage only blocks wholly inside the slot lists and word blocks; the gram
     // directory that every planning decision reads stays intact.
     let mut bytes = fs::read(&files[0]).unwrap();
     let records_end = u64::from_le_bytes(bytes[80..88].try_into().unwrap()) as usize;
@@ -479,12 +479,12 @@ fn unknown_dictionary_version_is_ignored() {
     let files = words_files(&t.0);
     for (n, path) in files.iter().enumerate() {
         let mut bytes = fs::read(path).unwrap();
-        assert_eq!(&bytes[..8], b"SWWRD004");
+        assert_eq!(&bytes[..8], b"SWWRD005");
         // Alternate between an older version and a newer version tag.
         let (magic, version) = if n % 2 == 0 {
-            (b"SWWRD002", 2u32)
+            (b"SWWRD004", 4u32)
         } else {
-            (b"SWWRD005", 5u32)
+            (b"SWWRD006", 6u32)
         };
         bytes[..8].copy_from_slice(magic);
         bytes[8..12].copy_from_slice(&version.to_le_bytes());
@@ -500,7 +500,7 @@ fn unknown_dictionary_version_is_ignored() {
     assert!(report.built.documents > 0);
     drop(db);
     for path in &files {
-        assert_eq!(&fs::read(path).unwrap()[..8], b"SWWRD004");
+        assert_eq!(&fs::read(path).unwrap()[..8], b"SWWRD005");
     }
     let db = Database::open(&t.0).unwrap();
     assert!(db.stats().unwrap().word_index_bytes > 0);
