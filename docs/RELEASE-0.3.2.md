@@ -8,6 +8,15 @@ change the API and the format.
 - Runs written by maintenance and the word dictionary have new formats (see
   [Compatibility](#compatibility)).
 
+> **Before you upgrade: stop writing and back up the whole database
+> folder.** 0.3.2 opens 0.3.1 databases, but its maintenance (background,
+> `maintain_idle` or C ABI `sw_tick`) rewrites runs in a new format
+> (`FDBLOG05`). After that, 0.3.1 refuses to open the database
+> (`Corrupt: unsupported file format`), and putting the old DLL or binary
+> back does not help, although the C ABI version is still 2. To go back to
+> 0.3.1, restore the backup; commits made with 0.3.2 since then are lost.
+> Close the database (or stop the process) before copying the folder.
+
 ## Highlights
 
 Three engines, one session, 50k Turkish Wikipedia documents, warm cache,
@@ -75,7 +84,10 @@ another dictionary.
     Until then those runs answer word and prefix queries without a
     dictionary, more slowly (not measured).
 - **0.3.1 cannot open a database after 0.3.2 maintenance has run on it.**
-  0.3.1 does not read `FDBLOG05` runs.
+  0.3.1 does not read `FDBLOG05` runs and fails the open with
+  `Corrupt: unsupported file format`. Maintenance may start soon after the
+  first 0.3.2 open, so treat the upgrade as one-way and keep a backup of
+  the whole folder from before it.
 - Word numbers and the gram file (SWGRM001) are unchanged.
 - Version and damage tests:
   - a damaged dictionary, or a different dictionary with a valid CRC, is

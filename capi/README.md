@@ -4,6 +4,12 @@ The Windows x64 DLL exposes the embedded Siftwake content index to C and .NET
 P/Invoke. See the [C header](include/siftwake_capi.h) for types, status values
 and buffer ownership.
 
+`sw_abi_version` covers the function signatures, not the on-disk format.
+A DLL from 0.3.2 opens 0.3.1 databases, but once its `sw_tick` maintenance
+has run, a 0.3.1 DLL can no longer open them. Stop writing and back up the
+whole database folder before replacing the DLL
+([details](../docs/RELEASE-0.3.2.md#compatibility)).
+
 ## Build
 
 From the workspace root in Windows PowerShell:

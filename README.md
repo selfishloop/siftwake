@@ -15,6 +15,11 @@ or substring while the database keeps taking writes.
 **0.3.2** · MIT license · APIs may still change before 1.0 ·
 [Release notes](docs/RELEASE-0.3.2.md)
 
+> **Upgrading from 0.3.1:** stop writing and back up the whole database
+> folder first. After 0.3.2 maintenance has run, 0.3.1 can no longer open
+> the database, even though the C ABI version is unchanged
+> ([details](docs/RELEASE-0.3.2.md#compatibility)).
+
 ## Highlights
 
 - **Search as you type.** Word-start matching by default: `kitap` finds
