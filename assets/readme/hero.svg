@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" role="img" aria-labelledby="ht hd">
+<title id="ht">Siftwake — embedded document database with full-text search, written in Rust</title>
+<desc id="hd">Search typed as you go: the query kitap finds kitaplarımızdan. First page 1.85 times faster than Tantivy, 14 times less memory committing a 32 MiB document, about 1 MiB idle.</desc>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06122a"/><stop offset="0.55" stop-color="#0B244B"/><stop offset="1" stop-color="#0d3470"/></linearGradient>
+  <radialGradient id="glow" cx="0.78" cy="0.35" r="0.55"><stop offset="0" stop-color="#0663EB" stop-opacity="0.55"/><stop offset="1" stop-color="#0663EB" stop-opacity="0"/></radialGradient>
+  <radialGradient id="glow2" cx="0.08" cy="1" r="0.5"><stop offset="0" stop-color="#287BBB" stop-opacity="0.35"/><stop offset="1" stop-color="#287BBB" stop-opacity="0"/></radialGradient>
+  <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#A7DDFB" fill-opacity="0.09"/></pattern>
+  <linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#112d5a"/><stop offset="1" stop-color="#0a1f42"/></linearGradient>
+  <clipPath id="typed"><rect x="0" y="0" width="0" height="40"><animate attributeName="width" dur="7s" repeatCount="indefinite" keyTimes="0;0.08;0.26;0.92;1" values="0;0;56;56;0"/></rect></clipPath>
+  <style>
+    .fade{opacity:0;animation:show 7s infinite}
+    .r1{animation-delay:0s}.r2{animation-delay:.25s}.r3{animation-delay:.5s}.r4{animation-delay:.75s}
+    @keyframes show{0%,30%{opacity:0;transform:translateY(6px)}38%,90%{opacity:1;transform:none}96%,100%{opacity:0}}
+    .caret{animation:blink 1s steps(1) infinite}
+    @keyframes blink{50%{opacity:0}}
+  </style>
+</defs>
+<rect width="1280" height="440" rx="18" fill="url(#bg)"/>
+<rect width="1280" height="440" rx="18" fill="url(#dots)"/>
+<rect width="1280" height="440" rx="18" fill="url(#glow)"/>
+<rect width="1280" height="440" rx="18" fill="url(#glow2)"/>
+<svg xmlns="http://www.w3.org/2000/svg" x="60" y="58" width="112" height="112" viewBox="0 0 332 332"><g transform="translate(8 8)"><defs>
+    <clipPath id="symbol-clip"><rect x="8" y="8" width="300" height="300" rx="11"/></clipPath>
+    <mask id="symbol-seams" maskUnits="userSpaceOnUse" x="0" y="0" width="316" height="316" style="mask-type:luminance">
+      <rect width="316" height="316" fill="#fff"/>
+      <g fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M108 8 L108 44 C108 51 105 52 99 49 C85 42 85 74 99 67 C105 64 108 65 108 72 L108 108"/><path d="M208 8 L208 44 C208 51 211 52 217 49 C231 42 231 74 217 67 C211 64 208 65 208 72 L208 108"/><path d="M108 108 L108 144 C108 151 111 152 117 149 C131 142 131 174 117 167 C111 164 108 165 108 172 L108 208"/><path d="M208 108 L208 144 C208 151 205 152 199 149 C185 142 185 174 199 167 C205 164 208 165 208 172 L208 208"/><path d="M108 208 L108 244 C108 251 111 252 117 249 C131 242 131 274 117 267 C111 264 108 265 108 272 L108 308"/><path d="M208 208 L208 244 C208 251 205 252 199 249 C185 242 185 274 199 267 C205 264 208 265 208 272 L208 308"/><path d="M8 108 L44 108 C51 108 52 105 49 99 C42 85 74 85 67 99 C64 105 65 108 72 108 L108 108"/><path d="M108 108 L144 108 C151 108 152 105 149 99 C142 85 174 85 167 99 C164 105 165 108 172 108 L208 108"/><path d="M208 108 L244 108 C251 108 252 111 249 117 C242 131 274 131 267 117 C264 111 265 108 272 108 L308 108"/><path d="M8 208 L44 208 C51 208 52 205 49 199 C42 185 74 185 67 199 C64 205 65 208 72 208 L108 208"/><path d="M108 208 L144 208 C151 208 152 211 149 217 C142 231 174 231 167 217 C164 211 165 208 172 208 L208 208"/><path d="M208 208 L244 208 C251 208 252 205 249 199 C242 185 274 185 267 199 C264 205 265 208 272 208 L308 208"/>
+      </g>
+      <path d="M283 8V28Q283 33 288 33H308" fill="none" stroke="#000" stroke-width="5"/>
+    </mask>
+  </defs>
+  <g clip-path="url(#symbol-clip)" mask="url(#symbol-seams)"><path d="M8 8 L108 8 L108 44 C108 51 105 52 99 49 C85 42 85 74 99 67 C105 64 108 65 108 72 L108 108 L72 108 C65 108 64 105 67 99 C74 85 42 85 49 99 C52 105 51 108 44 108 L8 108 L8 8 Z" fill="#3B679C"/><path d="M108 8 L208 8 L208 44 C208 51 211 52 217 49 C231 42 231 74 217 67 C211 64 208 65 208 72 L208 108 L172 108 C165 108 164 105 167 99 C174 85 142 85 149 99 C152 105 151 108 144 108 L108 108 L108 72 C108 65 105 64 99 67 C85 74 85 42 99 49 C105 52 108 51 108 44 L108 8 Z" fill="#287BBB"/><path d="M208 8 L308 8 L308 108 L272 108 C265 108 264 111 267 117 C274 131 242 131 249 117 C252 111 251 108 244 108 L208 108 L208 72 C208 65 211 64 217 67 C231 74 231 42 217 49 C211 52 208 51 208 44 L208 8 Z" fill="#A7DDFB"/><path d="M8 108 L44 108 C51 108 52 105 49 99 C42 85 74 85 67 99 C64 105 65 108 72 108 L108 108 L108 144 C108 151 111 152 117 149 C131 142 131 174 117 167 C111 164 108 165 108 172 L108 208 L72 208 C65 208 64 205 67 199 C74 185 42 185 49 199 C52 205 51 208 44 208 L8 208 L8 108 Z" fill="#287BBB"/><path d="M108 108 L144 108 C151 108 152 105 149 99 C142 85 174 85 167 99 C164 105 165 108 172 108 L208 108 L208 144 C208 151 205 152 199 149 C185 142 185 174 199 167 C205 164 208 165 208 172 L208 208 L172 208 C165 208 164 211 167 217 C174 231 142 231 149 217 C152 211 151 208 144 208 L108 208 L108 172 C108 165 111 164 117 167 C131 174 131 142 117 149 C111 152 108 151 108 144 L108 108 Z" fill="#0663EB"/><path d="M208 108 L244 108 C251 108 252 111 249 117 C242 131 274 131 267 117 C264 111 265 108 272 108 L308 108 L308 208 L272 208 C265 208 264 205 267 199 C274 185 242 185 249 199 C252 205 251 208 244 208 L208 208 L208 172 C208 165 205 164 199 167 C185 174 185 142 199 149 C205 152 208 151 208 144 L208 108 Z" fill="#3B679C"/><path d="M8 208 L44 208 C51 208 52 205 49 199 C42 185 74 185 67 199 C64 205 65 208 72 208 L108 208 L108 244 C108 251 111 252 117 249 C131 242 131 274 117 267 C111 264 108 265 108 272 L108 308 L8 308 L8 208 Z" fill="#A7DDFB"/><path d="M108 208 L144 208 C151 208 152 211 149 217 C142 231 174 231 167 217 C164 211 165 208 172 208 L208 208 L208 244 C208 251 205 252 199 249 C185 242 185 274 199 267 C205 264 208 265 208 272 L208 308 L108 308 L108 272 C108 265 111 264 117 267 C131 274 131 242 117 249 C111 252 108 251 108 244 L108 208 Z" fill="#3B679C"/><path d="M208 208 L244 208 C251 208 252 205 249 199 C242 185 274 185 267 199 C264 205 265 208 272 208 L308 208 L308 308 L208 308 L208 272 C208 265 205 264 199 267 C185 274 185 242 199 249 C205 252 208 251 208 244 L208 208 Z" fill="#287BBB"/><path d="M287 8H308V29Z" fill="#0B244B"/>
+       <g fill="#0B244B">
+         <rect x="232" y="49" width="49" height="9" rx="2"/>
+         <rect x="232" y="67" width="49" height="9" rx="2"/>
+         <rect x="29" y="245" width="49" height="9" rx="2"/>
+         <rect x="29" y="263" width="49" height="9" rx="2"/>
+       </g></g></g></svg>
+
+<text x="190" y="128" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="70" font-weight="700" fill="#F7FAFF" letter-spacing="-1">siftwake</text>
+<text x="194" y="160" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#A7DDFB" letter-spacing="3">DOCUMENT STORAGE · CONTENT SEARCH</text>
+<text x="64" y="222" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="25" font-weight="600" fill="#F7FAFF">An embedded document database with full-text</text>
+<text x="64" y="254" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="25" font-weight="600" fill="#F7FAFF">search, written in Rust. No server, no engine to run.</text>
+<rect x="64" y="290" width="202" height="96" rx="14" fill="#F7FAFF" fill-opacity="0.06" stroke="#A7DDFB" stroke-opacity="0.22"/>
+<rect x="64" y="290" width="4" height="96" rx="2" fill="#38bdf8"/>
+<text x="84" y="333" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="32" font-weight="700" fill="#38bdf8">1.85×</text>
+<text x="84" y="358" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#dbe7f7">faster first page</text>
+<text x="84" y="376" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#9fb3cf">than Tantivy</text>
+<rect x="282" y="290" width="202" height="96" rx="14" fill="#F7FAFF" fill-opacity="0.06" stroke="#A7DDFB" stroke-opacity="0.22"/>
+<rect x="282" y="290" width="4" height="96" rx="2" fill="#34d399"/>
+<text x="302" y="333" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="32" font-weight="700" fill="#34d399">14×</text>
+<text x="302" y="358" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#dbe7f7">less memory on a</text>
+<text x="302" y="376" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#9fb3cf">32 MiB commit</text>
+<rect x="500" y="290" width="202" height="96" rx="14" fill="#F7FAFF" fill-opacity="0.06" stroke="#A7DDFB" stroke-opacity="0.22"/>
+<rect x="500" y="290" width="4" height="96" rx="2" fill="#fbbf24"/>
+<text x="520" y="333" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="32" font-weight="700" fill="#fbbf24">~1 MiB</text>
+<text x="520" y="358" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#dbe7f7">idle after open</text>
+<text x="520" y="376" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#9fb3cf">private commit</text>
+<rect x="778" y="66" width="456" height="330" rx="14" fill="#000" fill-opacity="0.28"/>
+<rect x="772" y="56" width="456" height="330" rx="14" fill="url(#card)" stroke="#A7DDFB" stroke-opacity="0.25"/>
+<circle cx="794" cy="78" r="5.5" fill="#f87171"/>
+<circle cx="812" cy="78" r="5.5" fill="#fbbf24"/>
+<circle cx="830" cy="78" r="5.5" fill="#34d399"/>
+<text x="1210" y="83" text-anchor="end" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="12.5" fill="#7f95b5">main.rs</text>
+<line x1="772" y1="98" x2="1228" y2="98" stroke="#A7DDFB" stroke-opacity="0.15"/>
+<text x="794" y="130" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="15" xml:space="preserve"><tspan fill="#c084fc">let </tspan><tspan fill="#c084fc">mut </tspan><tspan fill="#e2e8f0">q </tspan><tspan fill="#94a3b8">= </tspan><tspan fill="#38bdf8">Query</tspan><tspan fill="#94a3b8">::</tspan><tspan fill="#fbbf24">new</tspan><tspan fill="#94a3b8">(</tspan><tspan fill="#86efac">"shared"</tspan><tspan fill="#94a3b8">);</tspan></text>
+<text x="794" y="156" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="15" xml:space="preserve"><tspan fill="#e2e8f0">q.text </tspan><tspan fill="#94a3b8">= </tspan><tspan fill="#86efac">"</tspan></text>
+<g transform="translate(884.5 140)"><g clip-path="url(#typed)"><text x="0" y="16" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="15" fill="#86efac">kitap"</text></g></g>
+<rect class="caret" x="941.5" y="142" width="2" height="18" fill="#F7FAFF"/>
+<text x="794" y="182" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="15" xml:space="preserve"><tspan fill="#c084fc">for </tspan><tspan fill="#e2e8f0">hit </tspan><tspan fill="#c084fc">in </tspan><tspan fill="#e2e8f0">db</tspan><tspan fill="#94a3b8">.</tspan><tspan fill="#fbbf24">search</tspan><tspan fill="#94a3b8">(&amp;q)?</tspan><tspan fill="#e2e8f0">.hits </tspan><tspan fill="#94a3b8">{ … }</tspan></text>
+<line x1="794" y1="202" x2="1206" y2="202" stroke="#A7DDFB" stroke-opacity="0.12" stroke-dasharray="3 5"/>
+<g class="fade r1"><text x="794" y="232" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="14" fill="#34d399">→</text><text x="816" y="232" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="14" fill="#7dd3fc">kickoff</text><text x="896" y="232" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" fill="#c9d6ea" xml:space="preserve"><tspan>Ankara’nın </tspan><tspan fill="#fbbf24" font-weight="700" text-decoration="underline">kitap</tspan><tspan>larımızdan seçtiği…</tspan></text></g>
+<g class="fade r2"><text x="794" y="266" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="14" fill="#34d399">→</text><text x="816" y="266" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="14" fill="#7dd3fc">okuma</text><text x="896" y="266" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" fill="#c9d6ea" xml:space="preserve"><tspan></tspan><tspan fill="#fbbf24" font-weight="700" text-decoration="underline">Kitap</tspan><tspan>lık düzeni ve yeni </tspan><tspan fill="#fbbf24" font-weight="700" text-decoration="underline">kitap</tspan><tspan>lar</tspan></text></g>
+<g class="fade r3"><text x="794" y="300" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="14" fill="#34d399">→</text><text x="816" y="300" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="14" fill="#7dd3fc">arsiv</text><text x="896" y="300" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" fill="#c9d6ea" xml:space="preserve"><tspan>Eski </tspan><tspan fill="#fbbf24" font-weight="700" text-decoration="underline">kitap</tspan><tspan>çılar sokağı</tspan></text></g>
+<g class="fade r4"><rect x="794" y="330" width="412" height="32" rx="8" fill="#34d399" fill-opacity="0.12" stroke="#34d399" stroke-opacity="0.35"/>
+<text x="810" y="351" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#a7f3d0"><tspan font-weight="700">50+ hits</tspan> · first page returns as soon as it is full</text></g>
+</svg>

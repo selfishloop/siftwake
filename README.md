@@ -1,37 +1,87 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/siftwake-logo-dark.svg">
-  <img src="assets/brand/siftwake-logo.svg" alt="Siftwake" width="540">
-</picture>
+<div align="center">
+  <img src="assets/readme/hero.svg" alt="Siftwake: an embedded document database with full-text search, written in Rust. The query kitap finds kitaplarımızdan; first page 1.85× faster than Tantivy; 14× less memory on a 32 MiB commit; about 1 MiB idle." width="100%" />
 
-# Siftwake
+  <p>
+    <a href="https://github.com/selfishloop/siftwake/releases/tag/v0.3.2"><img src="https://img.shields.io/badge/version-0.3.2-1d6ff2?style=flat-square" alt="Version 0.3.2" /></a>
+    <img src="https://img.shields.io/badge/rust-1.89%2B-f97316?style=flat-square&logo=rust&logoColor=white" alt="Rust 1.89+" />
+    <a href="capi/README.md"><img src="https://img.shields.io/badge/C%20ABI-Windows%20x64-0b1f44?style=flat-square" alt="C ABI for Windows x64" /></a>
+    <img src="https://img.shields.io/badge/dependencies-no%20DB%20or%20search%20engine-10b981?style=flat-square" alt="No embedded database or search engine" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6366f1?style=flat-square" alt="MIT License" /></a>
+  </p>
 
-**Document storage. Content search.**
+  <p>
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#benchmarks">Benchmarks</a> ·
+    <a href="docs/API.md">Rust API</a> ·
+    <a href="capi/README.md">C ABI</a> ·
+    <a href="docs/README.md">Docs</a> ·
+    <a href="docs/RELEASE-0.3.2.md">Release notes</a>
+  </p>
+</div>
 
-Siftwake is an embedded document database with full-text search, written in
-Rust. It runs inside your application: no server, no external engine. You
-store documents with text and metadata, and search them by word, word start
-or substring while the database keeps taking writes.
+<br />
 
-**0.3.2** · MIT license · APIs may still change before 1.0 ·
-[Release notes](docs/RELEASE-0.3.2.md)
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark.svg">
+    <img src="assets/readme/benchmark-light.svg" alt="Benchmark: first 50 results over 41 queries — Siftwake 28.3 ms, Tantivy 52.4 ms, SQLite FTS5 86.9 ms; committing a 32 MiB document — Siftwake 17.7–18.6 MiB, Tantivy 250.0–250.2 MiB, SQLite 140.9–141.4 MiB; disk after maintenance — Siftwake 134.0 MB, Tantivy 127.6–128.4 MB, SQLite 223.3 MB" width="920" />
+  </picture>
+</div>
 
+> [!IMPORTANT]
 > **Upgrading from 0.3.1:** stop writing and back up the whole database
 > folder first. After 0.3.2 maintenance has run, 0.3.1 can no longer open
 > the database, even though the C ABI version is unchanged
 > ([details](docs/RELEASE-0.3.2.md#compatibility)).
+>
+> 0.3.2 is a pre-1.0 release: APIs and the on-disk format may still change,
+> with version checks and compatibility tests for every format change.
 
-## Highlights
+---
 
+## Why Siftwake?
+
+Most applications that need search either ship a server next to them or glue
+a key-value store to a separate search library and keep the two in sync.
+**Siftwake** is one library: it stores your documents and searches them, in
+your process, with one durable commit path. Writes stay atomic, readers keep
+a consistent snapshot while maintenance runs in the background, and the
+memory it holds stays small.
+
+| At a glance (50,000 Turkish Wikipedia documents, warm cache) | Siftwake 0.3.2 |
+| --- | --- |
+| **First page, 41 queries** (sum of medians) | `28.3 ms` · Tantivy 52.4 ms · SQLite FTS5 86.9 ms |
+| **Commit of 500 documents** (p50) | `72–86 ms` |
+| **Peak memory while ingesting** (private commit) | `22.0–25.2 MiB` |
+| **Idle after open** (private commit) | `1.2–1.4 MiB` |
+| **Committing a 32 MiB document** (engine's share) | `17.7–18.6 MiB` |
+| **Disk after maintenance**, substring index included | `134.0 MB` |
+
+---
+
+## Key features
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features-dark.svg">
+  <img src="assets/readme/features-light.svg" alt="Search as you type, Turkish-aware folding, fast first pages, atomic crash-safe commits, snapshot readers, small memory" width="100%" />
+</picture>
+
+<details>
+<summary><strong>Feature details</strong></summary>
+
+### Search
 - **Search as you type.** Word-start matching by default: `kitap` finds
   *kitaplarımızdan*, `ankara` finds *Ankara'nın*. Whole-word and substring
-  matching are one option away. Unicode lowercase and Turkish folding
-  (`İ/ı → i`, `ş → s`, `ğ → g`, …) are built in.
+  matching are one option away.
+- **Unicode and Turkish folding built in.** Lowercase plus `İ/ı → i`,
+  `ş → s`, `ğ → g`, … on both documents and queries.
 - **Fast first pages.** A first page returns as soon as it is full, with a
   proved lower bound on the total ("50+"). Exact counts, key order or an
   integer field such as `mtime`, and cancellation are part of the query.
-- **Small memory footprint.** About 25 MiB peak while ingesting 50,000
-  documents, about 1 MiB idle, about 18 MiB to commit a 32 MiB document
-  (the largest allowed; 33 MiB in 0.3.1).
+- **Filters and links.** Exact JSON field values, integer ranges and reverse
+  links, with whole documents or keys only in the results.
+
+### Storage
 - **Atomic, durable writes.** Each commit is one synced WAL frame with up to
   10,000 puts and deletes, with optional "missing" or version guards.
 - **Consistent readers.** Snapshots keep a committed view while new commits
@@ -39,9 +89,23 @@ or substring while the database keeps taking writes.
 - **Crash-safe by construction.** Checksummed source records, WAL replay and
   immutable runs. Indexes are derived from those sources, and an intact
   index never vouches for a damaged source.
+- **Small memory footprint.** About 25 MiB peak while ingesting 50,000
+  documents, about 1 MiB idle, about 18 MiB to commit a 32 MiB document
+  (the largest allowed; 33 MiB in 0.3.1).
+
+### Integration
+- **Rust library** with a small API: `Database::open`, `commit`, `search` and
+  `snapshot_reader` for consistent reads.
+- **C ABI for Windows x64** (C and .NET P/Invoke) with host-driven
+  maintenance ticks: [`capi`](capi/README.md).
+- **JSON Lines command line** for other processes and quick experiments.
+
+</details>
 
 The storage engine, WAL, recovery and indexes are implemented in this
 repository. No other database or search engine is embedded.
+
+---
 
 ## Quick start
 
@@ -214,6 +278,11 @@ Memory, private commit of the benchmark process (MiB):
 
 ## How it works
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/architecture-dark.svg">
+  <img src="assets/readme/architecture-light.svg" alt="Write path: your app commits one synced WAL frame, which becomes an immutable run (LZ4 documents, word dictionary, field postings); background maintenance merges runs, builds the gram index and order caches and reclaims old revisions. Read path: search and snapshot readers read a consistent snapshot of the published runs, verified on open and as they are read." width="100%" />
+</picture>
+
 Each commit is written to a checksummed write-ahead log and then to an
 immutable run: the documents (compressed one by one with LZ4) plus their indexes
 (field postings and a sorted word dictionary). Maintenance adds a gram file
@@ -230,9 +299,7 @@ application.
 
 ## Status
 
-0.3.2 is a pre-1.0 release; APIs and the on-disk format may still change,
-with version checks and compatibility tests for every format change. Known
-limits:
+Known limits of 0.3.2:
 
 - Maintenance after very large documents takes ~1.4 s against Tantivy's ~8 ms.
 - The disk footprint is 1.05× Tantivy's word index (134.0 against 127.6 MB),

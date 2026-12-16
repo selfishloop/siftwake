@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="330" viewBox="0 0 960 330" role="img" aria-labelledby="at">
+<title id="at">Write path: the application commits, the commit is one synced WAL frame, then an immutable run with LZ4 documents, a word dictionary and field postings; background maintenance merges runs, builds gram and order caches and reclaims old revisions. Read path: search and snapshot readers read the published runs.</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#8aa0bd"/></marker></defs>
+<text x="0" y="18" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2" fill="#6b7a90">WRITE PATH</text>
+<rect x="0.5" y="36.5" width="170" height="92" rx="12" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="0.5" y="36.5" width="5" height="92" rx="2.5" fill="#257de0"/>
+<text x="20" y="66" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#0B244B">Your app</text>
+<text x="20" y="90" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">documents, text,</text>
+<text x="20" y="110" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">JSON fields, links</text>
+<path d="M172 82 L228 82" stroke="#8aa0bd" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+<text x="200" y="74" text-anchor="middle" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="12.5" fill="#6b7a90">commit</text>
+<rect x="232.5" y="36.5" width="200" height="92" rx="12" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="232.5" y="36.5" width="5" height="92" rx="2.5" fill="#6a4ce2"/>
+<text x="252" y="66" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#0B244B">WAL</text>
+<text x="252" y="90" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">one synced frame,</text>
+<text x="252" y="110" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">up to 10,000 changes</text>
+<path d="M434 82 L490 82" stroke="#8aa0bd" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+<rect x="494.5" y="36.5" width="212" height="112" rx="12" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="494.5" y="36.5" width="5" height="112" rx="2.5" fill="#00b894"/>
+<text x="514" y="66" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#0B244B">Immutable run</text>
+<text x="514" y="90" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">documents (LZ4 each)</text>
+<text x="514" y="110" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">word dictionary</text>
+<text x="514" y="130" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">field postings</text>
+<path d="M708 82 L760 82" stroke="#8aa0bd" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+<rect x="764.5" y="36.5" width="196" height="132" rx="12" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="764.5" y="36.5" width="5" height="132" rx="2.5" fill="#f47230"/>
+<text x="784" y="66" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#0B244B">Maintenance</text>
+<text x="784" y="90" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">merges small runs</text>
+<text x="784" y="110" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">gram index (substring)</text>
+<text x="784" y="130" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">order caches</text>
+<text x="784" y="150" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">reclaims old revisions</text>
+<text x="0" y="214" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2" fill="#6b7a90">READ PATH</text>
+<rect x="0.5" y="232.5" width="170" height="92" rx="12" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="0.5" y="232.5" width="5" height="92" rx="2.5" fill="#257de0"/>
+<text x="20" y="262" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#0B244B">Your app</text>
+<text x="20" y="286" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">search(), get(),</text>
+<text x="20" y="306" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">snapshot readers</text>
+<path d="M172 278 H540 V154" stroke="#8aa0bd" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+<text x="356" y="270" text-anchor="middle" font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace" font-size="12.5" fill="#6b7a90">consistent snapshot</text>
+<path d="M660 232 V154" stroke="#8aa0bd" stroke-width="2" fill="none" stroke-dasharray="4 5" marker-end="url(#ah)"/>
+<rect x="600.5" y="232.5" width="360" height="92" rx="12" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="600.5" y="232.5" width="5" height="92" rx="2.5" fill="#ee7fac"/>
+<text x="620" y="262" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#0B244B">Open and verify</text>
+<text x="620" y="286" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">seal check per run, WAL replay; blocks and</text>
+<text x="620" y="306" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13.5" fill="#4a5a72">documents verified as they are read</text>
+</svg>
