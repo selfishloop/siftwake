@@ -155,7 +155,8 @@ Oran dosyaları: `ratios*.txt`.
 
 - **C ABI alt dize araması bakımdan sonra +%5–8.** 37 sorguda medyan toplamı
   20,3–20,5 → 20,5–20,9 ms. Dört çiftin dördünde de görüldü; önce/önce
-  gürültüsü %1–3. Kabul edilmedi, karar bekliyor.
+  gürültüsü %1–3. 15 Aralık'ta kapandı: SWWRD004'e göre 0,981
+  ([rapor](SUBSTRING-DECODE-50K-20261215.md)).
   - Muhtemel kaynak: aday kelimelerin bloklarını çözmek (16 kelime, sıra ve
     toplam denetimi). Bloğu adaya kadar çözmek bir seçenek; denenmedi.
 - **Gram listesi olmayan alt dize araması +%15.** Bakımdan önce 2,06 →

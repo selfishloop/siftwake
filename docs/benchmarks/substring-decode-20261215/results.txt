@@ -1,0 +1,41 @@
+# pooled.mjs outputs (sum = sum of per-query medians; geomean of per-query median ratios)
+
+## upto1: base032 (a) vs partial decode only (b), 2 ABBA rounds
+substring/id         n=37 samples/query b=48 sum b 27.53 ms, a 26.78 ms, ratio 1.028, geomean 1.019
+substring/mtime_desc n=37 samples/query b=48 sum b 36.77 ms, a 35.38 ms, ratio 1.039, geomean 1.040
+prefix/id            n=41 samples/query b=48 sum b 8.44 ms, a 8.28 ms, ratio 1.020, geomean 1.032
+prefix/mtime_desc    n=41 samples/query b=48 sum b 14.97 ms, a 14.01 ms, ratio 1.069, geomean 1.080
+word/id              n=41 samples/query b=48 sum b 3.87 ms, a 3.87 ms, ratio 1.000, geomean 1.004
+word/mtime_desc      n=41 samples/query b=48 sum b 9.49 ms, a 9.84 ms, ratio 0.964, geomean 0.967
+
+## upto2: same, 6 ABBA rounds
+substring/id         n=37 samples/query b=144 sum b 28.93 ms, a 28.86 ms, ratio 1.003, geomean 1.009
+substring/mtime_desc n=37 samples/query b=144 sum b 40.54 ms, a 40.16 ms, ratio 1.009, geomean 1.016
+prefix/id            n=41 samples/query b=144 sum b 9.04 ms, a 8.94 ms, ratio 1.012, geomean 1.018
+prefix/mtime_desc    n=41 samples/query b=144 sum b 15.78 ms, a 15.72 ms, ratio 1.004, geomean 1.007
+word/id              n=41 samples/query b=144 sum b 4.41 ms, a 4.11 ms, ratio 1.072, geomean 1.079
+word/mtime_desc      n=41 samples/query b=144 sum b 10.64 ms, a 10.70 ms, ratio 0.995, geomean 0.998
+
+## final1: base032 (a) vs partial decode + fast list decode (b), 6 ABBA rounds, seeded by base032
+substring/id         n=37 samples/query b=144 sum b 28.84 ms, a 29.46 ms, ratio 0.979, geomean 0.958
+substring/mtime_desc n=37 samples/query b=144 sum b 41.18 ms, a 41.82 ms, ratio 0.985, geomean 0.974
+prefix/id            n=41 samples/query b=144 sum b 8.97 ms, a 9.28 ms, ratio 0.967, geomean 0.972
+prefix/mtime_desc    n=41 samples/query b=144 sum b 16.41 ms, a 16.07 ms, ratio 1.021, geomean 1.023
+word/id              n=41 samples/query b=144 sum b 3.83 ms, a 4.39 ms, ratio 0.871, geomean 0.886
+word/mtime_desc      n=41 samples/query b=144 sum b 11.04 ms, a 11.51 ms, ratio 0.960, geomean 0.977
+
+## final2: new (a) vs base032 (b), 6 ABBA rounds, seeded by new; ratio new/old
+substring/id         n=37 samples/query a=144 sum a 28.00 ms, b 27.93 ms, ratio 1.002, geomean 0.964
+substring/mtime_desc n=37 samples/query a=144 sum a 39.12 ms, b 38.47 ms, ratio 1.017, geomean 1.003
+prefix/id            n=41 samples/query a=144 sum a 9.12 ms, b 8.58 ms, ratio 1.063, geomean 1.077
+prefix/mtime_desc    n=41 samples/query a=144 sum a 15.65 ms, b 15.08 ms, ratio 1.038, geomean 1.050
+word/id              n=41 samples/query a=144 sum a 3.69 ms, b 4.03 ms, ratio 0.915, geomean 0.933
+word/mtime_desc      n=41 samples/query a=144 sum a 10.18 ms, b 10.64 ms, ratio 0.957, geomean 0.970
+
+## vs004: new DLL vs SWWRD004 DLL (shared.dll, 0CF345C3...), each seeding its own database, sessions old,new,new,old,old,new; ratio new/old
+substring/id         n=37 samples/query b=144 sum b 25.68 ms, a 26.14 ms, ratio 0.983, geomean 0.981
+substring/mtime_desc n=37 samples/query b=144 sum b 34.71 ms, a 35.20 ms, ratio 0.986, geomean 0.990
+prefix/id            n=41 samples/query b=144 sum b 8.04 ms, a 8.30 ms, ratio 0.969, geomean 0.956
+prefix/mtime_desc    n=41 samples/query b=144 sum b 13.63 ms, a 14.36 ms, ratio 0.949, geomean 0.924
+word/id              n=41 samples/query b=144 sum b 3.37 ms, a 4.03 ms, ratio 0.837, geomean 0.846
+word/mtime_desc      n=41 samples/query b=144 sum b 8.98 ms, a 9.81 ms, ratio 0.916, geomean 0.914

@@ -275,22 +275,46 @@ fn read_sorted(
     limit: u64,
     out: &mut Vec<u32>,
 ) -> Result<()> {
-    let mut previous: Option<u64> = None;
-    for _ in 0..count {
-        let gap = varint(bytes, at)?;
-        let value = match previous {
-            None => gap,
-            Some(p) if gap > 0 => p
-                .checked_add(gap)
-                .ok_or_else(|| Error::Corrupt("word dictionary posting overflow".into()))?,
-            Some(_) => return Err(Error::Corrupt("word dictionary posting order".into())),
+    if count == 0 {
+        return Ok(());
+    }
+    let bounds = || Error::Corrupt("word dictionary posting bounds".into());
+    // Every value takes at least one byte: a larger count is corrupt.
+    if count > (bytes.len().saturating_sub(*at)) as u64 {
+        return Err(Error::Corrupt("word dictionary varint bounds".into()));
+    }
+    out.reserve(count as usize);
+    let mut value = varint(bytes, at)?;
+    if value >= limit {
+        return Err(bounds());
+    }
+    out.push(value as u32);
+    let mut pos = *at;
+    for _ in 1..count {
+        // Most gaps fit one byte.
+        let gap = match bytes.get(pos) {
+            Some(&b) if b < 0x80 => {
+                pos += 1;
+                u64::from(b)
+            }
+            _ => {
+                *at = pos;
+                let gap = varint(bytes, at)?;
+                pos = *at;
+                gap
+            }
         };
+        if gap == 0 {
+            return Err(Error::Corrupt("word dictionary posting order".into()));
+        }
+        // `value < limit`, so a sum past `u64::MAX` is out of bounds too.
+        value = value.saturating_add(gap);
         if value >= limit {
-            return Err(Error::Corrupt("word dictionary posting bounds".into()));
+            return Err(bounds());
         }
         out.push(value as u32);
-        previous = Some(value);
     }
+    *at = pos;
     Ok(())
 }
 
@@ -793,6 +817,18 @@ impl WordIndex {
 
     /// Decode the loaded blocks `range` (relative to the loaded ones).
     fn decode_loaded(&self, out: &mut Decoded, range: std::ops::Range<u32>) -> Result<()> {
+        self.decode_loaded_upto(out, range, WORDS_PER_BLOCK)
+    }
+
+    /// Decode the loaded blocks `range`, stopping after the first `upto`
+    /// words of the last one. The block-end checks run only on blocks
+    /// decoded to their end.
+    fn decode_loaded_upto(
+        &self,
+        out: &mut Decoded,
+        range: std::ops::Range<u32>,
+        upto: u32,
+    ) -> Result<()> {
         let post_span = self.header.off_text - HEADER;
         let base = out.text_at(0);
         let corrupt = || Error::Corrupt("word dictionary word block".into());
@@ -801,10 +837,16 @@ impl WordIndex {
         out.ends.clear();
         out.postings.clear();
         let mut previous = 0..0;
+        let mut last_posting = 0;
         for b in range.clone() {
             let block = u64::from(out.block + b);
-            let words = (self.header.tokens - block * u64::from(WORDS_PER_BLOCK))
+            let in_block = (self.header.tokens - block * u64::from(WORDS_PER_BLOCK))
                 .min(u64::from(WORDS_PER_BLOCK));
+            let words = if b + 1 == range.end {
+                in_block.min(u64::from(upto))
+            } else {
+                in_block
+            };
             let (from, to) = (
                 (out.text_at(b) - base) as usize,
                 (out.text_at(b + 1) - base) as usize,
@@ -849,11 +891,12 @@ impl WordIndex {
                 );
                 previous = start..text.len();
             }
-            if at != raw.len() || posting != end_posting {
+            if words == in_block && (at != raw.len() || posting != end_posting) {
                 return Err(corrupt());
             }
+            last_posting = posting;
         }
-        out.postings.push(out.post_at(range.end));
+        out.postings.push(last_posting);
         Ok(())
     }
 
@@ -1233,7 +1276,16 @@ impl WordIndex {
             let mut k = i;
             while k < j {
                 let block = tokens[k] / WORDS_PER_BLOCK - span;
-                self.decode_loaded(decoded, block..block + 1)?;
+                // Words after the block's last candidate are not needed.
+                let mut end = k;
+                while end + 1 < j && tokens[end + 1] / WORDS_PER_BLOCK - span == block {
+                    end += 1;
+                }
+                self.decode_loaded_upto(
+                    decoded,
+                    block..block + 1,
+                    tokens[end] % WORDS_PER_BLOCK + 1,
+                )?;
                 while k < j && tokens[k] / WORDS_PER_BLOCK - span == block {
                     let at = tokens[k] - decoded.first;
                     if word_matches(decoded.word(at), term, mode)? {
@@ -2043,6 +2095,56 @@ mod format_tests {
         bytes[112..116].copy_from_slice(&table.to_le_bytes());
         let h = crc(&bytes[..124]);
         bytes[124..128].copy_from_slice(&h.to_le_bytes());
+    }
+
+    #[test]
+    fn sorted_lists_decode_every_gap_width_and_refuse_damage() {
+        // One-byte, two-byte and multi-byte gaps, after a leading byte that
+        // `at` must skip.
+        let values = [
+            0u32,
+            1,
+            127,
+            128,
+            255,
+            16_384,
+            16_385,
+            3_000_000,
+            u32::MAX - 2,
+        ];
+        let mut bytes = vec![0xee];
+        put_sorted(&mut bytes, &values);
+        bytes.push(0xee);
+        let (mut at, mut out) = (1, vec![7]);
+        read_sorted(
+            &bytes,
+            &mut at,
+            values.len() as u64,
+            u64::from(u32::MAX),
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(out[1..], values);
+        assert_eq!(at, bytes.len() - 1);
+        let mut at = 1;
+        read_sorted(&bytes, &mut at, 0, 1, &mut out).unwrap();
+        assert_eq!(at, 1);
+
+        let refused = |bytes: &[u8], count: u64, limit: u64| {
+            read_sorted(bytes, &mut 0, count, limit, &mut Vec::new()).is_err()
+        };
+        // Bounds: the first value, a later one, and a sum past u64::MAX.
+        assert!(refused(&[5], 1, 5));
+        assert!(refused(&[1, 4], 2, 5));
+        let mut huge = vec![1];
+        put_varint(&mut huge, u64::MAX);
+        assert!(refused(&huge, 2, u64::MAX));
+        // A zero gap, more values than bytes, a cut and an endless varint.
+        assert!(refused(&[1, 0], 2, 10));
+        assert!(refused(&[1, 2], 3, 10));
+        assert!(refused(&[1, 0x80], 2, 1 << 20));
+        assert!(refused(&[1, 0x80, 0x80], 2, 1 << 20));
+        assert!(refused(&[0xff; 12], 1, u64::MAX));
     }
 
     #[test]
