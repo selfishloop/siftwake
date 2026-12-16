@@ -318,6 +318,64 @@ fn read_sorted(
     Ok(())
 }
 
+/// Keeps the values of sorted `tokens` that are in the sorted list of
+/// `count` values encoded in `bytes` as by `put_sorted`. The list is
+/// decoded in step with `tokens` and only up to the first value past the
+/// last one; a fully decoded list must fill `bytes` exactly.
+fn retain_sorted(bytes: &[u8], count: u64, limit: u64, tokens: &mut Vec<u32>) -> Result<()> {
+    let bounds = || Error::Corrupt("word dictionary posting bounds".into());
+    if count == 0 || count > bytes.len() as u64 {
+        return Err(Error::Corrupt("word dictionary varint bounds".into()));
+    }
+    let Some(&last) = tokens.last() else {
+        return Ok(());
+    };
+    let mut at = 0;
+    let mut value = varint(bytes, &mut at)?;
+    if value >= limit {
+        return Err(bounds());
+    }
+    let (mut read, mut kept) = (0, 0);
+    let mut decoded = 1;
+    loop {
+        // Candidates below the list value are not in the list.
+        while read < tokens.len() && u64::from(tokens[read]) < value {
+            read += 1;
+        }
+        if read == tokens.len() {
+            break;
+        }
+        if u64::from(tokens[read]) == value {
+            tokens[kept] = tokens[read];
+            kept += 1;
+            read += 1;
+        }
+        if value >= u64::from(last) || decoded == count {
+            break;
+        }
+        let gap = match bytes.get(at) {
+            Some(&b) if b < 0x80 => {
+                at += 1;
+                u64::from(b)
+            }
+            _ => varint(bytes, &mut at)?,
+        };
+        if gap == 0 {
+            return Err(Error::Corrupt("word dictionary posting order".into()));
+        }
+        value = value.saturating_add(gap);
+        if value >= limit {
+            return Err(bounds());
+        }
+        decoded += 1;
+    }
+    if decoded == count && at != bytes.len() {
+        return Err(Error::Corrupt("word dictionary gram posting length".into()));
+    }
+    tokens.truncate(kept);
+    Ok(())
+}
+
 #[cfg(test)]
 fn put_sorted(out: &mut Vec<u8>, values: &[u32]) {
     let mut previous = None;
@@ -1159,30 +1217,36 @@ impl WordIndex {
             return Ok(None);
         }
         let mut tokens = Vec::new();
-        self.gram_tokens(entries[0], &mut tokens)?;
-        let mut other = Vec::new();
+        let mut bytes = Vec::new();
+        self.gram_bytes(entries[0], &mut bytes)?;
+        let mut at = 0;
+        read_sorted(
+            &bytes,
+            &mut at,
+            u64::from(entries[0].count),
+            self.header.tokens,
+            &mut tokens,
+        )?;
+        if at != bytes.len() {
+            return Err(Error::Corrupt("word dictionary gram posting length".into()));
+        }
         for e in &entries[1..] {
             // Few candidates are cheaper to check as strings than another list.
             if tokens.len() <= 8 || u64::from(e.count) > 64 * tokens.len() as u64 {
                 break;
             }
-            self.gram_tokens(*e, &mut other)?;
-            tokens.retain(|t| other.binary_search(t).is_ok());
+            self.gram_bytes(*e, &mut bytes)?;
+            retain_sorted(&bytes, u64::from(e.count), self.header.tokens, &mut tokens)?;
         }
         Ok((tokens.len() as u32 <= MAX_TERM_TOKENS).then_some(tokens))
     }
 
-    fn gram_tokens(&self, e: GramEntry, out: &mut Vec<u32>) -> Result<()> {
-        let mut bytes = vec![0u8; e.len as usize];
+    /// The encoded list of gram `e`, into `bytes`.
+    fn gram_bytes(&self, e: GramEntry, bytes: &mut Vec<u8>) -> Result<()> {
+        bytes.clear();
+        bytes.resize(e.len as usize, 0);
         let (_, postings, _) = self.gram_layout();
-        self.gram_read(postings + e.offset, &mut bytes)?;
-        let mut at = 0;
-        out.clear();
-        read_sorted(&bytes, &mut at, u64::from(e.count), self.header.tokens, out)?;
-        if at != bytes.len() {
-            return Err(Error::Corrupt("word dictionary gram posting length".into()));
-        }
-        Ok(())
+        self.gram_read(postings + e.offset, bytes)
     }
 
     /// Sorted, unique slots of this run whose folded title or text matches
@@ -2145,6 +2209,54 @@ mod format_tests {
         assert!(refused(&[1, 0x80], 2, 1 << 20));
         assert!(refused(&[1, 0x80, 0x80], 2, 1 << 20));
         assert!(refused(&[0xff; 12], 1, u64::MAX));
+    }
+
+    #[test]
+    fn streamed_intersection_matches_a_set_intersection_and_refuses_damage() {
+        // Gaps of one, two and three bytes; candidates around, inside and
+        // past the list.
+        let list: Vec<u32> = (0..3000u32)
+            .map(|i| i * 3 + (i / 100) * 200 + (i / 1000) * 20_000)
+            .collect();
+        let mut bytes = Vec::new();
+        put_sorted(&mut bytes, &list);
+        let limit = u64::from(*list.last().unwrap()) + 1;
+        let cases: Vec<Vec<u32>> = vec![
+            Vec::new(),
+            vec![0],
+            vec![1, 2, 4, 5],
+            (0..limit as u32 + 50).step_by(7).collect(),
+            (0..limit as u32).collect(),
+            vec![*list.last().unwrap()],
+            vec![*list.last().unwrap() + 1],
+            list.iter().step_by(13).copied().collect(),
+        ];
+        for tokens in cases {
+            let mut kept = tokens.clone();
+            retain_sorted(&bytes, list.len() as u64, limit, &mut kept).unwrap();
+            let expected: Vec<u32> = tokens
+                .iter()
+                .copied()
+                .filter(|t| list.binary_search(t).is_ok())
+                .collect();
+            assert_eq!(kept, expected);
+        }
+
+        let refused = |bytes: &[u8], count: u64, limit: u64, tokens: &[u32]| {
+            retain_sorted(bytes, count, limit, &mut tokens.to_vec()).is_err()
+        };
+        // Count: zero, or more values than bytes.
+        assert!(refused(&[1], 0, 10, &[1]));
+        assert!(refused(&[1, 2], 3, 10, &[9]));
+        // Bounds of the first and a later value; a zero gap.
+        assert!(refused(&[5], 1, 5, &[1]));
+        assert!(refused(&[1, 4], 2, 5, &[9]));
+        assert!(refused(&[1, 0], 2, 10, &[9]));
+        // A cut varint, and a fully decoded list that leaves bytes over.
+        assert!(refused(&[1, 0x80], 2, 1 << 20, &[9]));
+        assert!(refused(&[1, 2, 3], 2, 10, &[9]));
+        // Decoding stops past the last candidate: a damaged tail is not read.
+        retain_sorted(&[1, 1, 0], 3, 10, &mut vec![1]).unwrap();
     }
 
     #[test]

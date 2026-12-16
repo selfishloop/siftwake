@@ -1,0 +1,18 @@
+# pooled.mjs outputs (sum = sum of per-query medians; geomean of per-query median ratios)
+# Run script: ../substring-decode-20261215/run.ps1, 6 ABBA rounds, 12 samples. master = 08a1572 (sorted.dll, 6949D55A), stream = streaming intersection (stream.dll, BE0FDAE6).
+
+## ab1: master (a) vs stream (b), seeded by master; ratio stream/master
+substring/id         n=37 samples/query b=144 sum b 20.12 ms, a 20.68 ms, ratio 0.973, geomean 0.946
+substring/mtime_desc n=37 samples/query b=144 sum b 27.34 ms, a 27.86 ms, ratio 0.981, geomean 0.957
+prefix/id            n=41 samples/query b=144 sum b 6.59 ms, a 6.59 ms, ratio 1.001, geomean 1.002
+prefix/mtime_desc    n=41 samples/query b=144 sum b 11.19 ms, a 11.45 ms, ratio 0.977, geomean 0.981
+word/id              n=41 samples/query b=144 sum b 2.87 ms, a 2.86 ms, ratio 1.006, geomean 1.009
+word/mtime_desc      n=41 samples/query b=144 sum b 7.52 ms, a 7.69 ms, ratio 0.978, geomean 0.972
+
+## ab2: stream (a) vs master (b), seeded by stream; ratio master/stream
+substring/id         n=37 samples/query b=144 sum b 20.94 ms, a 20.30 ms, ratio 1.032, geomean 1.070
+substring/mtime_desc n=37 samples/query b=144 sum b 28.04 ms, a 28.13 ms, ratio 0.997, geomean 1.011
+prefix/id            n=41 samples/query b=144 sum b 6.80 ms, a 6.78 ms, ratio 1.003, geomean 1.004
+prefix/mtime_desc    n=41 samples/query b=144 sum b 11.36 ms, a 11.71 ms, ratio 0.970, geomean 0.966
+word/id              n=41 samples/query b=144 sum b 2.91 ms, a 2.98 ms, ratio 0.979, geomean 0.977
+word/mtime_desc      n=41 samples/query b=144 sum b 7.83 ms, a 7.70 ms, ratio 1.017, geomean 1.012
