@@ -45,6 +45,13 @@ fn open(path: &Path) -> (i32, u64) {
     (status, handle)
 }
 
+fn probe(path: &Path) -> (i32, u32) {
+    let path = path.to_str().unwrap();
+    let mut format = u32::MAX;
+    let status = unsafe { sw_content_probe_format(path.as_ptr(), path.len() as u32, &mut format) };
+    (status, format)
+}
+
 struct Handle(u64);
 impl Handle {
     fn open(path: &Path) -> Self {
@@ -171,7 +178,8 @@ fn upsert_batch(h: u64, bytes: &[u8]) -> (i32, u32) {
 
 #[test]
 fn layouts_and_bad_arguments() {
-    assert_eq!(sw_abi_version(), 2);
+    assert_eq!(sw_abi_version(), 3);
+    assert_eq!(sw_format_version(), 2);
     assert_eq!(
         (
             mem::size_of::<SearchHitV1>(),
@@ -474,6 +482,8 @@ fn tick_writes_runs_with_a_payload_dictionary() {
         .map(|p| std::fs::read(p).unwrap()[..8].try_into().unwrap())
         .collect();
     assert!(heads.iter().any(|h| h == b"FDBLOG05"), "{heads:?}");
+    // Probed while the session holds the folder open.
+    assert_eq!(probe(&dir.0), (code::OK, 2));
     let check = |h: u64| {
         engine(h, |db| {
             for id in (0..4000).step_by(37) {
@@ -494,6 +504,71 @@ fn tick_writes_runs_with_a_payload_dictionary() {
     drop(h);
     let h = Handle::open(&dir.0);
     check(h.0);
+}
+
+#[test]
+fn probe_format_reports_folders_and_refuses_newer_formats() {
+    let dir = Temp::new();
+    let mut format = 7;
+    assert_eq!(
+        unsafe { sw_content_probe_format(ptr::null(), 1, &mut format) },
+        code::INVALID_ARG
+    );
+    assert_eq!(format, 0);
+    assert_eq!(
+        unsafe { sw_content_probe_format([255].as_ptr(), 1, &mut format) },
+        code::INVALID_UTF8
+    );
+    assert_eq!(
+        unsafe { sw_content_probe_format(b"x".as_ptr(), 1, ptr::null_mut()) },
+        code::INVALID_ARG
+    );
+    assert_eq!(probe(&dir.0.join("missing")), (code::NOT_FOUND, 0));
+    assert_eq!(probe(&dir.0), (code::OK, 0));
+
+    let h = Handle::open(&dir.0);
+    put(h.0, 1, "alpha beta", 1);
+    assert_eq!(sw_content_flush(h.0), code::OK);
+    assert_eq!(probe(&dir.0), (code::OK, 1));
+    drop(h);
+    assert_eq!(probe(&dir.0), (code::OK, 1));
+
+    // A manifest a later release wrote: refused by the probe and by open,
+    // with its own status and no change to the folder.
+    let ready = fs::read_dir(&dir.0)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "ready"))
+        .max()
+        .unwrap();
+    let mut bytes = fs::read(&ready).unwrap();
+    bytes[..8].copy_from_slice(b"FDBMAN04");
+    fs::write(&ready, &bytes).unwrap();
+    let snapshot = |dir: &Path| {
+        let mut all: Vec<(PathBuf, Vec<u8>)> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.file_name().unwrap() != "LOCK")
+            .map(|p| (p.clone(), fs::read(&p).unwrap()))
+            .collect();
+        all.sort();
+        all
+    };
+    let before = snapshot(&dir.0);
+    assert_eq!(probe(&dir.0), (code::FORMAT_TOO_NEW, 0));
+    assert!(
+        session::last_error(0).contains("newer"),
+        "{}",
+        session::last_error(0)
+    );
+    let (status, handle) = open(&dir.0);
+    assert_eq!((status, handle), (code::FORMAT_TOO_NEW, 0));
+    assert!(
+        session::last_error(0).contains("newer"),
+        "{}",
+        session::last_error(0)
+    );
+    assert_eq!(snapshot(&dir.0), before);
 }
 
 #[test]

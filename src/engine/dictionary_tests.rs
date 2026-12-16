@@ -409,3 +409,13 @@ fn process_kill_during_a_dictionary_merge_keeps_every_document() {
     assert_eq!(dictionary_runs(&db).len(), 1);
     check(&mut db, count);
 }
+
+#[test]
+fn dictionary_runs_are_storage_format_two() {
+    let temp = Temp::new();
+    let db = populated(&temp.0, 40);
+    assert!(!dictionary_runs(&db).is_empty());
+    assert_eq!(crate::storage_format(&temp.0).unwrap(), 2);
+    drop(db);
+    assert_eq!(crate::storage_format(&temp.0).unwrap(), 2);
+}

@@ -14,6 +14,26 @@ pub(crate) const MAGIC_V3: &[u8; 8] = b"FDBLOG03";
 /// Its OFZ2 payloads are read with that dictionary.
 pub(crate) const MAGIC_V5: &[u8; 8] = b"FDBLOG05";
 
+/// Error for a run source magic this release does not read: a later
+/// FDBLOGnn is a newer storage format, anything else is corrupt.
+pub(crate) fn unsupported_magic(magic: &[u8; 8]) -> Error {
+    newer_magic(magic, b"FDBLOG", 5)
+        .unwrap_or_else(|| Error::Corrupt("unsupported file format".into()))
+}
+
+/// `FormatTooNew` when `magic` is `family` and a two-digit number above
+/// `newest`, the latest member this release reads.
+pub(crate) fn newer_magic(magic: &[u8; 8], family: &[u8; 6], newest: u32) -> Option<Error> {
+    let digits = magic.strip_prefix(family.as_slice())?;
+    let number = std::str::from_utf8(digits).ok()?.parse::<u32>().ok()?;
+    (digits.iter().all(u8::is_ascii_digit) && number > newest).then(|| {
+        Error::FormatTooNew(format!(
+            "{} is a newer storage format",
+            String::from_utf8_lossy(magic)
+        ))
+    })
+}
+
 /// FDBLOG04 or FDBLOG05: binary frames checked by the native validator.
 pub(crate) fn is_native(magic: &[u8; 8]) -> bool {
     magic == MAGIC_V4 || magic == MAGIC_V5
@@ -587,7 +607,7 @@ pub(crate) fn replay_prefix_changes(
     let mut magic = [0; 8];
     file.read_exact(&mut magic)?;
     if &magic != MAGIC && &magic != MAGIC_V3 && !is_native(&magic) {
-        return Err(Error::Corrupt("unsupported file format".into()));
+        return Err(unsupported_magic(&magic));
     }
     let mut cursor = 8u64;
     let dict = if &magic == MAGIC_V5 {
@@ -764,7 +784,7 @@ fn replay_impl(
     file.read_exact(&mut magic)
         .map_err(|_| Error::Corrupt("truncated file header".into()))?;
     if &magic != MAGIC && &magic != MAGIC_V3 && &magic != MAGIC_V4 {
-        return Err(Error::Corrupt("unsupported file format".into()));
+        return Err(unsupported_magic(&magic));
     }
     if native_validation && &magic != MAGIC_V4 {
         return Err(Error::Corrupt("native validation requires FDBLOG04".into()));

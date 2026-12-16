@@ -29,7 +29,10 @@ enum sw_status {
     SW_CLOSED = -12,
     SW_LOCKED = -13,
     SW_POISONED = -14,
-    SW_LIMIT_EXCEEDED = -15
+    SW_LIMIT_EXCEEDED = -15,
+    /* The folder holds a storage format newer than this library reads.
+       Nothing was changed: open it with a newer library. ABI version 3. */
+    SW_FORMAT_TOO_NEW = -16
 };
 
 enum sw_total_kind { SW_EXACT = 0, SW_AT_LEAST = 1 };
@@ -105,6 +108,18 @@ typedef struct sw_content_stats_v1 {
  * element counts. Handles are opaque integers, with 0 reserved.
  */
 uint32_t SW_CALL sw_abi_version(void);
+/*
+ * Storage format: the newest one this library writes; it reads every earlier
+ * one. 1: up to 0.3.1. 2: 0.3.2 on. ABI version 3.
+ */
+uint32_t SW_CALL sw_format_version(void);
+/*
+ * Storage format of the index folder dir without opening or locking it, so a
+ * folder another session holds open can be probed. *out_format is 0 when the
+ * folder holds no index yet. SW_NOT_FOUND: the folder does not exist.
+ * SW_FORMAT_TOO_NEW: a newer library wrote it. ABI version 3.
+ */
+int32_t SW_CALL sw_content_probe_format(const uint8_t *dir, uint32_t len, uint32_t *out_format);
 int32_t SW_CALL sw_engine_version(uint8_t *buf, uint32_t cap, uint32_t *out_len);
 int32_t SW_CALL sw_content_open(const uint8_t *dir, uint32_t len, sw_content_handle *out);
 int32_t SW_CALL sw_content_close(sw_content_handle h);

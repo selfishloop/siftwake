@@ -109,6 +109,11 @@ pub(crate) fn parse(bytes: &[u8], id: u64) -> Result<Publication> {
         }
         return Ok(Publication::Legacy { end });
     }
+    if bytes.len() >= 8
+        && let Some(e) = crate::format::newer_magic(bytes[..8].try_into().unwrap(), b"FDBMAN", 3)
+    {
+        return Err(e);
+    }
     if bytes.len() < 24 || bytes.len() > 16 * 1024 * 1024 || &bytes[..8] != b"FDBMAN03" {
         return Err(Error::Corrupt("invalid manifest header".into()));
     }
@@ -122,6 +127,12 @@ pub(crate) fn parse(bytes: &[u8], id: u64) -> Result<Publication> {
     }
     let m: Manifest =
         serde_json::from_slice(&bytes[20..20 + len]).map_err(|e| Error::Corrupt(e.to_string()))?;
+    if m.version > LARGE_DOCUMENTS_VERSION {
+        return Err(Error::FormatTooNew(format!(
+            "manifest version {} (this release reads 3 or 4)",
+            m.version
+        )));
+    }
     if m.version != VERSION && m.version != LARGE_DOCUMENTS_VERSION {
         return Err(Error::Corrupt(format!(
             "manifest version {} is not supported by this release (3 or 4)",

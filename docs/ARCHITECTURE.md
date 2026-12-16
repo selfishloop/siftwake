@@ -1021,6 +1021,27 @@ sözlüğü taşıyabilir. Sözlük kaynak veridir, `.fdb`'nin başındadır:
   native denetim, indeks yeniden kurulumu ve sayfalı okuma aynı sözlüğü
   kullanır.
 
+### Depolama biçimi sürümü (16 Aralık)
+
+`siftwake::FORMAT_VERSION` (C ABI: `sw_format_version`) bu sürümün yazdığı
+en yeni depolama biçimi; ondan eski her biçimi okur. 1: 0.3.1'e kadar
+(FDBLOG01/03/04 run kaynakları, manifest 3 ya da 4). 2: 0.3.2'den beri
+(bakım FDBLOG05 run'ları yazar; 0.3.1 bunları okuyamaz). Yalnız kaynak
+dosyalar sayılır; `.idx` önbellekleri eskiyse yeniden kurulur.
+
+`siftwake::storage_format(dir)` (C ABI: `sw_content_probe_format`) klasörü
+açmadan ve kilitlemeden güncel manifesti ve her kaynağın ilk 8 baytını
+okur; kaynakların gerektirdiği en yeni biçimi, veritabanı yoksa 0 döner.
+Bakım arada yeni manifest yayımlayıp eski run'ları silerse yeniden okur.
+
+Kural: yeni bir depolama biçimi manifest sürümünü (ya da run kaynağı
+magic'ini) da artırır. Böylece 0.3.3 ve sonrası, kendinden yeni bir
+klasörü açılışta `Error::FormatTooNew` (C ABI `SW_FORMAT_TOO_NEW`) ile
+reddeder ve hiçbir dosyayı değiştirmez. Bilinen ailenin (FDBLOGnn,
+FDBMANnn) daha büyük numarası ve 4'ten büyük manifest sürümü "daha yeni"
+sayılır; başka her bilinmeyen magic bozuk kaynaktır. 0.3.2 ve öncesi bunu
+ayırt edemez: 0.3.1 DLL'i 0.3.2 klasörüne `SW_REBUILD_REQUIRED` döner.
+
 ### Kelime sözlüğü: SWWRD005 blok düzeni (14 Aralık)
 
 `words.idx` türetilmiş önbellektir; SWWRD004 ve diğer sürümler yok sayılır,

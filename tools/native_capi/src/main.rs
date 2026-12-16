@@ -127,7 +127,7 @@ fn abi() -> &'static Abi {
         };
         unsafe {
             let version: VersionFn = std::mem::transmute(symbol("sw_abi_version"));
-            assert_eq!(version(), 2, "this bench needs C ABI version 2");
+            assert!(version() >= 2, "this bench needs C ABI version 2 or later");
             Abi {
                 open: std::mem::transmute::<*mut c_void, OpenFn>(symbol("sw_content_open")),
                 close: std::mem::transmute::<*mut c_void, CloseFn>(symbol("sw_content_close")),

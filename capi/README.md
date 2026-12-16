@@ -1,14 +1,38 @@
-# Siftwake Content C ABI v2
+# Siftwake Content C ABI v3
 
 The Windows x64 DLL exposes the embedded Siftwake content index to C and .NET
 P/Invoke. See the [C header](include/siftwake_capi.h) for types, status values
 and buffer ownership.
 
 `sw_abi_version` covers the function signatures, not the on-disk format.
-A DLL from 0.3.2 opens 0.3.1 databases, but once its `sw_tick` maintenance
-has run, a 0.3.1 DLL can no longer open them. Stop writing and back up the
-whole database folder before replacing the DLL
-([details](../docs/RELEASE-0.3.2.md#compatibility)).
+Version 3 adds the storage format calls below; the version 2 calls are
+unchanged.
+
+## Storage format
+
+`sw_format_version` returns the storage format this DLL writes. It reads
+every earlier format.
+
+| Format | Written by | Note |
+| --- | --- | --- |
+| 1 | up to 0.3.1 | |
+| 2 | 0.3.2 on | `sw_tick` maintenance rewrites runs with a payload dictionary, which 0.3.1 cannot read |
+
+`sw_content_probe_format` reads the format of an index folder without
+opening or locking it, so it also works while another session holds the
+folder open. It returns 0 for a folder without an index yet and
+`SW_NOT_FOUND` for a missing folder. Before opening with a DLL:
+
+- probe above `sw_format_version`: do not open, ask for a newer DLL;
+- probe below it: opening is fine, but maintenance upgrades the folder for
+  good. Back up the whole folder first if an older DLL must keep reading it
+  ([details](../docs/RELEASE-0.3.2.md#compatibility)).
+
+From this version on, a newer format also raises the manifest version, so
+open and probe return `SW_FORMAT_TOO_NEW` for it and change nothing. Never
+rebuild on `SW_FORMAT_TOO_NEW`. DLLs before 0.3.3 cannot tell: they return
+`SW_REBUILD_REQUIRED` for a 0.3.2 folder (a 0.3.1 DLL), so a host that
+rebuilds on that status should probe with a newer DLL first.
 
 ## Build
 
@@ -30,7 +54,7 @@ checks a small content-profile marker. The engine source, WAL, manifest and
 index formats are shared with the Rust engine. An existing populated engine
 directory without the corresponding marker must be rebuilt by the caller.
 The ABI returns `SW_REBUILD_REQUIRED` for an incompatible profile or corrupt
-source. A session that encounters corruption or a panic must be closed.
+source, and `SW_FORMAT_TOO_NEW` for a folder a newer library wrote. A session that encounters corruption or a panic must be closed.
 On `SW_POISONED`, close and try strict reopen before deciding to rebuild.
 The caller owns any rebuild or directory removal.
 
@@ -41,7 +65,8 @@ operations and engine workers, then releases the index lock. Leave DLL
 unloading to the hosting process lifecycle.
 
 `sw_content_last_error` reads the latest error message for that handle on
-the calling thread. Use handle zero for open and engine-version failures.
+the calling thread. Use handle zero for open, probe and engine-version
+failures.
 Error strings are diagnostic UTF-8. Use the numeric status for control flow.
 
 ## Writes and search
@@ -72,8 +97,8 @@ work, not a second copy of the text; it was 65 MiB in 0.3.1).
 `doc_stat` reads a document's fields only, never its whole text.
 
 Search verifies an AND of space-separated terms with Turkish folding. The
-`flags` argument selects how terms match and the order of hits (ABI
-version 2; `sw_abi_version` returns 2):
+`flags` argument selects how terms match and the order of hits (added in
+ABI version 2):
 
 | Flag | Effect |
 | --- | --- |

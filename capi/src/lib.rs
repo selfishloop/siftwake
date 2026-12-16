@@ -25,6 +25,7 @@ pub mod code {
     pub const LOCKED: i32 = -13;
     pub const POISONED: i32 = -14;
     pub const LIMIT_EXCEEDED: i32 = -15;
+    pub const FORMAT_TOO_NEW: i32 = -16;
 }
 const SCOPE: &str = "frunner";
 const COLLECTION: &str = "files";
@@ -98,6 +99,7 @@ impl From<Error> for Failure {
     fn from(error: Error) -> Self {
         let status = match &error {
             Error::Corrupt(_) | Error::Json(_) => code::REBUILD_REQUIRED,
+            Error::FormatTooNew(_) => code::FORMAT_TOO_NEW,
             Error::Locked => code::LOCKED,
             Error::Io(_) => code::IO_ERROR,
             Error::Cancelled => code::CANCELLED,
@@ -253,7 +255,39 @@ impl From<ContentStats> for ContentStatsV1 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_abi_version() -> u32 {
-    2
+    3
+}
+
+/// Newest storage format this library writes; it reads every earlier one.
+#[unsafe(no_mangle)]
+pub extern "C" fn sw_format_version() -> u32 {
+    siftwake::FORMAT_VERSION
+}
+
+/// Storage format of the index folder `dir` without opening or locking it:
+/// 0 when it holds no index yet.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_probe_format(
+    dir: *const u8,
+    len: u32,
+    out_format: *mut u32,
+) -> i32 {
+    session::boundary(0, || {
+        unsafe { reset(out_format)? };
+        let path = utf8(unsafe { input(dir, len)? })?;
+        if path.is_empty() || path.contains('\0') {
+            return Err(Failure::arg("invalid index path"));
+        }
+        let path = Path::new(path);
+        let format = siftwake::storage_format(path).map_err(|error| match error {
+            Error::Io(io) if io.kind() == std::io::ErrorKind::NotFound && !path.exists() => {
+                Failure::new(code::NOT_FOUND, "index folder does not exist")
+            }
+            error => error.into(),
+        })?;
+        unsafe { out_format.write(format) };
+        Ok(())
+    })
 }
 
 #[unsafe(no_mangle)]
