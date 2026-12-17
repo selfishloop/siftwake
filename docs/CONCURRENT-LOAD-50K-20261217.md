@@ -142,18 +142,104 @@ Bedeller:
 - 4 okuyucu + stres yazarken commit p50 +%12, belge/s −%10. Okuma iki kat
   arttığı için CPU paylaşımı; 1 okuyucuda görülmedi.
 
+İki düzeltme commit edildi: `45b5405` (motor), `820f9b6` (bench araçları).
+
+## Bulgu 3 — yazarken alt dize 5–12 ms: merge çıktısı gram listesizdi
+
+Geçici sayaçla (`plan_for`, tempolu yazar, 1 okuyucu): kirli fazda gram
+listesi olmayan koşuda alt dize planı çağrı başına 1,17–1,29 ms (ortalama
+51 bin kelimelik tarama, `scan_containing`), sorgu başına ~7 çağrı ≈ 9 ms;
+ölçülen alt dize p50 7,9–8,8 ms. Gram listeli 490 bin kelimelik koşuda aynı
+plan ~30 µs. Merge ve revizyon sözlüğü girdilerden eşliyor ama gram listesini
+bakıma bırakıyordu; sürekli yazmada küçük koşular bakım onları kurmadan
+yeniden merge'e giriyordu, tick gelmezse hiç kurulmuyordu.
+
+**İlk deneme (sözlükle aynı dosyada gram listesi, sırayla) yazarı yavaşlattı**
+(`benchmarks/concurrent-50k-20261216/grams/compare.md`): alt dize 5–12 → 0,7–2,2
+ms, ama stres yazarda belge/s −%31–33, commit p95 49–76 → 158–179 ms. Okuyucusuz
+ölçüm (stres yazar, 20 s) nedeni gösterdi: koşu sayısı `PENDING_RUN_LIMIT`
+(20) sınırında; merge başına +~60 ms (35 bin kelimede gram listesi 45 ms, iki
+spill) commit'in merge beklemesini 12 → 148 kez, 1,9 → 7,1 s'ye çıkardı.
+
+**Düzeltme:**
+
+- Gram listeleri ayrı gram dosyasında (`grams.idx`, bakımın kurduğu biçim, yeni
+  biçim yok); sözlük kayıtları yazılırken aynı geçişte toplanıyor
+  (`GramCollector`), sözlük ikinci kez okunmuyor.
+- 100 bin kelimeye kadar sözlükler gram listelerini bellekte kuruyor: gram
+  numarası + tek düz oluşum dizisi (sayım/önek toplamı), gram başına tahsis ve
+  kelime başına sıralama yok. Bayt bayt spill yolunun aynısı (testli). 35 bin
+  kelimede toplama 25 → ~10 ms. İlk hash denemesi sıfır dolgulu kısa gramları
+  aynı kovaya düşürüp yavaşlattı; son karıştırma adımı eklendi.
+- Merge'de sözlük ve gram listeleri yalnız merge haritalarına bağlı: haritalar
+  çıkınca ayrı thread'de, payload kopyası ve indeksle paralel yazılıyor; gram
+  toplama da kelime yazıcısından paketlerle beslenen üçüncü bir thread'de.
+  Başlıklar (koşu bağlaması) en sonda. 400 belgelik merge: ana yol ~19 ms,
+  kelime thread'i 22 ms, bekleme 5–10 ms, başlıklar ~2,5 ms.
+- Revizyon aynı fonksiyonu sırayla kullanıyor (arka planda, seyrek).
+- Commit koşuları gram listesini hâlâ bakımdan alıyor (aşağıda açık).
+
+Okuyucusuz stres yazar, 20 s, aynı makine: belge/s 2.107–2.180 → 2.135 (ilk
+deneme 1.700), merge beklemesi 12 → 14 kez (ilk deneme 148), commit p95 57–74 →
+64 ms.
+
+### ABBA: `820f9b6` ↔ gram listeli merge
+
+`benchmarks/concurrent-50k-20261216/grams2/compare.md`; DLL eski `FB2FDB61…`,
+yeni `2C0E9114…`, bench `9AA08514…`; sıra eski-a, yeni-a, yeni-b, eski-b; her
+blokta 1 ve 4 okuyucu × tempolu/stres, 20 s fazlar. Bu oturumda makine öncekinden
+yüklüydü (boşta 1 okuyucu 2.400 sorgu/s, öncekinde 2.700); iki taraf aynı
+koşulda.
+
+| Durum | Eski a / b | Yeni a / b |
+| --- | --- | --- |
+| Tempolu yazarken alt dize/ID p50 (1 okuyucu) | 5,9 / 5,9 ms | 1,20 / 1,17 ms |
+| Tempolu kirli fazda alt dize/ID p50 (1 okuyucu) | 12,4 / 12,1 ms | 0,80 / 0,81 ms |
+| Stres yazarken alt dize/ID p50 (1 okuyucu) | 9,7 / 12,6 ms | 2,9 / 2,7 ms |
+| Tempolu yazarken sorgu/s (1 / 4 okuyucu) | 295 / 932 | 528 / 1.444 |
+| Tempolu kirli fazda sorgu/s (1 / 4 okuyucu) | 153 / 501 | 434 / 1.479–2.500 |
+| Stres yazarken sorgu/s (1 / 4 okuyucu) | 188 / 742 | 279 / 1.067 |
+| Stres yazarken tüm sorgu p95 (1 okuyucu) | 20,8 / 26,1 ms | 16,4 / 16,2 ms |
+| Boşta ve bakım sonrası | — | değişmedi (gürültü içinde) |
+
+Yazar tarafı:
+
+| Durum | Eski a / b | Yeni a / b |
+| --- | --- | --- |
+| Stres, 1 okuyucu: belge/s | 2.063 / 2.097 | 2.011 / 2.002 (−%3,5) |
+| Stres, 4 okuyucu: belge/s | 1.809 / 1.818 | 1.488 / 1.491 (−%18) |
+| Stres, 4 okuyucu: commit p50 | 47 ms | 60–62 ms |
+| Tempolu, 4 okuyucu: commit p50 | 36–38 ms | 47–48 ms |
+| Tempolu, 4 okuyucu: tick p95 | 0,8–0,9 ms | 12,8 ms |
+| Yazarken RAM tepesi | 51–74 MiB | 56–76 MiB (+1–7) |
+
+4 okuyucuda kalan yazar kaybı gram işinin CPU'su gibi görünmüyor: süreç 16
+mantıksal çekirdekte ~5 çekirdek kullanıyor, okuyucusuz yazar eski hızında, ve
+4 okuyucunun CPU süresi yeni tarafta daha düşük (stres 74,5 → 65 s / 80 s):
+okuyucular bir şey bekliyor. Okuyucular daha sık sorgu bitirip daha sık
+snapshot/kilit aldığı için yazarla kilit çekişmesi en olası açıklama;
+**ölçülmedi, tahmin**. Tempolu 4 okuyucudaki tick p95 12,8 ms de aynı soruda.
+
 ## C ABI durumu
 
 - ABI yüzeyi, başlık ve `sw_abi_version` (3) değişmedi; disk biçimi değişmedi
-  (sözlük dosyası türetilmiş cache, biçimi aynı).
+  (sözlük ve gram dosyası türetilmiş cache, biçimleri aynı).
 - Host yolu: `sw_content_tick` → `poll_maintenance` → `maintenance_tick`
-  değişikliği (önbellekler merge yanında) ve arka plan revizyonu bu yolda;
-  ikisi de testli.
-- C ABI testi eklendi; tüm testler 377 geçti, 0 hata. Ölçümler DLL üzerinden.
+  değişikliği (önbellekler merge yanında), arka plan revizyonu ve merge
+  gram listeleri bu yolda; testli.
+- Rust API'de `WordIndexReport.with_grams` alanı eklendi (gram listeli sözlük
+  sayısı); C ABI testi revizyon çıktısının tick'siz gram listeli olduğunu ve
+  ABI alt dize aramasını kontrol ediyor.
+- Testler: tam paket geçti, 0 hata (lib 248, C ABI 13); yeni: merge gram
+  dosyası = sözlükten kurulanla bayt bayt aynı, bellek ve spill yolu aynı
+  bayt, merge sözlüğü yazılırken süreç öldürme (girdiler ve sonuç korunuyor,
+  scratch temizleniyor, artık dosya kalmıyor). Ölçümler DLL üzerinden.
 
 ## Ölçülmeyenler
 
-- Kirli fazdaki gram'sız alt dize (9–12 ms) bu işte kapatılmadı.
+- 4 okuyucuda yazar kaybının (belge/s −%18, tick p95 12,8 ms) nedeni.
+- Commit koşularının gram listesi: stres altında kirli fazda alt dize hâlâ
+  ~2 ms (commit koşularını tarama, çağrı başına ~0,3 ms).
 - Okuyucu sayısı 1 ve 4; 8+ okuyucu, tek çekirdek, yüklü makine ölçülmedi.
 - Soğuk cache, Linux, 50k üstü, büyük belgeli yazar ölçülmedi.
 - Yazar yalnız var olan belgeleri yeniden yazıyor; ekleme/silme karışımı yok.

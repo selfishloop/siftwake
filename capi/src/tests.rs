@@ -953,6 +953,10 @@ fn revision_output_keeps_a_word_dictionary() {
         assert!(db.wait_for_compaction()?);
         let report = db.prepare_word_indexes()?;
         assert_eq!(report.attached, report.runs, "{report:?}");
+        // The revision output has its gram lists before any tick; the
+        // flushed commit run gets them from maintenance.
+        assert_eq!(report.runs, 2, "{report:?}");
+        assert_eq!(report.with_grams, 1, "{report:?}");
         assert_eq!(report.built.documents, 0);
         Ok(())
     });
@@ -960,6 +964,7 @@ fn revision_output_keeps_a_word_dictionary() {
         search_flags(h.0, "belge1500", 0, MATCH_WORD, 0).1,
         vec![1500]
     );
+    assert_eq!(search_flags(h.0, "surum999", 0, 0, 0).1, vec![999]);
     assert_eq!(
         search_flags(h.0, "yenisurum10", 0, MATCH_WORD, 0).1,
         vec![10]

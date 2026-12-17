@@ -405,6 +405,7 @@ fn rewrite_output_keeps_a_word_dictionary() {
             .word_index()
             .expect("revision output dictionary");
         assert_eq!(words.slots(), rewritten.index.len() as u64);
+        assert!(words.has_grams(), "revision output gram lists");
         let mut query = Query::new("shared");
         query.matching = crate::Match::Word;
         for (text, count) in [("oldrevision", 40), ("newrevision", 20), ("payload", 60)] {

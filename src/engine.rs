@@ -734,6 +734,9 @@ pub struct WordIndexReport {
     pub runs: u64,
     /// Runs whose dictionary is attached to this open handle.
     pub attached: u64,
+    /// Attached dictionaries with gram lists: substring terms on the other
+    /// runs scan every word until maintenance builds them.
+    pub with_grams: u64,
     /// Valid dictionaries on disk that attach on the next open.
     pub ready_after_reopen: u64,
     pub built: crate::segment::WordBuildStats,
@@ -751,8 +754,9 @@ impl Database {
                 continue;
             }
             report.runs += 1;
-            if run.index.word_bytes().is_some() {
+            if let Some(words) = run.index.word_index() {
                 report.attached += 1;
+                report.with_grams += u64::from(words.has_grams());
                 continue;
             }
             let path = run.source.path(&self.dir, crate::segment::words::SUFFIX);
@@ -831,8 +835,10 @@ fn write_run_prepared(
 /// entries): the builder's records come from the entries as they are written,
 /// so the new source is not read back and parsed a second time.
 /// The merged run's word dictionary from its inputs' dictionaries, without
-/// reading documents; word records only. An input without a dictionary
-/// leaves the output to maintenance, which builds it from the documents.
+/// reading documents, with its gram lists: substring terms on a run without
+/// them scan every word until maintenance builds them. An input without a
+/// dictionary leaves the output to maintenance, which builds it from the
+/// documents.
 fn write_merged_words(
     dir: &Path,
     source: &Source,
@@ -840,23 +846,105 @@ fn write_merged_words(
     inputs: &[Run],
     maps: &[Vec<u32>],
 ) -> Result<()> {
+    match prepare_merged_words(dir, source.id, inputs, maps, built.len() as u64)? {
+        Some(pending) => finish_merged_words(pending, dir, source, built),
+        None => Ok(()),
+    }
+}
+
+/// A merge's word dictionary and gram lists, written from the inputs'
+/// dictionaries and the merge maps beside the merge's copy: only their
+/// headers, which bind them to the new run, wait for its source and index.
+struct MergedWordsPending {
+    records: crate::segment::words_build::PendingRecords,
+    grams: crate::segment::words_build::PreparedGrams,
+    tokens: u64,
+    table_crc: u32,
+}
+
+/// `None` when an input has no dictionary: maintenance builds the output's
+/// from its documents. `slots`: the merged run's slot count.
+fn prepare_merged_words(
+    dir: &Path,
+    id: u64,
+    inputs: &[Run],
+    maps: &[Vec<u32>],
+    slots: u64,
+) -> Result<Option<MergedWordsPending>> {
     let mut streams = Vec::with_capacity(inputs.len());
+    let mut bound = 0;
     for (run, map) in inputs.iter().zip(maps) {
         let Some(words) = run.index.word_index() else {
-            return Ok(());
+            return Ok(None);
         };
         if words.slots() != map.len() as u64 {
             return Err(Error::Corrupt("merge word dictionary slots".into()));
         }
+        bound += words.tokens();
         streams.push((words.records(), map.as_slice()));
     }
-    let mut merged = crate::segment::words_build::MergedWords::new(streams)?;
-    crate::segment::words_build::write_sorted(
-        &mut merged,
-        &source.path(dir, crate::segment::words::SUFFIX),
-        word_binding(source, built),
+    let output = Source {
+        kind: Kind::Run,
+        id,
+        end: 0,
+        checksum: 0,
+        sequence: 0,
+        keys: 0,
+    };
+    let mut grams = crate::segment::words_build::GramCollector::new(
+        &output.path(dir, crate::segment::words::GRAMS_SUFFIX),
         crate::segment::words_build::SORT_BUDGET,
-        false,
+        bound,
+    )?;
+    // The words are written once; their gram lists are collected on a second
+    // thread as the words are written.
+    let (sender, receiver) = std::sync::mpsc::sync_channel(4);
+    std::thread::scope(|scope| {
+        let collector = std::thread::Builder::new()
+            .name("fdb-merge-grams".into())
+            .spawn_scoped(scope, move || {
+                enter_background_lane();
+                crate::segment::words_build::WordBatches::collect(receiver, &mut grams)?;
+                grams.prepare()
+            })?;
+        let records = crate::segment::words_build::write_records(
+            &mut crate::segment::words_build::Collecting {
+                inner: crate::segment::words_build::MergedWords::new(streams)?,
+                grams: crate::segment::words_build::WordBatches::new(sender),
+            },
+            &output.path(dir, crate::segment::words::SUFFIX),
+            slots,
+        );
+        let grams = collector
+            .join()
+            .map_err(|_| Error::Invalid("merge gram thread panicked".into()))?;
+        // A collector error ends the batches; it is the cause to report.
+        let (records, grams) = match (records, grams) {
+            (Ok(records), Ok(grams)) => (records, grams),
+            (_, Err(e)) | (Err(e), _) => return Err(e),
+        };
+        Ok(Some(MergedWordsPending {
+            tokens: records.tokens(),
+            table_crc: records.table_crc(),
+            records,
+            grams,
+        }))
+    })
+}
+
+fn finish_merged_words(
+    pending: MergedWordsPending,
+    dir: &Path,
+    source: &Source,
+    built: &DiskIndex,
+) -> Result<()> {
+    let binding = word_binding(source, built);
+    pending.records.finish(binding)?;
+    pending.grams.finish(
+        &source.path(dir, crate::segment::words::GRAMS_SUFFIX),
+        binding,
+        pending.tokens,
+        pending.table_crc,
     )?;
     Ok(())
 }
@@ -2123,6 +2211,7 @@ impl Database {
             test_jobs::wait(&dir);
             let _writer = crate::access::WriterScope::enter();
             let sequence = inputs.last().unwrap().source.sequence;
+            let mut slots = 0u64;
             let maps = {
                 for run in &inputs {
                     let mut file = File::open(run.source.path(&dir, "fdb"))?;
@@ -2148,79 +2237,98 @@ impl Database {
                     if !inputs[n].index.deleted(slot) {
                         maps[n][slot as usize] = output;
                     }
+                    slots = u64::from(output) + 1;
                 }
                 maps
             };
-            // Live payloads are copied as stored (CRC-checked against their
-            // records), recoded only for the new run's dictionary. The new
-            // run's records come from the copies, so its source is not read
-            // back: offset, and length and CRC of the bytes written (a large
-            // payload copied in pieces keeps its record's).
-            let dict = payload_dict::for_output(&inputs, shared)?;
-            let mut offsets = Vec::new();
-            let changes = MergeKeys::new(&inputs)?.map(|item| {
-                let (n, slot) = item?;
-                format::Copied::of(&inputs[n].index, slot, dict.as_deref())
-            });
-            let source = write_source(
-                &dir,
-                id,
-                sequence,
-                dict.as_deref(),
-                changes,
-                |offset, entry, payload| {
-                    if entry.is_put() {
-                        let written = (!payload.is_empty())
-                            .then(|| (payload.len() as u32, format::crc(payload)));
-                        offsets.push((offset, written));
+            std::thread::scope(|scope| {
+                // The dictionary and its gram lists need only the maps: they are
+                // written while the payloads are copied and the index is built.
+                let words = dictionary.then(|| {
+                    let (dir, inputs, maps) = (&dir, &inputs, &maps);
+                    std::thread::Builder::new()
+                        .name("fdb-merge-words".into())
+                        .spawn_scoped(scope, move || {
+                            enter_background_lane();
+                            prepare_merged_words(dir, id, inputs, maps, slots)
+                        })
+                });
+                // Live payloads are copied as stored (CRC-checked against their
+                // records), recoded only for the new run's dictionary. The new
+                // run's records come from the copies, so its source is not read
+                // back: offset, and length and CRC of the bytes written (a large
+                // payload copied in pieces keeps its record's).
+                let dict = payload_dict::for_output(&inputs, shared)?;
+                let mut offsets = Vec::new();
+                let changes = MergeKeys::new(&inputs)?.map(|item| {
+                    let (n, slot) = item?;
+                    format::Copied::of(&inputs[n].index, slot, dict.as_deref())
+                });
+                let source = write_source(
+                    &dir,
+                    id,
+                    sequence,
+                    dict.as_deref(),
+                    changes,
+                    |offset, entry, payload| {
+                        if entry.is_put() {
+                            let written = (!payload.is_empty())
+                                .then(|| (payload.len() as u32, format::crc(payload)));
+                            offsets.push((offset, written));
+                        }
+                        Ok(())
+                    },
+                )?;
+                let _builder_working = crate::write_budget::WorkingScope::builder()?;
+                let _builder_workspace = builder_workspace()?;
+                let mut offsets = offsets.into_iter();
+                let written = MergeKeys::new(&inputs)?.map(|item| {
+                    let (n, slot) = item?;
+                    let index = &inputs[n].index;
+                    let key = index.key(slot)?;
+                    Ok(if index.deleted(slot) {
+                        crate::segment::Written::Delete { key }
+                    } else {
+                        let (len, checksum, version) = index.stored_record(slot)?;
+                        let (offset, written) = offsets
+                            .next()
+                            .ok_or_else(|| Error::Corrupt("merge copy offsets".into()))?;
+                        let (len, checksum) = written.unwrap_or((len, checksum));
+                        crate::segment::Written::Put {
+                            key,
+                            offset,
+                            len,
+                            checksum,
+                            version,
+                        }
+                    })
+                });
+                let builder = Builder::from_written(
+                    &source.path(&dir, "idx"),
+                    sequence,
+                    source.end,
+                    source.checksum,
+                    written,
+                )?;
+                if offsets.next().is_some() {
+                    return Err(Error::Corrupt("merge copy offsets".into()));
+                }
+                let paired: Vec<_> = inputs
+                    .iter()
+                    .zip(&maps)
+                    .map(|(run, map)| (run.index.as_ref(), map.as_slice()))
+                    .collect();
+                let built = builder.finish_reused(&paired)?;
+                if let Some(words) = words {
+                    let pending = words?
+                        .join()
+                        .map_err(|_| Error::Invalid("merge word thread panicked".into()))??;
+                    if let Some(pending) = pending {
+                        finish_merged_words(pending, &dir, &source, &built)?;
                     }
-                    Ok(())
-                },
-            )?;
-            let _builder_working = crate::write_budget::WorkingScope::builder()?;
-            let _builder_workspace = builder_workspace()?;
-            let mut offsets = offsets.into_iter();
-            let written = MergeKeys::new(&inputs)?.map(|item| {
-                let (n, slot) = item?;
-                let index = &inputs[n].index;
-                let key = index.key(slot)?;
-                Ok(if index.deleted(slot) {
-                    crate::segment::Written::Delete { key }
-                } else {
-                    let (len, checksum, version) = index.stored_record(slot)?;
-                    let (offset, written) = offsets
-                        .next()
-                        .ok_or_else(|| Error::Corrupt("merge copy offsets".into()))?;
-                    let (len, checksum) = written.unwrap_or((len, checksum));
-                    crate::segment::Written::Put {
-                        key,
-                        offset,
-                        len,
-                        checksum,
-                        version,
-                    }
-                })
-            });
-            let builder = Builder::from_written(
-                &source.path(&dir, "idx"),
-                sequence,
-                source.end,
-                source.checksum,
-                written,
-            )?;
-            if offsets.next().is_some() {
-                return Err(Error::Corrupt("merge copy offsets".into()));
-            }
-            let paired: Vec<_> = inputs
-                .iter()
-                .zip(&maps)
-                .map(|(run, map)| (run.index.as_ref(), map.as_slice()))
-                .collect();
-            let built = builder.finish_reused(&paired)?;
-            if dictionary {
-                write_merged_words(&dir, &source, &built, &inputs, &maps)?;
-            }
-            open_source_built(&dir, source, built).map(JobOutput::Replace)
+                }
+                open_source_built(&dir, source, built).map(JobOutput::Replace)
+            })
         });
         self.job = Some(Job {
             inputs: descriptors,

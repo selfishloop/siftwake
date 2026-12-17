@@ -145,8 +145,42 @@ fn commit_and_merge_dictionaries_equal_a_build_from_the_documents() {
     // Background merges may already have combined some commit runs.
     assert!(check_runs(&db, &temp.0) >= 2);
     // Merges write their dictionaries from the inputs'.
+    let before: Vec<u64> = db.runs.iter().map(|r| r.source.id).collect();
     db.compact().unwrap();
     db.wait_for_compaction().unwrap();
+    // A merge output has its gram lists before any maintenance: substring
+    // terms on it never scan its words.
+    let merged: Vec<_> = db
+        .runs
+        .iter()
+        .filter(|r| r.source.kind == Kind::Run && !before.contains(&r.source.id))
+        .collect();
+    assert!(!merged.is_empty());
+    for run in merged {
+        assert!(
+            run.index.word_index().unwrap().has_grams(),
+            "run {}",
+            run.source.id
+        );
+        // The merge's gram file equals one built from its dictionary.
+        let grams = run
+            .source
+            .path(&temp.0, crate::segment::words::GRAMS_SUFFIX);
+        let reference = temp
+            .0
+            .join(format!("reference-{}.grams.idx", run.source.id));
+        crate::segment::words_build::build_grams(
+            run.index.word_index().unwrap(),
+            &reference,
+            crate::segment::words_build::SORT_BUDGET,
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(&grams).unwrap(),
+            std::fs::read(&reference).unwrap()
+        );
+        std::fs::remove_file(&reference).unwrap();
+    }
     db.maintain_idle().unwrap();
     assert!(check_runs(&db, &temp.0) >= 1);
     drop(db);
@@ -159,6 +193,8 @@ fn commit_and_merge_dictionaries_equal_a_build_from_the_documents() {
         ("istanbul", crate::Match::Prefix),
         ("ışık", crate::Match::Word),
         ("rapor2024", crate::Match::Word),
+        ("tap", crate::Match::Substring),
+        ("nkar", crate::Match::Substring),
     ] {
         let mut q = Query::new("shared");
         q.text = term.into();
@@ -182,6 +218,7 @@ fn commit_and_merge_dictionaries_equal_a_build_from_the_documents() {
                     .filter(|w| !w.is_empty())
                     .any(|w| match mode {
                         crate::Match::Word => w == term,
+                        crate::Match::Substring => w.contains(&term),
                         _ => w.starts_with(&term),
                     })
             });
@@ -297,6 +334,114 @@ fn process_kill_during_commit_dictionary_keeps_the_commit_atomic() {
     }
 }
 
+/// Subprocess: a merge whose dictionary write parks before its header, with
+/// its gram lists written to a temporary file beside it.
+#[test]
+#[ignore = "subprocess helper, started by process_kill_during_merge_dictionary"]
+fn merge_dictionary_child() {
+    let path = std::env::var_os("FDB_TEST_COMMIT_WORDS_ROOT").unwrap();
+    let mut db = Database::open(path).unwrap();
+    db.compact().unwrap();
+    db.wait_for_compaction().unwrap();
+    unreachable!("the parent kills this process before the merge finishes");
+}
+
+#[test]
+fn process_kill_during_merge_dictionary_leaves_the_inputs() {
+    let temp = Temp::new();
+    {
+        let mut db = Database::open(&temp.0).unwrap();
+        let mut state = 5u64;
+        for round in 0..3 {
+            db.commit(
+                (0..200)
+                    .map(|n| {
+                        let id = format!("{:04}", round * 200 + n);
+                        put(&id, &text(&mut state, 2), &text(&mut state, 12), n)
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap();
+        }
+    }
+    let substring = |db: &Database| -> usize {
+        let mut q = Query::new("shared");
+        q.text = "tap".into();
+        q.matching = crate::Match::Substring;
+        q.count = crate::Count::Exact;
+        db.search(&q).unwrap().total.count()
+    };
+    let expected = substring(&Database::open(&temp.0).unwrap());
+    assert!(expected > 0);
+    let marker = temp.0.join("stage.marker");
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "engine::commit_words_tests::merge_dictionary_child",
+            "--ignored",
+        ])
+        .env("FDB_TEST_COMMIT_WORDS_ROOT", &temp.0)
+        .env("FDB_TEST_WORDS_MARKER", &marker)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    while !marker.exists() {
+        assert!(
+            start.elapsed() < Duration::from_secs(60),
+            "child did not reach the merge dictionary write"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    std::fs::remove_file(&marker).unwrap();
+    let names = || -> Vec<String> {
+        std::fs::read_dir(&temp.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect()
+    };
+    // The prepared gram lists wait under a scratch name for their header.
+    assert!(
+        names().iter().any(|n| n.contains(".build-")),
+        "{:?}",
+        names()
+    );
+    let mut db = Database::open_with_options(
+        &temp.0,
+        crate::Options {
+            check: crate::Check::Strict,
+            ..crate::Options::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        !names().iter().any(|n| n.contains(".build-")),
+        "open removes scratch"
+    );
+    assert_eq!(substring(&db), expected);
+    db.maintain_idle().unwrap();
+    assert_eq!(substring(&db), expected);
+    assert!(check_runs(&db, &temp.0) >= 1);
+    // Every dictionary and gram file left belongs to a live run.
+    let live: Vec<String> = db
+        .runs
+        .iter()
+        .map(|r| format!("run-{:016x}.", r.source.id))
+        .collect();
+    for name in names()
+        .into_iter()
+        .filter(|n| n.ends_with(".words.idx") || n.ends_with(".grams.idx"))
+    {
+        assert!(
+            live.iter().any(|l| name.starts_with(l)),
+            "{name} of no live run; live {live:?}"
+        );
+    }
+}
+
 #[test]
 fn substring_terms_from_a_dictionary_without_gram_lists_match_a_scan() {
     let temp = Temp::new();
@@ -351,17 +496,17 @@ fn maintenance_builds_gram_files_and_a_damaged_one_never_changes_results() {
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
     let mut state = 11u64;
-    for round in 0..4 {
-        db.commit(
-            (0..400)
-                .map(|n| {
-                    let id = format!("{:04}", round * 400 + n);
-                    put(&id, &text(&mut state, 2), &text(&mut state, 20), n as i64)
-                })
-                .collect::<Vec<_>>(),
-        )
-        .unwrap();
-    }
+    // One commit run and no merge: a merge writes its gram lists into its
+    // dictionary, a commit leaves them to maintenance.
+    db.commit(
+        (0..1600)
+            .map(|n| {
+                let id = format!("{n:04}");
+                put(&id, &text(&mut state, 2), &text(&mut state, 20), n % 400)
+            })
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
     db.maintain_idle().unwrap();
     db.wait_for_derived_indexes().unwrap();
     let substring = |db: &Database, term: &str| -> crate::Result<Vec<String>> {

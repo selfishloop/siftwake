@@ -2260,6 +2260,40 @@ mod format_tests {
     }
 
     #[test]
+    fn memory_and_spilled_gram_files_are_the_same_bytes() {
+        let dir = scratch("gram-paths");
+        let expected = words();
+        let records = write(&dir, "records.words.idx", false);
+        let w = WordIndex::load(&records, BINDING).unwrap();
+        let memory = dir.join("memory.grams.idx");
+        let spilled = dir.join("spilled.grams.idx");
+        crate::segment::words_build::build_grams_with(&w, &memory, 1 << 20, u64::MAX).unwrap();
+        // A budget this small spills many sorted runs.
+        crate::segment::words_build::build_grams_with(&w, &spilled, 4096, 0).unwrap();
+        assert_eq!(
+            std::fs::read(&memory).unwrap(),
+            std::fs::read(&spilled).unwrap()
+        );
+        let mut w = WordIndex::load(&records, BINDING).unwrap();
+        w.attach_grams(GramFile::load(&memory, &w).unwrap());
+        for term in ["ara", "aca", "deniz", "uzunuzun", "çok1", "ğ1x", "qqq"] {
+            let tokens = w
+                .plan_for(term, crate::Match::Substring)
+                .unwrap()
+                .map(|p| p.tokens);
+            let want: Vec<u32> = expected
+                .iter()
+                .enumerate()
+                .filter(|(_, (word, _))| std::str::from_utf8(word).unwrap().contains(term))
+                .map(|(n, _)| n as u32)
+                .collect();
+            if let Some(tokens) = tokens {
+                assert_eq!(tokens, want, "{term}");
+            }
+        }
+    }
+
+    #[test]
     fn front_coded_blocks_round_trip_and_answer_like_a_sorted_list() {
         let dir = scratch("word-blocks");
         let expected = words();
