@@ -4,7 +4,7 @@
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Document, Error, Guard, Key, MatchTotal, Mutation, Query};
+use siftwake::{Database, Document, Guard, Key, MatchTotal, Mutation, Query};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -374,21 +374,21 @@ fn damaged_stale_or_partial_order_cache_never_returns_a_wrong_order() {
         );
     }
 
-    // Column damage behind a valid header is reported, never used.
+    // Column damage behind a valid header: found on first use, never used
+    // and never reported as a corrupt database; maintenance replaces it.
     fs::write(&caches[0], &original[0]).unwrap();
     let mut damaged = original[0].clone();
     let at = damaged.len() - 3;
     damaged[at] ^= 0x01;
     fs::write(&caches[0], &damaged).unwrap();
-    let db = Database::open(&t.0).unwrap();
-    assert!(matches!(
-        db.search(&sorted_by(
-            &query("", 50),
-            "mtime",
-            siftwake::SortOrder::Desc
-        )),
-        Err(Error::Corrupt(_))
-    ));
+    let mut db = Database::open(&t.0).unwrap();
+    check(
+        |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+        &model,
+        "damaged columns",
+    );
+    db.wait_for_derived_indexes().unwrap();
+    assert_ne!(fs::read(&caches[0]).unwrap(), damaged, "rebuilt");
     drop(db);
 
     // Rebuild after removal restores the cached path.

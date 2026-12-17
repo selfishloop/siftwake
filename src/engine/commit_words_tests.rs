@@ -580,18 +580,22 @@ fn maintenance_builds_gram_files_and_a_damaged_one_never_changes_results() {
         assert_eq!(&substring(&db, t).unwrap(), want, "scan {t}");
     }
     drop(db);
-    // Data damage after a valid header: a query reading it reports it.
+    // Data damage after a valid header: found on use, marked, and the query
+    // answers again without the dictionary. Never a corrupt database.
     for (p, bytes) in grams.iter().zip(&original) {
         let mut b = bytes.clone();
         b[200] ^= 1;
         std::fs::write(p, b).unwrap();
     }
     let db = Database::open(&temp.0).unwrap();
+    for (t, want) in TERMS.iter().zip(&baseline) {
+        assert_eq!(&substring(&db, t).unwrap(), want, "damaged grams {t}");
+    }
     assert!(
-        TERMS
+        db.runs
             .iter()
-            .any(|t| matches!(substring(&db, t), Err(Error::Corrupt(_)))),
-        "a damaged gram block is reported"
+            .any(|r| r.index.damaged() & crate::segment::DAMAGED_WORDS != 0),
+        "the damaged gram block was found and marked"
     );
     drop(db);
     // A deleted gram file is rebuilt by maintenance with the same results.

@@ -371,8 +371,24 @@ impl Database {
         self.search_routed(q, Some(token))
     }
 
-    /// Chooses the path of `search`; all paths return the same page.
+    /// Chooses the path of `search`; all paths return the same page. A
+    /// derived cache found damaged during the query is marked and no longer
+    /// used; the query runs again without it, so the damage never reaches
+    /// the caller as a corrupt database.
     pub(super) fn search_routed(&self, q: &Query, token: Option<&CancelToken>) -> Result<Page> {
+        let damaged = || -> Vec<u8> { self.runs.iter().map(|r| r.index.damaged()).collect() };
+        let mut before = damaged();
+        // Each retry follows a newly marked cache: at most two per run.
+        for _ in 0..=self.runs.len() * 2 {
+            match self.search_routed_once(q, token) {
+                Err(Error::Corrupt(_)) if damaged() != before => before = damaged(),
+                other => return other,
+            }
+        }
+        self.search_routed_once(q, token)
+    }
+
+    fn search_routed_once(&self, q: &Query, token: Option<&CancelToken>) -> Result<Page> {
         match &q.sort {
             Sort::Key => {
                 if q.count == Count::Fast && q.offset == 0 && (1..=FIRST_LIMIT).contains(&q.limit) {

@@ -411,6 +411,8 @@ impl DiskIndex {
         Ok(Self {
             words: None,
             order: None,
+            damaged: Default::default(),
+            needs_seal: false,
             sorted: Default::default(),
             compact_directory,
             packed,

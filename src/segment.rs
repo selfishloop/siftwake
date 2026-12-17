@@ -40,16 +40,47 @@ pub(crate) struct WordFilter {
 /// Per query term: candidate dictionary tokens, or `None` for the trigram path.
 type WordPlans = Vec<Option<words::Plan>>;
 
+/// `DiskIndex::damaged` bits.
+pub(crate) const DAMAGED_WORDS: u8 = 1;
+pub(crate) const DAMAGED_ORDER: u8 = 2;
+
 impl DiskIndex {
     /// Must run before the index is placed in an `Arc`.
     pub(crate) fn set_words(&mut self, words: words::WordIndex) {
         self.words = Some(words);
     }
-    pub(crate) fn word_bytes(&self) -> Option<u64> {
-        self.words.as_ref().map(|w| w.bytes)
+    /// Must run before the index is placed in an `Arc`.
+    pub(crate) fn set_needs_seal(&mut self) {
+        self.needs_seal = true;
     }
-    /// The attached word dictionary, if any.
+    pub(crate) fn needs_seal(&self) -> bool {
+        self.needs_seal
+    }
+    /// Derived caches of this handle found damaged so far.
+    pub(crate) fn damaged(&self) -> u8 {
+        self.damaged.load(std::sync::atomic::Ordering::Acquire)
+    }
+    /// Stop using a derived cache that failed a check. Queries already
+    /// running may have used it: the caller retries them (`retry_damaged`).
+    pub(crate) fn mark_damaged(&self, cache: u8) {
+        self.damaged
+            .fetch_or(cache, std::sync::atomic::Ordering::AcqRel);
+    }
+    /// `result` of a use of `cache`: a corruption error marks it damaged.
+    pub(crate) fn cache_result<T>(&self, cache: u8, result: Result<T>) -> Result<T> {
+        if matches!(result, Err(Error::Corrupt(_))) {
+            self.mark_damaged(cache);
+        }
+        result
+    }
+    pub(crate) fn word_bytes(&self) -> Option<u64> {
+        self.word_index().map(|w| w.bytes)
+    }
+    /// The attached word dictionary, if any and not found damaged.
     pub(crate) fn word_index(&self) -> Option<&words::WordIndex> {
+        if self.damaged() & DAMAGED_WORDS != 0 {
+            return None;
+        }
         self.words.as_ref()
     }
     pub(crate) fn build_words(
@@ -73,13 +104,16 @@ impl DiskIndex {
         limit: Option<usize>,
         mode: crate::Match,
     ) -> Result<Option<WordPlans>> {
-        let Some(w) = &self.words else {
+        let Some(w) = self.word_index() else {
             return Ok(None);
         };
-        let plans = terms
-            .iter()
-            .map(|t| w.plan_for(t, mode))
-            .collect::<Result<WordPlans>>()?;
+        let plans = self.cache_result(
+            DAMAGED_WORDS,
+            terms
+                .iter()
+                .map(|t| w.plan_for(t, mode))
+                .collect::<Result<WordPlans>>(),
+        )?;
         let eligible: Vec<&words::Plan> = plans.iter().flatten().collect();
         let use_words = match eligible.as_slice() {
             [] => false,
@@ -96,7 +130,7 @@ impl DiskIndex {
         q: &Query,
         limit: Option<usize>,
     ) -> Result<Vec<String>> {
-        let Some(w) = &self.words else {
+        let Some(w) = self.word_index() else {
             return Ok(Vec::new());
         };
         let terms = Self::query_terms(q);
@@ -133,7 +167,7 @@ impl DiskIndex {
         cancel: Option<&crate::CancelToken>,
         mode: crate::Match,
     ) -> Result<Option<WordFilter>> {
-        let Some(w) = &self.words else {
+        let Some(w) = self.word_index() else {
             return Ok(None);
         };
         let Some(plans) = self.word_plans(terms, limit, mode)? else {
@@ -155,7 +189,10 @@ impl DiskIndex {
             if slots.as_ref().is_some_and(Vec::is_empty) {
                 break;
             }
-            let found = w.term_slots(&terms[n], plans[n].as_ref().unwrap(), cancel, mode)?;
+            let found = self.cache_result(
+                DAMAGED_WORDS,
+                w.term_slots(&terms[n], plans[n].as_ref().unwrap(), cancel, mode),
+            )?;
             slots = Some(match slots {
                 None => found,
                 Some(previous) => {
@@ -178,6 +215,7 @@ impl DiskIndex {
         }
         let slots = slots.unwrap_or_default();
         if slots.last().is_some_and(|&s| s as usize >= self.len()) {
+            self.mark_damaged(DAMAGED_WORDS);
             return Err(Error::Corrupt("word dictionary slot bounds".into()));
         }
         Ok(Some(WordFilter {
@@ -199,18 +237,32 @@ impl DiskIndex {
     /// The run's mtime columns when they were built in memory by its writer
     /// and no cache file backs them yet.
     pub(crate) fn order_memory_columns(&self) -> Option<&order::Columns> {
-        self.order
-            .as_ref()
+        self.order_index()
             .and_then(order::OrderIndex::memory_columns)
     }
-    pub(crate) fn order_bytes(&self) -> Option<u64> {
-        self.order.as_ref().map(|o| o.bytes)
+    fn order_index(&self) -> Option<&order::OrderIndex> {
+        if self.damaged() & DAMAGED_ORDER != 0 {
+            return None;
+        }
+        self.order.as_ref()
     }
+    pub(crate) fn order_bytes(&self) -> Option<u64> {
+        self.order_index().map(|o| o.bytes)
+    }
+    /// The mtime columns, fully checked on first use. A damaged cache is
+    /// marked and the run ranks without it.
     pub(crate) fn order_columns(&self) -> Result<Option<&order::Columns>> {
-        self.order
-            .as_ref()
-            .map(order::OrderIndex::columns)
-            .transpose()
+        let Some(order) = self.order_index() else {
+            return Ok(None);
+        };
+        match order.columns() {
+            Ok(columns) => Ok(Some(columns)),
+            Err(Error::Corrupt(_)) => {
+                self.mark_damaged(DAMAGED_ORDER);
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        }
     }
     pub(crate) fn build_order(&self, path: &Path, binding: words::Binding) -> Result<u64> {
         order::build(self, path, binding)
@@ -1272,6 +1324,14 @@ pub(crate) struct DiskIndex {
     /// sees one fixed choice for candidate generation and verification.
     words: Option<words::WordIndex>,
     order: Option<order::OrderIndex>,
+    /// Derived caches found damaged while in use (`DAMAGED_WORDS`,
+    /// `DAMAGED_ORDER`): no longer used by this handle, rebuilt by
+    /// maintenance. A damaged cache is never the database's corruption.
+    damaged: std::sync::atomic::AtomicU8,
+    /// A merge output opened from its builder: no open seal yet, so the next
+    /// process open would verify it strictly. Maintenance opens it once
+    /// more, sealed, even when every derived cache is already there.
+    needs_seal: bool,
     /// SWSRT001 caches by field, loaded on first use: None when absent or
     /// unusable. The index is immutable, so a loaded cache stays valid.
     sorted: std::sync::Mutex<
@@ -1490,6 +1550,8 @@ impl DiskIndex {
         Ok(Self {
             words: None,
             order: None,
+            damaged: Default::default(),
+            needs_seal: false,
             sorted: Default::default(),
             compact_directory: true,
             packed,
@@ -1595,6 +1657,8 @@ impl DiskIndex {
             return Ok(Self {
                 words: None,
                 order: None,
+                damaged: Default::default(),
+                needs_seal: false,
                 sorted: Default::default(),
                 compact_directory,
                 packed,
@@ -1630,6 +1694,8 @@ impl DiskIndex {
             Ok(Self {
                 words: None,
                 order: None,
+                damaged: Default::default(),
+                needs_seal: false,
                 sorted: Default::default(),
                 compact_directory,
                 packed,

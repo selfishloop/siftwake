@@ -567,3 +567,52 @@ fn substring_query(scope: &str) -> siftwake::Query {
     q.matching = siftwake::Match::Substring;
     q
 }
+
+/// `--format` reports a folder's storage format without opening it: an
+/// empty folder is 0, a database is at most this release's format, and the
+/// folder is not changed (the probe works beside an open handle).
+#[test]
+fn cli_format_probe_reads_without_opening() {
+    use std::process::Command;
+    let probe = |dir: &std::path::Path| -> (bool, serde_json::Value) {
+        let out = Command::new(env!("CARGO_BIN_EXE_siftwake"))
+            .arg(dir)
+            .arg("--format")
+            .output()
+            .unwrap();
+        let value = serde_json::from_slice(&out.stdout).unwrap_or(serde_json::Value::Null);
+        (out.status.success(), value)
+    };
+    let tmp = Temp::new();
+    let (ok, empty) = probe(&tmp.0);
+    assert!(ok);
+    assert_eq!(empty["result"]["format"], 0);
+    assert_eq!(empty["result"]["too_new"], false);
+    assert_eq!(empty["result"]["supported"], siftwake::FORMAT_VERSION);
+    let mut db = Database::open(&tmp.0).unwrap();
+    db.commit(vec![Mutation::Put {
+        document: doc("1", "biçim yoklaması"),
+        guard: Guard::Any,
+    }])
+    .unwrap();
+    db.flush().unwrap();
+    let names = || {
+        let mut n: Vec<_> = fs::read_dir(&tmp.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        n.sort();
+        n
+    };
+    let before = names();
+    // The database is still open in this process.
+    let (ok, value) = probe(&tmp.0);
+    assert!(ok, "{value}");
+    let format = value["result"]["format"].as_u64().unwrap();
+    assert!((1..=u64::from(siftwake::FORMAT_VERSION)).contains(&format));
+    assert_eq!(u64::from(siftwake::storage_format(&tmp.0).unwrap()), format);
+    assert_eq!(names(), before);
+    drop(db);
+    let (ok, _) = probe(&tmp.0.join("missing"));
+    assert!(!ok, "a missing folder exits with an error");
+}

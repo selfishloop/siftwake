@@ -2,7 +2,7 @@
 //! brute-force model, and a damaged or stale cache never changes results.
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Document, Error, Guard, Key, Mutation, Query};
+use siftwake::{Database, Document, Guard, Key, Mutation, Query};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -335,8 +335,9 @@ fn damaged_stale_or_truncated_dictionary_never_changes_results() {
     assert_eq!(answers(&db), baseline);
     drop(db);
 
-    // Data block damage after a valid header: covered queries report the
-    // corruption instead of returning unchecked candidates.
+    // Data block damage after a valid header: found by the first covered
+    // query, which marks the dictionary damaged and answers again without
+    // it. Never unchecked candidates, never a corrupt database.
     for (path, bytes) in files.iter().zip(&original) {
         fs::write(path, bytes).unwrap();
     }
@@ -346,18 +347,13 @@ fn damaged_stale_or_truncated_dictionary_never_changes_results() {
         fs::write(path, &damaged).unwrap();
     }
     let db = Database::open(&t.0).unwrap();
-    assert!(matches!(
-        db.search(&exact_count(&query("kendisine", 200))),
-        Err(Error::Corrupt(_))
-    ));
-    assert!(matches!(
-        db.search(&query("kendisine", 7)),
-        Err(Error::Corrupt(_))
-    ));
-    assert!(matches!(
-        db.search(&query("kendisine", 9)),
-        Err(Error::Corrupt(_))
-    ));
+    let before = db.stats().unwrap().word_index_bytes;
+    assert!(before > 0);
+    assert_eq!(answers(&db), baseline);
+    assert!(
+        db.stats().unwrap().word_index_bytes < before,
+        "a damaged dictionary is no longer counted"
+    );
     // Short terms never use the dictionary.
     assert_eq!(
         db.search(&exact_count(&query("ve", 200)))
@@ -458,14 +454,22 @@ fn cost_rule_uses_dictionary_for_exact_and_trigram_for_cheap_first_pages() {
     fs::write(&files[0], bytes).unwrap();
     let db = Database::open(&t.0).unwrap();
     assert!(db.stats().unwrap().word_index_bytes > 0);
-    // Counting every match reads token records: dictionary chosen.
-    assert!(matches!(
-        db.search(&exact_count(&query("zqx", 500))),
-        Err(Error::Corrupt(_))
-    ));
-    // A three-hit first page of a 300-document term stays on early exit.
+    let before = db.stats().unwrap().word_index_bytes;
+    // A three-hit first page of a 300-document term stays on early exit:
+    // it reads no damaged block.
     assert_eq!(ids(db.search(&query("zqx", 3)).unwrap().hits), first);
     assert_eq!(ids(db.search(&query("zqx", 3)).unwrap().hits), first);
+    assert_eq!(db.stats().unwrap().word_index_bytes, before);
+    // Counting every match reads token records: the dictionary is chosen,
+    // its damage found and the count answered without it.
+    assert_eq!(
+        ids(db.search(&exact_count(&query("zqx", 500))).unwrap().hits),
+        exact
+    );
+    assert!(
+        db.stats().unwrap().word_index_bytes < before,
+        "dictionary chosen"
+    );
 }
 
 #[test]

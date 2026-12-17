@@ -43,25 +43,38 @@ fn build(
 ) -> Result<Run> {
     let binding = word_binding(&source, &index);
     let words = source.path(&dir, crate::segment::words::SUFFIX);
-    let need_words = index.word_bytes().is_none()
-        && crate::segment::words::WordIndex::load(&words, binding).is_err();
+    let damaged = index.damaged();
+    // A dictionary or gram file found damaged in use is built again from the
+    // documents, as if it were missing.
+    let mut need_words = damaged & crate::segment::DAMAGED_WORDS != 0
+        || (index.word_bytes().is_none()
+            && crate::segment::words::WordIndex::load(&words, binding).is_err());
+    let grams = source.path(&dir, crate::segment::words::GRAMS_SUFFIX);
     // A dictionary written without gram lists (commits, merges) gets them in
     // a gram file, from its word records.
     if !need_words
         && let Some(w) = index.word_index()
         && !w.has_grams()
+        && crate::segment::words::GramFile::load(&grams, w).is_err()
     {
-        let grams = source.path(&dir, crate::segment::words::GRAMS_SUFFIX);
-        if crate::segment::words::GramFile::load(&grams, w).is_err() {
-            // A stale or partial file from an earlier build is not in use.
-            let _ = std::fs::remove_file(&grams);
-            crate::segment::words_build::build_grams(w, &grams, budget)?;
+        // A stale or partial file from an earlier build is not in use.
+        let _ = std::fs::remove_file(&grams);
+        match crate::segment::words_build::build_grams(w, &grams, budget) {
+            Ok(_) => {}
+            // The records it reads are damaged: rebuild the dictionary.
+            Err(Error::Corrupt(_)) => need_words = true,
+            Err(e) => return Err(e),
         }
+    }
+    if need_words {
+        // The new dictionary has its gram lists inline.
+        let _ = std::fs::remove_file(&grams);
     }
     let order = source.path(&dir, crate::segment::order::SUFFIX);
     let mut need_order = wanted.order
-        && (index.order_bytes().is_none() || index.order_memory_columns().is_some())
-        && crate::segment::order::OrderIndex::load(&order, binding).is_err();
+        && (damaged & crate::segment::DAMAGED_ORDER != 0
+            || ((index.order_bytes().is_none() || index.order_memory_columns().is_some())
+                && crate::segment::order::OrderIndex::load(&order, binding).is_err()));
     // Columns its writer built: the file is written from them, no document read.
     if need_order && let Some(c) = index.order_memory_columns() {
         let live = c.order.clone();
@@ -162,6 +175,10 @@ impl Database {
     fn missing(&self, run: &Run, wanted: &Wanted) -> bool {
         if run.source.kind != Kind::Run {
             return false;
+        }
+        // Its caches may all be there; the job still writes the open seal.
+        if run.index.needs_seal() {
+            return true;
         }
         {
             if wanted.order && run.index.order_bytes().is_none() {
@@ -425,6 +442,13 @@ mod tests {
         for run in runs {
             assert!(run.index.order_bytes().is_some(), "order cache missing");
             assert!(run.index.word_index().is_some_and(|w| w.has_grams()));
+            // A merge output that has every cache from the merge is still
+            // sealed, so the next process open is not a strict pass.
+            assert!(
+                run.source.path(&dir, crate::segment::seal::SUFFIX).exists(),
+                "run {} has no open seal",
+                run.source.id
+            );
         }
         assert_eq!(ids(&db, "kendisine"), vec!["b", "c", "a"]);
         drop(db);

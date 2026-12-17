@@ -8,6 +8,23 @@ cargo build --release --bin siftwake
 .\target\release\siftwake.exe data/mydb --stdio
 ```
 
+Before opening a folder written by another release, a host can ask for its
+storage format. `--format` reads the manifest and source headers only: it
+does not open, lock or change the folder, and works while another process
+has it open.
+
+```powershell
+.\target\release\siftwake.exe data/mydb --format
+```
+
+```json
+{"ok":true,"result":{"format":2,"supported":2,"too_new":false}}
+```
+
+`format` is 0 for a folder with no database yet. A folder newer than this
+release gives `"too_new":true`, `"format":null` and a `reason`; open it with
+a newer release, do not rebuild it. A missing folder exits with status 1.
+
 A request file can contain formatted JSON.
 
 ```powershell

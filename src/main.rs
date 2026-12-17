@@ -32,10 +32,31 @@ fn execute(db: &mut Database, request: Request) -> siftwake::Result<Value> {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
-    let dir = args
-        .next()
-        .ok_or("usage: siftwake <database-directory> [--strict] [request.json | --stdio]")?;
+    let dir = args.next().ok_or(
+        "usage: siftwake <database-directory> [--strict] [request.json | --stdio] | --format",
+    )?;
     let mut mode = args.next().unwrap_or_else(|| "--stdio".into());
+    // --format reports the folder's storage format without opening or
+    // locking it, so a host can check before it opens (or rebuilds).
+    if mode == "--format" {
+        if args.next().is_some() {
+            return Err("too many arguments".into());
+        }
+        let result = match siftwake::storage_format(std::path::Path::new(&dir)) {
+            Ok(format) => {
+                json!({"format": format, "supported": siftwake::FORMAT_VERSION, "too_new": false})
+            }
+            Err(siftwake::Error::FormatTooNew(reason)) => json!({
+                "format": null,
+                "supported": siftwake::FORMAT_VERSION,
+                "too_new": true,
+                "reason": reason,
+            }),
+            Err(e) => return Err(e.into()),
+        };
+        println!("{}", json!({"ok": true, "result": result}));
+        return Ok(());
+    }
     // --strict verifies every source and index completely before serving.
     let strict = mode == "--strict";
     if strict {

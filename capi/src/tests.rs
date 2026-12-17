@@ -1112,3 +1112,76 @@ fn ticked_batches_rank_by_mtime_before_maintenance() {
     let (status, got, _, _) = search_flags(h.0, "ortakkelime", 5, ORDER_MTIME_ASC, 0);
     assert_eq!((status, got), (code::OK, want));
 }
+
+/// A damaged derived cache file beside a run is never a database to
+/// rebuild: every search answers OK and as before, and ticks replace it.
+#[test]
+fn damaged_derived_cache_never_reports_rebuild_required() {
+    let dir = Temp::new();
+    let settle = |h: u64| {
+        assert_eq!(sw_content_flush(h), code::OK);
+        let mut state = 0;
+        // Bounded by time: background work runs between ticks.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while std::time::Instant::now() < deadline {
+            assert_eq!(unsafe { sw_content_tick(h, 50, &mut state) }, code::OK);
+            if state == 0 {
+                break;
+            }
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(state, 0, "maintenance did not become idle");
+    };
+    let queries = [
+        ("ortak", 0),
+        ("ortak", MATCH_WORD),
+        ("orta", MATCH_PREFIX),
+        ("rtak", 0),
+        ("ortak", MATCH_WORD | ORDER_MTIME_DESC),
+        ("orta", MATCH_PREFIX | ORDER_MTIME_ASC),
+    ];
+    let answers = |h: u64| -> Vec<Vec<u64>> {
+        queries
+            .iter()
+            .map(|&(q, flags)| {
+                let (status, got, _, _) = search_flags(h, q, 20, flags, 0);
+                assert_eq!(status, code::OK, "{q} {flags}: {}", session::last_error(h));
+                got
+            })
+            .collect()
+    };
+    let want = {
+        let h = Handle::open(&dir.0);
+        for n in 0..300u64 {
+            let text = format!("ortak kelime{} ek{}", n % 17, n % 5);
+            put(h.0, n, &text, ((n * 7919) % 997) as i64);
+        }
+        settle(h.0);
+        answers(h.0)
+    };
+    let caches: Vec<_> = fs::read_dir(&dir.0)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            let n = p.file_name().unwrap().to_string_lossy().into_owned();
+            n.ends_with(".words.idx") || n.ends_with(".grams.idx") || n.ends_with(".order.idx")
+        })
+        .collect();
+    assert!(!caches.is_empty());
+    for file in &caches {
+        let sound = fs::read(file).unwrap();
+        let mut bad = sound.clone();
+        let middle = bad.len() / 2;
+        bad[middle] ^= 0x5a;
+        fs::write(file, &bad).unwrap();
+        let h = Handle::open(&dir.0);
+        assert_eq!(answers(h.0), want, "{}", file.display());
+        settle(h.0);
+        assert_eq!(answers(h.0), want, "{} after ticks", file.display());
+        drop(h);
+        if file.exists() {
+            assert_ne!(fs::read(file).unwrap(), bad, "{} replaced", file.display());
+            fs::write(file, &sound).unwrap();
+        }
+    }
+}

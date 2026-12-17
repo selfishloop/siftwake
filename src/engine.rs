@@ -925,8 +925,32 @@ struct MergedWordsPending {
 }
 
 /// `None` when an input has no dictionary: maintenance builds the output's
-/// from its documents. `slots`: the merged run's slot count.
+/// from its documents. `slots`: the merged run's slot count. An input
+/// dictionary found damaged is the same as none: the partial output files
+/// are removed and the merge goes on without them.
 fn prepare_merged_words(
+    dir: &Path,
+    id: u64,
+    inputs: &[Run],
+    maps: &[Vec<u32>],
+    slots: u64,
+) -> Result<Option<MergedWordsPending>> {
+    match prepare_merged_words_from(dir, id, inputs, maps, slots) {
+        Err(Error::Corrupt(_)) => {
+            for suffix in [
+                crate::segment::words::SUFFIX,
+                crate::segment::words::GRAMS_SUFFIX,
+            ] {
+                // The output run's name, as `Source::path` gives it.
+                let _ = std::fs::remove_file(dir.join(format!("run-{id:016x}.{suffix}")));
+            }
+            Ok(None)
+        }
+        other => other,
+    }
+}
+
+fn prepare_merged_words_from(
     dir: &Path,
     id: u64,
     inputs: &[Run],
@@ -2437,6 +2461,9 @@ impl Database {
                     && let Some(order) = merged_order(&dir, &source, &built, &inputs, &maps)
                 {
                     built.set_order(order);
+                }
+                if dictionary {
+                    built.set_needs_seal();
                 }
                 open_source_built(&dir, source, built).map(JobOutput::Replace)
             })
