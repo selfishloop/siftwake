@@ -29,6 +29,11 @@ impl State {
         self.job.is_some()
     }
 
+    /// Runs the pending revision reads; its output replaces them.
+    pub(super) fn base(&self) -> &[Source] {
+        self.job.as_ref().map_or(&[], |job| &job.base)
+    }
+
     pub(super) fn running(&self) -> bool {
         self.job
             .as_ref()
@@ -87,6 +92,7 @@ impl Database {
         let id = self.allocate()?;
         let control = Arc::new(maintenance::Control::new(self.maintenance_activity.clone()));
         let worker_control = control.clone();
+        let dictionary = !self.derived.disabled;
         let handle = std::thread::Builder::new()
             .name("fdb-revision".into())
             .spawn(move || {
@@ -100,11 +106,14 @@ impl Database {
                 let range = plan.start..plan.end;
                 let output = revisions::rewrite(
                     &dir,
-                    id,
                     &runs[range.clone()],
                     super::payload_dict::shared(&runs),
                     plan,
-                    true,
+                    revisions::Output {
+                        id,
+                        responsive: true,
+                        dictionary,
+                    },
                     Some(worker_control),
                 )?;
                 Ok(Some(Prepared { range, output }))

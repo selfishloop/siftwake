@@ -193,9 +193,18 @@ impl Database {
     pub(super) fn start_derived_limit(&mut self, limit: usize) -> Result<bool> {
         let mut started = false;
         let wanted = self.wanted();
+        // A running merge or revision replaces its inputs; caches built for
+        // them would not be installed.
+        let replaced = |r: &Run| {
+            self.job
+                .as_ref()
+                .is_some_and(|j| j.inputs.contains(&r.source))
+                || self.background_revision.base().contains(&r.source)
+        };
         while !self.derived.disabled && self.derived.jobs.len() < limit {
             let Some(run) = self.runs.iter().find(|r| {
                 self.missing(r, &wanted)
+                    && !replaced(r)
                     && !self.derived.skipped.contains(&r.source.id)
                     && !self.derived.jobs.iter().any(|j| j.source == r.source)
             }) else {
@@ -415,6 +424,53 @@ mod tests {
         drop(db);
         let db = Database::open(&dir).unwrap();
         assert!(!db.derived_pending());
+        assert_eq!(ids(&db, "kendisine"), vec!["b", "c", "a"]);
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Under a steady write load a merge is nearly always running. A tick
+    /// must still build caches for the runs that merge does not read, and
+    /// leave its inputs alone: their caches would never be installed.
+    #[test]
+    fn tick_builds_caches_beside_a_running_merge() {
+        use crate::manifest::Kind;
+        let dir = temp("derived-beside");
+        let mut db = Database::open(&dir).unwrap();
+        db.set_derived_indexes(false);
+        db.commit(vec![put("a", "kendisine", 3)]).unwrap();
+        db.flush().unwrap();
+        db.commit(vec![put("b", "kendisine", 7)]).unwrap();
+        db.flush().unwrap();
+        let pause = super::super::test_jobs::pause(&dir);
+        assert!(db.start_compaction().unwrap());
+        pause.wait_entered();
+        let inputs = db.job.as_ref().unwrap().inputs.clone();
+        db.commit(vec![put("c", "kendisine", 5)]).unwrap();
+        db.flush().unwrap();
+        let fresh = db
+            .runs
+            .iter()
+            .find(|r| r.source.kind == Kind::Run && !inputs.contains(&r.source))
+            .unwrap()
+            .source
+            .clone();
+        db.set_derived_indexes(true);
+        // The merge is still paused: the old tick returned here without work.
+        assert!(db.maintenance_tick().unwrap());
+        assert!(db.job.is_some());
+        assert_eq!(db.derived.jobs.len(), 1);
+        assert_eq!(db.derived.jobs[0].source, fresh);
+        assert!(db.collect_derived(true).unwrap());
+        let run = db.runs.iter().find(|r| r.source == fresh).unwrap();
+        assert!(run.index.word_index().is_some_and(|w| w.has_grams()));
+        assert!(run.index.order_bytes().is_some(), "order cache missing");
+        // Nothing else to build while the merge holds the other runs.
+        assert!(!db.maintenance_tick().unwrap());
+        assert!(db.derived.jobs.is_empty());
+        assert_eq!(ids(&db, "kendisine"), vec!["b", "c", "a"]);
+        drop(pause);
+        db.wait_for_compaction().unwrap();
         assert_eq!(ids(&db, "kendisine"), vec!["b", "c", "a"]);
         drop(db);
         std::fs::remove_dir_all(&dir).unwrap();

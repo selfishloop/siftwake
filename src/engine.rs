@@ -2364,7 +2364,12 @@ impl Database {
             return Ok(true);
         }
         if self.job.is_some() || self.background_revision.pending() {
-            return Ok(false);
+            // The merge or revision runs on its own thread. Caches for the
+            // runs it does not read are built beside it: under a steady write
+            // load a merge is nearly always running, and new runs would
+            // otherwise search without gram lists or order caches until the
+            // writes stop.
+            return self.start_derived();
         }
         if self.start_normal_compaction(false)? {
             return Ok(true);

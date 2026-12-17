@@ -374,3 +374,50 @@ fn worker_rechecks_source_binding_before_publishing_replacement() {
     drop(db);
     Database::open(&t.0).unwrap().check_integrity().unwrap();
 }
+
+/// A revision output carries a word dictionary mapped from its input's, so
+/// word queries never fall back to verifying every trigram candidate while
+/// no maintenance runs; the dictionary stays bound after a reopen. Covers
+/// the paced and unpaced job and the background revision that `poll_maintenance`
+/// (the C ABI tick) schedules.
+#[test]
+fn rewrite_output_keeps_a_word_dictionary() {
+    for (responsive, background) in [(true, false), (false, false), (true, true)] {
+        let t = Temp::new();
+        let mut db = seed(&t);
+        db.set_revision_maintenance_responsive(responsive);
+        let old = db.runs[0].clone();
+        assert!(old.index.word_index().is_some());
+        if background {
+            assert!(db.schedule_background_revision().unwrap());
+            assert!(db.finish_background_revision(true).unwrap());
+        } else {
+            assert!(db.start_revision_reclamation().unwrap());
+            db.wait_for_compaction().unwrap();
+        }
+        let rewritten = db
+            .runs
+            .iter()
+            .find(|r| r.source.id != old.source.id && r.source.sequence == old.source.sequence)
+            .unwrap();
+        let words = rewritten
+            .index
+            .word_index()
+            .expect("revision output dictionary");
+        assert_eq!(words.slots(), rewritten.index.len() as u64);
+        let mut query = Query::new("shared");
+        query.matching = crate::Match::Word;
+        for (text, count) in [("oldrevision", 40), ("newrevision", 20), ("payload", 60)] {
+            query.text = text.into();
+            let exact = crate::model::exact_count(&query);
+            assert_eq!(db.search(&exact).unwrap().total.count(), count, "{text}");
+        }
+        drop(db);
+        let db = Database::open(&t.0).unwrap();
+        assert!(db.runs.iter().all(|r| r.index.word_index().is_some()));
+        query.text = "oldrevision".into();
+        let exact = crate::model::exact_count(&query);
+        assert_eq!(db.search(&exact).unwrap().total.count(), 40);
+        db.check_integrity().unwrap();
+    }
+}

@@ -917,6 +917,56 @@ fn abi_model_after_prefix_merge_revision_and_gc() {
     oracle(h.0, &model);
 }
 
+/// A revision on the ABI handle publishes its run with a word dictionary
+/// mapped from its input's: no run is left for `tick` maintenance to build
+/// one, and word search through the ABI stays exact.
+#[test]
+fn revision_output_keeps_a_word_dictionary() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    let texts: Vec<String> = (0..2000).map(|id| varied_text(id, 60)).collect();
+    for first in (0..2000).step_by(500) {
+        let records: Vec<_> = (first..first + 500)
+            .map(|id| (id as u64, id as i64, texts[id].as_bytes()))
+            .collect();
+        assert_eq!(upsert_batch(h.0, &packet(&records)), (code::OK, 500));
+    }
+    let started = std::time::Instant::now();
+    let mut state = 1;
+    while state != 0 {
+        assert!(started.elapsed().as_secs() < 300, "maintenance never idle");
+        assert_eq!(unsafe { sw_content_tick(h.0, 50, &mut state) }, code::OK);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    // Rewriting half of the documents leaves dead records to revise.
+    let newer: Vec<String> = (0..1000)
+        .map(|id| format!("yenisurum{id} {}", varied_text(id + 5000, 60)))
+        .collect();
+    let records: Vec<_> = (0..1000)
+        .map(|id| (id as u64, id as i64 + 1, newer[id].as_bytes()))
+        .collect();
+    assert_eq!(upsert_batch(h.0, &packet(&records)), (code::OK, 1000));
+    assert_eq!(sw_content_flush(h.0), code::OK);
+    engine(h.0, |db| {
+        db.set_revision_reclamation(true);
+        assert!(db.start_revision_reclamation()?);
+        assert!(db.wait_for_compaction()?);
+        let report = db.prepare_word_indexes()?;
+        assert_eq!(report.attached, report.runs, "{report:?}");
+        assert_eq!(report.built.documents, 0);
+        Ok(())
+    });
+    assert_eq!(
+        search_flags(h.0, "belge1500", 0, MATCH_WORD, 0).1,
+        vec![1500]
+    );
+    assert_eq!(
+        search_flags(h.0, "yenisurum10", 0, MATCH_WORD, 0).1,
+        vec![10]
+    );
+    assert!(search_flags(h.0, "belge10", 0, MATCH_WORD, 0).1.is_empty());
+}
+
 #[test]
 #[ignore = "subprocess helper"]
 fn abi_crash_child() {

@@ -80,11 +80,17 @@ impl Database {
         let cancel = responsive
             .then(|| Arc::new(maintenance::Control::new(self.maintenance_activity.clone())));
         let worker_cancel = cancel.clone();
+        let dictionary = !self.derived.disabled;
         let handle = std::thread::spawn(move || {
             super::enter_background_lane();
             #[cfg(test)]
             test_jobs::wait(&dir);
-            rewrite(&dir, id, &inputs, shared, plan, responsive, worker_cancel)
+            let output = Output {
+                id,
+                responsive,
+                dictionary,
+            };
+            rewrite(&dir, &inputs, shared, plan, output, worker_cancel)
         });
         self.job = Some(Job {
             inputs: descriptors,
@@ -250,15 +256,27 @@ pub(super) fn plan(runs: &[Run], responsive: bool) -> Result<Option<RevisionPlan
     }))
 }
 
+/// The rewritten run: its ID, whether readers pace the copy, and whether it
+/// gets a word dictionary mapped from its input's.
+pub(super) struct Output {
+    pub id: u64,
+    pub responsive: bool,
+    pub dictionary: bool,
+}
+
 pub(super) fn rewrite(
     dir: &Path,
-    id: u64,
     inputs: &[Run],
     shared: Option<Arc<crate::payload::Dict>>,
     plan: RevisionPlan,
-    responsive: bool,
+    output: Output,
     cancel: Option<Arc<maintenance::Control>>,
 ) -> Result<JobOutput> {
+    let Output {
+        id,
+        responsive,
+        dictionary,
+    } = output;
     let RevisionPlan {
         keep_mask, retire, ..
     } = plan;
@@ -366,6 +384,19 @@ pub(super) fn rewrite(
                         }
                         index.enable_paging(&source.path(dir, "idx"))?;
                         index.bind_text_source(source.path(dir, "fdb"), lease)?;
+                        if dictionary {
+                            // Without it, word queries would verify every
+                            // trigram candidate of this run until maintenance
+                            // builds one from the documents.
+                            write_merged_words(
+                                dir,
+                                source,
+                                &index,
+                                std::slice::from_ref(input),
+                                std::slice::from_ref(&maps),
+                            )?;
+                            attach_words(dir, source, &mut index);
+                        }
                         let mut source = source.clone();
                         source.keys = index.len();
                         Ok(Some(Run {
@@ -382,7 +413,20 @@ pub(super) fn rewrite(
                 input.source.sequence,
                 dict.as_deref(),
                 changes,
-                |source| reused_builder(dir, source)?.finish_reused(&[(&input.index, &maps)]),
+                |source| {
+                    let built =
+                        reused_builder(dir, source)?.finish_reused(&[(&input.index, &maps)])?;
+                    if dictionary {
+                        write_merged_words(
+                            dir,
+                            source,
+                            &built,
+                            std::slice::from_ref(input),
+                            std::slice::from_ref(&maps),
+                        )?;
+                    }
+                    Ok(built)
+                },
             )
             .map(JobOutput::Replace)
         }
