@@ -569,7 +569,7 @@ pub fn start_memory_sampler() {
         }
     });
 }
-fn reset_memory_sampler() {
+pub fn reset_memory_sampler() {
     SAMPLE_PRIVATE.store(0, Ordering::Relaxed);
     SAMPLE_WS.store(0, Ordering::Relaxed);
 }

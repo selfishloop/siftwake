@@ -1,0 +1,17 @@
+{
+  "utc_start": "2026-12-16T18:29:34.9929625+00:00",
+  "capi_bench_sha256": "FA2F972A8584D400E7AE375538A7BBD4CAC4439B210014892B0EA3F73D374227",
+  "dll_sha256": "940BB0471278EFAC3C4C45FB1BFE83054F782F5BCD30CF2FE50124DE0FCF61D4",
+  "engine_head": "12579d7f174f31206766398e5070cd65b0af3e6e",
+  "seconds": 20,
+  "repeats": 2,
+  "readers": [
+    1,
+    4
+  ],
+  "writers": [
+    "paced",
+    "stress"
+  ],
+  "logical_processors": 16
+}

@@ -3,7 +3,9 @@
 //!
 //! `siftwake-native-capi-bench <mode> <slot> [args]`, modes: seed, verify,
 //! open, idle, matrix <block> <samples>, large <i> (commit large document
-//! i of 2/8/32 MiB), large-maintain (tick until idle). Environment as the other bench
+//! i of 2/8/32 MiB), large-maintain (tick until idle), concurrent <readers>
+//! <seconds> <stress|paced> (searches on reader threads, alone and while a
+//! writer commits and ticks). Environment as the other bench
 //! tools (`FDB_BENCH_CORPUS_PATH`, `FDB_BENCH_CORPUS_INDEX`,
 //! `FDB_SCALE_DOCUMENTS=50000`, `FDB_BENCH_ORIGINAL_BODIES=1`), plus
 //! `BENCH_CAPI_DLL` (the DLL) and `BENCH_ORACLE` (oracle cache file).
@@ -11,7 +13,9 @@
 #[path = "../../bench_support/churn.rs"]
 mod churn;
 
-use churn::{Corpus, Result, Row, cpu_ms, emit, memory};
+use churn::{
+    Corpus, Result, Row, cpu_ms, emit, memory, reset_memory_sampler, start_memory_sampler,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
@@ -20,7 +24,10 @@ use std::{
     ffi::c_void,
     fs,
     path::Path,
-    sync::OnceLock,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -655,6 +662,272 @@ fn large_maintain(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Search groups of the concurrent mode: matching mode x order.
+const GROUPS: [(&str, usize, u32); 6] = [
+    ("substring/id", 0, 0),
+    ("substring/mtime_desc", 0, ORDER_MTIME_DESC),
+    ("prefix/id", 1, MATCH_PREFIX),
+    ("prefix/mtime_desc", 1, MATCH_PREFIX | ORDER_MTIME_DESC),
+    ("word/id", 2, MATCH_WORD),
+    ("word/mtime_desc", 2, MATCH_WORD | ORDER_MTIME_DESC),
+];
+/// Documents per write batch and batches prebuilt for the writer.
+const WRITE_BATCH: usize = 100;
+const WRITE_PACKETS: usize = 64;
+/// Paced writer: one batch per period.
+const PACE_MS: u64 = 200;
+
+/// Latencies in microseconds per group, from one reader thread.
+type Latencies = Vec<Vec<u32>>;
+
+/// CPU time of the calling thread (kernel + user), in milliseconds.
+fn thread_cpu_ms() -> f64 {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThread() -> *mut std::ffi::c_void;
+        fn GetThreadTimes(
+            t: *mut std::ffi::c_void,
+            c: *mut u64,
+            e: *mut u64,
+            k: *mut u64,
+            u: *mut u64,
+        ) -> i32;
+    }
+    let (mut c, mut e, mut k, mut u) = (0, 0, 0, 0);
+    assert_ne!(
+        unsafe { GetThreadTimes(GetCurrentThread(), &mut c, &mut e, &mut k, &mut u) },
+        0
+    );
+    (k + u) as f64 / 10_000.0
+}
+
+/// Searches on `readers` threads until `stop`, each answer checked against
+/// the oracle. Reader `r` walks queries and groups in its own order.
+fn read_load(
+    h: u64,
+    oracle: &Oracle,
+    readers: usize,
+    stop: &AtomicBool,
+    failure: &Mutex<Option<String>>,
+) -> Vec<Latencies> {
+    thread::scope(|scope| {
+        let workers: Vec<_> = (0..readers)
+            .map(|r| {
+                scope.spawn(move || {
+                    // One slot past the groups: this reader's thread CPU (µs).
+                    let mut out: Latencies = vec![Vec::new(); GROUPS.len() + 1];
+                    let cpu = thread_cpu_ms();
+                    let mut k = r * 7919;
+                    while !stop.load(Ordering::Relaxed) {
+                        let group = k % GROUPS.len();
+                        let q = (k / GROUPS.len() * 17 + r * 5) % oracle.queries.len();
+                        k += 1;
+                        let (_, mode, flags) = GROUPS[group];
+                        let text = &oracle.queries[q];
+                        if too_short(text, flags) {
+                            continue;
+                        }
+                        let at = Instant::now();
+                        let got = search(h, text, flags);
+                        let us = at.elapsed().as_micros().min(u32::MAX as u128) as u32;
+                        if let Err(e) = verify_answer(&got, &oracle.ids[mode][q], text, flags) {
+                            failure.lock().unwrap().get_or_insert(e.to_string());
+                            stop.store(true, Ordering::Relaxed);
+                            break;
+                        }
+                        out[group].push(us);
+                    }
+                    out[GROUPS.len()].push(((thread_cpu_ms() - cpu) * 1000.0) as u32);
+                    out
+                })
+            })
+            .collect();
+        workers.into_iter().map(|w| w.join().unwrap()).collect()
+    })
+}
+
+fn percentiles(mut v: Vec<u32>) -> serde_json::Value {
+    if v.is_empty() {
+        return json!({"n":0});
+    }
+    v.sort_unstable();
+    let at = |p: f64| f64::from(v[((v.len() - 1) as f64 * p).round() as usize]) / 1000.0;
+    json!({"n":v.len(),"p50_ms":at(0.50),"p95_ms":at(0.95),"p99_ms":at(0.99),
+        "max_ms":f64::from(*v.last().unwrap()) / 1000.0})
+}
+
+/// Per group and over all groups.
+fn summary(threads: &[Latencies], seconds: f64) -> serde_json::Value {
+    let mut groups = serde_json::Map::new();
+    let mut all = Vec::new();
+    for (g, &(name, _, _)) in GROUPS.iter().enumerate() {
+        let v: Vec<u32> = threads.iter().flat_map(|t| t[g].iter().copied()).collect();
+        all.extend_from_slice(&v);
+        groups.insert(name.into(), percentiles(v));
+    }
+    let n = all.len();
+    let reader_cpu: f64 = threads
+        .iter()
+        .map(|t| f64::from(t[GROUPS.len()][0]) / 1000.0)
+        .sum();
+    json!({"all":percentiles(all),"queries_per_s":n as f64 / seconds,"groups":groups,
+        "reader_thread_cpu_ms":reader_cpu})
+}
+
+/// Rewrites of existing documents with their own text and mtime: results do
+/// not change, so every answer stays checkable, while commits, WAL and
+/// merges cost what an update does.
+fn rewrite_packets(corpus: &mut Corpus) -> Result<Vec<Vec<u8>>> {
+    let mut x = 0x9e37_79b9_7f4a_7c15u64;
+    let mut packets = Vec::new();
+    for _ in 0..WRITE_PACKETS {
+        let mut ids = BTreeSet::new();
+        while ids.len() < WRITE_BATCH {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            ids.insert((x % N as u64) as usize);
+        }
+        let mut out = Vec::new();
+        out.extend((ids.len() as u32).to_le_bytes());
+        for id in ids {
+            let doc = original(corpus, id)?;
+            out.extend((id as u64).to_le_bytes());
+            out.extend(mtime(id).to_le_bytes());
+            out.extend((doc.text.len() as u64).to_le_bytes());
+            out.extend((doc.title.len() as u32).to_le_bytes());
+            out.extend((doc.text.len() as u32).to_le_bytes());
+            out.extend(doc.title.as_bytes());
+            out.extend(doc.text.as_bytes());
+        }
+        packets.push(out);
+    }
+    Ok(packets)
+}
+
+#[derive(Default)]
+struct Writes {
+    commits_us: Vec<u32>,
+    ticks_us: Vec<u32>,
+    documents: usize,
+    pending_ticks: usize,
+}
+
+/// Commits rewrite batches and ticks after each until `stop`: back to back
+/// (`paced` false) or one batch per `PACE_MS`.
+fn write_load(h: u64, packets: &[Vec<u8>], paced: bool, stop: &AtomicBool) -> Result<Writes> {
+    let mut w = Writes::default();
+    let started = Instant::now();
+    let mut n = 0usize;
+    while !stop.load(Ordering::Relaxed) {
+        let bytes = &packets[n % packets.len()];
+        let at = Instant::now();
+        let mut applied = 0;
+        let status =
+            unsafe { (abi().upsert_batch)(h, bytes.as_ptr(), bytes.len() as u32, &mut applied) };
+        check(h, status, "upsert_batch")?;
+        w.commits_us.push(at.elapsed().as_micros() as u32);
+        w.documents += applied as usize;
+        let at = Instant::now();
+        let mut state = 0;
+        check(h, unsafe { (abi().tick)(h, 50, &mut state) }, "tick")?;
+        w.ticks_us.push(at.elapsed().as_micros() as u32);
+        w.pending_ticks += usize::from(state != 0);
+        n += 1;
+        if paced {
+            let next = Duration::from_millis(PACE_MS * n as u64);
+            if let Some(wait) = next.checked_sub(started.elapsed()) {
+                thread::sleep(wait);
+            }
+        }
+    }
+    Ok(w)
+}
+
+/// Commits `batches` rewrite batches with no tick and closes: the runs stay
+/// as commits wrote them, for in-process diagnosis.
+fn dirty(path: &Path, batches: usize) -> Result<()> {
+    let mut corpus = corpus()?;
+    let packets = rewrite_packets(&mut corpus)?;
+    drop(corpus);
+    let h = Handle::open(path)?;
+    for bytes in packets.iter().cycle().take(batches) {
+        let mut applied = 0;
+        let status =
+            unsafe { (abi().upsert_batch)(h.0, bytes.as_ptr(), bytes.len() as u32, &mut applied) };
+        check(h.0, status, "upsert_batch")?;
+    }
+    emit(json!({"mode":"dirty","batches":batches,"stats":stats(h.0)?}));
+    Ok(())
+}
+
+fn concurrent(path: &Path, readers: usize, seconds: u64, writer: &str) -> Result<()> {
+    let paced = match writer {
+        "stress" => false,
+        "paced" => true,
+        _ => return Err("writer is stress or paced".into()),
+    };
+    let mut corpus = corpus()?;
+    let oracle = oracle(&mut corpus)?;
+    let packets = rewrite_packets(&mut corpus)?;
+    drop(corpus);
+    start_memory_sampler();
+    let h = Handle::open(path)?;
+    // Warm-up: every group and query once.
+    for &(_, mode, flags) in &GROUPS {
+        round(h.0, &oracle, mode, flags)?;
+    }
+    let failure = Mutex::new(None);
+    let phase = |name: &str, with_writer: bool| -> Result<()> {
+        let stop = AtomicBool::new(false);
+        reset_memory_sampler();
+        let cpu = cpu_ms().unwrap();
+        let started = Instant::now();
+        let (threads, writes) = thread::scope(|scope| {
+            let writes =
+                with_writer.then(|| scope.spawn(|| write_load(h.0, &packets, paced, &stop)));
+            let timer = scope.spawn(|| {
+                while started.elapsed() < Duration::from_secs(seconds)
+                    && !stop.load(Ordering::Relaxed)
+                {
+                    thread::sleep(Duration::from_millis(20));
+                }
+                stop.store(true, Ordering::Relaxed);
+            });
+            let threads = read_load(h.0, &oracle, readers, &stop, &failure);
+            timer.join().unwrap();
+            (threads, writes.map(|w| w.join().unwrap()))
+        });
+        let wall = started.elapsed().as_secs_f64();
+        if let Some(e) = failure.lock().unwrap().take() {
+            return Err(format!("{name}: {e}").into());
+        }
+        let mut line = json!({"mode":"concurrent","phase":name,"readers":readers,"writer":writer,
+            "seconds":wall,"cpu_ms":cpu_ms().unwrap()-cpu,"reads":summary(&threads, wall),
+            "memory":memory()});
+        if let Some(w) = writes {
+            let w = w?;
+            line["writes"] = json!({"batches":w.commits_us.len(),"documents":w.documents,
+                "documents_per_s":w.documents as f64 / wall,"pending_ticks":w.pending_ticks,
+                "commit":percentiles(w.commits_us),"tick":percentiles(w.ticks_us)});
+        }
+        line["stats"] = stats(h.0)?;
+        emit(line);
+        Ok(())
+    };
+    phase("idle", false)?;
+    phase("writing", true)?;
+    // Same runs, no writer: separates their state from contention.
+    phase("dirty", false)?;
+    let (maintain_ms, ticks) = tick_until_idle(h.0)?;
+    emit(
+        json!({"mode":"concurrent","phase":"maintain","maintain_ms":maintain_ms,"ticks":ticks,
+        "stats":stats(h.0)?,"memory":memory()}),
+    );
+    phase("after", false)?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().collect();
     let path = Path::new(args.get(2).ok_or("usage: <mode> <slot> [args]")?);
@@ -670,6 +943,18 @@ fn main() -> Result<()> {
         ),
         "large" => large(path, args.get(3).ok_or("large <i>")?.parse()?),
         "large-maintain" => large_maintain(path),
+        "dirty" => dirty(path, args.get(3).ok_or("dirty <batches>")?.parse()?),
+        "concurrent" => concurrent(
+            path,
+            args.get(3)
+                .ok_or("concurrent <readers> <seconds> <writer>")?
+                .parse()?,
+            args.get(4)
+                .ok_or("concurrent <readers> <seconds> <writer>")?
+                .parse()?,
+            args.get(5)
+                .ok_or("concurrent <readers> <seconds> <writer>")?,
+        ),
         other => Err(format!("unknown mode {other}").into()),
     }
 }
