@@ -158,7 +158,9 @@ fn collect_with(
             }
             let path = root.join(name);
             debug_assert_eq!(path.parent(), Some(root.as_path()));
-            let metadata = fs::symlink_metadata(&path)?;
+            // Not followed through a link, as `symlink_metadata`; on Windows
+            // from the directory listing itself, without opening the file.
+            let metadata = entry.metadata()?;
             if !metadata.is_file() || metadata.file_type().is_symlink() {
                 continue;
             }

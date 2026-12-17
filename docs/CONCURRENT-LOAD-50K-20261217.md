@@ -268,6 +268,54 @@ yenide aynı büyüklükteki koşu daha yeni bir merge'den çıkmış ve sıras�
 farkı her iki blokta bu 17,7 KB. Örneklemede lz4 payı %7 → %13. Yazma ilerleyişi
 değişince, yazar durduğunda hangi önbelleğin hazır olduğu değişiyor.
 
+## Bulgu 5 — commit'te dosya açma: Defender her açılışta tarıyor
+
+Sayfa önbelleği düzeltmesinden sonra örneklemede (4 okuyucu, stres yazar)
+yazarın %31,9'u `File::open` içindeydi. Bu makinede Windows Defender gerçek
+zamanlı koruması açık; ölçüm (node, D: ve C:): boş olmayan bir dosyayı açmak
+boyuttan bağımsız ~0,55 ms, yeni yazılmışsa ~0,9–1 ms (16 bayt dahil); boş
+dosya ~0,1 ms, olmayan dosya ~0,15 ms, `stat` ~0,04 ms, `ReOpenFile` yeni
+yazılmış dosyada ~7 ms. Commit az önce yazdığı dosyaları yoldan yeniden
+açıyordu.
+
+| Açılış (örnekleme payı) | Değişiklik |
+| --- | --- |
+| Yeni koşunun `.idx` başlığı (~%9'un bir kısmı) | Builder'ın kendi tutamacından okunuyor (`header_binding`) |
+| `words.idx` (%2,4) | Yazıcı tutamacıyla yükleniyor (`finish_loaded`, `WordIndex::from_file`) |
+| Olmayan gram ve sıra dosyası (%0,4) | Yeni yazılan koşu için aranmıyor (sözlük takılıysa gram dosyası da) |
+| Snapshot'ın yeni WAL'ı açması (%6,6) | Okuma tutamacı WAL oluşturulurken, dosya boşken açılıyor |
+| `.fdb` kilidi (%3,9) | Yine yoldan açılıyor (yazma haklı tutamaç kilit olamaz: FILE_SHARE_READ kilidi başka açılışları paylaşım ihlaline düşürdü), ama indeks kurulurken ayrı thread'de |
+| Geri kazanım: manifest okuma, dizin listeleri | Commit içindeki iki `flush` artık tur yapmıyor; commit kendi yayınından sonra bir tur yapıyor. Dosya silmede `symlink_metadata` yerine dizin girdisinin bilgisi |
+
+Örnekleme sonrası açılış payı %14,5 (geri kazanımın 8 commit'te bir yapıldığı
+ara sürümde). Diskteki kökü yeniden okuyan güvenlik denetimi değişmedi.
+
+### ABBA: `ad31b7d` ↔ ertelenmiş geri kazanım ↔ her commit'te bir tur
+
+Bench `capi-bench6.exe` (sha `9AA08514`); taban `pagecache2.dll`
+(`CC6E9CE2`), ertelemeli `openfix.dll` (`DE1F2CDF`, ABBA), her commit'te tur
+`every1.dll` (`AEDEBEA8`, iki blok, ~40 dk sonra). Son kod `every1` ile aynı
+davranışta (erteleme alanı kaldırıldı). Loglar
+`docs/benchmarks/concurrent-50k-20261216/fileopen/`, tablo `compare-three.md`.
+
+| Ölçü | Taban | Ertelemeli (8'de bir) | Her commit (son hâl) |
+| --- | --- | --- | --- |
+| r1 stres belge/s | 2003 / 2010 | 2451 / 2466 | 2422 / 2448 |
+| r4 stres belge/s | 1847 / 1967 | 2335 / 2324 | 2253 / 2228 |
+| r1 tempolu commit p50 / p95 ms | 36–37 / 54–55 | 23 / 35–37 | 28–29 / 46 |
+| r4 stres commit p50 / p95 ms | 42 / 67–90 | 29 / 101–108 | 33 / 87–104 |
+| Tempolu tick p95 ms (r1 / r4) | 0,9–1,6 / 1,8–9,4 | 10,7 / 11,4–12 | 1,3–1,5 / 1,8 |
+| Stres tick p95 ms (r1 / r4) | 12,5 / 11–13 | 12,5–13,8 / 13,6–14,2 | 2,2–2,9 / 2,1 |
+| r1 stres yazarken q/s | 297 / 309 | 318 / 281 | 402 / 399 |
+| r4 stres yazarken q/s | 1233 / 1201 | 1096 / 1086 | 1694 / 1621 |
+| r1 tempolu kirli q/s | 426 / 410 | 390 / 379 | 428 / 428 |
+
+Erteleme commit p50'yi en çok düşürdü ama silmeleri belirli commit ve
+tick'lerde topladı (dosya başına silme ~açılış maliyetinde): tick p95 ~11 ms,
+stres commit p95 yükseldi, okuyucular yazarken kaybetti. Kaldırıldı. Son
+hâlde boşta/bakım sonrası q/s aynı (±%2), kirli faz aynı; stres commit p99
+258–323 ms (taban 264–282) gürültü içinde.
+
 ## C ABI durumu
 
 - ABI yüzeyi, başlık ve `sw_abi_version` (3) değişmedi; disk biçimi değişmedi
@@ -286,10 +334,21 @@ değişince, yazar durduğunda hangi önbelleğin hazır olduğu değişiyor.
   bayt, merge sözlüğü yazılırken süreç öldürme (girdiler ve sonuç korunuyor,
   scratch temizleniyor, artık dosya kalmıyor). Ölçümler DLL üzerinden.
 
+- Bulgu 5: ABI yüzeyi, `sw_abi_version` (3) ve disk biçimi değişmedi. Host
+  yolu (`sw_content_upsert_batch`, `sw_content_tick`) ölçüldü. Yeni C ABI
+  testi: 40 parti, eşzamanlı okuyucu, her partiden sonra tick; her parti
+  alt dize/kelime/önek ile hemen bulunuyor, WAL dosyası 3'ü geçmiyor. Motor:
+  WAL okuma tutamacı testi, commit sonrası tek WAL testi. Tam paket 383 geçti,
+  0 hata.
+
 ## Ölçülmeyenler
 
-- Commit'te dosya açma (`File::open`) yazarın %32'si (örnekleme; eskide %24);
-  incelenmedi.
+- Commit'te kalan dosya işleri: geri kazanımın manifest okuması ve dosya
+  silmeleri, `.fdb` kilidinin ilk açılışı (paralel), manifest yayını. Silme
+  başına maliyet ölçülmedi. Defender'ı kapatmak/istisna eklemek ölçülmedi ve
+  önerilmiyor; sonuçlar bu makinenin korumasıyla.
+- Bulgu 5'in son DLL'i (`every1`) taban ve ertelemeli sürümle aynı saatte
+  ABBA'lanmadı (iki blok, ~40 dk sonra).
 - Merge çıktısının mtime sırası hâlâ bakımda kuruluyor; tick gelmezse mtime
   sıralı sorgular yeni merge çıktısında gövde açıyor (kirli faz).
 - Commit koşularının gram listesi: stres altında kirli fazda alt dize hâlâ

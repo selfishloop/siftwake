@@ -1011,3 +1011,62 @@ fn process_kill_reopens_abi_commit() {
     let h = Handle::open(&dir.0);
     oracle(h.0, &BTreeMap::from([(1, (5, "alpha")), (2, (6, "bravo"))]));
 }
+
+/// Batches with a reader searching and a tick after each, as a host writes:
+/// every batch is found at once by substring, prefix and word (the commit
+/// attaches its dictionary from the writer's handle), and each commit's
+/// cleanup pass removes the previous WALs no snapshot still pins.
+#[test]
+fn ticked_batches_with_a_reader_find_every_batch_and_clean_up() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    let wals = || {
+        fs::read_dir(&dir.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n.starts_with("generation-") && n.ends_with(".fdb"))
+            .count()
+    };
+    let done = AtomicBool::new(false);
+    // Stops the reader when the writer side panics, so the scope can end.
+    struct Stop<'a>(&'a AtomicBool);
+    impl Drop for Stop<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+    thread::scope(|pool| {
+        let _stop = Stop(&done);
+        let reader = pool.spawn(|| {
+            while !done.load(Ordering::Acquire) {
+                assert_eq!(search(h.0, "sharedterm", 0, 0).0, code::OK);
+            }
+        });
+        let mut most = 0;
+        for n in 0..40u64 {
+            let text = format!("sharedterm batchword{n:03}x");
+            let (status, applied) = upsert_batch(h.0, &packet(&[(n, n as i64, text.as_bytes())]));
+            assert_eq!(
+                (status, applied),
+                (code::OK, 1),
+                "{}",
+                session::last_error(h.0)
+            );
+            let mut state = 0;
+            assert_eq!(unsafe { sw_content_tick(h.0, 50, &mut state) }, code::OK);
+            let word = format!("batchword{n:03}x");
+            assert_eq!(search_flags(h.0, &word, 0, 0, 0).1, vec![n]);
+            assert_eq!(search_flags(h.0, &word, 0, MATCH_WORD, 0).1, vec![n]);
+            assert_eq!(
+                search_flags(h.0, &word[..12], 0, MATCH_PREFIX, 0).1,
+                vec![n]
+            );
+            most = most.max(wals());
+        }
+        done.store(true, Ordering::Release);
+        reader.join().unwrap();
+        assert!(most <= 3, "{most} WALs left after cleanup");
+    });
+    assert_eq!(sw_content_flush(h.0), code::OK);
+    assert_eq!(wals(), 1);
+}

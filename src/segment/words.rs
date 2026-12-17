@@ -409,7 +409,10 @@ fn term_grams(term: &str) -> Option<Vec<String>> {
 impl WordIndex {
     /// Header, binding and block table only. Data blocks are checked on use.
     pub(crate) fn load(path: &Path, binding: Binding) -> Result<Self> {
-        let file = File::open(path)?;
+        Self::from_file(File::open(path)?, binding)
+    }
+    /// `load` from an open handle with read access.
+    pub(crate) fn from_file(file: File, binding: Binding) -> Result<Self> {
         let size = file.metadata()?.len();
         if size < HEADER + 4 {
             return Err(Error::Corrupt("word dictionary length".into()));

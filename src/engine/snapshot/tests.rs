@@ -468,3 +468,36 @@ fn writer_cancels_rewrite_while_snapshot_keeps_old_source_pinned() {
     old.release();
     assert!(!path.exists());
 }
+/// The read handle opened with a new WAL serves the next snapshot, which
+/// reads the WAL frames written after it was opened.
+#[test]
+fn snapshot_takes_the_wal_read_handle_opened_with_the_wal() {
+    let t = Temp::new();
+    let mut db = seeded(&t);
+    let reader = db.snapshot_reader().unwrap();
+    db.commit(vec![put(1, "streamed")]).unwrap();
+    let context = db.snapshot_context.clone().unwrap();
+    assert!(
+        context.wal_reader.lock().unwrap().is_none(),
+        "the commit's snapshot took the handle"
+    );
+    let snapshot = reader.acquire().unwrap();
+    assert_eq!(
+        snapshot
+            .search(&crate::model::exact_count(&q("streamed")))
+            .unwrap()
+            .total
+            .count(),
+        1
+    );
+    let (log, active) = db.new_active_wal(db.next_id + 100, db.sequence).unwrap();
+    let pending = context.wal_reader.lock().unwrap().take().unwrap();
+    assert_eq!(pending.0, active.id);
+    assert_eq!(
+        pending.1.metadata().unwrap().len(),
+        log.metadata().unwrap().len(),
+        "opened while empty, it sees the header written after it"
+    );
+    drop((log, pending));
+    std::fs::remove_file(manifest::path(&t.0, active.id, "fdb")).unwrap();
+}

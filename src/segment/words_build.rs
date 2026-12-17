@@ -1119,7 +1119,12 @@ pub(crate) fn write_records(
     path: &Path,
     slots: u64,
 ) -> Result<PendingRecords> {
-    let file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    // Read access too: a commit loads the dictionary through this handle.
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(path)?;
     let mut stats = WordBuildStats::default();
     let result = (|| -> Result<PendingRecords> {
         let mut out = BufWriter::with_capacity(BLOCK as usize, file);
@@ -1205,6 +1210,20 @@ impl PendingRecords {
     /// Checksum of the block table, which the gram file header binds.
     pub(crate) fn table_crc(&self) -> u32 {
         self.table_crc
+    }
+    /// `finish`, then the dictionary loaded through the writer's handle:
+    /// opening the just-written file again by path is slow on Windows. A
+    /// dictionary that does not load leaves the run on the trigram path.
+    pub(crate) fn finish_loaded(
+        self,
+        binding: Binding,
+    ) -> Result<(WordBuildStats, Option<super::words::WordIndex>)> {
+        let file = self.file.try_clone()?;
+        let stats = self.finish(binding)?;
+        Ok((
+            stats,
+            super::words::WordIndex::from_file(file, binding).ok(),
+        ))
     }
     /// Write the header binding the records to their run, and sync.
     pub(crate) fn finish(mut self, binding: Binding) -> Result<WordBuildStats> {

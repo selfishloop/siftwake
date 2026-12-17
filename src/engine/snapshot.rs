@@ -65,6 +65,9 @@ pub(super) struct Context {
     current: RwLock<Option<Arc<Data>>>,
     pub(super) gc: Arc<Reclaimer>,
     counters: Counters,
+    /// A read handle for the next snapshot of the active WAL with this id,
+    /// opened when the WAL was created (`Database::new_active_wal`).
+    wal_reader: Mutex<Option<(u64, File)>>,
 }
 struct Pins {
     sources: Vec<(Kind, u64)>,
@@ -654,6 +657,7 @@ impl Database {
                 current: RwLock::new(None),
                 gc,
                 counters: Counters::default(),
+                wal_reader: Mutex::new(None),
             }));
             if let Err(e) = self
                 .refresh_snapshots()
@@ -717,13 +721,23 @@ impl Database {
                 view.log.try_clone()?
             }
             None => {
-                let _phase = profile::phase(
-                    self.write_profile.is_some(),
-                    "snapshot.wal_open",
-                    self.sequence,
-                    self.active.id,
-                );
-                File::open(manifest::path(&self.dir, self.active.id, "fdb"))?
+                let ready = self
+                    .snapshot_context
+                    .as_ref()
+                    .and_then(|c| c.wal_reader.lock().ok()?.take())
+                    .filter(|(id, _)| *id == self.active.id);
+                match ready {
+                    Some((_, file)) => file,
+                    None => {
+                        let _phase = profile::phase(
+                            self.write_profile.is_some(),
+                            "snapshot.wal_open",
+                            self.sequence,
+                            self.active.id,
+                        );
+                        File::open(manifest::path(&self.dir, self.active.id, "fdb"))?
+                    }
+                }
             }
         };
         let wal_ns = phase.elapsed().as_nanos() as u64;
@@ -789,6 +803,28 @@ impl Database {
                 .fetch_add(phase.elapsed().as_nanos() as u64, Ordering::Relaxed);
         }
         Ok(view)
+    }
+    /// Creates the next active WAL. With snapshot readers, the read handle
+    /// their next snapshot needs is opened with it, while the file is empty.
+    pub(super) fn new_active_wal(
+        &self,
+        id: u64,
+        sequence: u64,
+    ) -> Result<(File, manifest::Active)> {
+        let (log, read, active) = manifest::new_active_with_reader(
+            &self.dir,
+            id,
+            sequence,
+            self.snapshot_context.is_some(),
+        )?;
+        if let (Some(context), Some(read)) = (&self.snapshot_context, read) {
+            *context
+                .wal_reader
+                .lock()
+                .map_err(|_| Error::Corrupt("snapshot WAL reader poisoned".into()))? =
+                Some((id, read));
+        }
+        Ok((log, active))
     }
     pub(super) fn refresh_snapshots(&mut self) -> Result<()> {
         let Some(context) = self.snapshot_context.clone() else {

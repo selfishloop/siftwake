@@ -378,12 +378,21 @@ fn open_source_policy(
     legacy_unknown: bool,
     repair: bool,
 ) -> Result<Run> {
-    open_source_with(dir, source, legacy_unknown, repair, None)
+    open_source_with(dir, source, legacy_unknown, repair, None, None)
 }
 /// Open a run whose source and index this thread has just written: neither
 /// is read back (see `open_source_with` and `DiskIndex::from_written`).
 fn open_source_built(dir: &Path, source: Source, index: DiskIndex) -> Result<Run> {
-    open_source_with(dir, source, true, true, Some(index))
+    open_source_with(dir, source, true, true, Some(index), None)
+}
+/// `open_source_built` with the source handle its writer kept.
+fn open_source_leased(
+    dir: &Path,
+    source: Source,
+    index: DiskIndex,
+    lease: crate::segment::SourceLease,
+) -> Result<Run> {
+    open_source_with(dir, source, true, true, Some(index), Some(lease))
 }
 
 /// Sealed open of one run; anything unexpected takes the strict open, whose
@@ -448,9 +457,14 @@ fn open_source_with(
     legacy_unknown: bool,
     repair: bool,
     prebuilt: Option<DiskIndex>,
+    lease: Option<crate::segment::SourceLease>,
 ) -> Result<Run> {
-    let mut file =
-        crate::segment::SourceLease::open(&source.path(dir, "fdb"), source.kind == Kind::Run)?;
+    let mut file = match lease {
+        Some(lease) => lease,
+        None => {
+            crate::segment::SourceLease::open(&source.path(dir, "fdb"), source.kind == Kind::Run)?
+        }
+    };
     if source.kind == Kind::Run && file.metadata()?.len() != source.end {
         return Err(Error::Corrupt("immutable source length mismatch".into()));
     }
@@ -490,8 +504,9 @@ fn open_source_with(
     source.checksum = checksum;
     let target = source.path(dir, "idx");
     let opened_index = if let Some(index) = prebuilt {
-        // The handle the builder opened; its header must bind this source.
-        if crate::segment::index_binding(&target)? != (source.end, checksum) {
+        // The handle the builder opened (renamed to `target`); its header
+        // must bind this source.
+        if index.header_binding()? != (source.end, checksum) {
             return Err(Error::Corrupt("segment/checkpoint binding mismatch".into()));
         }
         Ok(index)
@@ -587,8 +602,15 @@ fn open_source_with(
     };
     let index = {
         let mut index = index;
-        attach_words(dir, &source, &mut index);
-        attach_order(dir, &source, &mut index);
+        // A dictionary its writer attached is not looked up again, and a run
+        // written here has no mtime order yet (only maintenance writes one):
+        // each lookup costs an open, slow on Windows even for a missing file.
+        if index.word_index().is_none() {
+            attach_words(dir, &source, &mut index);
+        }
+        if !written {
+            attach_order(dir, &source, &mut index);
+        }
         index
     };
     Ok(Run {
@@ -991,12 +1013,15 @@ fn write_commit_run<E: Recorded>(
             }
         };
         write_run_recorded(dir, id, sequence, changes, |source, builder| {
-            let built = builder.finish_delta(index, records)?;
+            let mut built = builder.finish_delta(index, records)?;
             if let Some(pending) = pending {
-                pending
+                let (_, words) = pending
                     .join()
                     .map_err(|_| Error::Invalid("commit word thread panicked".into()))??
-                    .finish(word_binding(source, &built))?;
+                    .finish_loaded(word_binding(source, &built))?;
+                if let Some(words) = words {
+                    built.set_words(words);
+                }
             }
             Ok(built)
         })
@@ -1055,15 +1080,28 @@ fn write_run_recorded<E: Recorded>(
     )?;
     let _builder_working = crate::write_budget::WorkingScope::builder()?;
     let _builder_workspace = builder_workspace()?;
-    let builder = Builder::from_written(
-        &source.path(dir, "idx"),
-        sequence,
-        source.end,
-        source.checksum,
-        entries.into_iter().map(Ok),
-    )?;
-    let index = prepare(&source, builder)?;
-    open_source_built(dir, source, index)
+    let path = source.path(dir, "fdb");
+    std::thread::scope(|scope| {
+        // The first open of a just-written file waits for the on-access scan
+        // on Windows (about a millisecond); it runs beside the index build.
+        let lease = std::thread::Builder::new()
+            .name("fdb-source-lease".into())
+            .spawn_scoped(scope, || crate::segment::SourceLease::immutable(&path))?;
+        let index = (|| {
+            let builder = Builder::from_written(
+                &source.path(dir, "idx"),
+                sequence,
+                source.end,
+                source.checksum,
+                entries.into_iter().map(Ok),
+            )?;
+            prepare(&source, builder)
+        })();
+        let lease = lease
+            .join()
+            .map_err(|_| Error::Invalid("source lease thread panicked".into()))?;
+        open_source_leased(dir, source.clone(), index?, lease?)
+    })
 }
 
 fn write_run_ready<E: format::SourceEntry>(
@@ -2073,13 +2111,22 @@ impl Database {
     }
     /// Write only the resident delta and retain all prior immutable sources.
     pub fn flush(&mut self) -> Result<Stats> {
+        self.flush_with(true)
+    }
+    /// `flush`; with `reclaim_unchanged` false an empty delta skips the
+    /// cleanup pass, for a caller that runs one after its own publication.
+    /// The pass reads the directory and the publication root again, which
+    /// is slow on Windows.
+    pub(crate) fn flush_with(&mut self, reclaim_unchanged: bool) -> Result<Stats> {
         let _writer = crate::access::WriterScope::enter();
         self.light_flush_ready(true)?;
         self.healthy()?;
         self.ensure_sources()?;
         self.poll_compaction()?;
         if self.shadow.is_empty() {
-            self.try_reclaim();
+            if reclaim_unchanged {
+                self.try_reclaim();
+            }
             return self.stats();
         }
         let mut index = Index::default();
@@ -2125,7 +2172,7 @@ impl Database {
             &records,
         )?;
         let id = self.allocate()?;
-        let (log, active) = manifest::new_active(&self.dir, id, self.sequence)?;
+        let (log, active) = self.new_active_wal(id, self.sequence)?;
         let mut runs = self.descriptors();
         runs.push(run.source.clone());
         self.publish(

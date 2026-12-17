@@ -707,7 +707,8 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            self.flush()?;
+            // The commit reclaims once after its own publication.
+            self.flush_with(false)?;
         }
         {
             let _phase = super::profile::phase(
@@ -748,7 +749,8 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            self.flush()?;
+            // The commit reclaims once after its own publication.
+            self.flush_with(false)?;
             self.drain_for_large_commit()?;
         }
         // Join the word thread before the WAL frame: a dictionary error fails
@@ -793,7 +795,7 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            let (log, active) = manifest::new_active(&self.dir, id, sequence)?;
+            let (log, active) = self.new_active_wal(id, sequence)?;
             drop(new_active);
             let mut runs = self.descriptors();
             runs.push(run.source.clone());

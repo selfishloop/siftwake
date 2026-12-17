@@ -177,3 +177,30 @@ fn locked_obsolete_file_can_be_retried_without_poisoning_writes() {
     assert!(db.reclaim_obsolete().unwrap().removed_files >= 1);
     assert!(!old.exists());
 }
+
+fn wal_files(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.starts_with("generation-") && n.ends_with(".fdb"))
+        .count()
+}
+
+/// A streamed commit skips the cleanup passes of the flushes inside it and
+/// runs one after its own publication: its previous WAL is gone at return.
+#[test]
+fn streamed_commit_reclaims_its_previous_wal_once_published() {
+    let t = Temp::new();
+    let mut db = Database::open(&t.0).unwrap();
+    db.flush().unwrap();
+    for id in ["a", "b", "c"] {
+        db.commit(vec![put(id)]).unwrap();
+        assert_eq!(wal_files(&t.0), 1);
+    }
+    drop(db);
+    let db = Database::open(&t.0).unwrap();
+    for id in ["a", "b", "c"] {
+        assert_eq!(db.get(&doc(id).key).unwrap().unwrap().document, doc(id));
+    }
+    db.check_integrity().unwrap();
+}

@@ -1342,15 +1342,18 @@ impl PostingIds {
     }
 }
 
-/// Source binding (checkpoint end, checkpoint CRC) recorded in an index header.
-pub(crate) fn index_binding(path: &Path) -> Result<(u64, u32)> {
-    let file = File::open(path)?;
-    let mut header = [0u8; HEADER_SIZE as usize];
-    read_at(&file, 0, &mut header)?;
-    Ok((
-        u64::from_le_bytes(header[16..24].try_into().unwrap()),
-        u32::from_le_bytes(header[24..28].try_into().unwrap()),
-    ))
+impl DiskIndex {
+    /// Source binding (checkpoint end, checkpoint CRC) recorded in this
+    /// index's header, read through its own handle: opening a just-written
+    /// file again by path is slow on Windows.
+    pub(crate) fn header_binding(&self) -> Result<(u64, u32)> {
+        let mut header = [0u8; HEADER_SIZE as usize];
+        read_at(&self.file, 0, &mut header)?;
+        Ok((
+            u64::from_le_bytes(header[16..24].try_into().unwrap()),
+            u32::from_le_bytes(header[24..28].try_into().unwrap()),
+        ))
+    }
 }
 
 // Positional I/O leaves the shared file cursor untouched. Hot readers of files

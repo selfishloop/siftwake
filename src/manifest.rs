@@ -232,11 +232,29 @@ pub(crate) fn publish(dir: &Path, id: u64, manifest: &Manifest) -> Result<()> {
 }
 
 pub(crate) fn new_active(dir: &Path, id: u64, sequence: u64) -> Result<(File, Active)> {
+    new_active_with_reader(dir, id, sequence, false).map(|(log, _, active)| (log, active))
+}
+
+/// `new_active`, with a second, read-only handle when `reader`. It is opened
+/// while the file is still empty: on Windows opening a file with data in it
+/// costs far more (the scan on open), even one just written by this process.
+pub(crate) fn new_active_with_reader(
+    dir: &Path,
+    id: u64,
+    sequence: u64,
+    reader: bool,
+) -> Result<(File, Option<File>, Active)> {
+    let path = path(dir, id, "fdb");
     let mut log = OpenOptions::new()
         .read(true)
         .write(true)
         .create_new(true)
-        .open(path(dir, id, "fdb"))?;
+        .open(&path)?;
+    let read = if reader {
+        Some(File::open(&path)?)
+    } else {
+        None
+    };
     log.write_all(MAGIC_V4)?;
     append(
         &mut log,
@@ -249,5 +267,5 @@ pub(crate) fn new_active(dir: &Path, id: u64, sequence: u64) -> Result<(File, Ac
         )?,
     )?;
     let end = log.metadata()?.len();
-    Ok((log, Active { id, end, sequence }))
+    Ok((log, read, Active { id, end, sequence }))
 }
