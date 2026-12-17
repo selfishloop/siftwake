@@ -52,6 +52,7 @@ impl Database {
         let light = self.light.clone();
         let dir = self.dir.clone();
         let dictionary = !self.derived.disabled;
+        let want_order = self.writer_order();
         let handle = std::thread::spawn(move || {
             super::enter_background_lane();
             #[cfg(test)]
@@ -75,11 +76,19 @@ impl Database {
             if dictionary {
                 index.words = Some(crate::index::Words::inline(&dir));
             }
+            let mut mtimes = Vec::with_capacity(shadow.len());
             for change in changes() {
-                if let Change::Put { stored } = change? {
-                    index.add_builder(&stored)?;
+                match change? {
+                    Change::Put { stored } => {
+                        mtimes.push(Some(crate::segment::order::document_mtime(
+                            &stored.document.fields,
+                        )));
+                        index.add_builder(&stored)?;
+                    }
+                    Change::Delete { .. } => mtimes.push(None),
                 }
             }
+            let order = want_order.then(|| crate::segment::order::OrderIndex::from_slots(mtimes));
             let words = index
                 .words
                 .take()
@@ -90,7 +99,16 @@ impl Database {
                 .enumerate()
                 .map(|(slot, key)| (own_delta_key(key), slot as u32))
                 .collect();
-            super::write_commit_run(&dir, output, sequence, changes(), &index, words, &records)
+            super::write_commit_run(
+                &dir,
+                output,
+                sequence,
+                changes(),
+                &index,
+                words,
+                &records,
+                order,
+            )
         });
         self.light_flush = Some(Pending {
             handle,

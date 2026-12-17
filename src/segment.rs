@@ -196,6 +196,13 @@ impl DiskIndex {
         self.order = Some(order);
         true
     }
+    /// The run's mtime columns when they were built in memory by its writer
+    /// and no cache file backs them yet.
+    pub(crate) fn order_memory_columns(&self) -> Option<&order::Columns> {
+        self.order
+            .as_ref()
+            .and_then(order::OrderIndex::memory_columns)
+    }
     pub(crate) fn order_bytes(&self) -> Option<u64> {
         self.order.as_ref().map(|o| o.bytes)
     }

@@ -316,6 +316,70 @@ stres commit p95 yükseldi, okuyucular yazarken kaybetti. Kaldırıldı. Son
 hâlde boşta/bakım sonrası q/s aynı (±%2), kirli faz aynı; stres commit p99
 258–323 ms (taban 264–282) gürültü içinde.
 
+## Bulgu 6 — mtime sıralı sorguda kuyruk: yeni koşularda sıra önbelleği yoktu
+
+Yazarken mtime sıralı kelime/önek sorgusu p50'de 0,3–0,6 ms iken p95'i 7–21 ms
+idi. Neden: sıralı sorgu, mtime önbelleği (SWORD001) olmayan bir koşuda o
+koşunun eşleşen her belgesini açıp mtime alanını okuyor. Commit koşuları ve
+merge çıktıları bu önbelleği ancak bakım yolunda alıyordu; yazar sürekli
+yazarken hemen her an böyle bir koşu vardı.
+
+Düzeltme (disk biçimi aynı, önbellek türetilmiş):
+
+- Yazar belgeleri zaten elinde tutuyor. Stream commit koşusu, shadow flush
+  ve light flush, her slotun mtime değerini toplayıp koşuya bellekte hazır
+  sıra sütunları veriyor. Dosya yazılmıyor; bakım dosyayı bu sütunlardan,
+  belge okumadan yazıyor.
+- Merge, girdilerinin sıra sütunlarını slot haritasıyla birleştirip
+  çıktının `order.idx` dosyasını belge okumadan yazıyor. Girdilerden biri
+  sütunsuzsa (yeniden açılıştan sonra) eski yol: bakım belgeleri okur.
+- Yalnız `mtime` `Options::sorted_fields` içindeyse ve türetilmiş
+  önbellekler açıksa.
+
+### ABBA: `021f251` ↔ yazar sıra sütunları
+
+`benchmarks/concurrent-50k-20261216/mtime/compare.md`; DLL eski `AEDEBEA8…`
+(`every1`), yeni `C23D47C1…`, bench `9AA08514…`; sıra eski-a, yeni-a,
+yeni-b, eski-b, 16:21–16:48 UTC; her blokta 1 ve 4 okuyucu × tempolu/stres,
+20 s fazlar. Makine bu oturumda dalgalıydı: aynı DLL'in boşta 1 okuyucu
+sorgu/s'si 1.523–2.610 arasında oynadı. Aşağıdakiler iki taraftaki aralıklar.
+
+| Durum (yazarken / kirli faz), p95 ms | Eski a / b | Yeni a / b |
+| --- | --- | --- |
+| önek/mtime, 1 okuyucu tempolu | 16,1 / 10,7 ; 19,0 / 12,4 | 1,9 / 1,8 ; 1,8 / 1,7 |
+| kelime/mtime, 1 okuyucu tempolu | 14,2 / 9,7 ; 17,1 / 11,3 | 1,2 / 1,1 ; 1,0 / 0,9 |
+| alt dize/mtime, 1 okuyucu tempolu | 17,7 / 11,8 ; 46,1 / 31,9 | 8,9 / 8,3 ; 7,5 / 6,9 |
+| önek/mtime, 4 okuyucu stres | 21,7 / 10,7 ; 16,2 / 8,1 | 2,7 / 2,1 ; 2,4 / 1,4 |
+| kelime/mtime, 4 okuyucu stres | 18,9 / 9,0 ; 13,9 / 6,7 | 1,6 / 1,3 ; 1,3 / 0,8 |
+| alt dize/mtime, 4 okuyucu stres | 25,4 / 15,5 ; 19,2 / 11,6 | 10,8 / 7,9 ; 7,9 / 6,7 |
+
+| Durum, sorgu/s (tüm sorgu p95 ms) | Eski a / b | Yeni a / b |
+| --- | --- | --- |
+| 1 okuyucu tempolu, yazarken | 424 / 622 (10,9 / 7,7) | 841 / 893 (3,3 / 3,2) |
+| 1 okuyucu tempolu, kirli | 316 / 472 (16,9 / 11,2) | 1.030 / 1.115 (2,4 / 2,2) |
+| 4 okuyucu tempolu, yazarken | 1.553 / 2.136 (12,0 / 8,8) | 3.135 / 3.355 (3,4 / 3,2) |
+| 4 okuyucu tempolu, kirli | 1.994 / 717 (8,9 / 23,8) | 3.989 / 3.793 (2,4 / 2,5) |
+| 4 okuyucu stres, yazarken | 988 / 1.537 (17,3 / 9,4) | 2.197 / 2.896 (5,5 / 4,2) |
+| 4 okuyucu stres, kirli | 1.185 / 2.050 (14,5 / 7,5) | 3.161 / 3.242 (3,3 / 3,8) |
+| 1 okuyucu stres, yazarken | 452 / 328 (8,2 / 11,8) | 496 / 827 (6,2 / 3,7) |
+
+- Boşta ve "sonra" fazları: iki taraf aynı aralıkta (makine dalgası
+  içinde).
+- id sıralı gruplar değişmedi (gürültü içinde).
+- Yazar: belge/s, commit p50/p95 ve tick p95 iki tarafta aynı aralıkta.
+  4 okuyucu stres belge/s 1.752 / 1.918 → 1.902 / 2.248, commit p50
+  43,6 / 41,1 → 37,9 / 32,5 ms. 1 okuyucu tempolu commit p50 32,4 / 29,3 →
+  38,1 / 33,4 ms: aynı DLL'in iki bloğu arasındaki fark kadar, ayrı
+  ölçülmedi.
+- Bakım (yazma sonrası) 4 okuyucu stres 2.372 / 1.556 → 1.456 / 1.076 ms;
+  diğerleri aynı aralıkta.
+- Yazarken RAM tepesi aynı ya da daha düşük (ör. 4 okuyucu tempolu
+  80,1 / 75,6 → 71,2 / 68,9 MiB). Sütunlar koşu başına slot × 12 bayt
+  (50k koşuda ~0,6 MiB), bakım yazana ya da merge'e kadar bellekte.
+
+Alt dize/mtime p95'i 7–11 ms'de kalıyor: kalan maliyet alt dize planının
+kendisi (alt dize/id p95'i de 6–10 ms), sıra değil.
+
 ## C ABI durumu
 
 - ABI yüzeyi, başlık ve `sw_abi_version` (3) değişmedi; disk biçimi değişmedi
@@ -341,6 +405,18 @@ hâlde boşta/bakım sonrası q/s aynı (±%2), kirli faz aynı; stres commit p9
   WAL okuma tutamacı testi, commit sonrası tek WAL testi. Tam paket 383 geçti,
   0 hata.
 
+- Bulgu 6: ABI yüzeyi, `sw_abi_version` (3) ve disk biçimi değişmedi. Host
+  yolu (`sw_content_upsert_batch`, `sw_content_tick`, `sw_content_search`
+  ve `ORDER_MTIME_*` bayrakları) DLL üzerinden ölçüldü. Yeni C ABI testi:
+  mtime değerleri sırasız 30 parti, her partiden sonra tick; her partiden
+  sonra kelime/önek/alt dize + `ORDER_MTIME_DESC` ilk 5 modele eşit, flush
+  sonrası `ORDER_MTIME_ASC` de. Motor testleri: üç yazar yolunun koşuları
+  sütunlu ve dosyasız, bakım dosyayı yazıyor, yeniden açılışta aynı sonuç;
+  merge çıktısının dosyası girdilerden yazılıyor; sütunsuz girdili merge eski
+  yola düşüyor; yayımlanmamış koşunun order dosyası temizleniyor. Mevcut
+  kaba kuvvet testi merge'ün yazdığı önbellekle de koşuyor. Tam paket 386
+  geçti, 0 hata.
+
 ## Ölçülmeyenler
 
 - Commit'te kalan dosya işleri: geri kazanımın manifest okuması ve dosya
@@ -349,8 +425,14 @@ hâlde boşta/bakım sonrası q/s aynı (±%2), kirli faz aynı; stres commit p9
   önerilmiyor; sonuçlar bu makinenin korumasıyla.
 - Bulgu 5'in son DLL'i (`every1`) taban ve ertelemeli sürümle aynı saatte
   ABBA'lanmadı (iki blok, ~40 dk sonra).
-- Merge çıktısının mtime sırası hâlâ bakımda kuruluyor; tick gelmezse mtime
-  sıralı sorgular yeni merge çıktısında gövde açıyor (kirli faz).
+- Bulgu 6: merge çıktısının order dosyası yazılırken süreç öldürme ayrıca
+  denenmedi; dosya geçici adla yazılıp yeniden adlandırılıyor (mevcut kill
+  testleri bu yolu kapsıyor) ve yayımlanmamış koşunun dosyası temizleniyor
+  (testli). Yeniden açılıştan sonraki ilk merge sütunsuz girdiyle eski yolda.
+  Sıralı başka alanlar (SWSRT001) için aynı iş yapılmadı.
+- Bulgu 6 sırasında fark edildi (değişmedi): başlığı sağlam ama sütunları
+  bozuk bir mtime önbelleği sorguda `Corrupt` hatası veriyor, sırayı
+  yeniden kurmuyor (mevcut test bu davranışı bekliyor).
 - Commit koşularının gram listesi: stres altında kirli fazda alt dize hâlâ
   ~2 ms (commit koşularını tarama, çağrı başına ~0,3 ms).
 - Okuyucu sayısı 1 ve 4; 8+ okuyucu, tek çekirdek, yüklü makine ölçülmedi.

@@ -238,6 +238,18 @@ fn ranked_pages_equal_brute_force_with_and_without_caches() {
     for seed in [2, 13, 77] {
         let t = Temp::new();
         let model = populate(&t.0, seed);
+        // Merges during populate write their outputs' order from the
+        // writer's columns: check those, then rank with no cache at all.
+        let db = Database::open(&t.0).unwrap();
+        check(
+            |q| db.search(&sorted_by(q, "mtime", siftwake::SortOrder::Desc)),
+            &model,
+            "merge-written caches",
+        );
+        drop(db);
+        for order in files(&t.0, ".order.idx") {
+            fs::remove_file(order).unwrap();
+        }
         let mut db = Database::open(&t.0).unwrap();
         assert_eq!(db.stats().unwrap().order_index_bytes, 0);
         check(

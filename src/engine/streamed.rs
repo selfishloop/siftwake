@@ -31,7 +31,10 @@ enum Item<'a> {
 struct Stage {
     path: PathBuf,
     file: Option<File>,
-    rows: BTreeMap<Key, (u64, usize, u32, bool, u32)>,
+    /// Per key: entry offset, length, entry CRC, deleted, payload CRC, and
+    /// the put's mtime (`i64::MIN` when missing or deleted) for the run's
+    /// order columns.
+    rows: BTreeMap<Key, (u64, usize, u32, bool, u32, i64)>,
     key_bytes: usize,
     length: usize,
     index: Index,
@@ -100,9 +103,9 @@ impl Stage {
     /// written from the caller's title and text, never encoded whole; a large
     /// one is indexed here, so no replay reads it back.
     fn push(&mut self, item: Item<'_>, version: u64) -> Result<()> {
-        let key = match item {
-            Item::Put(d) => d.key,
-            Item::Delete(key) => key,
+        let (key, mtime) = match item {
+            Item::Put(d) => (d.key, crate::segment::order::document_mtime(d.fields)),
+            Item::Delete(key) => (key, i64::MIN),
         };
         if self.rows.contains_key(key) {
             return Err(Error::Invalid("duplicate batch key".into()));
@@ -209,7 +212,7 @@ impl Stage {
                 payload = format::crc_extend(payload, part);
             }
             self.rows
-                .insert(key.clone(), (start, length, !whole, false, !payload));
+                .insert(key.clone(), (start, length, !whole, false, !payload, mtime));
             self.length += length;
             self.key_bytes += cost;
             return Ok(());
@@ -239,6 +242,7 @@ impl Stage {
                 format::crc(&bytes),
                 matches!(item, Item::Delete(_)),
                 format::crc(&bytes[5..]),
+                mtime,
             ),
         );
         self.length += bytes.len();
@@ -299,7 +303,7 @@ impl Stage {
             .rows
             .iter()
             .filter(|(key, _)| !self.indexed.contains(*key))
-            .map(move |(key, &(offset, len, checksum, _, _))| {
+            .map(move |(key, &(offset, len, checksum, ..))| {
                 let mut bytes = vec![0; len];
                 crate::segment::read_at(&file, offset, &mut bytes)?;
                 if format::crc(&bytes) != checksum
@@ -404,10 +408,8 @@ impl Stage {
         let file = Arc::new(self.file.as_ref().unwrap().try_clone()?);
         let mut inflated = Vec::new();
         let sequence = self.sequence;
-        Ok(self
-            .rows
-            .iter()
-            .map(move |(key, &(offset, len, checksum, deleted, payload))| {
+        Ok(self.rows.iter().map(
+            move |(key, &(offset, len, checksum, deleted, payload, _))| {
                 if !deleted && len - 5 >= crate::payload::COMPRESS_MAX {
                     // Only the entry head is read here; the payload's CRC,
                     // key and version are checked as it is copied.
@@ -465,7 +467,8 @@ impl Stage {
                     entry: format::Copied::Put(bytes),
                     pieces: None,
                 })
-            }))
+            },
+        ))
     }
 }
 impl Drop for Stage {
@@ -638,7 +641,7 @@ impl Database {
                     std::thread::park();
                 }
             }
-            for (key, (offset, len, _, deleted, checksum)) in &stage.rows {
+            for (key, (offset, len, _, deleted, checksum, _)) in &stage.rows {
                 remember_delta_key(&mut self.shadow, key);
                 if let Some(old) = self.light.remove(key) {
                     self.delta_bytes -= old.location.len as usize;
@@ -778,6 +781,13 @@ impl Database {
                 .enumerate()
                 .map(|(id, key)| (key.clone(), id as u32))
                 .collect();
+            // The mtime order columns from the staged values: an mtime-ranked
+            // query stops early on the new run instead of opening every hit.
+            let order = self.writer_order().then(|| {
+                crate::segment::order::OrderIndex::from_slots(
+                    stage.rows.values().map(|r| (!r.3).then_some(r.5)),
+                )
+            });
             let run = super::write_commit_run(
                 &self.dir,
                 id,
@@ -786,6 +796,7 @@ impl Database {
                 &stage.index,
                 words,
                 &records,
+                order,
             )?;
             drop(run_phase);
             let id = self.allocate()?;

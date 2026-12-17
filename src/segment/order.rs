@@ -65,7 +65,8 @@ pub(crate) struct Columns {
 }
 
 pub(crate) struct OrderIndex {
-    file: File,
+    /// None for columns built in memory by the writer (`from_columns`).
+    file: Option<File>,
     /// Bytes of the field name after the header (0 for SWORD001).
     name_len: u64,
     slots: u64,
@@ -149,7 +150,7 @@ impl OrderIndex {
             return Err(Error::Corrupt("order cache section bounds".into()));
         }
         Ok(Self {
-            file,
+            file: Some(file),
             name_len,
             slots: found.slots,
             live,
@@ -159,16 +160,67 @@ impl OrderIndex {
         })
     }
 
+    /// mtime columns from values its writer already holds: `values` per
+    /// slot (`i64::MIN` when missing), `live` the live slots in any order.
+    /// Nothing is written; a reopen leaves the run to maintenance, which
+    /// writes the file as for any run without one.
+    pub(crate) fn from_columns(values: Vec<i64>, mut live: Vec<u32>) -> Self {
+        sort_live(&values, &mut live);
+        Self {
+            file: None,
+            name_len: 0,
+            slots: values.len() as u64,
+            live: live.len() as u64,
+            data_crc: 0,
+            // No file yet (`written` sets its size).
+            bytes: 0,
+            columns: std::sync::OnceLock::from(Columns {
+                values,
+                order: live,
+            }),
+        }
+    }
+
+    /// `from_columns` from each slot's mtime, `None` for a deleted slot.
+    pub(crate) fn from_slots(slots: impl IntoIterator<Item = Option<i64>>) -> Self {
+        let mut values = Vec::new();
+        let mut live = Vec::new();
+        for (slot, mtime) in slots.into_iter().enumerate() {
+            values.push(mtime.unwrap_or(i64::MIN));
+            if mtime.is_some() {
+                live.push(slot as u32);
+            }
+        }
+        Self::from_columns(values, live)
+    }
+
     pub(crate) fn live(&self) -> u64 {
         self.live
+    }
+
+    /// The same columns, published to a file of `bytes`.
+    pub(crate) fn written(mut self, bytes: u64) -> Self {
+        self.bytes = bytes;
+        self
+    }
+
+    /// Columns built in memory, with no file behind them yet.
+    pub(crate) fn memory_columns(&self) -> Option<&Columns> {
+        if self.file.is_some() || self.bytes > 0 {
+            return None;
+        }
+        self.columns.get()
     }
 
     pub(crate) fn columns(&self) -> Result<&Columns> {
         if let Some(c) = self.columns.get() {
             return Ok(c);
         }
+        let Some(file) = &self.file else {
+            return Err(Error::Corrupt("order columns missing".into()));
+        };
         let mut bytes = vec![0u8; (self.slots * 8 + self.live * 4) as usize];
-        read_at(&self.file, HEADER + self.name_len, &mut bytes)?;
+        read_at(file, HEADER + self.name_len, &mut bytes)?;
         if crc(&bytes) != self.data_crc {
             return Err(Error::Corrupt("order cache checksum mismatch".into()));
         }
@@ -202,6 +254,11 @@ impl OrderIndex {
         let _ = self.columns.set(Columns { values, order });
         Ok(self.columns.get().unwrap())
     }
+}
+
+/// Live slots `value DESC, slot ASC`.
+fn sort_live(values: &[i64], live: &mut [u32]) {
+    live.sort_by(|&a, &b| values[b as usize].cmp(&values[a as usize]).then(a.cmp(&b)));
 }
 
 /// Build the mtime cache from the run's checked documents and publish it.
@@ -279,7 +336,7 @@ fn write_named(
     if binding.slots != values.len() as u64 {
         return Err(Error::Invalid("order cache slot binding".into()));
     }
-    live.sort_by(|&a, &b| values[b as usize].cmp(&values[a as usize]).then(a.cmp(&b)));
+    sort_live(&values, &mut live);
     let name = field.map_or(&[][..], str::as_bytes);
     let mut data = Vec::with_capacity(values.len() * 8 + live.len() * 4);
     for m in &values {

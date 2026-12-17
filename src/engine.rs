@@ -651,6 +651,39 @@ fn attach_words(dir: &Path, source: &Source, index: &mut DiskIndex) {
     }
 }
 
+/// The mtime order of a merge output from its inputs' order columns, with
+/// no document read: `maps` gives each live input slot its output slot.
+/// Written beside the output for a reopen. None when an input has no
+/// columns or the file is not written: maintenance builds it as before.
+fn merged_order(
+    dir: &Path,
+    source: &Source,
+    built: &DiskIndex,
+    inputs: &[Run],
+    maps: &[Vec<u32>],
+) -> Option<crate::segment::order::OrderIndex> {
+    let mut values = vec![i64::MIN; built.len()];
+    let mut live = Vec::new();
+    for (run, map) in inputs.iter().zip(maps) {
+        let columns = run.index.order_columns().ok()??;
+        for (slot, &output) in map.iter().enumerate() {
+            if output == u32::MAX {
+                continue;
+            }
+            *values.get_mut(output as usize)? = *columns.values.get(slot)?;
+            live.push(output);
+        }
+    }
+    let bytes = crate::segment::order::write(
+        &source.path(dir, crate::segment::order::SUFFIX),
+        word_binding(source, built),
+        values.clone(),
+        live.clone(),
+    )
+    .ok()?;
+    Some(crate::segment::order::OrderIndex::from_columns(values, live).written(bytes))
+}
+
 /// Derived cache: a missing, stale or unreadable order leaves the run on the
 /// exhaustive ranked path and never fails the open.
 fn attach_order(dir: &Path, source: &Source, index: &mut DiskIndex) {
@@ -667,6 +700,13 @@ impl Database {
     /// Bytes of attached mtime order caches in this handle.
     pub(crate) fn order_index_bytes(&self) -> u64 {
         self.runs.iter().filter_map(|r| r.index.order_bytes()).sum()
+    }
+
+    /// Writers give their new runs mtime order columns from the documents
+    /// they already hold: an mtime-ranked query then stops early on a run
+    /// that maintenance has not reached yet.
+    fn writer_order(&self) -> bool {
+        !self.derived.disabled && self.sorted_fields.iter().any(|f| f == "mtime")
     }
 
     /// The SWSRT001 cache of `field` for one run, if usable.
@@ -977,7 +1017,9 @@ fn finish_merged_words(
 /// gram lists). The dictionary's records are written on their own thread
 /// while the source and index are written; its header, which binds it to the
 /// run, after the index exists and before the run is opened, so the open
-/// attaches it. `words` is None with derived indexes off.
+/// attaches it. `words` is None with derived indexes off. `order`: the
+/// writer's mtime columns, held in memory until maintenance writes them.
+#[allow(clippy::too_many_arguments)]
 fn write_commit_run<E: Recorded>(
     dir: &Path,
     id: u64,
@@ -986,6 +1028,7 @@ fn write_commit_run<E: Recorded>(
     index: &Index,
     words: Option<crate::segment::words_build::WordPairs>,
     records: &std::collections::BTreeMap<Key, u32>,
+    order: Option<crate::segment::order::OrderIndex>,
 ) -> Result<Run> {
     std::thread::scope(|scope| {
         let pending = match words {
@@ -1022,6 +1065,10 @@ fn write_commit_run<E: Recorded>(
                 if let Some(words) = words {
                     built.set_words(words);
                 }
+            }
+            if let Some(order) = order {
+                // Ignored if it does not list exactly the run's live slots.
+                built.set_order(order);
             }
             Ok(built)
         })
@@ -2133,11 +2180,21 @@ impl Database {
         if !self.derived.disabled {
             index.words = Some(crate::index::Words::inline(&self.dir));
         }
+        let mut mtimes = Vec::with_capacity(self.shadow.len());
         for key in &self.shadow {
-            if let Some(stored) = self.get(key)? {
+            let stored = self.get(key)?;
+            mtimes.push(
+                stored
+                    .as_ref()
+                    .map(|s| crate::segment::order::document_mtime(&s.document.fields)),
+            );
+            if let Some(stored) = stored {
                 index.add_builder(&stored)?;
             }
         }
+        let order = self
+            .writer_order()
+            .then(|| crate::segment::order::OrderIndex::from_slots(mtimes));
         let words = index
             .words
             .take()
@@ -2170,6 +2227,7 @@ impl Database {
             &index,
             words,
             &records,
+            order,
         )?;
         let id = self.allocate()?;
         let (log, active) = self.new_active_wal(id, self.sequence)?;
@@ -2252,6 +2310,7 @@ impl Database {
         let dir = self.dir.clone();
         let id = self.allocate()?;
         let dictionary = !self.derived.disabled;
+        let mtime_order = dictionary && self.sorted_fields.iter().any(|f| f == "mtime");
         let handle = std::thread::spawn(move || {
             enter_background_lane();
             #[cfg(test)]
@@ -2365,7 +2424,7 @@ impl Database {
                     .zip(&maps)
                     .map(|(run, map)| (run.index.as_ref(), map.as_slice()))
                     .collect();
-                let built = builder.finish_reused(&paired)?;
+                let mut built = builder.finish_reused(&paired)?;
                 if let Some(words) = words {
                     let pending = words?
                         .join()
@@ -2373,6 +2432,11 @@ impl Database {
                     if let Some(pending) = pending {
                         finish_merged_words(pending, &dir, &source, &built)?;
                     }
+                }
+                if mtime_order
+                    && let Some(order) = merged_order(&dir, &source, &built, &inputs, &maps)
+                {
+                    built.set_order(order);
                 }
                 open_source_built(&dir, source, built).map(JobOutput::Replace)
             })

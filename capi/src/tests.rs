@@ -1070,3 +1070,45 @@ fn ticked_batches_with_a_reader_find_every_batch_and_clean_up() {
     assert_eq!(sw_content_flush(h.0), code::OK);
     assert_eq!(wals(), 1);
 }
+
+/// Ticked batches whose mtimes jump around: an mtime-ordered page is right
+/// after every batch, before maintenance has written any order cache.
+#[test]
+fn ticked_batches_rank_by_mtime_before_maintenance() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    let mut model: Vec<(u64, i64)> = Vec::new();
+    let mut state = 0;
+    for batch in 0..30u64 {
+        let records: Vec<(u64, i64, String)> = (0..20u64)
+            .map(|n| {
+                let id = batch * 20 + n;
+                // Not monotonic: newer batches hold both newer and older docs.
+                let mtime = ((id * 7919) % 997) as i64;
+                (id, mtime, format!("ortakkelime belge{id}"))
+            })
+            .collect();
+        let packed: Vec<(u64, i64, &[u8])> = records
+            .iter()
+            .map(|(id, m, t)| (*id, *m, t.as_bytes()))
+            .collect();
+        assert_eq!(upsert_batch(h.0, &packet(&packed)), (code::OK, 20));
+        assert_eq!(unsafe { sw_content_tick(h.0, 50, &mut state) }, code::OK);
+        model.extend(records.iter().map(|(id, m, _)| (*id, *m)));
+        let mut want = model.clone();
+        want.sort_by_key(|&(id, m)| (std::cmp::Reverse(m), id));
+        let want: Vec<u64> = want.iter().take(5).map(|&(id, _)| id).collect();
+        for matching in [0, MATCH_WORD, MATCH_PREFIX] {
+            let (status, got, _, _) =
+                search_flags(h.0, "ortakkelime", 5, matching | ORDER_MTIME_DESC, 0);
+            assert_eq!(status, code::OK);
+            assert_eq!(got, want, "batch {batch} flags {matching}");
+        }
+    }
+    assert_eq!(sw_content_flush(h.0), code::OK);
+    let mut want = model.clone();
+    want.sort_by_key(|&(id, m)| (m, id));
+    let want: Vec<u64> = want.iter().take(5).map(|&(id, _)| id).collect();
+    let (status, got, _, _) = search_flags(h.0, "ortakkelime", 5, ORDER_MTIME_ASC, 0);
+    assert_eq!((status, got), (code::OK, want));
+}

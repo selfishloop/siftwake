@@ -59,9 +59,15 @@ fn build(
         }
     }
     let order = source.path(&dir, crate::segment::order::SUFFIX);
-    let need_order = wanted.order
-        && index.order_bytes().is_none()
+    let mut need_order = wanted.order
+        && (index.order_bytes().is_none() || index.order_memory_columns().is_some())
         && crate::segment::order::OrderIndex::load(&order, binding).is_err();
+    // Columns its writer built: the file is written from them, no document read.
+    if need_order && let Some(c) = index.order_memory_columns() {
+        let live = c.order.clone();
+        crate::segment::order::write(&order, binding, c.values.clone(), live)?;
+        need_order = false;
+    }
     // Field caches missing on disk, with their paths.
     let fields: Vec<(String, PathBuf)> = wanted
         .fields
@@ -530,6 +536,162 @@ mod tests {
         assert!(db.word_index_bytes() > 0 && db.order_index_bytes() > 0);
         assert_eq!(ids(&db, "zafer"), vec!["b", "a"]);
         assert_eq!(ids(&db, "ışık"), vec!["a"]);
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn plain(id: &str, text: &str) -> Mutation {
+        let mut m = put(id, text, 0);
+        if let Mutation::Put { document, .. } = &mut m {
+            document.fields.clear();
+        }
+        m
+    }
+    fn delete(id: &str) -> Mutation {
+        Mutation::Delete {
+            key: Key::new("shared", "files", id),
+            guard: Guard::Any,
+        }
+    }
+    fn order_files(dir: &std::path::Path) -> usize {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .filter(|e| {
+                let name = e.as_ref().unwrap().file_name();
+                name.to_string_lossy()
+                    .ends_with(crate::segment::order::SUFFIX)
+            })
+            .count()
+    }
+
+    /// Each way a writer makes a run (streamed commit run, explicit flush of
+    /// the shadow, background light flush) gives it mtime columns from the
+    /// documents it holds; nothing is written until maintenance or a merge.
+    #[test]
+    fn writer_runs_carry_mtime_columns_and_maintenance_writes_them() {
+        use crate::manifest::Kind;
+        let dir = temp("writer-order");
+        let mut db = Database::open(&dir).unwrap();
+        // A large commit: its own run, straight from the stage.
+        let mut big: Vec<_> = (0..300)
+            .map(|n| put(&format!("s{n:03}"), "kelime", n))
+            .collect();
+        big.push(plain("s300", "kelime"));
+        db.commit(big).unwrap();
+        // Small commits go to the shadow; flush writes them as a run.
+        db.commit(vec![put("x", "kelime", 1000), put("y", "kelime", -5)])
+            .unwrap();
+        db.commit(vec![delete("s299"), put("s010", "kelime", 2000)])
+            .unwrap();
+        db.flush().unwrap();
+        db.commit(vec![put("z", "kelime", 1500), delete("x")])
+            .unwrap();
+        db.flush().unwrap();
+        let runs: Vec<_> = db
+            .runs
+            .iter()
+            .filter(|r| r.source.kind == Kind::Run)
+            .collect();
+        assert!(runs.len() >= 2, "{} runs", runs.len());
+        for run in &runs {
+            assert!(
+                run.index.order_memory_columns().is_some(),
+                "run {} has no writer columns",
+                run.source.id
+            );
+        }
+        assert_eq!(order_files(&dir), 0, "nothing written by the writer");
+        let want = ["s010", "z", "s298", "s297", "s296"];
+        assert_eq!(ids(&db, "kelime")[..5], want);
+        let mut q = Query::new("shared");
+        q.collection = Some("files".into());
+        q.text = "kelime".into();
+        q.limit = 3;
+        let asc = db
+            .search(&crate::model::sorted_by(&q, "mtime", crate::SortOrder::Asc))
+            .unwrap();
+        let asc: Vec<_> = asc.hits.into_iter().map(|d| d.key.id).collect();
+        assert_eq!(asc, ["y", "s000", "s001"]);
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        assert!(order_files(&dir) > 0);
+        assert_eq!(ids(&db, "kelime")[..5], want);
+        drop(db);
+        let db = Database::open(&dir).unwrap();
+        assert!(!db.derived_pending());
+        assert_eq!(ids(&db, "kelime")[..5], want);
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A merge of runs with columns writes the output's order file from
+    /// them; a merge with an input without columns leaves it to maintenance.
+    #[test]
+    fn merge_writes_output_order_from_input_columns() {
+        use crate::manifest::Kind;
+        let dir = temp("merge-order");
+        let mut db = Database::open(&dir).unwrap();
+        db.commit(vec![put("a", "kendisine", 3), put("d", "kendisine", 1)])
+            .unwrap();
+        db.flush().unwrap();
+        db.commit(vec![put("b", "kendisine", 7), delete("d")])
+            .unwrap();
+        db.flush().unwrap();
+        db.commit(vec![put("a", "kendisine", 9), plain("c", "kendisine")])
+            .unwrap();
+        db.flush().unwrap();
+        assert_eq!(order_files(&dir), 0);
+        assert!(db.start_compaction().unwrap());
+        db.wait_for_compaction().unwrap();
+        let merged: Vec<_> = db
+            .runs
+            .iter()
+            .filter(|r| r.source.kind == Kind::Run)
+            .collect();
+        assert_eq!(merged.len(), 1);
+        assert!(merged[0].index.order_bytes().is_some_and(|b| b > 0));
+        assert!(merged[0].index.order_memory_columns().is_none());
+        assert_eq!(order_files(&dir), 1);
+        assert_eq!(ids(&db, "kendisine"), vec!["a", "b", "c"]);
+        drop(db);
+        // An order file of a run the manifest never published (a merge
+        // killed after writing it) is removed.
+        let order = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| p.to_string_lossy().ends_with(crate::segment::order::SUFFIX))
+            .unwrap();
+        let good = std::fs::read(&order).unwrap();
+        // An ID below the next allocation whose run is gone.
+        let orphan = dir.join(format!("run-{:016x}.{}", 2, crate::segment::order::SUFFIX));
+        assert!(!dir.join(format!("run-{:016x}.fdb", 2)).exists());
+        std::fs::write(&orphan, &good).unwrap();
+        let mut db = Database::open(&dir).unwrap();
+        assert_eq!(ids(&db, "kendisine"), vec!["a", "b", "c"]);
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        assert!(!orphan.exists(), "unpublished order file removed");
+        assert_eq!(ids(&db, "kendisine"), vec!["a", "b", "c"]);
+        drop(db);
+        let mut db = Database::open(&dir).unwrap();
+        assert_eq!(ids(&db, "kendisine"), vec!["a", "b", "c"]);
+        // Reopened runs have no writer columns: the merge leaves the order
+        // to maintenance, which reads the documents as before.
+        db.commit(vec![put("e", "kendisine", 5)]).unwrap();
+        db.flush().unwrap();
+        drop(db);
+        let mut db = Database::open(&dir).unwrap();
+        db.set_derived_indexes(false);
+        db.commit(vec![put("f", "kendisine", 8)]).unwrap();
+        db.flush().unwrap();
+        db.set_derived_indexes(true);
+        assert!(db.start_compaction().unwrap());
+        db.wait_for_compaction().unwrap();
+        assert_eq!(ids(&db, "kendisine"), vec!["a", "f", "b", "e", "c"]);
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        assert!(!db.derived_pending());
+        assert_eq!(ids(&db, "kendisine"), vec!["a", "f", "b", "e", "c"]);
         drop(db);
         std::fs::remove_dir_all(&dir).unwrap();
     }
