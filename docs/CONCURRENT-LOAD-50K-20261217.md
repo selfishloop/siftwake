@@ -220,6 +220,54 @@ okuyucular bir şey bekliyor. Okuyucular daha sık sorgu bitirip daha sık
 snapshot/kilit aldığı için yazarla kilit çekişmesi en olası açıklama;
 **ölçülmedi, tahmin**. Tempolu 4 okuyucudaki tick p95 12,8 ms de aynı soruda.
 
+Gram listeli merge commit edildi: `edf633c`.
+
+## Bulgu 4 — 4 okuyucuda yazar kaybı: ortak sayfa önbelleği kilidi
+
+Geçici yığın örnekleyiciyle (bench'te 1 ms'de bir, bir okuyucu ve yazar
+thread'i; 4 okuyucu, stres yazar, yazma fazı): yazarın %27'si ve okuyucunun
+%28'i `paged::Cache` kilidinde bekliyordu. Bu süreç genelinde tek, 256 KiB'lık
+sayfa önbelleği (`records04.idx` sayfaları). Kilit, aramayla birlikte
+önbellekte olmayan sayfanın disk okumasını, checksum'ını ve çözülmesini de
+kapsıyordu. Yazar onu snapshot maskelerinde (`refresh_snapshots` →
+`DiskIndex::find`), okuyucular belge okurken (`PagedRecords::record`)
+alıyor. Alt dize hızlanınca okuyucular kilide daha sık girdi; kayıp bu yüzden
+gram işinden sonra göründü.
+
+**Düzeltme:** kilit altında yalnız arama, sıra güncellemesi ve ekleme kaldı.
+Sayfalar `Arc` ile paylaşılıyor; okuma, checksum ve çözme kilitsiz. Önbellek
+yine 256 KiB'ı aşmıyor; çıkarılmış ama hâlâ okunan sayfalar thread başına en
+fazla bir sayfa. Aynı sayfayı iki thread aynı anda okursa biri önbelleğe
+giriyor (testli). Düzeltmeden sonra örnekleyicide kilit yazarda görünmüyor,
+okuyucuda %3,3.
+
+### ABBA: `edf633c` ↔ sayfa önbelleği
+
+`benchmarks/concurrent-50k-20261216/pagecache2/compare.md` (ilk hâl:
+`pagecache/`); DLL eski `2C0E9114…`, yeni `CC6E9CE2…`, bench `9AA08514…`.
+
+| Durum (4 okuyucu) | Eski a / b | Yeni a / b |
+| --- | --- | --- |
+| Stres yazar belge/s | 1.453 / 1.470 | 2.032 / 1.972 |
+| Stres commit p50 / p95 | 62 / 87–92 ms | 41 / 63–68 ms |
+| Tempolu tick p95 | 4,2 / 17,0 ms | 1,2 / 1,7 ms |
+| Tempolu yazarken sorgu/s | 1.442 / 1.424 | 1.902 / 1.868 |
+| Boşta sorgu/s | 5.753 / 5.694 | 7.117 / 7.023 |
+| Bakım sonrası sorgu/s | 5.433 / 5.455 | 6.535 / 6.545 |
+
+Stres yazar `820f9b6`'daki 1.813 belge/s'in de üstünde. 1 okuyucuda stres yazar
+belge/s 1.980–2.046 → 2.104–2.160; boşta ve bakım sonrası sorgu/s %0–3 düşük
+(yeni-b tempolu blokta boşta dahil −%20, veritabanı durumu aynıyken: makine
+gürültüsü, öteki üç blokta yok).
+
+**Kirli faz (4 okuyucu, tick yok) düşük görünüyor, okuma yolundan değil:**
+sorgu/s 1.208–1.483 → 1.295–1.319, mtime sıralı p95 13,5 → 16,5 ms. Okuyucu
+CPU'su iki tarafta da tam (78–79 s / 80 s). Kirli faz başında klasör listesi:
+eskide yazma bittiğinde 3,4 MB'lık koşunun `order.idx`'i (18.924 B) kurulmuştu,
+yenide aynı büyüklükteki koşu daha yeni bir merge'den çıkmış ve sırası yok; disk
+farkı her iki blokta bu 17,7 KB. Örneklemede lz4 payı %7 → %13. Yazma ilerleyişi
+değişince, yazar durduğunda hangi önbelleğin hazır olduğu değişiyor.
+
 ## C ABI durumu
 
 - ABI yüzeyi, başlık ve `sw_abi_version` (3) değişmedi; disk biçimi değişmedi
@@ -230,14 +278,20 @@ snapshot/kilit aldığı için yazarla kilit çekişmesi en olası açıklama;
 - Rust API'de `WordIndexReport.with_grams` alanı eklendi (gram listeli sözlük
   sayısı); C ABI testi revizyon çıktısının tick'siz gram listeli olduğunu ve
   ABI alt dize aramasını kontrol ediyor.
-- Testler: tam paket geçti, 0 hata (lib 248, C ABI 13); yeni: merge gram
+- Bulgu 4: sayfa önbelleği C ABI aramalarında ve tick yolunda ortak; ABI
+  yüzeyi değişmedi. Testler 380 geçti, 0 hata (yeni: eşzamanlı okuyucular
+  sayfaları bütçe içinde ve tek kopya paylaşıyor).
+- Testler (bulgu 3): tam paket geçti, 0 hata (lib 248, C ABI 13); yeni: merge gram
   dosyası = sözlükten kurulanla bayt bayt aynı, bellek ve spill yolu aynı
   bayt, merge sözlüğü yazılırken süreç öldürme (girdiler ve sonuç korunuyor,
   scratch temizleniyor, artık dosya kalmıyor). Ölçümler DLL üzerinden.
 
 ## Ölçülmeyenler
 
-- 4 okuyucuda yazar kaybının (belge/s −%18, tick p95 12,8 ms) nedeni.
+- Commit'te dosya açma (`File::open`) yazarın %32'si (örnekleme; eskide %24);
+  incelenmedi.
+- Merge çıktısının mtime sırası hâlâ bakımda kuruluyor; tick gelmezse mtime
+  sıralı sorgular yeni merge çıktısında gövde açıyor (kirli faz).
 - Commit koşularının gram listesi: stres altında kirli fazda alt dize hâlâ
   ~2 ms (commit koşularını tarama, çağrı başına ~0,3 ms).
 - Okuyucu sayısı 1 ve 4; 8+ okuyucu, tek çekirdek, yüklü makine ölçülmedi.

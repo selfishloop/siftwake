@@ -24,10 +24,12 @@ struct Fence {
     len: u32,
     slot: u32,
 }
+/// Pages are shared: a reader decodes its page outside the cache lock, and
+/// an evicted page lives until its last reader drops it.
 struct CacheEntry {
     owner: u64,
     offset: u64,
-    bytes: Vec<u8>,
+    bytes: std::sync::Arc<Vec<u8>>,
 }
 #[derive(Default)]
 struct Cache {
@@ -76,11 +78,7 @@ impl Drop for PagedRecords {
     fn drop(&mut self) {
         if let Ok(mut cache) = cache().lock() {
             cache.entries.retain(|entry| entry.owner != self.owner);
-            cache.bytes = cache
-                .entries
-                .iter()
-                .map(|entry| entry.bytes.capacity())
-                .sum();
+            cache.bytes = cache.entries.iter().map(|entry| entry.bytes.len()).sum();
         }
     }
 }
@@ -296,38 +294,51 @@ impl PagedRecords {
         })
     }
 
+    /// The lock covers the lookup and the insertion only: the page read, its
+    /// checksum and the decode run outside it, so concurrent readers and the
+    /// writer's snapshot masks do not queue behind each other's work. Cached
+    /// pages stay within BUDGET; pages in use beyond it are bounded by one
+    /// page per thread reading.
     fn page<T>(&self, fence: &Fence, decode: impl FnOnce(&[u8]) -> Result<T>) -> Result<T> {
-        let mut cache = cache().lock().map_err(|_| corrupt("cache lock poisoned"))?;
-        if let Some(position) = cache
-            .entries
-            .iter()
-            .position(|e| e.owner == self.owner && e.offset == fence.offset)
-        {
-            let entry = cache.entries.remove(position).unwrap();
-            let result = decode(&entry.bytes);
-            cache.entries.push_front(entry);
-            return result;
-        }
-        // Evict before allocating the next buffer, so cache + pending read <= BUDGET.
         if fence.len as usize > BUDGET {
             return Err(corrupt("page exceeds budget"));
         }
-        while cache.bytes + fence.len as usize > BUDGET {
-            let entry = cache
-                .entries
-                .pop_back()
-                .ok_or_else(|| corrupt("cache accounting"))?;
-            cache.bytes -= entry.bytes.capacity();
-        }
-        let bytes = read_page(&self.file, Some(&self.view), fence)?;
-        let result = decode(&bytes);
-        cache.bytes += bytes.capacity();
-        cache.entries.push_front(CacheEntry {
-            owner: self.owner,
-            offset: fence.offset,
-            bytes,
-        });
-        result
+        let lock = || cache().lock().map_err(|_| corrupt("cache lock poisoned"));
+        let same = |e: &CacheEntry| e.owner == self.owner && e.offset == fence.offset;
+        let hit = {
+            let mut cache = lock()?;
+            cache.entries.iter().position(same).map(|position| {
+                let entry = cache.entries.remove(position).unwrap();
+                let bytes = entry.bytes.clone();
+                cache.entries.push_front(entry);
+                bytes
+            })
+        };
+        let bytes = match hit {
+            Some(bytes) => bytes,
+            None => {
+                let bytes = std::sync::Arc::new(read_page(&self.file, Some(&self.view), fence)?);
+                let mut cache = lock()?;
+                // Another thread may have read the same page meanwhile.
+                if !cache.entries.iter().any(same) {
+                    while cache.bytes + bytes.len() > BUDGET {
+                        let entry = cache
+                            .entries
+                            .pop_back()
+                            .ok_or_else(|| corrupt("cache accounting"))?;
+                        cache.bytes -= entry.bytes.len();
+                    }
+                    cache.bytes += bytes.len();
+                    cache.entries.push_front(CacheEntry {
+                        owner: self.owner,
+                        offset: fence.offset,
+                        bytes: bytes.clone(),
+                    });
+                }
+                bytes
+            }
+        };
+        decode(&bytes)
     }
     pub(crate) fn cursor_key(&self, slot: u32, cursor: &mut KeyCursor) -> Result<Key> {
         if slot as usize >= self.count {
@@ -975,12 +986,50 @@ mod tests {
         assert!(cache.bytes <= BUDGET);
         assert_eq!(
             cache.bytes,
-            cache
-                .entries
-                .iter()
-                .map(|e| e.bytes.capacity())
-                .sum::<usize>()
+            cache.entries.iter().map(|e| e.bytes.len()).sum::<usize>()
         );
+    }
+    #[test]
+    fn concurrent_readers_share_pages_within_the_budget() {
+        let temp = Temp::new();
+        let source = temp.index(2100, false);
+        let first = PagedRecords::prepare(&temp.0.join("a.idx"), &source).unwrap();
+        let second = PagedRecords::prepare(&temp.0.join("b.idx"), &source).unwrap();
+        let expected: Vec<Key> = (0..2100).map(|s| source.key(s).unwrap()).collect();
+        std::thread::scope(|scope| {
+            for thread in 0..6usize {
+                let (first, second, expected) = (&first, &second, &expected);
+                scope.spawn(move || {
+                    for round in 0..4usize {
+                        for slot in ((thread + round) % 7..2100).step_by(7) {
+                            let paged = if (slot + thread) % 2 == 0 {
+                                first
+                            } else {
+                                second
+                            };
+                            assert_eq!(paged.record(slot as u32).unwrap().key, expected[slot]);
+                            assert_eq!(paged.find(&expected[slot]).unwrap(), Some(slot as u32));
+                        }
+                    }
+                });
+            }
+        });
+        let cache = cache().lock().unwrap();
+        assert!(cache.bytes <= BUDGET);
+        assert_eq!(
+            cache.bytes,
+            cache.entries.iter().map(|e| e.bytes.len()).sum::<usize>()
+        );
+        for (n, entry) in cache.entries.iter().enumerate() {
+            assert!(
+                !cache
+                    .entries
+                    .iter()
+                    .skip(n + 1)
+                    .any(|e| e.owner == entry.owner && e.offset == entry.offset),
+                "a page is cached once"
+            );
+        }
     }
     #[test]
     fn corruption_truncation_binding_rebuild_and_runtime_error() {
