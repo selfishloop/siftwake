@@ -139,8 +139,115 @@ DLL bisect (yükleme ve bakım, iki tur; `bisect/rambisect.ps1`):
   anda yapılıyor; eskiden bakımda, merge bittikten sonra yapılıyordu. Ayrıca
   ölçülmedi.
 - Karşılığı: bakım 3,9 → 2,5 s, yazarken alt dize 5–12 → 1–3 ms.
-- Bu belgenin yazıldığı sırada karar bekliyor: kabul mü, yoksa merge'de
-  diske taşan yol mu (2 MiB sıralama bütçesi, daha yavaş).
+- 18 Aralık: kaynağı ölçüldü ve tamponlar sınırlandı (aşağıda). Kalan
+  ~4,5 MiB, 2 MiB sıralama bütçesi ve merge ile paralel çalışan gram toplama;
+  bütçeyi küçültmek yazmayı yavaşlattığı için kullanıcı kararıyla kabul edildi.
+
+### RAM kaynağı ölçümü (17 Aralık, devam)
+
+Deneme DLL'leri ortam değişkeniyle bir kısmı kapatılarak kuruldu; kaynak
+dosyalar ölçümden sonra geri alındı. Hepsi 50k yükleme ve bakım; değerler MiB
+(yazma bitince / tepe), aynı tur sırasında 0.3.2 23–25 / 30–32. Betikler
+`bisect/ramexp*.ps1`.
+
+| Deneme | Yazma bitince | Tepe |
+| --- | --- | --- |
+| Şimdiki | 29–33 | 35,5–39 |
+| Merge sözlüğü kapalı (eski akış: bakım kurar) | 21–25 | 31,3–31,6 |
+| Gram toplama kapalı, sözlük kayıtları açık | 24,8–27,0 | 31,3–33,0 |
+| Gramlar diske taşan yoldan (bellek eşiği 0) | 30,4–30,5 | 36,0–36,6 |
+| Sıralama bütçesi 512 / 128 KiB | 26,6–30,3 | 33,6–36,1 |
+| Eşik 0 ve bütçe 256 KiB birlikte | 27,9–29,0 | 35,1–35,3 |
+| Sözlük işi kopyalamadan sonra | 25,7–27,2 | 36,0–37,5 |
+
+- Fazlalığın kaynağı merge'ün gram toplaması. Sözlük kayıtlarını yazmak ve
+  iki işin çakışması değil.
+- Tek bir tamponu küçültmek yetmiyor. Sayaçlı ayırıcıyla geçici bir probe,
+  merge gram iş parçacığında birkaç parça buldu:
+  - Sıralayıcının öğe dizisi. Bütçe öğe başına 20 bayt sayıyor; gerçek 24 bayt
+    ve dizi ikiye katlanarak büyüyor. 2 MiB bütçede 3 MiB bir ayırma görüldü.
+  - Birleştirmede bir gramın bütün listesinin bellekte toplanması
+    (`Groups.values`). Probe'un sentetik metninde 2 MiB'a kadar çıktı;
+    trwiki'de ölçülmedi.
+  - Sözlüğün blok tablosu (1 MiB). Bu parça 0.3.2'de de vardı.
+- Yazma ve bakım süreleri denemeler arasında makine gürültüsü kadar oynadı.
+  Küçük bütçe (128 KiB) yazmayı 6,5 s'den 8,3–8,8 s'ye çıkardı.
+
+### RAM düzeltmesi (18 Aralık)
+
+Merge gram toplamasının tamponları sınırlandı; disk biçimi ve gram dosyasının
+baytları değişmedi.
+
+1. **Sıralayıcı bütçesi kapasiteye uygulanıyor.** Diziler ikiye katlanarak
+   büyüyor, ama yalnız katlanmış boyut bütçeye sığıyorsa; sığmıyorsa diske
+   taşıyor. Bütçenin dörtte biri anahtarlara, kalanı öğelere (24 bayt) gidiyor.
+   Eskiden 2 MiB bütçe öğeleri 20 bayt sayıyordu ve diziler 3 MiB'ı aşıyordu.
+2. **Gram listeleri parça parça yazılıyor.** Birleştirme bir gramın listesini
+   bütünüyle toplamıyor; liste 4 KiB'lık parçalarla dosyaya gidiyor.
+3. **Kelime paketleri kapasitelerini aşmıyor.** Merge'ün gram iş parçacığına
+   giden 64 KiB'lık paketler, son kelimeyle 128 KiB'a büyüyordu; artık
+   taşacak kelimeden önce gönderiliyor.
+4. Merge'ün gram bütçesini 512 KiB'a indirmek de denendi (aşağıda). Yazma
+   0.3.2'nin gerisine düştüğü için 18 Aralık kullanıcı kararıyla bütçe 2 MiB
+   kaldı.
+
+Denenip bırakılan: küçük sözlüklerin bellek yolunu bütçeyle sınırlamak (fark
+ölçülmedi).
+
+**Heap ölçümü** (sayaçlı ayırıcı, sentetik 40×1000 belge, 400 bin kelimelik
+sözlük, yükleme ve bakım boyunca canlı heap tepesi; iki tur):
+
+| | Tepe |
+| --- | --- |
+| Gram toplama açık, 1–3 öncesi | +18,7 / +18,8 MiB |
+| 1–3 ile, bütçe 2 MiB | +18,4 / +18,4 MiB |
+| bütçe 1 MiB | +17,5 / +17,6 MiB |
+| bütçe 512 KiB | +17,1 / +17,2 MiB |
+| gram toplama kapalı (deneme) | +16,4 / +15,7 MiB |
+
+**DLL ölçümü** (50k yükleme ve bakım, private commit MiB, yazma/bakım ms):
+
+| Tur | DLL | Yazma bitince | Tepe | Yazma | Bakım |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0.3.2 | 23,5–23,7 | 29,7–31,0 | 6.964–7.093 | 4.914–5.040 |
+| 1 | düzeltme öncesi (`seal`) | 30,7–31,0 | 36,9–37,5 | 6.928–6.991 | 3.589–3.690 |
+| 1 | 1–4 (`memfix4`) | 26,2–26,8 | 32,7–33,2 | 7.659–7.733 | 4.044–4.086 |
+| 2 | düzeltme öncesi | 26,7 / 29,9 | 37,0 / 36,0 | 6.751 / 5.315 | 2.638 / 2.588 |
+| 2 | 1–4, parça yazımı (son) | 26,8 / 27,7 | 33,3 / 34,6 | 6.270 / 5.898 | 2.942 / 2.920 |
+
+- 1. turda üçer blok, 2. turda ikişer blok koşuldu; makine 2. turda daha
+  hızlıydı, turlar arası mutlak süreler karşılaştırılmaz.
+- `memfix4` liste değerlerini tek tek yazıyordu; yazma 0,7 s yavaşlamıştı.
+  Parça yazımıyla yazma farkı gürültü içinde.
+**512 KiB bütçeli deneme, aynı turda** (`E5D06B1F…`; üç tur, sıra 0.3.2 →
+düzeltme öncesi → deneme; log `ramfix/budget512k-abba.txt`):
+
+| | 0.3.2 | Düzeltme öncesi | Son |
+| --- | --- | --- | --- |
+| Yazma bitince MiB | 23,5–24,8 | 29,5–30,9 | 25,9–29,0 |
+| Tepe MiB | 29,9–31,2 | 35,9–36,6 | 32,2–35,1 |
+| Yazma ms | 5.383–5.519 | 5.086–5.346 | 5.794–5.877 |
+| Bakım ms | 3.778–3.880 | 2.555–2.577 | 2.879–2.960 |
+
+- Tepe ortalama 36,2 → 33,7 MiB (−2,5); 0.3.2 30,7.
+- Bedeli: yazma +0,6 s (%11), bakım +0,35 s (%14), düzeltme öncesine göre.
+  Yazma artık 0.3.2'den ~0,4 s (%7) yavaş; bakım 0.3.2'den 0,9 s hızlı.
+- Bu sürüm bırakıldı.
+
+**Son DLL: 1–3, bütçe 2 MiB** (`EAE182E6…`; aynı düzen; log
+`ramfix/final-abba.txt`):
+
+| | 0.3.2 | Düzeltme öncesi | Son |
+| --- | --- | --- | --- |
+| Yazma bitince MiB | 23,1–24,1 | 30,3–32,4 | 28,0–29,0 |
+| Tepe MiB | 29,9–30,8 | 36,4–39,3 | 34,7–35,4 |
+| Yazma ms | 5.346–6.159 | 5.357–5.952 | 5.150–5.475 |
+| Bakım ms | 3.774–4.173 | 2.544–2.629 | 2.576–2.726 |
+
+- Tepe 36,4–36,7 → 34,7–35,4 MiB (39,3 tek seferlik); ~1,5 MiB düştü.
+  0.3.2'nin ~4,5 MiB üstünde.
+- Yazma düzeltme öncesi ve 0.3.2 ile aynı aralıkta; bakım ~0,1 s uzun,
+  0.3.2'den 1,2 s kısa.
 
 ## C ABI durumu
 

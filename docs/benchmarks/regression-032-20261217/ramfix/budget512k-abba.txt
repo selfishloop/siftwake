@@ -1,0 +1,9 @@
+base032.dll written  24.8 peak  31.2 end  19.9 write  5,505 maint  3,880
+seal.dll    written  29.8 peak  35.9 end  19.0 write  5,346 maint  2,555
+memfix7.dll written  29.0 peak  35.1 end  19.7 write  5,855 maint  2,960
+base032.dll written  24.2 peak  31.0 end  16.4 write  5,519 maint  3,844
+seal.dll    written  30.9 peak  36.6 end  17.8 write  5,086 maint  2,577
+memfix7.dll written  28.0 peak  33.9 end  17.6 write  5,877 maint  2,879
+base032.dll written  23.5 peak  29.9 end  17.9 write  5,383 maint  3,778
+seal.dll    written  29.5 peak  36.2 end  21.3 write  5,190 maint  2,561
+memfix7.dll written  25.9 peak  32.2 end  18.2 write  5,794 maint  2,959

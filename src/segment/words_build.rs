@@ -82,14 +82,38 @@ impl Sorter {
             spills: Vec::new(),
         }
     }
+    /// The budget bounds the buffers' capacity, not their length: they grow
+    /// by doubling only while the doubled size still fits, and spill when
+    /// full. A quarter is the key arena, the rest the items.
     fn push(&mut self, scratch: &mut Scratch, key: &[u8], value: u32) -> Result<()> {
+        const ITEM: usize = std::mem::size_of::<(u64, u32, u32, u32)>();
+        let arena_limit = (self.budget / 4).max(64);
+        let items_limit = ((self.budget - self.budget / 4) / ITEM).max(1);
+        if self.items.len() == self.items.capacity() {
+            if self.items.capacity() >= items_limit {
+                self.spill(scratch)?;
+            } else {
+                let target = (self.items.capacity() * 2).max(64).min(items_limit);
+                self.items.reserve_exact(target - self.items.len());
+            }
+        }
+        if self.arena.len() + key.len() > self.arena.capacity() {
+            if self.arena.capacity() >= arena_limit && !self.arena.is_empty() {
+                self.spill(scratch)?;
+            }
+            if self.arena.len() + key.len() > self.arena.capacity() {
+                // A key longer than the whole arena still fits alone.
+                let target = (self.arena.capacity() * 2)
+                    .max(256)
+                    .min(arena_limit)
+                    .max(self.arena.len() + key.len());
+                self.arena.reserve_exact(target - self.arena.len());
+            }
+        }
         let at = u32::try_from(self.arena.len())
             .map_err(|_| Error::Invalid("word dictionary sort buffer".into()))?;
         self.arena.extend_from_slice(key);
         self.items.push((prefix(key), at, key.len() as u32, value));
-        if self.arena.len() + self.items.len() * 20 >= self.budget {
-            self.spill(scratch)?;
-        }
         Ok(())
     }
     fn sort(&mut self) {
@@ -354,20 +378,6 @@ fn for_each_gram(
     Ok(())
 }
 
-fn put_sorted_to(out: &mut impl Write, values: &[u32], scratch: &mut Vec<u8>) -> Result<u64> {
-    scratch.clear();
-    let mut previous = None;
-    for &v in values {
-        put_varint(
-            scratch,
-            previous.map_or(u64::from(v), |p: u32| u64::from(v - p)),
-        );
-        previous = Some(v);
-    }
-    out.write_all(scratch)?;
-    Ok(scratch.len() as u64)
-}
-
 /// Append a scratch section to `out`, feeding the block checksums.
 fn copy_section(
     section: &mut File,
@@ -557,14 +567,32 @@ fn gram_sections(
     stats: &mut WordBuildStats,
 ) -> Result<(File, File, Vec<u8>, u64)> {
     let mut merged = grams.finish(scratch)?;
+    // Each gram's list goes to the postings file as it is merged; a common
+    // gram's list is never held whole.
     let mut out = GramSections::new(scratch)?;
-    let mut groups = Groups::default();
-    while groups.next(&mut merged)? {
-        out.add(&groups.key, &groups.values, stats)?;
+    let mut key: Vec<u8> = Vec::new();
+    let mut open = false;
+    while let Some((k, v)) = merged.next()? {
+        if !open || k != key.as_slice() {
+            if open {
+                out.end(&key, stats)?;
+            }
+            key.clear();
+            key.extend_from_slice(k);
+            out.begin();
+            open = true;
+        }
+        out.value(v)?;
+    }
+    if open {
+        out.end(&key, stats)?;
     }
     drop(merged);
     out.finish()
 }
+
+/// Largest piece of one gram list buffered before it is written.
+const LIST_PIECE: usize = 4096;
 
 /// Postings and directory sections in scratch files, the fence table in
 /// memory, from gram lists given in gram byte order.
@@ -574,6 +602,10 @@ struct GramSections {
     fences: Vec<u8>,
     postings_len: u64,
     buffer: Vec<u8>,
+    /// The open gram list: its start, length and last value.
+    start: u64,
+    count: u32,
+    previous: Option<u32>,
 }
 impl GramSections {
     fn new(scratch: &mut Scratch) -> Result<Self> {
@@ -585,15 +617,55 @@ impl GramSections {
             fences: Vec::new(),
             postings_len: 0,
             buffer: Vec::new(),
+            start: 0,
+            count: 0,
+            previous: None,
         })
     }
     fn add(&mut self, gram: &[u8], list: &[u32], stats: &mut WordBuildStats) -> Result<()> {
+        self.begin();
+        for &v in list {
+            self.value(v)?;
+        }
+        self.end(gram, stats)
+    }
+    fn begin(&mut self) {
+        self.buffer.clear();
+        self.start = self.postings_len;
+        self.count = 0;
+        self.previous = None;
+    }
+    /// The next value of the open list; values ascend.
+    fn value(&mut self, v: u32) -> Result<()> {
+        if self.previous.is_some_and(|p| v <= p) {
+            return Err(Error::Invalid("word dictionary gram list order".into()));
+        }
+        let before = self.buffer.len();
+        put_varint(
+            &mut self.buffer,
+            self.previous.map_or(u64::from(v), |p| u64::from(v - p)),
+        );
+        self.postings_len += (self.buffer.len() - before) as u64;
+        // Written in pieces: a long list is never held whole.
+        if self.buffer.len() >= LIST_PIECE {
+            self.postings.write_all(&self.buffer)?;
+            self.buffer.clear();
+        }
+        self.previous = Some(v);
+        self.count = self
+            .count
+            .checked_add(1)
+            .ok_or_else(|| Error::Invalid("word dictionary gram list".into()))?;
+        Ok(())
+    }
+    fn end(&mut self, gram: &[u8], stats: &mut WordBuildStats) -> Result<()> {
         if gram.len() > MAX_GRAM_BYTES {
             return Err(Error::Invalid("word dictionary gram width".into()));
         }
-        let start = self.postings_len;
-        self.postings_len += put_sorted_to(&mut self.postings, list, &mut self.buffer)?;
-        stats.gram_postings += list.len() as u64;
+        self.postings.write_all(&self.buffer)?;
+        self.buffer.clear();
+        let start = self.start;
+        stats.gram_postings += u64::from(self.count);
         let mut entry = [0u8; GRAM_ENTRY as usize];
         entry[0] = gram.len() as u8;
         entry[1..1 + gram.len()].copy_from_slice(gram);
@@ -603,7 +675,7 @@ impl GramSections {
                 .map_err(|_| Error::Invalid("word dictionary gram list".into()))?
                 .to_le_bytes(),
         );
-        entry[28..32].copy_from_slice(&(list.len() as u32).to_le_bytes());
+        entry[28..32].copy_from_slice(&self.count.to_le_bytes());
         if stats.grams.is_multiple_of(CHUNK) {
             let mut fence = [0u8; FENCE_ENTRY as usize];
             fence[..1 + MAX_GRAM_BYTES].copy_from_slice(&entry[..1 + MAX_GRAM_BYTES]);
@@ -1043,11 +1115,12 @@ impl WordSink for WordBatches {
     fn word(&mut self, token: &[u8]) -> Result<()> {
         let len = u32::try_from(token.len())
             .map_err(|_| Error::Invalid("word dictionary token length".into()))?;
-        self.batch.extend_from_slice(&len.to_le_bytes());
-        self.batch.extend_from_slice(token);
-        if self.batch.len() >= WORD_BATCH {
+        // Sent before the word would grow the batch past its capacity.
+        if !self.batch.is_empty() && self.batch.len() + 4 + token.len() > WORD_BATCH {
             self.send()?;
         }
+        self.batch.extend_from_slice(&len.to_le_bytes());
+        self.batch.extend_from_slice(token);
         Ok(())
     }
     fn end(&mut self) -> Result<()> {
@@ -1945,5 +2018,110 @@ impl WordGroups for MergedWords<'_> {
     }
     fn slots(&self) -> &[u32] {
         &self.slots
+    }
+}
+
+#[cfg(test)]
+mod buffer_tests {
+    use super::*;
+
+    fn scratch_in(name: &str) -> (PathBuf, Scratch) {
+        let dir =
+            std::env::temp_dir().join(format!("siftwake-buffer-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let base = dir.join("sort");
+        (
+            dir,
+            Scratch {
+                base,
+                next: 0,
+                files: Vec::new(),
+            },
+        )
+    }
+
+    #[test]
+    fn sorter_capacity_stays_within_its_budget() {
+        let (dir, mut scratch) = scratch_in("sorter");
+        let budget = 64 * 1024;
+        let mut sorter = Sorter::new(budget);
+        let mut expected = Vec::new();
+        for n in 0..50_000u32 {
+            let key = format!("k{}", (n * 7919) % 9973).into_bytes();
+            sorter.push(&mut scratch, &key, n).unwrap();
+            expected.push((key, n));
+            let held = sorter.arena.capacity()
+                + sorter.items.capacity() * std::mem::size_of::<(u64, u32, u32, u32)>();
+            assert!(
+                held <= budget,
+                "{held} bytes held for a {budget} byte budget"
+            );
+        }
+        assert!(sorter.spills.len() > 1);
+        expected.sort();
+        let mut merged = sorter.finish(&mut scratch).unwrap();
+        let mut got = Vec::new();
+        while let Some((k, v)) = merged.next().unwrap() {
+            got.push((k.to_vec(), v));
+        }
+        assert_eq!(got, expected);
+        drop(merged);
+        drop(scratch);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn long_gram_lists_are_written_in_pieces_as_one_list() {
+        let (dir, mut scratch) = scratch_in("sections");
+        let list: Vec<u32> = (0..20_000).map(|n| n * 3 + 1).collect();
+        let mut out = GramSections::new(&mut scratch).unwrap();
+        let mut stats = WordBuildStats::default();
+        out.add(b"abc", &list, &mut stats).unwrap();
+        out.add(b"abd", &[5], &mut stats).unwrap();
+        // A list is written as it comes, never held whole.
+        assert!(out.buffer.capacity() < 2 * LIST_PIECE);
+        let (mut postings, mut directory, _, postings_len) = out.finish().unwrap();
+        let mut want = Vec::new();
+        let mut previous = None;
+        for &v in &list {
+            put_varint(
+                &mut want,
+                previous.map_or(u64::from(v), |p: u32| u64::from(v - p)),
+            );
+            previous = Some(v);
+        }
+        let first = want.len() as u64;
+        put_varint(&mut want, 5);
+        assert_eq!(postings_len, want.len() as u64);
+        let mut bytes = Vec::new();
+        postings.seek(SeekFrom::Start(0)).unwrap();
+        postings.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, want);
+        let mut entries = Vec::new();
+        directory.seek(SeekFrom::Start(0)).unwrap();
+        directory.read_to_end(&mut entries).unwrap();
+        let entry = |n: usize, at: usize| {
+            u32::from_le_bytes(
+                entries[n * GRAM_ENTRY as usize + at..][..4]
+                    .try_into()
+                    .unwrap(),
+            )
+        };
+        assert_eq!(entry(0, 24) as u64, first);
+        assert_eq!(entry(0, 28), list.len() as u32);
+        assert_eq!(entry(1, 28), 1);
+        assert_eq!(stats.gram_postings, list.len() as u64 + 1);
+        assert!(out_of_order_is_refused(&mut scratch));
+        drop(postings);
+        drop(directory);
+        drop(scratch);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn out_of_order_is_refused(scratch: &mut Scratch) -> bool {
+        let mut out = GramSections::new(scratch).unwrap();
+        out.add(b"abc", &[4, 4], &mut WordBuildStats::default())
+            .is_err()
     }
 }

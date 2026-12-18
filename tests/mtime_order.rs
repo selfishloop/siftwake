@@ -349,8 +349,18 @@ fn damaged_stale_or_partial_order_cache_never_returns_a_wrong_order() {
     let model = populate(&t.0, 9);
     let mut db = Database::open(&t.0).unwrap();
     db.wait_for_derived_indexes().unwrap();
+    // Only the published runs' caches: a merge cut short when populate closed
+    // its handle leaves its output's files until the next reclaim.
+    let live: Vec<String> = siftwake::diag::DiagnosticInfo::segment_liveness(&db)
+        .unwrap()
+        .iter()
+        .map(|s| format!("run-{:016x}.order.idx", s.source_id))
+        .collect();
     drop(db);
-    let caches = files(&t.0, ".order.idx");
+    let caches: Vec<PathBuf> = files(&t.0, ".order.idx")
+        .into_iter()
+        .filter(|p| live.iter().any(|name| p.ends_with(name)))
+        .collect();
     assert!(caches.len() >= 2);
     let original: Vec<Vec<u8>> = caches.iter().map(|p| fs::read(p).unwrap()).collect();
 
