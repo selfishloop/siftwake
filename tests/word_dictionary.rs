@@ -539,8 +539,12 @@ fn word_searches_read_dictionaries_through_mapped_views() {
     drop(db);
     let files = words_files(&t.0);
     assert!(files.len() >= 2);
-    let shrink = |p: &PathBuf| {
-        let f = fs::OpenOptions::new().write(true).open(p).unwrap();
+    // Opened before the database, which otherwise refuses any writer.
+    let writers: Vec<fs::File> = files
+        .iter()
+        .map(|p| fs::OpenOptions::new().write(true).open(p).unwrap())
+        .collect();
+    let shrink = |f: &fs::File| {
         let len = f.metadata().unwrap().len();
         f.set_len(len - 1).map_err(|e| e.raw_os_error())
     };
@@ -563,11 +567,11 @@ fn word_searches_read_dictionaries_through_mapped_views() {
             .any(|(t, b)| fold(t).contains(&word) || fold(b).contains(&word))
     );
     // ERROR_USER_MAPPED_FILE
-    for file in &files {
+    for file in &writers {
         assert_eq!(shrink(file), Err(Some(1224)), "{file:?}");
     }
     drop(db);
-    for file in &files {
+    for file in &writers {
         assert_eq!(shrink(file), Ok(()), "{file:?}");
     }
 }

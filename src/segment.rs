@@ -308,6 +308,23 @@ impl DiskIndex {
         }
         (at < end).then_some(at)
     }
+    /// Keep the handles of `old`, an index of the same run, for files this
+    /// index had to open beside a writer handle.
+    pub(crate) fn keep_write_guards(&mut self, old: &DiskIndex) -> Result<()> {
+        if !self.denies_writers {
+            self.write_guards.push(old.file.try_clone()?);
+        }
+        let shared = self.words.as_ref().is_some_and(|w| !w.denies_writers());
+        if shared && let Some(w) = &old.words {
+            self.write_guards.push(w.guard()?);
+        }
+        if !self.denies_writers || shared {
+            for f in &old.write_guards {
+                self.write_guards.push(f.try_clone()?);
+            }
+        }
+        Ok(())
+    }
     pub(crate) fn build_order(&self, path: &Path, binding: words::Binding) -> Result<u64> {
         order::build(self, path, binding)
     }
@@ -1013,10 +1030,7 @@ impl Builder {
                 .as_nanos(),
             TEMP.fetch_add(1, Ordering::Relaxed)
         ));
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create_new(true)
+        let file = deny_writers(OpenOptions::new().read(true).write(true).create_new(true))
             .open(&temporary)?;
         let mut writer = BufWriter::with_capacity(8 * 1024, file);
         let packed = source_references;
@@ -1363,7 +1377,46 @@ struct PackedRecord {
     deleted: bool,
 }
 
+/// Share mode of index and cache handles: others may read, rename and delete
+/// the file, not write into it. Their blocks are checked once per handle, so
+/// a later write in place could change an answer unnoticed.
+#[cfg(windows)]
+const DENY_WRITERS: u32 = 1 | 4;
+
+/// `options` for creating an index or cache file whose handle goes on to
+/// read it: no other writer while it is open.
+pub(crate) fn deny_writers(options: &mut OpenOptions) -> &mut OpenOptions {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(DENY_WRITERS);
+    }
+    options
+}
+
+/// Open an index or cache file for reading, and whether the handle itself
+/// denies writers. It cannot while a handle with write access is open: the
+/// one a commit wrote the file with and still reads it through. That handle
+/// denies other writers, and a new index of the run keeps it
+/// (`keep_write_guards`). Elsewhere than on Windows nothing is denied.
+pub(crate) fn open_read_only(path: &Path) -> std::io::Result<(File, bool)> {
+    #[cfg(windows)]
+    {
+        const SHARING_VIOLATION: i32 = 32;
+        match deny_writers(OpenOptions::new().read(true)).open(path) {
+            Err(e) if e.raw_os_error() == Some(SHARING_VIOLATION) => {}
+            other => return other.map(|f| (f, true)),
+        }
+    }
+    Ok((File::open(path)?, false))
+}
+
 pub(crate) struct DiskIndex {
+    /// `file` denies writers itself.
+    denies_writers: bool,
+    /// Writer handles of this run's files, kept only to deny other writers
+    /// where this index's own handles could not.
+    write_guards: Vec<File>,
     /// Attached only before the index is shared, so every query on a handle
     /// sees one fixed choice for candidate generation and verification.
     words: Option<words::WordIndex>,
@@ -1596,6 +1649,8 @@ impl DiskIndex {
             order: None,
             damaged: Default::default(),
             needs_seal: false,
+            denies_writers: true,
+            write_guards: Vec::new(),
             sorted: Default::default(),
             compact_directory: true,
             packed,
@@ -1629,7 +1684,7 @@ impl DiskIndex {
         streamed: bool,
         full_crc: bool,
     ) -> Result<Self> {
-        let mut file = File::open(path)?;
+        let (mut file, denies_writers) = open_read_only(path)?;
         let metadata = file.metadata()?;
         let size = metadata.len();
         let covering = covering::Covering::new(&metadata);
@@ -1703,6 +1758,8 @@ impl DiskIndex {
                 order: None,
                 damaged: Default::default(),
                 needs_seal: false,
+                denies_writers,
+                write_guards: Vec::new(),
                 sorted: Default::default(),
                 compact_directory,
                 packed,
@@ -1740,6 +1797,8 @@ impl DiskIndex {
                 order: None,
                 damaged: Default::default(),
                 needs_seal: false,
+                denies_writers,
+                write_guards: Vec::new(),
                 sorted: Default::default(),
                 compact_directory,
                 packed,

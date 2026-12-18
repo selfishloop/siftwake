@@ -365,6 +365,14 @@ fn covered_queries_reject_source_or_index_changed_after_successful_warm_search()
             assert!(matches!(Database::open(&temp.0), Err(Error::Corrupt(_))));
             continue;
         }
+        #[cfg(windows)]
+        assert!(
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&source)
+                .is_err()
+        );
+        drop(db);
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .open(&source)
@@ -375,7 +383,6 @@ fn covered_queries_reject_source_or_index_changed_after_successful_warm_search()
         drop(file);
         // A strict open checks every index block: the derived index is either
         // reported or rebuilt from the source, never trusted as it is.
-        drop(db);
         match Database::open_with_options(
             &temp.0,
             siftwake::Options {

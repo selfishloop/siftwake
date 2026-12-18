@@ -1,0 +1,11 @@
+{
+  "utc_start": "2026-12-18T19:28:18.0711886+00:00",
+  "capi_bench_sha256": "6003E3AA6041ABE5A4C60296A73EE1D81BADD11F0B2DD93D864FB3BD1D48DB74",
+  "dll_sha256": "FB2C5B3001B52A4134133BB51F0C0EC1588AF920991C02EFE8DBD66A7A2EE66A",
+  "engine_head": "c03ba320fa786f2aa3026a5cc7c4bc61dc40b0db",
+  "masks": [
+    0
+  ],
+  "files": 20,
+  "tick_first": true
+}

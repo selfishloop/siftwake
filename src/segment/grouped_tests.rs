@@ -23,6 +23,9 @@ impl TempIndex {
         {
             // These fault injections mutate the resident metadata reference.
             drop(index);
+            // A writer open before the index keeps it from denying writers: the
+            // checks must still find what is written later.
+            let _writer = OpenOptions::new().write(true).open(&self.0).unwrap();
             DiskIndex::open_with_mode(&self.0, None, false).unwrap()
         }
     }

@@ -578,10 +578,67 @@ sonra bütün sorgular.
   koşular taranmıyor, onlardaki hasarı yine arama buluyor (`after` 51–1.881 q/s).
 
 Ölçülmeyen: soğuk disk tarama süresi, ana `.idx` ve `sort-*.idx` bozulması,
-tekrar. Bilinen sınır: bir blok tutamaçta bir kez kontrol ediliyor; kontrolden
-sonra diskte bozulan blok (bu testteki gibi motor açıkken yazma) aynı
-tutamaçta yeniden kontrol edilmiyor. Böyle bir hasar fark edilmeden yanlış
-sonuca yol açabilir; testlerde görülmedi, ama yokluğu kanıtlanmadı.
+tekrar. Kontrolden sonra bozulan blok için
+bir sonraki bölüme bakın.
+
+### Açıkken yerinde yazma: yanlış sonuç üretildi, Windows'ta kapatıldı
+
+**Bulgu.** `words`/`grams` blokları tutamaç başına bir kez kontrol ediliyor
+ve sözlüğün cevabı belgeyle yeniden doğrulanmıyor. Kontrol edilmiş bloğa motor
+açıkken başka bir süreç yazarsa arama hatasız ve uyarısız yanlış sonuç
+dönebiliyor.
+
+- Test `caches_written_in_place_while_open_never_change_an_answer`: taze
+  tutamaç, 63 sorgu, tek bit çevirme, aynı sorgular.
+- Düzeltmeden önce dosyalara yayılmış 173 noktanın en az 10'unda yanlış cevap
+  çıktı (`words.idx`; sayaç dosya döngüsünü erken kestiği için alt sınır).
+- Ana `.idx` de yazılabiliyordu (96 deneme, yanlış cevap yok). `.fdb` zaten
+  kilitliydi.
+
+**Düzeltme.** Ana `.idx`, `words.idx` ve `grams.idx` Windows'ta
+başkasının yazmasına izin vermeden açılıyor (okuma, silme, yeniden adlandırma
+serbest).
+
+- Commit'in sakladığı yazıcı tutamacı da aynı paylaşımla açılıyor. Onun
+  yanında açılan yeni indeks kendi kilidini alamıyor; yazıcı tutamacının
+  kopyasını saklıyor (`keep_write_guards`). Ek dosya açılışı yok.
+- `order` ve `sort-*` kilitli değil: belleğe alınan baytların kendisi
+  kontrol ediliyor, sonra dosya okunmuyor.
+- `index_and_cache_files_refuse_writers_while_in_use`: flush, önbellek
+  kurulumu, merge ve yeniden açılıştan sonra yazma reddediliyor.
+- Motor açıkken dosya bozan 10 eski test kırıldı. Yazıcıyı motordan önce
+  açacak ya da motoru önce kapatacak şekilde uyarlandı; beklentileri aynı.
+- Son kodla motor 378, C ABI 17 test geçti, 0 hata; fmt ve clippy temiz.
+- C ABI: arayüz değişmedi, sürüm 4.
+
+**Ölçüm** ([benchmarks/write-guard-50k-20261218/](benchmarks/write-guard-50k-20261218/)):
+50k, 1 okuyucu, 20 s faz, ABBA, sıcak; DLL eski `00C5FFB6…`, yeni
+`FB2C5B30…`. Her hücre iki koşu.
+
+| | Eski | Yeni |
+| --- | --- | --- |
+| Stres: yazarken q/s | 741 / 711 | 949 / 740 |
+| Stres: commit p50 ms | 35,8 / 29,1 | 33,3 / 27,7 |
+| Stres: bakımdan sonra q/s | 2.328 / 2.494 | 2.552 / 1.909 |
+| Karışık: yazarken q/s | 778 / 542 | 940 / 535 |
+| Karışık: commit p50 ms | 35,1 / 35,6 | 34,3 / 37,4 |
+| Karışık: bakımdan sonra q/s | 2.527 / 1.947 | 2.519 / 1.679 |
+
+Aynı DLL'in iki koşusu arasındaki fark DLL'ler arasındakinden büyük;
+gerileme görünmüyor, ama %10–20'lik bir fark bu ölçümle dışlanamaz.
+
+Bozucuyla (4 okuyucu, karışık, 200 ms, bir koşu): `idle`, `writing` ve
+`dirty` fazlarında 203 yazma reddedildi. Kabul edilen 97'nin 96'sı
+`order`, 1'i `words`; o dosyanın o anda kullanımda olup olmadığı
+kaydedilmedi. Doğruluk temiz; `after` 5.561 q/s.
+
+**Kapsam dışı.**
+
+- Windows dışında kilit yok; açık sürüyor.
+- Motor dosyayı açarken yazma erişimli başka bir tutamaç zaten açıksa kilit
+  alınamıyor.
+- Diskin kendisinin, kontrol edilmiş bloğu sonradan bozması. Bunun için her
+  okumada sağlama gerekir; bedeli ölçülmedi.
 
 ## C ABI durumu
 

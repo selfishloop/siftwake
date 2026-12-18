@@ -274,6 +274,12 @@ fn runtime_document_corruption_is_reported_before_returning_payload() {
     {
         db.repack_index_cache(siftwake::IndexCacheLayout::JsonPayloadCopy)
             .unwrap();
+        // A writer open before the index keeps it from denying writers: the
+        // checks must still find what is written later.
+        let _writer = fs::OpenOptions::new()
+            .write(true)
+            .open(temp.index())
+            .unwrap();
         db = Database::open(&temp.0).unwrap();
     }
     let target = temp.index();

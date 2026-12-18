@@ -738,7 +738,11 @@ mod tests {
         let checksum = crc(&bytes[footer_start..footer_start + 28]);
         bytes[footer_start + 28..].copy_from_slice(&checksum.to_le_bytes());
         std::fs::write(&path, &bytes).unwrap();
+        // A writer open before the index keeps it from denying writers: the
+        // checks must still find what is written later.
+        let writer = OpenOptions::new().write(true).open(&path).unwrap();
         let index = DiskIndex::open(&path, None).unwrap();
+        drop(writer);
         assert!(!index.binary_payload);
         index.verify_reuse().unwrap();
         // Verify against an already-open index, including footer/global CRC cuts.

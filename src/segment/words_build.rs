@@ -1193,10 +1193,7 @@ pub(crate) fn write_records(
     slots: u64,
 ) -> Result<PendingRecords> {
     // Read access too: a commit loads the dictionary through this handle.
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
+    let file = super::deny_writers(OpenOptions::new().read(true).write(true).create_new(true))
         .open(path)?;
     let mut stats = WordBuildStats::default();
     let result = (|| -> Result<PendingRecords> {

@@ -259,9 +259,11 @@ fn sealed_read_window_rejects_corrupt_index_blocks_and_cuts() {
     index.prepare_open_checks(&temp.0).unwrap();
     index.write_seal(&seal).unwrap();
     drop(index);
+    // A writer open before the index keeps it from denying writers: the
+    // checks must still find what is written later.
+    let mut file = OpenOptions::new().write(true).open(&temp.0).unwrap();
     let index = DiskIndex::open_sealed(&temp.0, (40, 0), &seal).unwrap();
     let target = index.metadata(40).unwrap();
-    let mut file = OpenOptions::new().write(true).open(&temp.0).unwrap();
     file.seek(SeekFrom::Start(target.offset + 80)).unwrap();
     file.write_all(&[0xff]).unwrap();
     file.flush().unwrap();

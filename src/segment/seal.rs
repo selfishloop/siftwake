@@ -356,7 +356,7 @@ impl DiskIndex {
     /// Open from a seal. Header, footer and the source binding are checked
     /// here; index blocks are checked as they are read (VFY01 is required).
     pub(crate) fn open_sealed(path: &Path, source: (u64, u32), seal_path: &Path) -> Result<Self> {
-        let file = File::open(path)?;
+        let (file, denies_writers) = open_read_only(path)?;
         let metadata = file.metadata()?;
         let binding = index_binding(&file)?;
         if (binding.source_end, binding.source_checksum) != source {
@@ -413,6 +413,8 @@ impl DiskIndex {
             order: None,
             damaged: Default::default(),
             needs_seal: false,
+            denies_writers,
+            write_guards: Vec::new(),
             sorted: Default::default(),
             compact_directory,
             packed,

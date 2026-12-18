@@ -263,3 +263,96 @@ fn host_ticks_find_and_rebuild_damage_before_any_search() {
     }
     assert!(checked >= 4, "{checked} caches checked");
 }
+
+/// A cache block is checked once per handle. Another writer changing a
+/// checked block in place must not change an answer: the write is refused
+/// while the file is open, or the damage is found.
+#[cfg(windows)]
+#[test]
+fn caches_written_in_place_while_open_never_change_an_answer() {
+    use std::os::windows::fs::FileExt;
+    let t = Temp::new("in-place");
+    populate(&t.0);
+    let want = answers(&Database::open_with_options(&t.0, options()).unwrap()).unwrap();
+    let (mut tried, mut wrong) = (0, Vec::new());
+    let mut written = 0;
+    for file in derived(&t.0) {
+        let name = file.file_name().unwrap().to_string_lossy().into_owned();
+        let len = fs::metadata(&file).unwrap().len();
+        // Spread over the file; each write costs a round of queries.
+        for at in (128..len).step_by((len as usize / 24).max(1)) {
+            // A fresh handle: one that found damage no longer uses the cache.
+            let db = Database::open_with_options(&t.0, options()).unwrap();
+            // Every block the queries use is checked now.
+            assert_eq!(answers(&db).unwrap(), want);
+            tried += 1;
+            let Ok(f) = fs::OpenOptions::new().read(true).write(true).open(&file) else {
+                continue;
+            };
+            let mut b = [0u8];
+            f.seek_read(&mut b, at).unwrap();
+            f.seek_write(&[b[0] ^ 1], at).unwrap();
+            written += 1;
+            match answers(&db) {
+                Ok(got) if got == want => {}
+                Ok(_) => wrong.push(format!("{name} byte {at}/{len}: wrong answer")),
+                Err(e) => wrong.push(format!("{name} byte {at}/{len}: {e}")),
+            }
+            drop(db);
+            f.seek_write(&b, at).unwrap();
+            if wrong.len() >= 10 {
+                break;
+            }
+        }
+    }
+    assert!(tried > 0);
+    assert!(wrong.is_empty(), "{written} writes:\n{}", wrong.join("\n"));
+}
+
+/// The files whose blocks a handle checks once refuse other writers for as
+/// long as the database uses them: the handles a commit wrote them with,
+/// the ones maintenance opens beside those, after a merge and a reopen.
+#[cfg(windows)]
+#[test]
+fn index_and_cache_files_refuse_writers_while_in_use() {
+    let t = Temp::new("refuse");
+    let check = |stage: &str, db: &Database| {
+        let live = siftwake::diag::DiagnosticInfo::segment_liveness(db).unwrap();
+        let mut seen = 0;
+        for run in &live {
+            for suffix in ["idx", "words.idx", "grams.idx"] {
+                let path = t.0.join(format!("run-{:016x}.{suffix}", run.source_id));
+                if !path.exists() {
+                    continue;
+                }
+                seen += 1;
+                assert!(
+                    fs::OpenOptions::new().write(true).open(&path).is_err(),
+                    "{stage}: {} is writable",
+                    path.display()
+                );
+                fs::read(&path).unwrap();
+            }
+        }
+        assert!(seen >= 2, "{stage}: {seen} files");
+    };
+    let mut db = Database::open_with_options(&t.0, options()).unwrap();
+    let mut seed = 7;
+    for batch in 0..3u64 {
+        let puts = (0..300).map(|n| put(batch * 300 + n, &mut seed));
+        db.commit(puts.collect::<Vec<_>>()).unwrap();
+        db.flush().unwrap();
+        check("flush", &db);
+    }
+    db.wait_for_derived_indexes().unwrap();
+    check("caches", &db);
+    let want = answers(&db).unwrap();
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+    check("merge", &db);
+    assert_eq!(answers(&db).unwrap(), want);
+    drop(db);
+    let db = Database::open_with_options(&t.0, options()).unwrap();
+    assert_eq!(answers(&db).unwrap(), want);
+    check("reopen", &db);
+}

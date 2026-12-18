@@ -38,6 +38,16 @@ fn merge_reuse_rejects_runtime_source_or_index_corruption_before_publication() {
             assert!(matches!(Database::open(&temp.0), Err(Error::Corrupt(_))));
             continue;
         }
+        #[cfg(windows)]
+        {
+            // The open database refuses the write.
+            assert!(fs::write(&path, &bytes).is_err());
+            // A writer open before the index keeps it from denying writers: the
+            // checks must still find what is written later.
+            drop(db);
+            let _writer = fs::OpenOptions::new().write(true).open(&path).unwrap();
+            db = Database::open(&temp.0).unwrap();
+        }
         fs::write(&path, &bytes).unwrap();
         assert!(db.start_compaction().unwrap());
         assert!(matches!(db.wait_for_compaction(), Err(Error::Corrupt(_))));

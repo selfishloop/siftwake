@@ -153,7 +153,11 @@ fn build(
     }
     // Same open as a reopen; caches attach before the index is shared. With
     // a seal (maintain_idle writes them first) this skips the strict pass.
-    open_source_sealed(&dir, source)
+    let mut run = open_source_sealed(&dir, source)?;
+    Arc::get_mut(&mut run.index)
+        .ok_or_else(|| Error::Invalid("derived run already shared".into()))?
+        .keep_write_guards(&index)?;
+    Ok(run)
 }
 
 impl Database {

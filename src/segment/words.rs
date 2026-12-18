@@ -220,6 +220,8 @@ pub(crate) struct WordIndex {
     probes: Mutex<HashMap<u32, Box<[u8]>>>,
     /// Gram lists in their own file, for a dictionary without them.
     gram_file: Option<GramFile>,
+    /// `file` denies writers itself.
+    denies_writers: bool,
     pub(crate) bytes: u64,
 }
 
@@ -409,9 +411,12 @@ fn term_grams(term: &str) -> Option<Vec<String>> {
 impl WordIndex {
     /// Header, binding and block table only. Data blocks are checked on use.
     pub(crate) fn load(path: &Path, binding: Binding) -> Result<Self> {
-        Self::from_file(File::open(path)?, binding)
+        let (file, denies_writers) = super::open_read_only(path)?;
+        let mut words = Self::from_file(file, binding)?;
+        words.denies_writers = denies_writers;
+        Ok(words)
     }
-    /// `load` from an open handle with read access.
+    /// `load` from an open handle with read access that denies other writers.
     pub(crate) fn from_file(file: File, binding: Binding) -> Result<Self> {
         let size = file.metadata()?.len();
         if size < HEADER + 4 {
@@ -500,6 +505,7 @@ impl WordIndex {
             fences: std::sync::OnceLock::new(),
             probes: Mutex::new(HashMap::new()),
             gram_file: None,
+            denies_writers: true,
             bytes: size,
         })
     }
@@ -1561,7 +1567,8 @@ pub(crate) struct GramFile {
 
 impl GramFile {
     pub(crate) fn load(path: &Path, words: &WordIndex) -> Result<Self> {
-        let file = File::open(path)?;
+        // No handle with write access outlives the build of a gram file.
+        let (file, _) = super::open_read_only(path)?;
         let size = file.metadata()?.len();
         if size < HEADER + 4 {
             return Err(Error::Corrupt("gram file length".into()));
@@ -1635,6 +1642,13 @@ impl GramFile {
 }
 
 impl WordIndex {
+    pub(crate) fn denies_writers(&self) -> bool {
+        self.denies_writers
+    }
+    /// Another handle of this dictionary's file.
+    pub(crate) fn guard(&self) -> Result<File> {
+        Ok(self.file.try_clone()?)
+    }
     /// Data blocks of this file and of the attached gram file.
     pub(crate) fn scrub_blocks(&self) -> (u64, u64) {
         (
