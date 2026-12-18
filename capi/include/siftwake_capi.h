@@ -69,7 +69,21 @@ enum sw_stat_mask {
     SW_STAT_PINNED_RETIRED_BYTES = 1 << 8,
     SW_STAT_REVISION_STATE = 1 << 9,
     SW_STAT_PENDING_REVISION_JOBS = 1 << 10,
-    SW_STAT_CLEANUP_PENDING = 1 << 11
+    SW_STAT_CLEANUP_PENDING = 1 << 11,
+    /* ABI version 4. */
+    SW_STAT_DAMAGED_INDEX_RUNS = 1 << 12
+};
+/*
+ * Host warnings, from sw_content_next_warning. ABI version 4.
+ * SW_WARNING_INDEX_DAMAGED: a search index (derived cache) was found damaged.
+ *   Results stay correct, but searches of the affected runs scan documents
+ *   and may be much slower until tick rebuilds the index.
+ * SW_WARNING_INDEX_REPAIRED: every damaged index is rebuilt.
+ */
+enum sw_warning {
+    SW_WARNING_NONE = 0,
+    SW_WARNING_INDEX_DAMAGED = 1,
+    SW_WARNING_INDEX_REPAIRED = 2
 };
 
 typedef uint64_t sw_content_handle;
@@ -96,7 +110,8 @@ typedef struct sw_content_stats_v1 {
     uint32_t revision_state;
     uint32_t pending_revision_jobs;
     uint32_t cleanup_pending;
-    uint32_t reserved1;
+    /* Runs with a damaged search index awaiting rebuild. ABI version 4. */
+    uint32_t damaged_index_runs;
 } sw_content_stats_v1;
 
 /*
@@ -141,6 +156,14 @@ int32_t SW_CALL sw_content_tick(sw_content_handle h, uint32_t budget_ms, uint32_
 /* Set out->struct_size to sizeof(sw_content_stats_v1) before each call. */
 int32_t SW_CALL sw_content_stats(sw_content_handle h, sw_content_stats_v1 *out);
 int32_t SW_CALL sw_content_stats_detailed(sw_content_handle h, sw_content_stats_v1 *out);
+/*
+ * Oldest pending host warning (enum sw_warning) and its UTF-8 message. With
+ * none: SW_OK, *out_code SW_WARNING_NONE, *out_len 0. A message longer than
+ * cap stays queued: SW_BUFFER_TOO_SMALL with *out_len its length. Search and
+ * tick queue warnings; poll after them. ABI version 4.
+ */
+int32_t SW_CALL sw_content_next_warning(sw_content_handle h, uint32_t *out_code, uint8_t *buf,
+    uint32_t cap, uint32_t *out_len);
 /* Read on the same calling thread. Use h=0 for errors without a session. */
 int32_t SW_CALL sw_content_last_error(sw_content_handle h, uint8_t *buf, uint32_t cap,
     uint32_t *out_len);

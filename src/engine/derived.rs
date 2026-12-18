@@ -20,7 +20,14 @@ pub(super) struct State {
     /// Runs whose caches could not be prepared; not retried in this handle.
     pub(super) skipped: std::collections::BTreeSet<u64>,
     pub(super) disabled: bool,
+    /// Runs present at open whose caches maintenance still checks in the
+    /// background, with the next position (`DiskIndex::scrub`). Runs this
+    /// handle writes later have fresh caches.
+    pub(super) scrub: std::collections::VecDeque<(u64, u64)>,
 }
+
+/// Cache blocks (64 KiB) checked per maintenance step.
+const SCRUB_BLOCKS: u64 = 64;
 
 /// Upper bound for parallel builds in maintain_idle.
 const DRAIN_WORKERS: usize = 4;
@@ -211,6 +218,44 @@ impl Database {
             .any(|r| self.missing(r, &wanted) && !self.derived.skipped.contains(&r.source.id))
     }
 
+    /// Live runs with a derived cache found damaged: their searches stay
+    /// correct but scan documents until maintenance rebuilds the cache.
+    pub fn damaged_index_runs(&self) -> usize {
+        self.runs.iter().filter(|r| r.index.damaged() != 0).count()
+    }
+
+    /// Background cache checks remain (`scrub_step`).
+    pub(super) fn scrub_pending(&self) -> bool {
+        !self.derived.disabled && !self.derived.scrub.is_empty()
+    }
+
+    /// Queue every run of a fresh open for the background check.
+    pub(super) fn queue_scrub(&mut self) {
+        self.derived.scrub = (self.runs.iter())
+            .filter(|r| r.source.kind == Kind::Run)
+            .map(|r| (r.source.id, 0))
+            .collect();
+    }
+
+    /// One bounded step of the background cache check; false when none is
+    /// left.
+    pub(super) fn scrub_step(&mut self) -> bool {
+        if !self.scrub_pending() {
+            return false;
+        }
+        let queue = &mut self.derived.scrub;
+        let Some((id, at)) = queue.pop_front() else {
+            return false;
+        };
+        // A run merged away meanwhile needs no check.
+        if let Some(run) = self.runs.iter().find(|r| r.source.id == id)
+            && let Some(next) = run.index.scrub(at, SCRUB_BLOCKS)
+        {
+            queue.push_front((id, next));
+        }
+        true
+    }
+
     /// Start workers for runs without caches, up to limit at once. The sort
     /// budget is shared, so parallel builds keep the same memory ceiling.
     pub(super) fn start_derived_limit(&mut self, limit: usize) -> Result<bool> {
@@ -225,12 +270,18 @@ impl Database {
                 || self.background_revision.base().contains(&r.source)
         };
         while !self.derived.disabled && self.derived.jobs.len() < limit {
-            let Some(run) = self.runs.iter().find(|r| {
+            let ready = |r: &&Run| {
                 self.missing(r, &wanted)
                     && !replaced(r)
                     && !self.derived.skipped.contains(&r.source.id)
                     && !self.derived.jobs.iter().any(|j| j.source == r.source)
-            }) else {
+            };
+            // Damaged caches first: every search of their run scans.
+            let Some(run) = (self.runs.iter())
+                .filter(ready)
+                .find(|r| r.index.damaged() != 0)
+                .or_else(|| self.runs.iter().find(ready))
+            else {
                 break;
             };
             let (dir, source, index) = (self.dir.clone(), run.source.clone(), run.index.clone());

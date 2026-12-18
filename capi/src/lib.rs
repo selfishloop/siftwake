@@ -214,12 +214,14 @@ pub struct ContentStatsV1 {
     pub revision_state: u32,
     pub pending_revision_jobs: u32,
     pub cleanup_pending: u32,
-    pub reserved1: u32,
+    /// Runs whose search index was found damaged and awaits its rebuild.
+    /// ABI version 4 (was reserved).
+    pub damaged_index_runs: u32,
 }
 
 impl From<ContentStats> for ContentStatsV1 {
     fn from(stats: ContentStats) -> Self {
-        let mut valid_mask = 0xE1F;
+        let mut valid_mask = 0x1E1F;
         for (bit, value) in [
             stats.retained_bytes,
             stats.live_payload_bytes,
@@ -248,6 +250,7 @@ impl From<ContentStats> for ContentStatsV1 {
             revision_state: stats.revision_state,
             pending_revision_jobs: stats.pending_revision_jobs,
             cleanup_pending: u32::from(stats.cleanup_pending),
+            damaged_index_runs: stats.damaged_index_runs.min(u32::MAX as usize) as u32,
             ..Self::default()
         }
     }
@@ -255,7 +258,7 @@ impl From<ContentStats> for ContentStatsV1 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_abi_version() -> u32 {
-    3
+    4
 }
 
 /// Newest storage format this library writes; it reads every earlier one.
@@ -535,7 +538,10 @@ pub unsafe extern "C" fn sw_content_search(
         q.matching = matching;
         q.sort = sort;
         q.hits = siftwake::Hits::Keys;
-        let page = resources.reader.acquire()?.search_cancellable(&q, &token)?;
+        let snapshot = resources.reader.acquire()?;
+        let page = snapshot.search_cancellable(&q, &token)?;
+        session.note_damage(snapshot.damaged_index_runs(), false);
+        drop(snapshot);
         let (total, kind) = match page.total {
             MatchTotal::Exact(n) => (n as u32, 0),
             MatchTotal::AtLeast(n) => (n as u32, 1),
@@ -577,9 +583,11 @@ pub extern "C" fn sw_content_flush(handle: u64) -> i32 {
 pub unsafe extern "C" fn sw_content_tick(handle: u64, budget_ms: u32, out: *mut u32) -> i32 {
     session::call(handle, |session, resources| {
         unsafe { reset(out)? };
-        let step = session.write(resources, |db| {
-            Ok(db.poll_maintenance(Duration::from_millis(budget_ms.into()))?)
+        let (step, damaged) = session.write(resources, |db| {
+            let step = db.poll_maintenance(Duration::from_millis(budget_ms.into()))?;
+            Ok((step, db.damaged_index_runs()))
         })?;
+        session.note_damage(damaged, true);
         unsafe { out.write(step as u32) };
         Ok(())
     })
@@ -616,6 +624,33 @@ pub unsafe extern "C" fn sw_content_stats(handle: u64, out: *mut ContentStatsV1)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sw_content_stats_detailed(handle: u64, out: *mut ContentStatsV1) -> i32 {
     unsafe { stats(handle, out, true) }
+}
+
+/// Oldest pending host warning: code and UTF-8 message, or code
+/// `SW_WARNING_NONE` with length 0. A message longer than `cap` stays
+/// queued: `SW_BUFFER_TOO_SMALL` with `out_len` its length.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_next_warning(
+    handle: u64,
+    out_code: *mut u32,
+    buf: *mut u8,
+    cap: u32,
+    out_len: *mut u32,
+) -> i32 {
+    session::call(handle, |session, _| {
+        unsafe {
+            reset(out_code)?;
+            reset(out_len)?;
+        }
+        let capacity = checked(buf, cap)?;
+        let Some((code, message)) = session.next_warning(|m| m.len() <= capacity) else {
+            unsafe { out_code.write(session::warning::NONE) };
+            return Ok(());
+        };
+        unsafe { copy_string(&message, buf, cap, out_len)? };
+        unsafe { out_code.write(code) };
+        Ok(())
+    })
 }
 
 #[unsafe(no_mangle)]

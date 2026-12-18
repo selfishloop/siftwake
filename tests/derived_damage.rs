@@ -208,3 +208,58 @@ fn damaged_derived_caches_answer_as_sound_ones_and_are_rebuilt() {
         failures.join("\n")
     );
 }
+
+/// Host ticks alone, no search: the background check finds a damaged
+/// words, grams or order cache, reports the run as damaged and rebuilds it
+/// before Idle.
+#[test]
+fn host_ticks_find_and_rebuild_damage_before_any_search() {
+    use siftwake::MaintenanceStep;
+    use std::time::Duration;
+    let reference = Temp::new("tick-ref");
+    populate(&reference.0);
+    let want = answers(&Database::open_with_options(&reference.0, options()).unwrap()).unwrap();
+    let count = derived(&reference.0).len();
+    let mut checked = 0;
+    for index in 0..count {
+        let t = Temp::new(&format!("tick-{index}"));
+        populate(&t.0);
+        let file = derived(&t.0)[index].clone();
+        let name = file.file_name().unwrap().to_string_lossy().into_owned();
+        // Field caches are fully checked when loaded.
+        if name.contains(".sort-") {
+            continue;
+        }
+        let sound = fs::read(&file).unwrap();
+        let mut bad = sound.clone();
+        bad[sound.len() / 2] ^= 0x5a;
+        fs::write(&file, &bad).unwrap();
+        let mut db = Database::open_with_options(&t.0, options()).unwrap();
+        assert_eq!(db.damaged_index_runs(), 0, "{name}: known before a check");
+        let mut seen = 0;
+        let started = std::time::Instant::now();
+        loop {
+            let step = db.poll_maintenance(Duration::from_millis(50)).unwrap();
+            seen = seen.max(db.damaged_index_runs());
+            assert!(
+                started.elapsed() < Duration::from_secs(120),
+                "{name}: maintenance never idle"
+            );
+            match step {
+                MaintenanceStep::Idle => break,
+                // A worker builds the cache: the host polls again later.
+                MaintenanceStep::Pending => std::thread::sleep(Duration::from_millis(5)),
+                MaintenanceStep::Progressed => {}
+            }
+        }
+        assert_eq!(seen, 1, "{name}: damage found by ticks");
+        assert_eq!(db.damaged_index_runs(), 0, "{name}: rebuilt before Idle");
+        assert_eq!(answers(&db).unwrap(), want, "{name}");
+        assert!(
+            derived(&t.0).iter().all(|f| fs::read(f).unwrap() != bad),
+            "{name}: damaged file still in place"
+        );
+        checked += 1;
+    }
+    assert!(checked >= 4, "{checked} caches checked");
+}

@@ -1498,6 +1498,7 @@ impl Database {
             sorted_fields,
             large_documents,
         };
+        db.queue_scrub();
         crate::reclaim::collect_open_temporaries(&db.dir)?;
         // Recovery can flush a full delta and spawn a new merge worker. Scratch
         // scavenging must finish BEFORE that worker can create live build files.
@@ -2609,13 +2610,19 @@ impl Database {
         {
             return Ok(true);
         }
+        // A damaged cache makes every search of its run scan documents: its
+        // rebuild goes before new merges and flushes.
+        if self.damaged_index_runs() > 0 && self.start_derived()? {
+            return Ok(true);
+        }
         if self.job.is_some() || self.background_revision.pending() {
             // The merge or revision runs on its own thread. Caches for the
             // runs it does not read are built beside it: under a steady write
             // load a merge is nearly always running, and new runs would
             // otherwise search without gram lists or order caches until the
             // writes stop.
-            return self.start_derived();
+            // Then the background check of the caches present at open.
+            return Ok(self.start_derived()? || self.scrub_step());
         }
         if self.start_normal_compaction(false)? {
             return Ok(true);
@@ -2627,7 +2634,9 @@ impl Database {
         if self.start_derived()? {
             return Ok(true);
         }
-        Ok(false)
+        // Background check of the caches present at open: damage is found
+        // and rebuilt here instead of in a search.
+        Ok(self.scrub_step())
     }
     /// One synchronous idle notification drains flush/merge/revision jobs and
     /// retries orphan collection. Use poll_maintenance for a live write loop.

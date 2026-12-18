@@ -212,6 +212,31 @@ impl OrderIndex {
         self.columns.get()
     }
 
+    /// The file's data checksum, streamed; the columns are not kept.
+    pub(crate) fn verify(&self) -> Result<()> {
+        if self.columns.get().is_some() {
+            return Ok(());
+        }
+        let Some(file) = &self.file else {
+            return Ok(());
+        };
+        let mut left = self.slots * 8 + self.live * 4;
+        let mut at = HEADER + self.name_len;
+        let mut state = !0;
+        let mut chunk = vec![0u8; left.min(256 * 1024) as usize];
+        while left > 0 {
+            let n = left.min(chunk.len() as u64) as usize;
+            read_at(file, at, &mut chunk[..n])?;
+            state = crate::format::crc_extend(state, &chunk[..n]);
+            at += n as u64;
+            left -= n as u64;
+        }
+        if !state != self.data_crc {
+            return Err(Error::Corrupt("order cache checksum mismatch".into()));
+        }
+        Ok(())
+    }
+
     pub(crate) fn columns(&self) -> Result<&Columns> {
         if let Some(c) = self.columns.get() {
             return Ok(c);

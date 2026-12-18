@@ -304,6 +304,10 @@ impl Snapshot {
     pub fn search(&self, query: &Query) -> Result<crate::Page> {
         self.view().search(query)
     }
+    /// `Database::damaged_index_runs` of this snapshot's runs.
+    pub fn damaged_index_runs(&self) -> usize {
+        self.view().damaged_index_runs()
+    }
     /// `Database::search_cancellable` on this snapshot.
     pub fn search_cancellable(
         &self,

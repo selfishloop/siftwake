@@ -467,6 +467,122 @@ Betik [benchmarks/mixed-writer-50k-20261218/run.ps1](benchmarks/mixed-writer-50k
   harness'in private belleğini ~44 MiB artırıyor; motor payı bu ölçümden
   ayrılamıyor.
 
+## Bozuk önbellekle eşzamanlı yük (18 Aralık)
+
+Bench'e `BENCH_DAMAGE_MS` eklendi. Bir bozucu iş parçacığı, `idle`,
+`writing` ve `dirty` fazlarında her 200 ms'de bir rastgele bir
+`words.idx`, `grams.idx` ya da `order.idx` dosyasında rastgele bir baytı
+ters çeviriyor. Dosyalar motor açıkken bozuluyor. `.fdb`, `.ready` ve
+koşunun ana `.idx` dosyasına dokunulmuyor.
+
+- Okuyucular karışık yazarla aynı kontrolü yapıyor; yazarsız fazlarda tam
+  oracle kontrolü.
+- Bakım ve `after` fazından sonra tutamaç kapatılıp yeniden açılıyor. Bütün
+  sorgular kontrol ediliyor, IDLE'a kadar bakım yapılıyor, sorgular tekrar
+  kontrol ediliyor. Ardından ayrı süreçte `verify`.
+- Betik [benchmarks/damaged-concurrent-50k-20261218/run.ps1](benchmarks/damaged-concurrent-50k-20261218/run.ps1),
+  özet `summary.mjs`. DLL `EAE182E6…` (HEAD `055006b`), 50k, 20 s faz,
+  1/4 okuyucu × `mixed-paced`/`mixed`, birer koşu.
+
+**Doğruluk: temiz.** Koşu başına 280–300 bayt bozuldu (atlanan 0–1). Hiçbir
+sayfa, toplam, tam oracle kontrolü, yeniden açılış kontrolü ya da sondaki
+`verify` hata vermedi. Hiçbir çağrı `SW_REBUILD_REQUIRED` dönmedi.
+
+**Hız: bozuk önbellekte sert düşüş.** Ana indekste gram listesi yok (gramlar
+yalnız `words`/`grams` önbelleğinde). Sözlüğü hasarlı koşuda metin araması
+koşunun bütün belgelerini tarayıp metni doğruluyor. Hasar işareti tutamaçta
+bakım onu yeniden kurana kadar kalıyor.
+
+| Koşu | idle q/s | yazarken q/s | kirli q/s | bakım | after q/s | yeniden açılış ilk tur |
+| --- | --- | --- | --- | --- | --- | --- |
+| r1 karışık tempolu | 2.154 | 89 | 8 | 4,3 s | 102 | 41,9 s |
+| r1 karışık stres | 1.521 | 195 | 31 | 2,8 s | 1.678 | 92,1 s |
+| r4 karışık tempolu | 3.146 | 13 | 10 | 10,8 s | 112 | 7,5 s |
+| r4 karışık stres | 3.209 | 24 | 151 | 1,4 s | 21 | 44,6 s |
+
+(Bozmasız karışık yazar: kirli 893–4.794, after 2.491–8.889 q/s.)
+
+- `idle` hızlı kalıyor: bozulan baytların çoğu okunmamış bloklarda ya da
+  belleğe çoktan alınmış bloklarda.
+- Bakımdan sonra bile yavaşlık kalabiliyor (r4 stres `after` 21 q/s).
+  Bakım yalnız *tespit edilmiş* hasarı onarıyor. Tespit edilmemiş hasar ilk
+  okumada ortaya çıkıyor ve sonraki bakıma kadar o koşu yavaş kalıyor.
+- Yeniden açılış hasarı bilmiyor (mühür önbellek gövdelerini doğrulamıyor).
+  Yeni tutamaç hasarı sorgularda yeniden buluyor: ilk tur 7,5–92 s.
+  Bakımdan sonra (0,5–10,8 s) tekrar kontrol temiz ve hızlı.
+
+**Türe göre ayrıştırma** (`probe1/`, `damage-probe` modu). Kapalı
+veritabanında 20 dosyaya birer bayt bozuldu. Ölçülen: açılış, iki sorgu turu,
+IDLE'a kadar bakım, bir tur daha. Bütün cevaplar oracle ile aynı.
+
+| Bozulan | Sorgu başı, bakımdan önce (iki tur da) | Bakım | Bakımdan sonra |
+| --- | --- | --- | --- |
+| `words.idx` | tüm gruplar, en kötü 0,33–0,71 s; grup toplamı 5–11 s | 6,7 s / 1.228 tick | normal (en kötü ≤6 ms) |
+| `grams.idx` | aynı | 6,3 s / 1.155 tick | normal |
+| `order.idx` | yalnız mtime sıralı geniş sorgular 0,2–0,7 s | 0,3 s / 64 tick | normal |
+
+### Düzeltme: arka plan taraması, öncelikli onarım, host uyarısı
+
+**Motor.**
+
+- Açılışta var olan koşuların `words`/`grams`/`order` önbellekleri tick
+  sırasında arka planda kontrol ediliyor (`DiskIndex::scrub`).
+  - Her adımda en çok 64 blok (4 MiB) okunuyor; aramanın yaptığı blok CRC
+    kontrolünün aynısı. `order` için akış halinde CRC, sütunlar bellekte
+    tutulmuyor.
+  - Bulunan hasar, aramanın işaretlediği gibi işaretleniyor.
+  - Tarama bitene kadar tick `PENDING`. Önceliği en düşük: yeni önbellekler,
+    flush ve merge önce geliyor.
+  - Bu tutamacın sonradan yazdığı koşular taranmıyor (yeni dosyalar).
+- Hasarlı önbelleğin yeniden kurulumu yeni merge ve flush'lardan önce
+  başlıyor; birden çok eksik varsa hasarlı koşu önce seçiliyor.
+- `Database::damaged_index_runs()` (ve `Snapshot` üzerinde) ile
+  `ContentStats.damaged_index_runs`.
+
+**C ABI (sürüm 4).**
+
+- `sw_content_next_warning`: `SW_WARNING_INDEX_DAMAGED` hasar
+  bulununca (arama ya da tick) bir kez, `SW_WARNING_INDEX_REPAIRED` tick
+  hepsini onarınca bir kez, İngilizce mesajla.
+- Stats: `reserved1` → `damaged_index_runs` (`SW_STAT_DAMAGED_INDEX_RUNS`).
+- Header ve README güncel. Testler: `damaged_derived_cache_never_reports_rebuild_required`
+  (her bozuk dosyada uyarılar tam olarak DAMAGED, REPAIRED) ve
+  `next_warning_keeps_a_message_that_does_not_fit`.
+- Motor testi `host_ticks_find_and_rebuild_damage_before_any_search`:
+  aramasız yalnız tick, hasar bulunuyor ve IDLE'dan önce onarılıyor.
+- Tüm testler: 376 geçti, 0 hata; C ABI 17 test geçti (1 alt süreç
+  yardımcısı atlandı); fmt ve clippy temiz.
+
+**Ölçüm** (DLL `scrub1` `00C5FFB6…`, eski `EAE182E6…`). Gerçekçi
+senaryo: kapalı veritabanında 20 dosyaya birer bayt bozuluyor. Host açılıştan
+sonra arama yapmadan IDLE'a kadar tick atıyor (`probe.ps1 -TickFirst`),
+sonra bütün sorgular.
+
+| Bozulan | DLL | IDLE'a kadar tick | İlk sorgu turu (toplam) | En kötü sorgu | Uyarılar |
+| --- | --- | --- | --- | --- | --- |
+| `words` | eski | 71 ms / 15 tick | 51,3 s | 811 ms | — |
+| `words` | yeni | 8,7 s / 1.618 tick | 0,12 s | 9,8 ms | DAMAGED, REPAIRED |
+| `grams` | eski | 76 ms / 16 tick | 54,0 s | 765 ms | — |
+| `grams` | yeni | 7,9 s / 1.443 tick | 0,12 s | 9,5 ms | DAMAGED, REPAIRED |
+| `order` | eski | 70 ms / 15 tick | 6,1 s | 669 ms | — |
+| `order` | yeni | 435 ms / 89 tick | 0,11 s | 8,6 ms | DAMAGED, REPAIRED |
+
+- Sağlam 50k veritabanında taramanın bedeli: açılıştan IDLE'a 71 → 73 ms,
+  15 → 22 tick; ilk tur aynı (0,10–0,12 s). Sıcak OS önbelleği; soğuk disk
+  ölçülmedi.
+- Açılıştan hemen sonra, tick'ten önce arama yapılırsa (`probe2/`) davranış
+  eskisi gibi: hasarı arama buluyor, onarıma kadar yavaş (iki tur 53–63 s).
+  Tick bunu 6,3–6,5 s'de onarıyor.
+- Sürekli bozma testi yeni DLL ile (`run2/`): doğruluk yine temiz, hız tablosu
+  benzer. Bozucu her 200 ms'de yeni hasar ekliyor; bu tutamacın yazdığı yeni
+  koşular taranmıyor, onlardaki hasarı yine arama buluyor (`after` 51–1.881 q/s).
+
+Ölçülmeyen: soğuk disk tarama süresi, ana `.idx` ve `sort-*.idx` bozulması,
+tekrar. Bilinen sınır: bir blok tutamaçta bir kez kontrol ediliyor; kontrolden
+sonra diskte bozulan blok (bu testteki gibi motor açıkken yazma) aynı
+tutamaçta yeniden kontrol edilmiyor. Böyle bir hasar fark edilmeden yanlış
+sonuca yol açabilir; testlerde görülmedi, ama yokluğu kanıtlanmadı.
+
 ## C ABI durumu
 
 - ABI yüzeyi, başlık ve `sw_abi_version` (3) değişmedi; disk biçimi değişmedi

@@ -178,7 +178,7 @@ fn upsert_batch(h: u64, bytes: &[u8]) -> (i32, u32) {
 
 #[test]
 fn layouts_and_bad_arguments() {
-    assert_eq!(sw_abi_version(), 3);
+    assert_eq!(sw_abi_version(), 4);
     assert_eq!(sw_format_version(), 2);
     assert_eq!(
         (
@@ -364,7 +364,8 @@ fn atomic_batches_capped_search_and_stats() {
     assert_eq!(sw_content_remove(h.0, u64::MAX), code::OK);
     assert_eq!(sw_content_flush(h.0), code::OK);
     let cheap = stats(h.0, false);
-    assert_eq!(cheap.valid_mask, 0xE1F);
+    assert_eq!(cheap.valid_mask, 0x1E1F);
+    assert_eq!(cheap.damaged_index_runs, 0);
     let detailed = stats(h.0, true);
     assert_eq!(detailed.valid_mask & 1 << 6, 1 << 6);
     assert!(detailed.live_payload_bytes > 0);
@@ -1117,6 +1118,25 @@ fn ticked_batches_rank_by_mtime_before_maintenance() {
 /// rebuild: every search answers OK and as before, and ticks replace it.
 #[test]
 fn damaged_derived_cache_never_reports_rebuild_required() {
+    let warnings = |h: u64| -> Vec<(u32, String)> {
+        let mut out = Vec::new();
+        loop {
+            let (mut code, mut len) = (9, 9);
+            let mut buf = [0u8; 512];
+            let status = unsafe {
+                sw_content_next_warning(h, &mut code, buf.as_mut_ptr(), buf.len() as u32, &mut len)
+            };
+            assert_eq!(status, code::OK);
+            if code == session::warning::NONE {
+                assert_eq!(len, 0);
+                return out;
+            }
+            out.push((
+                code,
+                String::from_utf8(buf[..len as usize].to_vec()).unwrap(),
+            ));
+        }
+    };
     let dir = Temp::new();
     let settle = |h: u64| {
         assert_eq!(sw_content_flush(h), code::OK);
@@ -1168,6 +1188,9 @@ fn damaged_derived_cache_never_reports_rebuild_required() {
         })
         .collect();
     assert!(!caches.is_empty());
+    let h = Handle::open(&dir.0);
+    assert_eq!(warnings(h.0), vec![], "sound caches warn");
+    drop(h);
     for file in &caches {
         let sound = fs::read(file).unwrap();
         let mut bad = sound.clone();
@@ -1178,10 +1201,67 @@ fn damaged_derived_cache_never_reports_rebuild_required() {
         assert_eq!(answers(h.0), want, "{}", file.display());
         settle(h.0);
         assert_eq!(answers(h.0), want, "{} after ticks", file.display());
+        // Found by a search or by the tick check, then rebuilt: one warning
+        // each, nothing left damaged.
+        let got = warnings(h.0);
+        let codes: Vec<u32> = got.iter().map(|(c, _)| *c).collect();
+        assert_eq!(
+            codes,
+            vec![
+                session::warning::INDEX_DAMAGED,
+                session::warning::INDEX_REPAIRED
+            ],
+            "{} {got:?}",
+            file.display()
+        );
+        assert!(got[0].1.contains("damaged"), "{got:?}");
+        assert_eq!(stats(h.0, false).damaged_index_runs, 0);
         drop(h);
         if file.exists() {
             assert_ne!(fs::read(file).unwrap(), bad, "{} replaced", file.display());
             fs::write(file, &sound).unwrap();
         }
     }
+}
+
+/// A warning longer than the buffer stays queued with its length; the
+/// session reports a damaged index once until it is repaired.
+#[test]
+fn next_warning_keeps_a_message_that_does_not_fit() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    let (mut code, mut len) = (9, 9);
+    let mut small = [0u8; 4];
+    assert_eq!(
+        unsafe { sw_content_next_warning(h.0, &mut code, small.as_mut_ptr(), 4, &mut len) },
+        code::OK
+    );
+    assert_eq!((code, len), (session::warning::NONE, 0));
+    let session = session::registry_session(h.0);
+    session.note_damage(2, false);
+    session.note_damage(3, false);
+    session.note_damage(0, false);
+    let status =
+        unsafe { sw_content_next_warning(h.0, &mut code, small.as_mut_ptr(), 4, &mut len) };
+    assert_eq!(status, code::BUFFER_TOO_SMALL);
+    assert!(len > 4);
+    let mut buf = vec![0u8; len as usize];
+    let status =
+        unsafe { sw_content_next_warning(h.0, &mut code, buf.as_mut_ptr(), len, &mut len) };
+    assert_eq!(status, code::OK);
+    assert_eq!(code, session::warning::INDEX_DAMAGED);
+    assert!(String::from_utf8(buf).unwrap().contains("2 run(s)"));
+    // Repeats and a reader's zero count are not news; the tick's zero is.
+    assert_eq!(
+        unsafe { sw_content_next_warning(h.0, &mut code, small.as_mut_ptr(), 4, &mut len) },
+        code::OK
+    );
+    assert_eq!(code, session::warning::NONE);
+    session.note_damage(0, true);
+    let mut buf = [0u8; 256];
+    assert_eq!(
+        unsafe { sw_content_next_warning(h.0, &mut code, buf.as_mut_ptr(), 256, &mut len) },
+        code::OK
+    );
+    assert_eq!(code, session::warning::INDEX_REPAIRED);
 }

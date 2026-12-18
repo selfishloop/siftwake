@@ -15,6 +15,15 @@ use std::{
     },
 };
 
+/// Host warnings (`sw_content_next_warning`).
+pub mod warning {
+    pub const NONE: u32 = 0;
+    pub const INDEX_DAMAGED: u32 = 1;
+    pub const INDEX_REPAIRED: u32 = 2;
+}
+/// Queued warnings kept per session; older ones are dropped beyond this.
+const WARNINGS: usize = 16;
+
 const PROFILE_NAME: &str = "siftwake-content-v1.profile";
 const PROFILE: &[u8] = b"Siftwake Content ABI 1\nhex16/frunner/files/body-only\n";
 
@@ -27,6 +36,10 @@ pub(crate) struct Session {
     resources: RwLock<Option<Resources>>,
     pub closing: CancelToken,
     poisoned: AtomicBool,
+    /// Pending host warnings, oldest first.
+    warnings: Mutex<std::collections::VecDeque<(u32, String)>>,
+    /// A damaged index was reported and its repair not yet.
+    damage_reported: AtomicBool,
 }
 
 impl Session {
@@ -42,6 +55,50 @@ impl Session {
             self.poisoned.store(true, Ordering::Release);
         }
         result
+    }
+
+    /// Queue a warning when the count of runs with a damaged search index
+    /// becomes nonzero, and again when it falls back to zero.
+    pub(crate) fn note_damage(&self, damaged_runs: usize, repaired_known: bool) {
+        let message = if damaged_runs > 0 {
+            if self.damage_reported.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            (
+                warning::INDEX_DAMAGED,
+                format!(
+                    "search index damaged in {damaged_runs} run(s) and being rebuilt: results stay \
+                     correct, searches may be slow until maintenance (sw_content_tick) finishes"
+                ),
+            )
+        } else {
+            // Only the writer's view knows the repair: a reader may still
+            // hold an older snapshot.
+            if !repaired_known || !self.damage_reported.swap(false, Ordering::AcqRel) {
+                return;
+            }
+            (
+                warning::INDEX_REPAIRED,
+                "search index rebuilt: searches are fast again".to_string(),
+            )
+        };
+        if let Ok(mut queue) = self.warnings.lock() {
+            if queue.len() == WARNINGS {
+                queue.pop_front();
+            }
+            queue.push_back(message);
+        }
+    }
+
+    /// Take the oldest warning if it fits `fits`; (code, message length).
+    pub(crate) fn next_warning(&self, fits: impl FnOnce(&str) -> bool) -> Option<(u32, String)> {
+        let mut queue = self.warnings.lock().ok()?;
+        let (_, message) = queue.front()?;
+        if fits(message) {
+            queue.pop_front()
+        } else {
+            queue.front().cloned()
+        }
     }
 
     pub(crate) fn check(&self) -> Result<()> {
@@ -142,6 +199,8 @@ pub(crate) fn open(path: &Path) -> Result<u64> {
         })),
         closing: CancelToken::new(),
         poisoned: AtomicBool::new(false),
+        warnings: Default::default(),
+        damage_reported: AtomicBool::new(false),
     });
     let mut registry = registry().lock().map_err(|_| Failure::poisoned())?;
     let handle = registry.next;
@@ -150,6 +209,11 @@ pub(crate) fn open(path: &Path) -> Result<u64> {
         .ok_or_else(|| Failure::new(code::LIMIT_EXCEEDED, "handle space exhausted"))?;
     registry.sessions.insert(handle, session);
     Ok(handle)
+}
+
+#[cfg(test)]
+pub(crate) fn registry_session(handle: u64) -> Arc<Session> {
+    registry().lock().unwrap().sessions[&handle].clone()
 }
 
 pub(crate) fn close(handle: u64) -> Result<()> {

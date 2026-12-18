@@ -264,6 +264,50 @@ impl DiskIndex {
             Err(e) => Err(e),
         }
     }
+    /// Background check of this run's derived caches, `blocks` steps from
+    /// position `at`: word dictionary blocks, gram file blocks, then the
+    /// order cache as one step. Damage is marked as a query would mark it, so
+    /// maintenance rebuilds the cache before a search runs into it. Returns
+    /// the next position, or None when the run is done.
+    pub(crate) fn scrub(&self, mut at: u64, blocks: u64) -> Option<u64> {
+        let (words, grams) = self.word_index().map_or((0, 0), |w| w.scrub_blocks());
+        let end = words + grams + 1;
+        for _ in 0..blocks {
+            if at >= end {
+                return None;
+            }
+            let checked = if at < words + grams {
+                let Some(w) = self.word_index() else {
+                    at = words + grams;
+                    continue;
+                };
+                let (gram, n) = if at < words {
+                    (false, at)
+                } else {
+                    (true, at - words)
+                };
+                self.cache_result(DAMAGED_WORDS, w.check_block(gram, n))
+                    .map(|()| at + 1)
+                    .or_else(|e| match e {
+                        // The rest of the dictionary is rebuilt anyway.
+                        Error::Corrupt(_) => Ok(words + grams),
+                        e => Err(e),
+                    })
+            } else {
+                match self.order_index().map(order::OrderIndex::verify) {
+                    Some(Err(Error::Corrupt(_))) => {
+                        self.mark_damaged(DAMAGED_ORDER);
+                        Ok(end)
+                    }
+                    Some(Err(e)) => Err(e),
+                    _ => Ok(end),
+                }
+            };
+            // An unreadable file ends this run's check; queries still see it.
+            at = checked.ok()?;
+        }
+        (at < end).then_some(at)
+    }
     pub(crate) fn build_order(&self, path: &Path, binding: words::Binding) -> Result<u64> {
         order::build(self, path, binding)
     }

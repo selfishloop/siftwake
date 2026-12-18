@@ -1635,6 +1635,24 @@ impl GramFile {
 }
 
 impl WordIndex {
+    /// Data blocks of this file and of the attached gram file.
+    pub(crate) fn scrub_blocks(&self) -> (u64, u64) {
+        (
+            self.crcs.len() as u64,
+            self.gram_file.as_ref().map_or(0, |g| g.crcs.len() as u64),
+        )
+    }
+    /// Check data block `n` of this file, or of the attached gram file, as
+    /// a read would; a checked block is not checked again by this handle.
+    pub(crate) fn check_block(&self, gram: bool, n: u64) -> Result<()> {
+        let mut one = [0u8; 1];
+        let offset = HEADER + n * BLOCK;
+        match (gram, &self.gram_file) {
+            (false, _) => self.read(offset, &mut one),
+            (true, Some(g)) => g.read(offset, &mut one),
+            (true, None) => Ok(()),
+        }
+    }
     /// Gram lists are available, in this file or an attached gram file.
     pub(crate) fn has_grams(&self) -> bool {
         self.header.grams_built || self.gram_file.is_some()

@@ -101,6 +101,7 @@ type ListFn = unsafe extern "C" fn(u64, *mut u64, u32, *mut u32) -> i32;
 type DocStatFn = unsafe extern "C" fn(u64, u64, *mut i64, *mut u64) -> i32;
 type ErrorFn = unsafe extern "C" fn(u64, *mut u8, u32, *mut u32) -> i32;
 type VersionFn = unsafe extern "C" fn() -> u32;
+type WarningFn = unsafe extern "C" fn(u64, *mut u32, *mut u8, u32, *mut u32) -> i32;
 
 struct Abi {
     open: OpenFn,
@@ -114,6 +115,8 @@ struct Abi {
     list: ListFn,
     doc_stat: DocStatFn,
     last_error: ErrorFn,
+    /// `sw_content_next_warning`, ABI version 4 on.
+    next_warning: Option<WarningFn>,
 }
 
 #[link(name = "kernel32")]
@@ -160,6 +163,9 @@ fn abi() -> &'static Abi {
                 last_error: std::mem::transmute::<*mut c_void, ErrorFn>(symbol(
                     "sw_content_last_error",
                 )),
+                next_warning: (version() >= 4).then(|| {
+                    std::mem::transmute::<*mut c_void, WarningFn>(symbol("sw_content_next_warning"))
+                }),
             }
         }
     })
@@ -1087,7 +1093,189 @@ fn dirty(path: &Path, batches: usize) -> Result<()> {
     Ok(())
 }
 
+/// Derived caches a damager may flip a byte in: never `.fdb`, `.ready` or
+/// a run's main index.
+const DAMAGEABLE: [&str; 3] = [".words.idx", ".grams.idx", ".order.idx"];
+
+#[derive(Default)]
+struct Damage {
+    /// Flipped bytes per kind, in `DAMAGEABLE` order.
+    flipped: [usize; 3],
+    /// Files gone or not writable when picked.
+    skipped: usize,
+}
+
+/// Until `stop`: every `every`, inverts one byte at a random offset of a
+/// random derived cache file of the database at `dir`, beside the engine.
+fn damage_load(dir: &Path, every: Duration, seed: u64, stop: &AtomicBool) -> Damage {
+    use std::os::windows::fs::FileExt;
+    let mut out = Damage::default();
+    let mut x = seed | 1;
+    let mut next = || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x
+    };
+    while !stop.load(Ordering::Relaxed) {
+        thread::sleep(every);
+        let files: Vec<(usize, std::path::PathBuf)> = fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let kind = DAMAGEABLE.iter().position(|s| name.ends_with(s))?;
+                Some((kind, e.path()))
+            })
+            .collect();
+        if files.is_empty() {
+            continue;
+        }
+        let (kind, file) = &files[next() as usize % files.len()];
+        let flipped = (|| -> std::io::Result<()> {
+            let f = fs::OpenOptions::new().read(true).write(true).open(file)?;
+            let len = f.metadata()?.len();
+            if len == 0 {
+                return Err(std::io::ErrorKind::UnexpectedEof.into());
+            }
+            let at = next() % len;
+            let mut b = [0u8];
+            f.seek_read(&mut b, at)?;
+            b[0] ^= 0xFF;
+            f.seek_write(&b, at)?;
+            Ok(())
+        })();
+        match flipped {
+            Ok(()) => out.flipped[*kind] += 1,
+            Err(_) => out.skipped += 1,
+        }
+    }
+    out
+}
+
+/// Diagnosis: with the database closed, invert one byte in `files` random
+/// derived caches of the kinds in `mask` (1 words, 2 grams, 4 order), then
+/// open and time every query group, maintain until IDLE and time them again.
+fn damage_probe(path: &Path, mask: u32, files: usize) -> Result<()> {
+    let mut corpus = corpus()?;
+    let oracle = oracle(&mut corpus)?;
+    drop(corpus);
+    let mut flipped = 0;
+    let mut seed = 0x2545_F491_4F6C_DD1D_u64 ^ u64::from(mask) << 32 ^ files as u64;
+    for _ in 0..files * 4 {
+        if flipped == files {
+            break;
+        }
+        flipped += usize::from(damage_once(path, mask, &mut seed));
+    }
+    let started = Instant::now();
+    let h = Handle::open(path)?;
+    let open_ms = ms(started);
+    // BENCH_PROBE_TICK_FIRST: the host ticks until IDLE before any search,
+    // so only maintenance can find the damage.
+    let tick_first = env::var_os("BENCH_PROBE_TICK_FIRST")
+        .map(|_| tick_until_idle(h.0))
+        .transpose()?;
+    let warnings = |h: u64| -> Vec<serde_json::Value> {
+        let mut out = Vec::new();
+        let Some(next) = abi().next_warning else {
+            return out;
+        };
+        loop {
+            let (mut code, mut len) = (0u32, 0u32);
+            let mut buf = [0u8; 512];
+            let status = unsafe { next(h, &mut code, buf.as_mut_ptr(), 512, &mut len) };
+            if status != 0 || code == 0 {
+                return out;
+            }
+            out.push(json!({"code":code,"message":String::from_utf8_lossy(&buf[..len as usize])}));
+        }
+    };
+    let early = warnings(h.0);
+    let groups = |label: &str| -> Result<serde_json::Value> {
+        let mut out = serde_json::Map::new();
+        for &(name, mode, flags) in &GROUPS {
+            let mut sum = 0.0;
+            let mut worst = (0.0, String::new());
+            for (q, text) in oracle.queries.iter().enumerate() {
+                if too_short(text, flags) {
+                    continue;
+                }
+                let at = Instant::now();
+                let got = search(h.0, text, flags);
+                let t = ms(at);
+                verify_answer(&got, &oracle.ids[mode][q], text, flags)
+                    .map_err(|e| format!("{label} {name}: {e}"))?;
+                sum += t;
+                if t > worst.0 {
+                    worst = (t, text.clone());
+                }
+            }
+            out.insert(
+                name.into(),
+                json!({"sum_ms":sum,"worst_ms":worst.0,"worst":worst.1}),
+            );
+        }
+        Ok(serde_json::Value::Object(out))
+    };
+    let first = groups("first")?;
+    let second = groups("second")?;
+    let (maintain_ms, ticks) = tick_until_idle(h.0)?;
+    let after = groups("after")?;
+    let late = warnings(h.0);
+    emit(
+        json!({"mode":"damage-probe","mask":mask,"files":flipped,"open_ms":open_ms,
+        "tick_first":tick_first.map(|(ms, ticks)| json!({"ms":ms,"ticks":ticks})),
+        "warnings_before_search":early,"warnings_after":late,
+        "first":first,"second":second,"maintain_ms":maintain_ms,"ticks":ticks,"after":after}),
+    );
+    Ok(())
+}
+
+/// One inverted byte in a random cache of the kinds in `mask`.
+fn damage_once(dir: &Path, mask: u32, seed: &mut u64) -> bool {
+    use std::os::windows::fs::FileExt;
+    let mut next = || {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 7;
+        *seed ^= *seed << 17;
+        *seed
+    };
+    let files: Vec<std::path::PathBuf> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            DAMAGEABLE
+                .iter()
+                .enumerate()
+                .any(|(k, s)| mask & (1 << k) != 0 && name.ends_with(s))
+        })
+        .map(|e| e.path())
+        .collect();
+    if files.is_empty() {
+        return false;
+    }
+    let file = &files[next() as usize % files.len()];
+    (|| -> std::io::Result<()> {
+        let f = fs::OpenOptions::new().read(true).write(true).open(file)?;
+        let at = next() % f.metadata()?.len().max(1);
+        let mut b = [0u8];
+        f.seek_read(&mut b, at)?;
+        b[0] ^= 0xFF;
+        f.seek_write(&b, at).map(drop)
+    })()
+    .is_ok()
+}
+
 fn concurrent(path: &Path, readers: usize, seconds: u64, writer: &str) -> Result<()> {
+    // Optional: a damager flips cache bytes during idle, writing and dirty.
+    let damage_every = env::var("BENCH_DAMAGE_MS")
+        .ok()
+        .map(|v| v.parse().map(Duration::from_millis))
+        .transpose()?;
     let (paced, mixed) = match writer {
         "stress" => (false, false),
         "paced" => (true, false),
@@ -1111,13 +1299,14 @@ fn concurrent(path: &Path, readers: usize, seconds: u64, writer: &str) -> Result
         round(h.0, &oracle, mode, flags)?;
     }
     let failure = Mutex::new(None);
-    let phase = |name: &str, with_writer: bool| -> Result<()> {
+    let phase = |name: &str, with_writer: bool, damaging: bool| -> Result<()> {
         let stop = AtomicBool::new(false);
+        let damage_every = damage_every.filter(|_| damaging);
         reset_memory_sampler();
         let cpu = cpu_ms().unwrap();
         let started = Instant::now();
         let churn = churn.as_ref().filter(|_| with_writer);
-        let (threads, writes) = thread::scope(|scope| {
+        let (threads, writes, damage) = thread::scope(|scope| {
             let writes =
                 with_writer.then(|| scope.spawn(|| write_load(h.0, &packets, churn, paced, &stop)));
             let timer = scope.spawn(|| {
@@ -1128,9 +1317,18 @@ fn concurrent(path: &Path, readers: usize, seconds: u64, writer: &str) -> Result
                 }
                 stop.store(true, Ordering::Relaxed);
             });
+            let damage = damage_every.map(|every| {
+                let seed = 0x9E37_79B9_7F4A_7C15 ^ name.len() as u64 ^ (readers as u64) << 8;
+                let stop = &stop;
+                scope.spawn(move || damage_load(path, every, seed, stop))
+            });
             let threads = read_load(h.0, &oracle, readers, churn, &stop, &failure);
             timer.join().unwrap();
-            (threads, writes.map(|w| w.join().unwrap()))
+            (
+                threads,
+                writes.map(|w| w.join().unwrap()),
+                damage.map(|d| d.join().unwrap()),
+            )
         });
         let wall = started.elapsed().as_secs_f64();
         if let Some(e) = failure.lock().unwrap().take() {
@@ -1146,20 +1344,43 @@ fn concurrent(path: &Path, readers: usize, seconds: u64, writer: &str) -> Result
                 "commit":percentiles(w.commits_us),"tick":percentiles(w.ticks_us),
                 "removed":w.removed,"inserted":w.inserted,"remove":percentiles(w.removes_us)});
         }
+        if let Some(d) = damage {
+            line["damage"] = json!({"words":d.flipped[0],"grams":d.flipped[1],
+                "order":d.flipped[2],"skipped":d.skipped});
+        }
         line["stats"] = stats(h.0)?;
         emit(line);
         Ok(())
     };
-    phase("idle", false)?;
-    phase("writing", true)?;
+    phase("idle", false, true)?;
+    phase("writing", true, true)?;
     // Same runs, no writer: separates their state from contention.
-    phase("dirty", false)?;
+    phase("dirty", false, true)?;
     let (maintain_ms, ticks) = tick_until_idle(h.0)?;
     emit(
         json!({"mode":"concurrent","phase":"maintain","maintain_ms":maintain_ms,"ticks":ticks,
         "stats":stats(h.0)?,"memory":memory()}),
     );
-    phase("after", false)?;
+    phase("after", false, false)?;
+    if damage_every.is_some() {
+        // Caches never read since their damage are still damaged: a new
+        // handle must not trust them either.
+        drop(h);
+        let h = Handle::open(path)?;
+        let started = Instant::now();
+        for &(_, mode, flags) in &GROUPS {
+            round(h.0, &oracle, mode, flags)?;
+        }
+        let first_ms = ms(started);
+        let (maintain_ms, ticks) = tick_until_idle(h.0)?;
+        for &(_, mode, flags) in &GROUPS {
+            round(h.0, &oracle, mode, flags)?;
+        }
+        emit(
+            json!({"mode":"concurrent","phase":"reopen","first_round_ms":first_ms,
+            "maintain_ms":maintain_ms,"ticks":ticks,"stats":stats(h.0)?}),
+        );
+    }
     Ok(())
 }
 
@@ -1179,6 +1400,11 @@ fn main() -> Result<()> {
         "large" => large(path, args.get(3).ok_or("large <i>")?.parse()?),
         "large-maintain" => large_maintain(path),
         "dirty" => dirty(path, args.get(3).ok_or("dirty <batches>")?.parse()?),
+        "damage-probe" => damage_probe(
+            path,
+            args.get(3).ok_or("damage-probe <mask> <files>")?.parse()?,
+            args.get(4).ok_or("damage-probe <mask> <files>")?.parse()?,
+        ),
         "concurrent" => concurrent(
             path,
             args.get(3)

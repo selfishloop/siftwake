@@ -1,12 +1,14 @@
-# Siftwake Content C ABI v3
+# Siftwake Content C ABI v4
 
 The Windows x64 DLL exposes the embedded Siftwake content index to C and .NET
 P/Invoke. See the [C header](include/siftwake_capi.h) for types, status values
 and buffer ownership.
 
 `sw_abi_version` covers the function signatures, not the on-disk format.
-Version 3 adds the storage format calls below; the version 2 calls are
-unchanged.
+Version 4 adds host warnings for a damaged search index
+(`sw_content_next_warning`, stats field `damaged_index_runs`, see
+[Damaged search index](#damaged-search-index)). Version 3 added the storage
+format calls below. Earlier calls are unchanged.
 
 ## Storage format
 
@@ -139,6 +141,28 @@ advance. `PENDING` includes unfinished work, gram files and order caches not
 yet built for a run, and files waiting for an existing snapshot pin. Tick until
 `IDLE` after a load: at 50k, substring search over runs without gram files
 was ~40× slower and mtime order ~10× slower. The budget is soft once filesystem I/O or publication begins.
+
+### Damaged search index
+
+Word dictionaries, gram files and order caches are derived files: a damaged
+one never makes a result wrong and never returns `SW_REBUILD_REQUIRED`.
+Searches of that run scan its documents instead, which at 50k took
+0.2–0.7 s per query instead of a few milliseconds, until maintenance rebuilds
+the file. Tick checks the caches present at open in the background
+(`PENDING` until done) and rebuilds damaged ones before new merges; a search
+that runs into damage first marks it the same way.
+
+The host is told (ABI version 4):
+
+- `sw_content_next_warning` returns `SW_WARNING_INDEX_DAMAGED` once when a
+  damaged index is found (by a search or a tick), and
+  `SW_WARNING_INDEX_REPAIRED` once the tick has rebuilt every damaged index.
+  Each comes with an English message for logs or a status line. Poll it after
+  searches and ticks; `SW_WARNING_NONE` means nothing new.
+- Stats field `damaged_index_runs` (`SW_STAT_DAMAGED_INDEX_RUNS`) counts the
+  runs still waiting for the rebuild.
+
+Keep ticking while it is nonzero: the rebuild runs on tick.
 
 Initialize `struct_size` before each stats call. Fields with a cleared
 `valid_mask` bit are absent. Cheap stats provide the publication counters,

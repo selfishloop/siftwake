@@ -24,6 +24,8 @@ pub struct ContentStats {
     pub revision_state: u32,
     pub pending_revision_jobs: u32,
     pub cleanup_pending: bool,
+    /// `Database::damaged_index_runs`.
+    pub damaged_index_runs: usize,
 }
 
 impl Database {
@@ -97,7 +99,8 @@ impl Database {
             || self.revision_can_start()
             || self.normal_compaction_range(false).is_some()
             || self.gc_pending()?
-            || self.derived_pending())
+            || self.derived_pending()
+            || self.scrub_pending())
     }
 
     /// Run at most one maintenance step. Zero budget only probes for work.
@@ -160,6 +163,7 @@ impl Database {
             revision_state,
             pending_revision_jobs,
             cleanup_pending: cleanup || self.gc_pending()?,
+            damaged_index_runs: self.damaged_index_runs(),
         })
     }
 
