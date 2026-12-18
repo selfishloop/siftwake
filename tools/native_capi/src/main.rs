@@ -4,8 +4,9 @@
 //! `siftwake-native-capi-bench <mode> <slot> [args]`, modes: seed, verify,
 //! open, idle, matrix <block> <samples>, large <i> (commit large document
 //! i of 2/8/32 MiB), large-maintain (tick until idle), concurrent <readers>
-//! <seconds> <stress|paced> (searches on reader threads, alone and while a
-//! writer commits and ticks). Environment as the other bench
+//! <seconds> <stress|paced|mixed|mixed-paced> (searches on reader threads,
+//! alone and while a writer commits and ticks; the mixed writers also delete
+//! and insert documents). Environment as the other bench
 //! tools (`FDB_BENCH_CORPUS_PATH`, `FDB_BENCH_CORPUS_INDEX`,
 //! `FDB_SCALE_DOCUMENTS=50000`, `FDB_BENCH_ORIGINAL_BODIES=1`), plus
 //! `BENCH_CAPI_DLL` (the DLL) and `BENCH_ORACLE` (oracle cache file).
@@ -26,7 +27,7 @@ use std::{
     path::Path,
     sync::{
         Mutex, OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -79,6 +80,7 @@ struct Stats {
 type OpenFn = unsafe extern "C" fn(*const u8, u32, *mut u64) -> i32;
 type CloseFn = unsafe extern "C" fn(u64) -> i32;
 type BatchFn = unsafe extern "C" fn(u64, *const u8, u32, *mut u32) -> i32;
+type RemoveFn = unsafe extern "C" fn(u64, *const u64, u32) -> i32;
 type SearchFn = unsafe extern "C" fn(
     u64,
     *const u8,
@@ -104,6 +106,7 @@ struct Abi {
     open: OpenFn,
     close: CloseFn,
     upsert_batch: BatchFn,
+    remove_batch: RemoveFn,
     search: SearchFn,
     tick: TickFn,
     flush: FlushFn,
@@ -140,6 +143,9 @@ fn abi() -> &'static Abi {
                 close: std::mem::transmute::<*mut c_void, CloseFn>(symbol("sw_content_close")),
                 upsert_batch: std::mem::transmute::<*mut c_void, BatchFn>(symbol(
                     "sw_content_upsert_batch",
+                )),
+                remove_batch: std::mem::transmute::<*mut c_void, RemoveFn>(symbol(
+                    "sw_content_remove_batch",
                 )),
                 search: std::mem::transmute::<*mut c_void, SearchFn>(symbol("sw_content_search")),
                 tick: std::mem::transmute::<*mut c_void, TickFn>(symbol("sw_content_tick")),
@@ -230,6 +236,11 @@ fn size(path: &Path) -> Result<u64> {
 }
 
 fn packet(corpus: &mut Corpus, ids: std::ops::Range<usize>) -> Result<Vec<u8>> {
+    encode(corpus, ids)
+}
+
+/// An upsert batch of the original documents `ids`.
+fn encode(corpus: &mut Corpus, ids: impl ExactSizeIterator<Item = usize>) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     out.extend((ids.len() as u32).to_le_bytes());
     for id in ids {
@@ -707,6 +718,7 @@ fn read_load(
     h: u64,
     oracle: &Oracle,
     readers: usize,
+    churn: Option<&Churn>,
     stop: &AtomicBool,
     failure: &Mutex<Option<String>>,
 ) -> Vec<Latencies> {
@@ -727,10 +739,25 @@ fn read_load(
                         if too_short(text, flags) {
                             continue;
                         }
+                        let all = &oracle.ids[mode][q];
+                        // Versions of the churned matches, read outside the timing.
+                        let before: Vec<(u64, u32)> = churn.map_or_else(Vec::new, |c| {
+                            all.iter()
+                                .filter(|&&id| churned(id))
+                                .map(|&id| (id, c.version(id)))
+                                .collect()
+                        });
                         let at = Instant::now();
                         let got = search(h, text, flags);
                         let us = at.elapsed().as_micros().min(u32::MAX as u128) as u32;
-                        if let Err(e) = verify_answer(&got, &oracle.ids[mode][q], text, flags) {
+                        let checked = match churn {
+                            None => verify_answer(&got, all, text, flags),
+                            Some(c) => verify_churned(&got, all, text, flags, |id| {
+                                let n = before.binary_search_by_key(&id, |&(i, _)| i).ok()?;
+                                known(before[n].1, c.version(id))
+                            }),
+                        };
+                        if let Err(e) = checked {
                             failure.lock().unwrap().get_or_insert(e.to_string());
                             stop.store(true, Ordering::Relaxed);
                             break;
@@ -778,6 +805,15 @@ fn summary(threads: &[Latencies], seconds: f64) -> serde_json::Value {
 /// not change, so every answer stays checkable, while commits, WAL and
 /// merges cost what an update does.
 fn rewrite_packets(corpus: &mut Corpus) -> Result<Vec<Vec<u8>>> {
+    rewrite_ids(false)
+        .into_iter()
+        .map(|ids| encode(corpus, ids.into_iter()))
+        .collect()
+}
+
+/// IDs of the rewrite batches; with `skip_churned`, none the mixed writer
+/// deletes (a rewrite of a deleted document would insert it).
+fn rewrite_ids(skip_churned: bool) -> Vec<BTreeSet<usize>> {
     let mut x = 0x9e37_79b9_7f4a_7c15u64;
     let mut packets = Vec::new();
     for _ in 0..WRITE_PACKETS {
@@ -786,28 +822,161 @@ fn rewrite_packets(corpus: &mut Corpus) -> Result<Vec<Vec<u8>>> {
             x ^= x << 13;
             x ^= x >> 7;
             x ^= x << 17;
-            ids.insert((x % N as u64) as usize);
+            let id = (x % N as u64) as usize;
+            if !(skip_churned && churned(id as u64)) {
+                ids.insert(id);
+            }
         }
-        let mut out = Vec::new();
-        out.extend((ids.len() as u32).to_le_bytes());
-        for id in ids {
-            let doc = original(corpus, id)?;
-            out.extend((id as u64).to_le_bytes());
-            out.extend(mtime(id).to_le_bytes());
-            out.extend((doc.text.len() as u64).to_le_bytes());
-            out.extend((doc.title.len() as u32).to_le_bytes());
-            out.extend((doc.text.len() as u32).to_le_bytes());
-            out.extend(doc.title.as_bytes());
-            out.extend(doc.text.as_bytes());
-        }
-        packets.push(out);
+        packets.push(ids);
     }
-    Ok(packets)
+    packets
+}
+
+/// Mixed writer: documents with `id % CHURN_EVERY == CHURN_REST` (2500 of
+/// 50k) are deleted and inserted again, a batch at a time; the others are
+/// rewritten unchanged. Inserted documents are the originals, so the state
+/// after the last insert is the oracle's.
+const CHURN_EVERY: usize = 20;
+const CHURN_REST: usize = 7;
+fn churned(id: u64) -> bool {
+    id as usize % CHURN_EVERY == CHURN_REST
+}
+
+struct Churn {
+    /// Per document: changes started plus changes finished. Odd: a change
+    /// is in flight. Every change toggles presence; all start present.
+    versions: Vec<AtomicU32>,
+    /// Churned IDs in batches of `WRITE_BATCH`.
+    batches: Vec<Vec<u64>>,
+    /// Step i: inserts batch i-1 again and rewrites `WRITE_BATCH` others.
+    inserts: Vec<Vec<u8>>,
+    /// Step 0 has nothing to insert: rewrites only.
+    rewrites: Vec<Vec<u8>>,
+    /// Batch i alone, for the insert that ends the load.
+    restores: Vec<Vec<u8>>,
+}
+
+impl Churn {
+    fn new(corpus: &mut Corpus) -> Result<Self> {
+        let ids: Vec<u64> = (0..N as u64).filter(|&id| churned(id)).collect();
+        let batches: Vec<Vec<u64>> = ids.chunks(WRITE_BATCH).map(<[u64]>::to_vec).collect();
+        let rewrite = rewrite_ids(true);
+        let (mut inserts, mut rewrites, mut restores) = (Vec::new(), Vec::new(), Vec::new());
+        for (i, batch) in batches.iter().enumerate() {
+            let previous = &batches[(i + batches.len() - 1) % batches.len()];
+            let others = &rewrite[i % rewrite.len()];
+            let mut both: Vec<usize> = previous.iter().map(|&id| id as usize).collect();
+            both.extend(others.iter().copied());
+            both.sort_unstable();
+            inserts.push(encode(corpus, both.into_iter())?);
+            rewrites.push(encode(corpus, others.iter().copied())?);
+            restores.push(encode(corpus, batch.iter().map(|&id| id as usize))?);
+        }
+        Ok(Self {
+            versions: (0..N).map(|_| AtomicU32::new(0)).collect(),
+            batches,
+            inserts,
+            rewrites,
+            restores,
+        })
+    }
+    fn mark(&self, ids: &[u64]) {
+        for &id in ids {
+            self.versions[id as usize].fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    fn version(&self, id: u64) -> u32 {
+        self.versions[id as usize].load(Ordering::SeqCst)
+    }
+}
+
+/// What a search may return for document `id` of a query's matches, from its
+/// change versions read before and after the search: `Some(present)` when
+/// no change ran during it, `None` when one did.
+fn known(before: u32, after: u32) -> Option<bool> {
+    (before == after && before.is_multiple_of(2)).then_some((before / 2).is_multiple_of(2))
+}
+
+/// A page checked against the matches of the original documents, with the
+/// churned ones present, absent or either (`state`).
+fn verify_churned(
+    got: &Answer,
+    all: &[u64],
+    text: &str,
+    flags: u32,
+    state: impl Fn(u64) -> Option<bool>,
+) -> Result<()> {
+    if too_short(text, flags) {
+        return verify_answer(got, all, text, flags);
+    }
+    let fail = |why: String| -> Result<()> {
+        Err(format!(
+            "{text:?} flags {flags} (mixed writer): {why}; status {}, total {} kind {}, hits {}",
+            got.status,
+            got.total,
+            got.kind,
+            got.ids.len()
+        )
+        .into())
+    };
+    if got.status != SW_OK {
+        return fail("status".into());
+    }
+    let mut order = all.to_vec();
+    if flags & ORDER_MTIME_DESC != 0 {
+        order.sort_by_key(|&id| (std::cmp::Reverse(mtime(id as usize)), id));
+    }
+    let (mut lowest, mut highest) = (0usize, 0usize);
+    let mut hits = got.ids.iter().peekable();
+    for &id in &order {
+        let present = if churned(id) { state(id) } else { Some(true) };
+        match present {
+            Some(true) => lowest += 1,
+            Some(false) => {}
+            None => {}
+        }
+        if present != Some(false) {
+            highest += 1;
+        }
+        match hits.peek() {
+            Some(&&hit) if hit == id => {
+                if present == Some(false) {
+                    return fail(format!("deleted document {id} returned"));
+                }
+                hits.next();
+            }
+            Some(_) if present == Some(true) => {
+                return fail(format!("present document {id} missing"));
+            }
+            Some(_) => {}
+            None if got.ids.len() < LIMIT as usize && present == Some(true) => {
+                return fail(format!("present document {id} missing after a short page"));
+            }
+            None => {}
+        }
+    }
+    if let Some(hit) = hits.next() {
+        return fail(format!("document {hit} out of order or not a match"));
+    }
+    let total = got.total as usize;
+    let total_ok = if got.kind == SW_EXACT {
+        (lowest..=highest).contains(&total)
+    } else {
+        total >= got.ids.len() && total <= highest
+    };
+    if !total_ok {
+        return fail(format!("total outside {lowest}..={highest}"));
+    }
+    Ok(())
 }
 
 #[derive(Default)]
 struct Writes {
     commits_us: Vec<u32>,
+    /// Mixed writer: removal calls, documents removed and inserted again.
+    removes_us: Vec<u32>,
+    removed: usize,
+    inserted: usize,
     ticks_us: Vec<u32>,
     documents: usize,
     pending_ticks: usize,
@@ -815,12 +984,18 @@ struct Writes {
 
 /// Commits rewrite batches and ticks after each until `stop`: back to back
 /// (`paced` false) or one batch per `PACE_MS`.
-fn write_load(h: u64, packets: &[Vec<u8>], paced: bool, stop: &AtomicBool) -> Result<Writes> {
+fn write_load(
+    h: u64,
+    packets: &[Vec<u8>],
+    churn: Option<&Churn>,
+    paced: bool,
+    stop: &AtomicBool,
+) -> Result<Writes> {
     let mut w = Writes::default();
     let started = Instant::now();
     let mut n = 0usize;
-    while !stop.load(Ordering::Relaxed) {
-        let bytes = &packets[n % packets.len()];
+    let no_delete = env::var_os("BENCH_MIXED_NO_DELETE").is_some();
+    let upsert = |w: &mut Writes, bytes: &[u8]| -> Result<()> {
         let at = Instant::now();
         let mut applied = 0;
         let status =
@@ -828,6 +1003,46 @@ fn write_load(h: u64, packets: &[Vec<u8>], paced: bool, stop: &AtomicBool) -> Re
         check(h, status, "upsert_batch")?;
         w.commits_us.push(at.elapsed().as_micros() as u32);
         w.documents += applied as usize;
+        Ok(())
+    };
+    while !stop.load(Ordering::Relaxed) {
+        match churn {
+            None => upsert(&mut w, &packets[n % packets.len()])?,
+            // Diagnosis: the same calls and batch sizes, with the removal a
+            // rewrite of the same documents (no tombstones).
+            Some(c) if no_delete => {
+                let k = n % c.batches.len();
+                upsert(&mut w, &c.restores[k])?;
+                upsert(
+                    &mut w,
+                    if n == 0 {
+                        &c.rewrites[k]
+                    } else {
+                        &c.inserts[k]
+                    },
+                )?;
+            }
+            Some(c) => {
+                let k = n % c.batches.len();
+                let ids = &c.batches[k];
+                c.mark(ids);
+                let at = Instant::now();
+                let status = unsafe { (abi().remove_batch)(h, ids.as_ptr(), ids.len() as u32) };
+                check(h, status, "remove_batch")?;
+                w.removes_us.push(at.elapsed().as_micros() as u32);
+                c.mark(ids);
+                w.removed += ids.len();
+                if n == 0 {
+                    upsert(&mut w, &c.rewrites[k])?;
+                } else {
+                    let previous = &c.batches[(k + c.batches.len() - 1) % c.batches.len()];
+                    c.mark(previous);
+                    upsert(&mut w, &c.inserts[k])?;
+                    c.mark(previous);
+                    w.inserted += previous.len();
+                }
+            }
+        }
         let at = Instant::now();
         let mut state = 0;
         check(h, unsafe { (abi().tick)(h, 50, &mut state) }, "tick")?;
@@ -840,6 +1055,17 @@ fn write_load(h: u64, packets: &[Vec<u8>], paced: bool, stop: &AtomicBool) -> Re
                 thread::sleep(wait);
             }
         }
+    }
+    // The last deleted batch comes back: the state is the oracle's again.
+    if let Some(c) = churn
+        && n > 0
+        && !no_delete
+    {
+        let k = (n - 1) % c.batches.len();
+        c.mark(&c.batches[k]);
+        upsert(&mut w, &c.restores[k])?;
+        c.mark(&c.batches[k]);
+        w.inserted += c.batches[k].len();
     }
     Ok(w)
 }
@@ -862,14 +1088,21 @@ fn dirty(path: &Path, batches: usize) -> Result<()> {
 }
 
 fn concurrent(path: &Path, readers: usize, seconds: u64, writer: &str) -> Result<()> {
-    let paced = match writer {
-        "stress" => false,
-        "paced" => true,
-        _ => return Err("writer is stress or paced".into()),
+    let (paced, mixed) = match writer {
+        "stress" => (false, false),
+        "paced" => (true, false),
+        "mixed" => (false, true),
+        "mixed-paced" => (true, true),
+        _ => return Err("writer is stress, paced, mixed or mixed-paced".into()),
     };
     let mut corpus = corpus()?;
     let oracle = oracle(&mut corpus)?;
     let packets = rewrite_packets(&mut corpus)?;
+    let churn = if mixed {
+        Some(Churn::new(&mut corpus)?)
+    } else {
+        None
+    };
     drop(corpus);
     start_memory_sampler();
     let h = Handle::open(path)?;
@@ -883,9 +1116,10 @@ fn concurrent(path: &Path, readers: usize, seconds: u64, writer: &str) -> Result
         reset_memory_sampler();
         let cpu = cpu_ms().unwrap();
         let started = Instant::now();
+        let churn = churn.as_ref().filter(|_| with_writer);
         let (threads, writes) = thread::scope(|scope| {
             let writes =
-                with_writer.then(|| scope.spawn(|| write_load(h.0, &packets, paced, &stop)));
+                with_writer.then(|| scope.spawn(|| write_load(h.0, &packets, churn, paced, &stop)));
             let timer = scope.spawn(|| {
                 while started.elapsed() < Duration::from_secs(seconds)
                     && !stop.load(Ordering::Relaxed)
@@ -894,7 +1128,7 @@ fn concurrent(path: &Path, readers: usize, seconds: u64, writer: &str) -> Result
                 }
                 stop.store(true, Ordering::Relaxed);
             });
-            let threads = read_load(h.0, &oracle, readers, &stop, &failure);
+            let threads = read_load(h.0, &oracle, readers, churn, &stop, &failure);
             timer.join().unwrap();
             (threads, writes.map(|w| w.join().unwrap()))
         });
@@ -909,7 +1143,8 @@ fn concurrent(path: &Path, readers: usize, seconds: u64, writer: &str) -> Result
             let w = w?;
             line["writes"] = json!({"batches":w.commits_us.len(),"documents":w.documents,
                 "documents_per_s":w.documents as f64 / wall,"pending_ticks":w.pending_ticks,
-                "commit":percentiles(w.commits_us),"tick":percentiles(w.ticks_us)});
+                "commit":percentiles(w.commits_us),"tick":percentiles(w.ticks_us),
+                "removed":w.removed,"inserted":w.inserted,"remove":percentiles(w.removes_us)});
         }
         line["stats"] = stats(h.0)?;
         emit(line);

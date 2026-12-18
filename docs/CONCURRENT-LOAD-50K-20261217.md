@@ -380,6 +380,93 @@ sorgu/s'si 1.523–2.610 arasında oynadı. Aşağıdakiler iki taraftaki aralı
 Alt dize/mtime p95'i 7–11 ms'de kalıyor: kalan maliyet alt dize planının
 kendisi (alt dize/id p95'i de 6–10 ms), sıra değil.
 
+## Karışık yazar (18 Aralık): ekleme, silme, yeniden yazma
+
+Bench'e iki yazar eklendi (`concurrent <okuyucu> <sn> mixed|mixed-paced`).
+Her adımda yazar:
+
+1. 100 belgeyi `sw_content_remove_batch` ile siliyor.
+2. Bir önceki adımda sildiği 100 belgeyi geri ekliyor ve aynı
+   `sw_content_upsert_batch` içinde 100 başka belgeyi aynen yeniden yazıyor.
+3. Tick çağırıyor.
+
+- Silinip eklenen belgeler `id % 20 == 7` olan 2.500 belge.
+- `mixed` adımları arka arkaya koşuyor; `mixed-paced` 200 ms'de bir adım
+  atıyor (saniyede 500 silme ve 500 ekleme). Yazar durunca son silinen
+  parti geri ekleniyor.
+
+**Okuyucu kontrolü.** Her belge için bir değişim sayacı var: yazar çağrıdan
+önce ve sonra artırıyor. Okuyucu sayaçları aramadan önce ve sonra okuyor.
+
+- Arama sürerken değişmeyen belgenin var olup olmadığı biliniyor. Değişen
+  belge "olabilir de olmayabilir de" sayılıyor.
+- Sayfa, orijinal belgelerin eşleşme listesi üzerinden yürünerek kontrol
+  ediliyor:
+  - Var olduğu bilinen belge eksikse hata.
+  - Silindiği bilinen belge dönerse hata.
+  - Sıra dışı ya da eşleşmeyen belge dönerse hata.
+  - Kısa sayfada var olduğu bilinen bir belge kalırsa hata.
+  - Kesin toplam, bilinen alt ve üst sınırın dışındaysa hata.
+- Yazarsız fazlar (`dirty`, `after`) eskisi gibi tam oracle kontrolü.
+  Koşudan sonra ayrıca `verify`: 50k belgenin listesi, mtime ve boyut.
+
+Betik [benchmarks/mixed-writer-50k-20261218/run.ps1](benchmarks/mixed-writer-50k-20261218/run.ps1),
+özet `summary.mjs`.
+
+- DLL `EAE182E6…` (HEAD `3c07311`); 50k trwiki; 20 s faz.
+- Okuyucu 1 ve 4; birer koşu. `base1`: aynı DLL ile yalnız yeniden yazan
+  yazarlar.
+
+**Doğruluk:** sekiz koşunun hepsi temiz.
+
+- Karışık yazarla 23.900–30.600 silme ve ekleme yapıldı. Hiçbir sayfa,
+  toplam, `dirty`/`after` tam kontrolü ya da sondaki `verify` hata
+  vermedi.
+- Bakım silmeleri içeren koşuları birleştirdi (152–182 tick, 0,5–1,0 s).
+
+**Performans** (yazarken / kirli faz, sorgu/s; p50/p95 ms):
+
+| Koşu | Yazarken q/s | Kirli q/s | Kirli alt dize p50 | Belge/s | Commit p50/p95 | Silme p50/p95 | Tick p95 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| r1 tempolu | 1.537 | 1.804 | 0,67 | 500 | 24,4/38,7 | — | 0,56 |
+| r1 karışık tempolu | 1.327 | 1.271 | 1,25 | 999 | 27,2/31,0 | 31,7/45,2 | 0,73 |
+| r1 stres | 929 | 1.207 | 1,25 | 2.731 | 25,2/102,8 | — | 7,59 |
+| r1 karışık stres | 843 | 893 | 1,98 | 3.050 | 28,4/84,0 | 19,2/84,3 | 10,74 |
+| r4 tempolu | 5.584 | 6.668 | — | 500 | 26,7/40,9 | — | 1,05 |
+| r4 karışık tempolu | 4.796 | 4.794 | — | 999 | 27,2/34,8 | 21,6/41,9 | 1,27 |
+| r4 stres | 3.424 | 4.010 | — | 2.552 | 27,6/103,0 | — | 7,39 |
+| r4 karışık stres | 3.567 | 3.790 | — | 2.362 | 42,7/67,9 | 31,7/68,7 | 10,87 |
+
+- Bakımdan sonra (`after`) sorgu/s iki yazarda da aynı (2.490–2.569;
+  8.636–8.963).
+- 100 belgelik silme, 100 belgelik yeniden yazma kadar sürüyor (p50 19–32
+  ms). İkisi de kalıcı bir commit.
+- Kirli fazda karışık yazar okumayı %26–30 yavaşlatıyor; fark alt dizede.
+  Aynı sayıda koşuda (r1 stres, 18 koşu) alt dize p50 1,25 → 1,98 ms.
+  - Karışık yazarın ekleme commit'leri 200 belge (yeniden yazmada 100);
+    ayrıca yalnız silme içeren koşular var.
+  - **Ayrıştırma** (`diag/`, r1 tempolu, del/nodel/del/nodel).
+    `BENCH_MIXED_NO_DELETE=1` aynı çağrıları ve parti boyutlarını koruyor,
+    yalnız silme yerine aynı belgeleri yeniden yazıyor. Böylece mezar taşı
+    olmuyor.
+
+    | | Yazılan belge | Kirli koşu | Kirli q/s | Alt dize id / mtime p50 |
+    | --- | --- | --- | --- | --- |
+    | Yalnız yeniden yazma (`base1`) | 10.100 | 7 | 1.804 | 0,67 / 0,74 |
+    | Karışık, silmeli | 20.200 | 10 | 1.272 / 1.276 | 1,25 / 1,34 |
+    | Karışık, silmesiz | 30.200 | 9 | 1.027 / 1.044 | 1,23 / 1,64 |
+
+  - **Sonuç: kaynak silme değil.** Silmesiz sürüm daha yavaş. Kirli fazda
+    okuma maliyeti, tick'siz biriken commit koşularındaki belge sayısıyla
+    büyüyor; karışık yazar aynı sürede 2–3 kat belge yazıyor.
+  - Bu, açık listedeki "commit koşularının gram listesi" kalemi. 17 Aralık
+    kararıyla bekletiliyor: bakım (tick) gelince kapanıyor. Yazarken (tick'li)
+    karışık tempolu yazar %14 yavaş (1.537 → 1.315), iki kat belgeyle.
+- Karışık stres yazarda tick p95 7,4–7,6 → 10,7–10,9 ms.
+- RAM sütunu yok. Karışık yazarın hazır paketleri (10.000 belge gövdesi)
+  harness'in private belleğini ~44 MiB artırıyor; motor payı bu ölçümden
+  ayrılamıyor.
+
 ## C ABI durumu
 
 - ABI yüzeyi, başlık ve `sw_abi_version` (3) değişmedi; disk biçimi değişmedi
@@ -437,6 +524,9 @@ kendisi (alt dize/id p95'i de 6–10 ms), sıra değil.
   ~2 ms (commit koşularını tarama, çağrı başına ~0,3 ms).
 - Okuyucu sayısı 1 ve 4; 8+ okuyucu, tek çekirdek, yüklü makine ölçülmedi.
 - Soğuk cache, Linux, 50k üstü, büyük belgeli yazar ölçülmedi.
-- Yazar yalnız var olan belgeleri yeniden yazıyor; ekleme/silme karışımı yok.
+- Karışık yazar (ekleme/silme) 18 Aralık'ta ölçüldü (yukarıda). Ölçülmeyen:
+  tekrar (her koşu bir kez), kalıcı büyüyen ya da küçülen belge sayısı
+  (yazar hep aynı 2.500 belgeyi döndürüyor), kirli fazdaki alt dize farkının
+  kaynağı, silme sırasında süreç sonlandırma.
 - Rust API'de hiç tick çağırmayan kullanıcılar `maintain_idle`'a kadar
   türetilmiş önbellek almıyor (değişmedi).
