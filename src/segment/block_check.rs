@@ -140,14 +140,14 @@ impl Checks {
                 .write(true)
                 .open(&temporary)?;
             output.write_all(&bytes)?;
-            output.sync_all()?;
+            crate::durable::sync(&output)?;
             drop(output);
             #[cfg(test)]
             if let Ok(marker) = std::env::var("FDB_TEST_VFY_STAGE_MARKER") {
                 std::fs::write(marker, b"staged")?;
                 std::thread::sleep(std::time::Duration::from_secs(60));
             }
-            std::fs::rename(&temporary, target)?;
+            crate::durable::rename(&temporary, target)?;
             Ok(())
         })();
         let _ = std::fs::remove_file(temporary);

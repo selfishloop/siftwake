@@ -1401,8 +1401,9 @@ header CRC32, UTF-8 JSON batch, FDBDONE1. Payload en fazla 64 MiB.
 CRC bozulma tespitidir, kriptografik doğrulama değildir.
 
 Aktif WAL generation-<16hex>.fdb önce boş checkpoint taşır, ardından normal
-işlemler gelir. Son eksik frame son tam sınırda kesilir; tam frame bozulması
-açılışı reddeder. Haricen sonradan kısaltılmış kabul edilmiş bir işlem ile
+işlemler gelir. Son eksik frame son tam sınırda kesilir; en az bir sektörü sıfır
+kalmış son frame de kesilir (kesintide boyut içerikten önce yazılabilir). Başka
+frame bozulması açılışı reddeder. Haricen sonradan kısaltılmış kabul edilmiş bir işlem ile
 cevap verilmemiş yarım yazma ayırt edilemez. Kaynakların dışarıdan değiştirilmesi
 desteklenmez. Yanıt kaybında işlem kalıcı olabilir; kör retry yerine guard kullanın.
 

@@ -161,15 +161,15 @@ impl PagedRecords {
             footer.extend_from_slice(&checksum.to_le_bytes());
             footer.extend_from_slice(&crc(&footer).to_le_bytes());
             file.write_all(&footer)?;
-            file.sync_all()?;
+            crate::durable::sync(&file)?;
             drop(file);
             // Derived data may disappear between remove and rename; open rebuilds it.
-            match std::fs::remove_file(&target) {
+            match crate::durable::remove(&target) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e.into()),
             }
-            std::fs::rename(&temporary, &target)?;
+            crate::durable::rename(&temporary, &target)?;
             Self::open(&target, binding, source)
         })();
         let _ = std::fs::remove_file(&temporary);

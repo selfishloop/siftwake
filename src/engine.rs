@@ -770,7 +770,7 @@ impl Database {
                 false
             };
             if unlisted {
-                match fs::remove_file(&path) {
+                match crate::durable::remove(&path) {
                     Ok(()) => {
                         removed += 1;
                         #[cfg(test)]
@@ -1340,7 +1340,7 @@ impl Database {
         let (generation, publication) = if let Some(id) = latest {
             (id, manifest::read(&dir, id)?)
         } else {
-            if maximum != 0 {
+            if maximum != 0 && !manifest::unfinished_creation(&dir)? {
                 return Err(Error::Corrupt(
                     "source files exist without publication marker".into(),
                 ));
@@ -2729,3 +2729,5 @@ mod recorded_tests;
 mod commit_words_tests;
 #[cfg(test)]
 mod compressed_tests;
+#[cfg(test)]
+mod power_loss_tests;

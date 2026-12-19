@@ -141,6 +141,16 @@ pub(crate) fn last_error(handle: u64) -> String {
     })
 }
 
+/// What a power loss can leave of a marker that was not synced yet: a part of
+/// it, with zeros for bytes that never reached the disk.
+fn torn_profile(contents: &[u8]) -> bool {
+    contents.len() <= PROFILE.len()
+        && contents
+            .iter()
+            .zip(PROFILE)
+            .all(|(byte, expected)| byte == expected || *byte == 0)
+}
+
 fn open_profile(path: &Path, count: usize, sequence: u64) -> Result<()> {
     let marker = path.join(PROFILE_NAME);
     match File::open(&marker) {
@@ -149,6 +159,13 @@ fn open_profile(path: &Path, count: usize, sequence: u64) -> Result<()> {
             file.take(PROFILE.len() as u64 + 1)
                 .read_to_end(&mut contents)?;
             if contents == PROFILE {
+                Ok(())
+            } else if count == 0 && sequence == 0 && torn_profile(&contents) {
+                // The first open was cut short by a power loss before the
+                // marker was synced; nothing has been written since.
+                let mut file = OpenOptions::new().write(true).truncate(true).open(marker)?;
+                file.write_all(PROFILE)?;
+                file.sync_all()?;
                 Ok(())
             } else {
                 Err(Failure::new(

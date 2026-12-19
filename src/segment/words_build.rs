@@ -1005,9 +1005,9 @@ impl PreparedGrams {
                 .ok_or_else(|| Error::Invalid("gram file finished twice".into()))?;
             file.seek(SeekFrom::Start(0))?;
             file.write_all(&h)?;
-            file.sync_all()?;
+            crate::durable::sync(&file)?;
             drop(file);
-            std::fs::rename(&self.temporary, path)?;
+            crate::durable::rename(&self.temporary, path)?;
             crate::manifest::sync_dir(path.parent().unwrap_or(Path::new(".")))
         })();
         match result {
@@ -1322,7 +1322,7 @@ impl PendingRecords {
             h[124..128].copy_from_slice(&header_crc.to_le_bytes());
             self.file.seek(SeekFrom::Start(0))?;
             self.file.write_all(&h)?;
-            self.file.sync_all()?;
+            crate::durable::sync(&self.file)?;
             #[cfg(test)]
             if let Some(marker) = std::env::var_os("FDB_TEST_WORDS_MARKER") {
                 std::fs::write(marker, "written")?;
@@ -1472,7 +1472,7 @@ fn write_groups(
         let mut file = out.into_inner().map_err(|e| Error::Io(e.into_error()))?;
         file.seek(SeekFrom::Start(0))?;
         file.write_all(&h)?;
-        file.sync_all()?;
+        crate::durable::sync(&file)?;
         drop(file);
         #[cfg(test)]
         if let Some(marker) = std::env::var_os("FDB_TEST_WORDS_MARKER") {
@@ -1481,7 +1481,7 @@ fn write_groups(
                 std::thread::park();
             }
         }
-        std::fs::rename(&temporary, path)?;
+        crate::durable::rename(&temporary, path)?;
         crate::manifest::sync_dir(path.parent().unwrap_or(Path::new(".")))?;
         Ok(data_end + table.len() as u64)
     })();

@@ -13,6 +13,7 @@ mod bounded;
 mod cancel;
 pub use cancel::CancelToken;
 pub mod diag;
+mod durable;
 mod engine;
 mod format;
 mod index;

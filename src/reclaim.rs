@@ -105,7 +105,7 @@ pub(crate) fn collect_open_temporaries(dir: &Path) -> Result<ReclaimStats> {
                 continue;
             }
         }
-        fs::remove_file(entry.path())?;
+        crate::durable::remove(&entry.path())?;
         stats.removed_files += 1;
         stats.reclaimed_bytes += metadata.len();
     }
@@ -171,7 +171,7 @@ fn collect_with(
                     continue;
                 }
             }
-            fs::remove_file(&path)?;
+            crate::durable::remove(&path)?;
             stats.removed_files += 1;
             stats.reclaimed_bytes += metadata.len();
             after(if markers { "marker" } else { "file" }, &stats)?;

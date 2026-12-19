@@ -1324,7 +1324,7 @@ impl Builder {
                 .ok()
         });
         {
-            writer.get_ref().sync_all()?;
+            crate::durable::sync(writer.get_ref())?;
         }
         let file = self
             .writer
@@ -1347,11 +1347,11 @@ impl Builder {
             _ => DiskIndex::open_written(&self.temporary)?,
         };
         if self.target.exists() {
-            std::fs::remove_file(&self.target)?;
+            crate::durable::remove(&self.target)?;
         }
         #[cfg(test)]
         compact::builder_stage("unlinked");
-        std::fs::rename(&self.temporary, &self.target)?;
+        crate::durable::rename(&self.temporary, &self.target)?;
         #[cfg(test)]
         compact::builder_stage("published");
         Ok(index)

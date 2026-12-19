@@ -449,18 +449,67 @@ fn randomized_operations_match_reference_across_reopens() {
     }
 }
 
+/// Zeros after the last frame are a write whose size reached the disk before
+/// its bytes; it was never acknowledged. Anything else there is damage.
 #[test]
-fn complete_garbage_header_is_not_a_torn_write() {
-    let tmp = Temp::new();
-    let db = Database::open(&tmp.0).unwrap();
-    drop(db);
-    OpenOptions::new()
-        .append(true)
-        .open(tmp.log())
-        .unwrap()
-        .write_all(&[0; 24])
-        .unwrap();
-    assert!(matches!(Database::open(&tmp.0), Err(Error::Corrupt(_))));
+fn a_zero_tail_is_a_torn_write_and_garbage_is_not() {
+    for (tail, opens) in [
+        (vec![0; 24], true),
+        (vec![0; 4096], true),
+        (vec![7; 24], false),
+        (vec![7; 4096], false),
+    ] {
+        let tmp = Temp::new();
+        drop(Database::open(&tmp.0).unwrap());
+        let before = fs::read(tmp.log()).unwrap();
+        OpenOptions::new()
+            .append(true)
+            .open(tmp.log())
+            .unwrap()
+            .write_all(&tail)
+            .unwrap();
+        let opened = Database::open(&tmp.0);
+        if opens {
+            drop(opened.unwrap());
+            assert_eq!(fs::read(tmp.log()).unwrap(), before);
+        } else {
+            assert!(matches!(opened, Err(Error::Corrupt(_))));
+        }
+    }
+}
+
+/// A folder where only the creation of the database was cut short opens as a
+/// new one; a source file without a publication stays an error.
+#[test]
+fn an_unfinished_creation_opens_and_a_lost_publication_does_not() {
+    let empty = {
+        let tmp = Temp::new();
+        drop(Database::open(&tmp.0).unwrap());
+        fs::read(tmp.log()).unwrap()
+    };
+    let log = "generation-0000000000000001.fdb";
+    for bytes in [vec![], empty[..20].to_vec(), vec![0; 45], empty.clone()] {
+        let tmp = Temp::new();
+        fs::create_dir_all(&tmp.0).unwrap();
+        fs::write(tmp.0.join(log), bytes).unwrap();
+        fs::write(tmp.0.join("generation-0000000000000001.pending"), b"FDB").unwrap();
+        drop(Database::open(&tmp.0).unwrap());
+        drop(Database::open(&tmp.0).unwrap());
+    }
+    let mut longer = empty.clone();
+    longer.push(0);
+    let mut other = empty;
+    other[30] ^= 0x55;
+    for (name, bytes) in [
+        (log, longer),
+        (log, other),
+        ("run-0000000000000001.fdb", vec![]),
+    ] {
+        let tmp = Temp::new();
+        fs::create_dir_all(&tmp.0).unwrap();
+        fs::write(tmp.0.join(name), bytes).unwrap();
+        assert!(matches!(Database::open(&tmp.0), Err(Error::Corrupt(_))));
+    }
 }
 
 #[test]

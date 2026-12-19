@@ -280,7 +280,7 @@ impl DiskIndex {
                 .create_new(true)
                 .open(&temporary)?;
             file.write_all(&bytes)?;
-            file.sync_all()?;
+            crate::durable::sync(&file)?;
             drop(file);
             #[cfg(test)]
             if let Some(marker) = std::env::var_os("FDB_TEST_SEAL_MARKER") {
@@ -289,7 +289,7 @@ impl DiskIndex {
                     std::thread::park();
                 }
             }
-            std::fs::rename(&temporary, path)?;
+            crate::durable::rename(&temporary, path)?;
             crate::manifest::sync_dir(path.parent().unwrap_or(Path::new(".")))?;
             Ok(())
         })();

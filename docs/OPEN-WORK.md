@@ -1,5 +1,10 @@
 # Siftwake açık işler
 
+## Sıradaki sürümler (19 Aralık kararı)
+
+- **0.3.4: elektrik kesintisi, veri bütünlüğü, bozulma** ([plan](DURABILITY-PLAN-0.3.4.md)). Kesinti benzetimi yapıldı, dört açılmama durumu düzeltildi, onaylı belge kaybı bulunmadı ([rapor](POWER-LOSS-20261219.md)). Açık: disk dolması/okuma hatası, açıkken tam denetim, kurtarma ve yedek, gerçek kesinti, Linux'ta koşu.
+- **0.4.0: alaka sıralaması, BM25** ([yol haritası](ROADMAP-0.4.0-BM25.md)). 0.3.4'ten sonra; tasarım onayı bekliyor.
+
 ## Bilinen sorunlar (sonraya bırakıldı)
 
 - **Dağınık silmelerden sonra alt dize 8–12 ms'de kalabiliyor** (18 Aralık, 50k; normal ~1 ms). Bakım bitse de, yeniden açılsa da sürüyor; sonuçlar doğru, önek/kelime normal. 0.3.2'de de aynı, gerileme değil. Nedeni bulunmadı; kurulamayan önbellek olmadığı görüldü ([rapor](DELETE-KILL-50K-20261218.md#yan-bulgu-dağınık-silmeden-sonra-alt-dize-812-ms)). Tekrarı: `delete-kill` bench'i, `BENCH_KILL_REFILL=1`, tur 23/26/29.

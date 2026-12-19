@@ -46,6 +46,10 @@ independent of storage format identifiers.
 
 Commits are staged, validated and durably written before successful return.
 The writer publishes the new snapshot view before acknowledging success.
+After a power loss an acknowledged transaction is there and one in flight is
+there whole or not at all, provided the disk keeps what a completed sync
+wrote. This is checked on a model of the file operations, not with real power
+cuts ([report](POWER-LOSS-20261219.md)).
 Readers acquire a committed sequence and pin the associated storage. Background
 work builds immutable outputs, and the owner publishes ready work.
 

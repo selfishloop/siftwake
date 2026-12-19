@@ -572,6 +572,42 @@ fn probe_format_reports_folders_and_refuses_newer_formats() {
     assert_eq!(snapshot(&dir.0), before);
 }
 
+/// A power loss during the first open leaves parts of the empty log, the
+/// first publication and the marker. The host can open the folder again; a
+/// marker of something else still asks for a rebuild.
+#[test]
+fn a_first_open_cut_short_opens_again() {
+    const MARKER: &str = "siftwake-content-v1.profile";
+    let whole = Temp::new();
+    drop(Handle::open(&whole.0));
+    let marker = fs::read(whole.0.join(MARKER)).unwrap();
+    let zeros = vec![0; marker.len()];
+    for torn in [&[][..], &marker[..5], &zeros] {
+        let dir = Temp::new();
+        drop(Handle::open(&dir.0));
+        fs::write(dir.0.join(MARKER), torn).unwrap();
+        let h = Handle::open(&dir.0);
+        put(h.0, 1, "alpha", 0);
+        drop(h);
+        assert_eq!(fs::read(dir.0.join(MARKER)).unwrap(), marker);
+        assert_eq!(search(Handle::open(&dir.0).0, "alpha", 0, 0).1, vec![1]);
+        // With documents the marker was synced long ago: damage.
+        fs::write(dir.0.join(MARKER), torn).unwrap();
+        assert_eq!(open(&dir.0).0, code::REBUILD_REQUIRED);
+    }
+    let dir = Temp::new();
+    drop(Handle::open(&dir.0));
+    fs::write(dir.0.join(MARKER), b"other").unwrap();
+    assert_eq!(open(&dir.0).0, code::REBUILD_REQUIRED);
+
+    let dir = Temp::new();
+    fs::create_dir_all(&dir.0).unwrap();
+    fs::write(dir.0.join("generation-0000000000000001.fdb"), [0; 45]).unwrap();
+    let h = Handle::open(&dir.0);
+    put(h.0, 1, "alpha", 0);
+    assert_eq!(search(h.0, "alpha", 0, 0).1, vec![1]);
+}
+
 #[test]
 fn panic_poison_and_corrupt_profile_or_source() {
     let dir = Temp::new();

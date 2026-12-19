@@ -392,7 +392,7 @@ pub(crate) fn append_with_sync(file: &mut File, bytes: &[u8], sync: bool) -> Res
     file.seek(SeekFrom::End(0))?;
     file.write_all(bytes)?;
     if sync {
-        file.sync_all()?;
+        crate::durable::sync(file)?;
     }
     Ok(())
 }
@@ -567,7 +567,7 @@ pub(crate) fn append_checkpoint_changes_with<E: SourceEntry>(
         file.write_all(&header)?;
         file.seek(SeekFrom::Start(start + (HEADER + len + 8) as u64))?;
         {
-            file.sync_all()?;
+            crate::durable::sync(file)?;
         }
         drop(lease);
         if changes.peek().is_none() {
@@ -766,6 +766,38 @@ pub(crate) fn check_log(
     )
 }
 
+/// Whether the invalid frame in `start..end` of an active log is a write a
+/// power loss cut short. The new file size can reach the disk before the
+/// bytes, which then read as zeros, at least one whole sector of the frame.
+/// A sync that returned leaves none, so the frame was never acknowledged. Any
+/// other damage, or a later frame, means data that was: that stays an error.
+fn torn_tail(file: &mut File, start: u64, end: u64, size: u64, sequence: u64) -> Result<bool> {
+    const SECTOR: u64 = 512;
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    (&mut *file).take(size - start).read_to_end(&mut bytes)?;
+    let later = bytes.windows(HEADER).skip(1).any(|h| {
+        (&h[..4] == b"TXN1" || &h[..4] == b"TXN2")
+            && u64::from_le_bytes(h[8..16].try_into().unwrap()) > sequence
+            && crc(&h[..20]) == u32::from_le_bytes(h[20..24].try_into().unwrap())
+    });
+    if later {
+        return Ok(false);
+    }
+    let mut at = start;
+    while at < end {
+        let next = ((at / SECTOR + 1) * SECTOR).min(end);
+        if bytes[(at - start) as usize..(next - start) as usize]
+            .iter()
+            .all(|b| *b == 0)
+        {
+            return Ok(true);
+        }
+        at = next;
+    }
+    Ok(false)
+}
+
 fn replay_impl(
     file: &mut File,
     checkpoint_end: u64,
@@ -803,6 +835,9 @@ fn replay_impl(
             || (&header[..4] != b"TXN1" && &header[..4] != b"TXN2"))
             || crc(&header[..20]) != u32::from_le_bytes(header[20..24].try_into().unwrap())
         {
+            if prefix.is_none() && !first && torn_tail(file, valid_end, size, size, sequence)? {
+                break;
+            }
             return Err(Error::Corrupt(format!(
                 "invalid transaction header at {valid_end}"
             )));
@@ -823,6 +858,10 @@ fn replay_impl(
         if &footer != FOOTER
             || payload_crc != u32::from_le_bytes(header[16..20].try_into().unwrap())
         {
+            let end = valid_end + (HEADER + len + 8) as u64;
+            if prefix.is_none() && !first && torn_tail(file, valid_end, end, size, sequence)? {
+                break;
+            }
             return Err(Error::Corrupt(format!(
                 "transaction checksum/footer mismatch at {valid_end}"
             )));
@@ -889,7 +928,7 @@ fn replay_impl(
     }
     if valid_end != size {
         file.set_len(valid_end)?;
-        file.sync_all()?;
+        crate::durable::sync(file)?;
     }
     file.seek(SeekFrom::End(0))?;
     Ok(sequence)

@@ -330,14 +330,14 @@ impl Writer {
         footer.extend_from_slice(&checksum.to_le_bytes());
         footer.extend_from_slice(&crc(&footer).to_le_bytes());
         file.write_all(&footer)?;
-        file.sync_all()?;
+        crate::durable::sync(file)?;
         let file = self.file.take().unwrap();
-        match std::fs::remove_file(&self.target) {
+        match crate::durable::remove(&self.target) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(e.into()),
         }
-        std::fs::rename(&self.temporary, &self.target)?;
+        crate::durable::rename(&self.temporary, &self.target)?;
         Ok((file, std::mem::take(&mut self.roots)))
     }
 }

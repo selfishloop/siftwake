@@ -84,6 +84,52 @@ pub(crate) fn inventory(dir: &Path) -> Result<(Option<u64>, u64)> {
     Ok((latest, maximum))
 }
 
+/// Whether a folder without a publication is only a creation that was cut
+/// short: `Database::open` writes an empty log before the first publication,
+/// so nothing was ever acknowledged. Anything that may hold data says no.
+pub(crate) fn unfinished_creation(dir: &Path) -> Result<bool> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("run-") {
+            return Ok(false);
+        }
+        if !name.starts_with("generation-") {
+            continue;
+        }
+        if name.ends_with(".pending") {
+            continue;
+        }
+        // The empty log of a new database; what a power loss leaves of it is
+        // a part of these bytes or zeros.
+        let empty = empty_log(0)?;
+        let mut bytes = Vec::new();
+        File::open(entry.path())?
+            .take(empty.len() as u64 + 1)
+            .read_to_end(&mut bytes)?;
+        if !name.ends_with(".fdb")
+            || bytes.len() > empty.len()
+            || bytes.iter().zip(&empty).any(|(b, e)| b != e && *b != 0)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+/// The bytes of an active log without transactions.
+fn empty_log(sequence: u64) -> Result<Vec<u8>> {
+    let mut bytes = MAGIC_V4.to_vec();
+    bytes.extend_from_slice(&encode(
+        sequence,
+        &Batch {
+            checkpoint: true,
+            changes: vec![],
+        },
+    )?);
+    Ok(bytes)
+}
+
 pub(crate) fn read(dir: &Path, id: u64) -> Result<Publication> {
     parse(&read_bytes(dir, id)?, id)
 }
@@ -160,10 +206,14 @@ pub(crate) fn parse(bytes: &[u8], id: u64) -> Result<Publication> {
 #[cfg(unix)]
 pub(crate) fn sync_dir(dir: &Path) -> Result<()> {
     File::open(dir)?.sync_all()?;
+    #[cfg(test)]
+    crate::durable::recorder::directory_synced(dir);
     Ok(())
 }
 #[cfg(not(unix))]
 pub(crate) fn sync_dir(_dir: &Path) -> Result<()> {
+    #[cfg(test)]
+    crate::durable::recorder::directory_synced(_dir);
     Ok(())
 }
 
@@ -224,10 +274,28 @@ pub(crate) fn publish(dir: &Path, id: u64, manifest: &Manifest) -> Result<()> {
         .open(&pending)?;
     f.write_all(&bytes)?;
     {
-        f.sync_all()?;
+        crate::durable::sync(&f)?;
     }
     drop(f);
-    publish_ready(&pending, &path(dir, id, "ready"))?;
+    // The names of the files this publication refers to must not be lost
+    // while its own survives. No-op on Windows, where the write-through
+    // rename of a journaled file system covers them.
+    sync_dir(dir)?;
+    let ready = path(dir, id, "ready");
+    #[cfg(test)]
+    if let Some(result) =
+        crate::durable::recorder::renamed(&pending, &ready, || {
+            match publish_ready(&pending, &ready) {
+                Ok(()) => Ok(()),
+                Err(Error::Io(e)) => Err(e),
+                Err(e) => Err(std::io::Error::other(e)),
+            }
+        })
+    {
+        result?;
+        return sync_dir(dir);
+    }
+    publish_ready(&pending, &ready)?;
     sync_dir(dir)
 }
 

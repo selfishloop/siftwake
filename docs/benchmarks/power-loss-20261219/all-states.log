@@ -1,0 +1,20 @@
+   Compiling siftwake v0.3.3 (D:\Vibeprojects\siftwake)
+    Finished `release` profile [optimized] target(s) in 3m 43s
+     Running unittests src\lib.rs (target\release\deps\siftwake-45df8ef7296add56.exe)
+
+running 5 tests
+test engine::power_loss_tests::power_loss_around_a_large_document_keeps_acknowledged_commits ... Journal: 212 points, 681 of 681 states
+ok
+test engine::power_loss_tests::power_loss_on_any_journaled_file_system_keeps_acknowledged_commits ... Journal: 608 points, 1853 of 1853 states
+ok
+test engine::power_loss_tests::power_loss_with_the_light_wal_layer_keeps_acknowledged_commits ... Journal: 393 points, 1221 of 1221 states
+Posix: 393 points, 1439 of 1439 states
+ok
+test engine::power_loss_tests::power_loss_with_unordered_names_keeps_acknowledged_commits ... Posix: 608 points, 2237 of 2237 states
+ok
+test engine::power_loss_tests::the_power_loss_model_finds_a_missing_sync ... Journal: 587 points, 5037 of 5037 states
+Journal: 593 points, 3509 of 3509 states
+ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 277 filtered out; finished in 306.56s
+

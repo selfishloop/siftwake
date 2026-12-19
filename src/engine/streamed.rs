@@ -291,7 +291,7 @@ impl Stage {
             remaining -= n;
         }
         {
-            wal.sync_all()?;
+            crate::durable::sync(wal)?;
         }
         Ok(())
     }

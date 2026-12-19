@@ -408,7 +408,7 @@ fn write_named(
         output.write_all(&h)?;
         output.write_all(name)?;
         output.write_all(&data)?;
-        output.sync_all()?;
+        crate::durable::sync(&output)?;
         drop(output);
         #[cfg(test)]
         if let Some(marker) = std::env::var_os("FDB_TEST_ORDER_MARKER") {
@@ -417,7 +417,7 @@ fn write_named(
                 std::thread::park();
             }
         }
-        std::fs::rename(&temporary, path)?;
+        crate::durable::rename(&temporary, path)?;
         crate::manifest::sync_dir(path.parent().unwrap_or(Path::new(".")))?;
         Ok(())
     })();

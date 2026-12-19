@@ -669,7 +669,7 @@ impl DiskIndex {
             footer.extend_from_slice(&crc(&footer).to_le_bytes());
             writer.write_all(&footer)?;
             writer.flush()?;
-            writer.get_ref().sync_all()?;
+            crate::durable::sync(writer.get_ref())?;
             drop(writer);
             #[cfg(test)]
             publication_stage("prepared");
@@ -680,10 +680,10 @@ impl DiskIndex {
             )?);
             // A crash between unlink and rename loses only a derived cache;
             // normal open rebuilds it from the unchanged checked source.
-            std::fs::remove_file(path)?;
+            crate::durable::remove(path)?;
             #[cfg(test)]
             publication_stage("unlinked");
-            std::fs::rename(&temporary, path)?;
+            crate::durable::rename(&temporary, path)?;
             #[cfg(test)]
             publication_stage("published");
             Ok(())

@@ -1939,7 +1939,7 @@ pub(crate) fn build_in_memory(
             output.write_all(section)?;
         }
         let file = output.into_inner().map_err(|e| Error::Io(e.into_error()))?;
-        file.sync_all()?;
+        crate::durable::sync(&file)?;
         drop(file);
         #[cfg(test)]
         if let Some(marker) = std::env::var_os("FDB_TEST_WORDS_MARKER") {
@@ -1948,7 +1948,7 @@ pub(crate) fn build_in_memory(
                 std::thread::park();
             }
         }
-        std::fs::rename(&temporary, path)?;
+        crate::durable::rename(&temporary, path)?;
         crate::manifest::sync_dir(path.parent().unwrap_or(Path::new(".")))?;
         Ok(())
     })();
