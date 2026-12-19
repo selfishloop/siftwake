@@ -1,0 +1,2 @@
+prefix exit=0
+word exit=0

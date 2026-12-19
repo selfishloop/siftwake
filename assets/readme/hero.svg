@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" role="img" aria-labelledby="ht hd">
 <title id="ht">Siftwake — embedded document database with full-text search, written in Rust</title>
-<desc id="hd">Search typed as you go: the query kitap finds kitaplarımızdan. First page 1.85 times faster than Tantivy, 14 times less memory committing a 32 MiB document, about 1 MiB idle.</desc>
+<desc id="hd">Search typed as you go: the query kitap finds kitaplarımızdan. First page 1.87 times faster than Tantivy, 14 times less memory committing a 32 MiB document, about 1 MiB idle.</desc>
 <defs>
   <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06122a"/><stop offset="0.55" stop-color="#0B244B"/><stop offset="1" stop-color="#0d3470"/></linearGradient>
   <radialGradient id="glow" cx="0.78" cy="0.35" r="0.55"><stop offset="0" stop-color="#0663EB" stop-opacity="0.55"/><stop offset="1" stop-color="#0663EB" stop-opacity="0"/></radialGradient>
@@ -44,7 +44,7 @@
 <text x="64" y="254" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="25" font-weight="600" fill="#F7FAFF">search, written in Rust. No server, no engine to run.</text>
 <rect x="64" y="290" width="202" height="96" rx="14" fill="#F7FAFF" fill-opacity="0.06" stroke="#A7DDFB" stroke-opacity="0.22"/>
 <rect x="64" y="290" width="4" height="96" rx="2" fill="#38bdf8"/>
-<text x="84" y="333" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="32" font-weight="700" fill="#38bdf8">1.85×</text>
+<text x="84" y="333" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="32" font-weight="700" fill="#38bdf8">1.87×</text>
 <text x="84" y="358" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#dbe7f7">faster first page</text>
 <text x="84" y="376" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#9fb3cf">than Tantivy</text>
 <rect x="282" y="290" width="202" height="96" rx="14" fill="#F7FAFF" fill-opacity="0.06" stroke="#A7DDFB" stroke-opacity="0.22"/>

@@ -1,6 +1,6 @@
 # Siftwake documentation
 
-Siftwake `0.3.2` is an embedded document database and content search
+Siftwake `0.3.3` is an embedded document database and content search
 engine. The Cargo package, Rust crate and executable are named `siftwake`.
 
 | Start here | Purpose |
@@ -19,12 +19,13 @@ engine. The Cargo package, Rust crate and executable are named `siftwake`.
 | [Brand guide](BRAND.md) | Positioning, logo, colors and typography |
 | [Brand files](../assets/brand/README.md) | SVG, PNG, ICO and size-specific icons |
 | [Versioning](VERSIONING.md) | Public version and historical local tag mapping |
+| [Release notes 0.3.3](RELEASE-0.3.3.md) | Faster search while writing, damaged caches repaired beside searches, C ABI 4 |
 | [Release notes 0.3.2](RELEASE-0.3.2.md) | Smaller disk, less memory for large documents, faster mtime order |
 | [Release notes 0.3.1](RELEASE-0.3.1.md) | C ABI 2 search flags and the host maintenance fix |
 | [Release notes 0.3.0](RELEASE-0.3.0.md) | Changes since 0.2.0, measured results and limits |
 | [Validation 0.3.0](VALIDATION-0.3.0.md) | Build, tests and checks for this release |
 | [Release notes 0.2.0](RELEASE-0.2.0.md) | Changes since the preview |
-| [Three engines, 50k](THREE-ENGINE-50K-20261128.md) | Siftwake, Tantivy and SQLite FTS5 in one session and harness |
+| [Three engines, 50k](THREE-ENGINE-50K-20261218.md) | Siftwake, Tantivy and SQLite FTS5 in one session and harness |
 | [Preview release notes](RELEASE-0.1.5-preview.md) | Identity, interfaces and limits of 0.1.5-preview |
 
 ## Engineering evidence

@@ -1013,6 +1013,216 @@ fn process_kill_reopens_abi_commit() {
     oracle(h.0, &BTreeMap::from([(1, (5, "alpha")), (2, (6, "bravo"))]));
 }
 
+/// One call of the writer that `process_kill_during_deletes` kills.
+enum KillOp {
+    Remove(Vec<u64>),
+    Upsert(Vec<(u64, i64, &'static str)>),
+    Flush,
+    Idle,
+}
+
+const KILL_IDS: u64 = 200;
+
+fn kill_texts() -> Vec<&'static str> {
+    const MARKS: [&str; 5] = [
+        "alpha marker",
+        "bravo markers",
+        "alphabet bravo",
+        "mark",
+        "x",
+    ];
+    (0..20)
+        .map(|n| {
+            let mark = MARKS[n % MARKS.len()];
+            let text = format!("{mark} {}", varied_text(n as u64, 20 + n * 40));
+            &*Box::leak(text.into_boxed_str())
+        })
+        .collect()
+}
+
+/// Call `n` of the run `seed`: the child makes it, the parent replays it.
+fn kill_op(texts: &[&'static str], seed: u64, n: u64) -> KillOp {
+    let mut state = (seed << 32 | n).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut random = |below: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 16) % below
+    };
+    let first = random(KILL_IDS);
+    let range = |len: u64| (first..(first + len).min(KILL_IDS)).collect::<Vec<_>>();
+    match random(20) {
+        0..=3 => KillOp::Remove(range(1)),
+        4..=8 => KillOp::Remove(range(2 + random(80))),
+        9 => KillOp::Remove((0..KILL_IDS).collect()),
+        10 => KillOp::Flush,
+        11 => KillOp::Idle,
+        _ => KillOp::Upsert(
+            range(1 + random(80))
+                .into_iter()
+                .map(|id| {
+                    let text = texts[random(texts.len() as u64) as usize];
+                    (id, (seed * 1000 + n) as i64, text)
+                })
+                .collect(),
+        ),
+    }
+}
+
+fn replay(model: &mut Model, op: &KillOp) {
+    match op {
+        KillOp::Remove(ids) => model.retain(|id, _| !ids.contains(id)),
+        KillOp::Upsert(docs) => {
+            model.extend(docs.iter().map(|&(id, mtime, text)| (id, (mtime, text))))
+        }
+        KillOp::Flush | KillOp::Idle => {}
+    }
+}
+
+fn tick_to_idle(h: u64) {
+    let started = Instant::now();
+    let mut state = 1;
+    while state != 0 {
+        assert!(started.elapsed().as_secs() < 120, "maintenance never idle");
+        let status = unsafe { sw_content_tick(h, 50, &mut state) };
+        assert_eq!(status, code::OK, "{}", session::last_error(h));
+    }
+}
+
+#[test]
+#[ignore = "subprocess helper"]
+fn delete_kill_child() {
+    use std::io::Write;
+    let root = PathBuf::from(std::env::var_os("SW_ABI_CRASH_PATH").expect("parent test"));
+    let seed: u64 = std::env::var("SW_ABI_CRASH_SEED").unwrap().parse().unwrap();
+    let texts = kill_texts();
+    let h = Handle::open(&root.join("db"));
+    let mut journal = fs::File::create(root.join("journal")).unwrap();
+    for n in 0.. {
+        let op = kill_op(&texts, seed, n);
+        // One write each: the parent sees whole entries.
+        let kind = if matches!(op, KillOp::Remove(_)) {
+            b'R'
+        } else {
+            b'B'
+        };
+        journal.write_all(&[kind]).unwrap();
+        match op {
+            KillOp::Remove(ids) => assert_eq!(
+                unsafe { sw_content_remove_batch(h.0, ids.as_ptr(), ids.len() as u32) },
+                code::OK
+            ),
+            KillOp::Upsert(docs) => {
+                let records: Vec<_> = docs.iter().map(|d| (d.0, d.1, d.2.as_bytes())).collect();
+                assert_eq!(
+                    upsert_batch(h.0, &packet(&records)),
+                    (code::OK, docs.len() as u32)
+                );
+            }
+            KillOp::Flush => assert_eq!(sw_content_flush(h.0), code::OK),
+            KillOp::Idle => tick_to_idle(h.0),
+        }
+        journal.write_all(b"A").unwrap();
+        let mut state = 0;
+        assert_eq!(unsafe { sw_content_tick(h.0, 5, &mut state) }, code::OK);
+    }
+}
+
+/// The writer process is killed over and over while it deletes, on one
+/// folder that keeps what each round left. Every acknowledged call is there
+/// after the reopen, the call in flight is there whole or not at all, and no
+/// deleted document comes back: in the ID list, in any search, after
+/// maintenance or after another reopen. `SW_KILL_ROUNDS` runs more rounds.
+#[test]
+fn process_kill_during_deletes() {
+    let rounds: u64 = std::env::var("SW_KILL_ROUNDS").map_or(10, |v| v.parse().unwrap());
+    let dir = Temp::new();
+    let (db, journal) = (dir.0.join("db"), dir.0.join("journal"));
+    fs::create_dir_all(&db).unwrap();
+    let texts = kill_texts();
+    let mut model = Model::new();
+    let (mut kept, mut lost, mut acked_calls) = (0, 0, 0);
+    let mut random = 0x2545_F491_4F6C_DD1Du64;
+    for seed in 1..=rounds {
+        random ^= random << 13;
+        random ^= random >> 7;
+        random ^= random << 17;
+        let _ = fs::remove_file(&journal);
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::delete_kill_child", "--ignored"])
+            .env("SW_ABI_CRASH_PATH", &dir.0)
+            .env("SW_ABI_CRASH_SEED", seed.to_string())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        // Kill a moment after a delete began, past a random number of calls.
+        let calls = 2 * (random % 40) as usize;
+        let delay = Duration::from_micros(random >> 20 & 0x3FFF);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let started = loop {
+            let seen = fs::read(&journal).unwrap_or_default();
+            if seen.len() > calls && seen.last() == Some(&b'R') {
+                break true;
+            }
+            if Instant::now() >= deadline || child.try_wait().unwrap().is_some() {
+                break false;
+            }
+        };
+        let until = Instant::now() + delay;
+        while Instant::now() < until {
+            std::hint::spin_loop();
+        }
+        let _ = child.kill();
+        child.wait().unwrap();
+        assert!(started, "round {seed}: the writer stopped by itself");
+
+        let entries = fs::read(&journal).unwrap();
+        let acked = entries.iter().filter(|&&b| b == b'A').count() as u64;
+        acked_calls += acked;
+        for n in 0..acked {
+            replay(&mut model, &kill_op(&texts, seed, n));
+        }
+        let h = Handle::open(&db);
+        let now: BTreeMap<u64, i64> = list(h.0)
+            .into_iter()
+            .map(|id| {
+                let (mut mtime, mut size) = (0, 0);
+                let status = unsafe { sw_content_doc_stat(h.0, id, &mut mtime, &mut size) };
+                assert_eq!(status, code::OK);
+                (id, mtime)
+            })
+            .collect();
+        let same = |m: &Model| m.iter().map(|(&id, d)| (id, d.0)).eq(now.clone());
+        if entries.last() != Some(&b'A') {
+            let op = kill_op(&texts, seed, acked);
+            let mut next = model.clone();
+            replay(&mut next, &op);
+            if next != model && matches!(op, KillOp::Remove(_)) {
+                if same(&next) { kept += 1 } else { lost += 1 }
+            }
+            if same(&next) {
+                model = next;
+            }
+        }
+        assert!(
+            same(&model),
+            "round {seed}, {acked} calls acknowledged: the folder is neither before nor after the call in flight"
+        );
+        oracle(h.0, &model);
+        // Every third round the next writer opens what the kill left.
+        if seed % 3 != 0 {
+            tick_to_idle(h.0);
+            oracle(h.0, &model);
+            drop(h);
+            oracle(Handle::open(&db).0, &model);
+        }
+    }
+    let files = fs::read_dir(&db).unwrap().count();
+    eprintln!(
+        "{rounds} kills, {acked_calls} calls acknowledged; deletes in flight: {kept} whole, {lost} not there; {files} files left"
+    );
+}
+
 /// Batches with a reader searching and a tick after each, as a host writes:
 /// every batch is found at once by substring, prefix and word (the commit
 /// attaches its dictionary from the writer's handle), and each commit's

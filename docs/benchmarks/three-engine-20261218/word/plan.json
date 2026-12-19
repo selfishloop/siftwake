@@ -1,0 +1,23 @@
+{
+  "utc_start": "2026-12-18T20:15:19.3802130+00:00",
+  "match": "word",
+  "arms": [
+    "fdb",
+    "tantivy",
+    "sqlite"
+  ],
+  "blocks": 2,
+  "samples": 12,
+  "source_sha256": "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+  "catalog_sha256": "1191BC106279D1C330C37BF0634EBE11369168A4CB0D3797280608098741CD96",
+  "binary_sha256": "067152017E448902337A6F2918EF7D6C0C5E95AAD379D91C56DEC73F0179D0D8",
+  "tantivy_binary_sha256": "AC04456AB44E10F96ACA66EDF5E9F244C61FD8E7978209DC018B3D7C70597E25",
+  "engine_head": "651764f1523da62cb964dcf8048b18f9fd7fa572",
+  "logical_processors": 16,
+  "slots": {
+    "fdb": "D:\\Vibeprojects\\siftwake\\data\\benchmark-work\\fdb\\large-comparison",
+    "fdb-layer": "D:\\Vibeprojects\\siftwake\\data\\benchmark-work\\fdb\\large-comparison",
+    "tantivy": "D:\\Vibeprojects\\siftwake\\data\\benchmark-work\\tantivy",
+    "sqlite": "D:\\Vibeprojects\\siftwake\\data\\benchmark-work\\sqlite\\large-comparison"
+  }
+}

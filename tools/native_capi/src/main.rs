@@ -6,7 +6,9 @@
 //! i of 2/8/32 MiB), large-maintain (tick until idle), concurrent <readers>
 //! <seconds> <stress|paced|mixed|mixed-paced> (searches on reader threads,
 //! alone and while a writer commits and ticks; the mixed writers also delete
-//! and insert documents). Environment as the other bench
+//! and insert documents), delete-kill <rounds> <journal> (a writer process
+//! that deletes is killed at random moments; the folder must hold every
+//! acknowledged call and the one in flight whole or not at all). Environment as the other bench
 //! tools (`FDB_BENCH_CORPUS_PATH`, `FDB_BENCH_CORPUS_INDEX`,
 //! `FDB_SCALE_DOCUMENTS=50000`, `FDB_BENCH_ORIGINAL_BODIES=1`), plus
 //! `BENCH_CAPI_DLL` (the DLL) and `BENCH_ORACLE` (oracle cache file).
@@ -1384,6 +1386,225 @@ fn concurrent(path: &Path, readers: usize, seconds: u64, writer: &str) -> Result
     Ok(())
 }
 
+/// Call `n` of the killed writer in round `seed`: whether it deletes, and
+/// the documents it deletes or inserts again.
+fn kill_op(seed: u64, n: u64) -> (bool, Vec<u64>) {
+    let mut state = (seed << 32 | n).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut random = |below: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 16) % below
+    };
+    let remove = random(5) < 3;
+    let count = match random(4) {
+        0 => 1,
+        1 if remove => 10_000,
+        _ => 1 + random(1000),
+    };
+    // Half of the calls take neighbours, the others every 7th document.
+    let step = if random(2) == 0 { 1 } else { 7 };
+    let first = random(N as u64);
+    let ids: BTreeSet<u64> = (0..count).map(|i| (first + i * step) % N as u64).collect();
+    (remove, ids.into_iter().collect())
+}
+
+fn delete_kill_child(path: &Path, seed: u64, journal: &str) -> Result<()> {
+    use std::io::Write;
+    let mut corpus = corpus()?;
+    let h = Handle::open(path)?;
+    let mut journal = fs::File::create(journal)?;
+    for n in 0.. {
+        let (remove, ids) = kill_op(seed, n);
+        if remove {
+            journal.write_all(b"R")?;
+            let status = unsafe { (abi().remove_batch)(h.0, ids.as_ptr(), ids.len() as u32) };
+            check(h.0, status, "remove_batch")?;
+        } else {
+            let bytes = encode(&mut corpus, ids.iter().map(|&id| id as usize))?;
+            journal.write_all(b"B")?;
+            let mut applied = 0;
+            let status = unsafe {
+                (abi().upsert_batch)(h.0, bytes.as_ptr(), bytes.len() as u32, &mut applied)
+            };
+            check(h.0, status, "upsert_batch")?;
+        }
+        journal.write_all(b"A")?;
+        let mut state = 0;
+        check(h.0, unsafe { (abi().tick)(h.0, 50, &mut state) }, "tick")?;
+    }
+    Ok(())
+}
+
+fn listed(h: u64) -> Result<Vec<bool>> {
+    let mut ids = vec![0u64; N];
+    let mut n = 0;
+    let status = unsafe { (abi().list)(h, ids.as_mut_ptr(), N as u32, &mut n) };
+    check(h, status, "list")?;
+    let mut present = vec![false; N];
+    for &id in &ids[..n as usize] {
+        present[id as usize] = true;
+    }
+    Ok(present)
+}
+
+/// Writes the original documents `ids` in batches.
+fn insert(h: u64, corpus: &mut Corpus, ids: &[usize]) -> Result<()> {
+    for batch in ids.chunks(BATCH) {
+        let bytes = encode(corpus, batch.iter().copied())?;
+        let mut applied = 0;
+        let status =
+            unsafe { (abi().upsert_batch)(h, bytes.as_ptr(), bytes.len() as u32, &mut applied) };
+        check(h, status, "upsert_batch")?;
+    }
+    Ok(())
+}
+
+/// With `BENCH_KILL_REFILL` the parent writes the missing documents back
+/// before every writer it starts on a maintained folder, so the folder stays
+/// near its full size; without it, deletes leave a few thousand.
+fn delete_kill(path: &Path, rounds: u64, journal: &str) -> Result<()> {
+    let refill = env::var_os("BENCH_KILL_REFILL").is_some();
+    let mut corpus = corpus()?;
+    let oracle = oracle(&mut corpus)?;
+    let mut present = vec![true; N];
+    let mut random = 0x2545_F491_4F6C_DD1Du64;
+    for seed in 1..=rounds {
+        random ^= random << 13;
+        random ^= random >> 7;
+        random ^= random << 17;
+        let _ = fs::remove_file(journal);
+        let mut child = std::process::Command::new(env::current_exe()?)
+            .arg("delete-kill-child")
+            .arg(path)
+            .args([&seed.to_string(), journal])
+            .spawn()?;
+        // Kill up to 66 ms after a delete began, past a random call count.
+        let calls = 2 * (random % 30) as usize;
+        let delay = Duration::from_micros(random >> 20 & 0xFFFF);
+        let deadline = Instant::now() + Duration::from_secs(120);
+        let started = loop {
+            let seen = fs::read(journal).unwrap_or_default();
+            if seen.len() > calls && seen.last() == Some(&b'R') {
+                break true;
+            }
+            if Instant::now() >= deadline || child.try_wait()?.is_some() {
+                break false;
+            }
+        };
+        let until = Instant::now() + delay;
+        while Instant::now() < until {
+            std::hint::spin_loop();
+        }
+        let _ = child.kill();
+        child.wait()?;
+        if !started {
+            return Err(format!("round {seed}: the writer stopped by itself").into());
+        }
+        let entries = fs::read(journal)?;
+        let acked = entries.iter().filter(|&&b| b == b'A').count() as u64;
+        let apply = |present: &mut [bool], n| {
+            let (remove, ids) = kill_op(seed, n);
+            for id in ids {
+                present[id as usize] = !remove;
+            }
+            remove
+        };
+        for n in 0..acked {
+            apply(&mut present, n);
+        }
+        let at = Instant::now();
+        let h = Handle::open(path)?;
+        let open_ms = ms(at);
+        let now = listed(h.0)?;
+        let mut in_flight = "none";
+        if entries.last() != Some(&b'A') {
+            let mut next = present.clone();
+            let remove = apply(&mut next, acked);
+            in_flight = match (next == present, remove, now == next) {
+                (true, ..) => "no change",
+                (_, true, true) => "delete whole",
+                (_, true, false) => "delete absent",
+                (_, false, true) => "insert whole",
+                (_, false, false) => "insert absent",
+            };
+            if now == next {
+                present = next;
+            }
+        }
+        if now != present {
+            let wrong = now.iter().zip(&present).filter(|(a, b)| a != b).count();
+            return Err(
+                format!("round {seed}, {acked} acknowledged: {wrong} documents wrong").into(),
+            );
+        }
+        let live = Oracle {
+            queries: oracle.queries.clone(),
+            ids: oracle
+                .ids
+                .iter()
+                .map(|mode| {
+                    mode.iter()
+                        .map(|ids| {
+                            ids.iter()
+                                .copied()
+                                .filter(|&id| present[id as usize])
+                                .collect()
+                        })
+                        .collect()
+                })
+                .collect(),
+        };
+        // Sum of ms per matching mode, in ID order and by mtime.
+        let parts = |h: u64| -> Result<Vec<f64>> {
+            let mut sums = Vec::new();
+            for (mode, (_, flags)) in MODES.iter().enumerate() {
+                for order in [0, ORDER_MTIME_DESC] {
+                    sums.push(round(h, &live, mode, flags | order)?.0);
+                }
+            }
+            Ok(sums)
+        };
+        let searches = |h: u64| -> Result<f64> { Ok(parts(h)?.iter().sum()) };
+        let documents = present.iter().filter(|&&p| p).count();
+        let killed_ms = searches(h.0)?;
+        // Every third round the next writer opens what the kill left.
+        let idle = if seed % 3 != 0 {
+            let (maintain_ms, _) = tick_until_idle(h.0)?;
+            let idle_parts = parts(h.0)?;
+            let idle_ms: f64 = idle_parts.iter().sum();
+            let repeat_ms = searches(h.0)?;
+            drop(h);
+            let h = Handle::open(path)?;
+            if listed(h.0)? != present {
+                return Err(format!("round {seed}: changed by maintenance and reopen").into());
+            }
+            let reopened_ms = searches(h.0)?;
+            if refill {
+                let missing: Vec<usize> = (0..N).filter(|&id| !present[id]).collect();
+                insert(h.0, &mut corpus, &missing)?;
+                present.fill(true);
+            }
+            json!({"maintain_ms":maintain_ms,"searches_ms":idle_ms,"parts_ms":idle_parts,
+                "repeat_ms":repeat_ms,"reopened_ms":reopened_ms,"bytes":size(path)?,
+                "files":fs::read_dir(path)?.count(),"stats":stats(h.0)?})
+        } else {
+            drop(h);
+            json!(null)
+        };
+        emit(
+            json!({"mode":"delete-kill","round":seed,"acknowledged":acked,"in_flight":in_flight,
+            "documents":documents,"open_ms":open_ms,
+            "searches_ms":killed_ms,"idle":idle}),
+        );
+    }
+    // All documents back, for `verify`.
+    let h = Handle::open(path)?;
+    insert(h.0, &mut corpus, &(0..N).collect::<Vec<_>>())?;
+    tick_until_idle(h.0)?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().collect();
     let path = Path::new(args.get(2).ok_or("usage: <mode> <slot> [args]")?);
@@ -1400,6 +1621,18 @@ fn main() -> Result<()> {
         "large" => large(path, args.get(3).ok_or("large <i>")?.parse()?),
         "large-maintain" => large_maintain(path),
         "dirty" => dirty(path, args.get(3).ok_or("dirty <batches>")?.parse()?),
+        "delete-kill" => delete_kill(
+            path,
+            args.get(3)
+                .ok_or("delete-kill <rounds> <journal>")?
+                .parse()?,
+            args.get(4).ok_or("delete-kill <rounds> <journal>")?,
+        ),
+        "delete-kill-child" => delete_kill_child(
+            path,
+            args.get(3).ok_or("parent only")?.parse()?,
+            args.get(4).ok_or("parent only")?,
+        ),
         "damage-probe" => damage_probe(
             path,
             args.get(3).ok_or("damage-probe <mask> <files>")?.parse()?,

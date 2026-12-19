@@ -3,6 +3,41 @@
 Results describe the named corpus, implementation, settings, physical layout
 and session. The reports preserve failed runs and known limitations.
 
+## Siftwake 0.3.3, Tantivy and SQLite FTS5, 50k (18 December 2026)
+
+Same harness, corpus, method and script as the 15 December section below.
+All three engines ran 1.3–1.5× faster than in that session, so compare
+engines within one session only.
+
+| Measurement (prefix matching) | Siftwake 0.3.3 | Siftwake + light WAL | Tantivy 0.27.0 | SQLite FTS5 |
+| --- | ---: | ---: | ---: | ---: |
+| 41 queries, first page, sum of medians (p95) | 19.5 (23.4) ms | 19.1 (22.2) ms | 36.4 (49.1) ms | 63.8 (72.9) ms |
+| 41 queries, exact count, sum of medians | 23.0 ms | 22.6 ms | 41.4 ms | 97.6 ms |
+| Word matching, first page / exact | 15.2 / 16.7 ms | — | 28.7 / 32.6 ms | 33.4 / 39.7 ms |
+| With large documents, first page | 213.8 ms | 209.3 ms | 815.8 ms | 960.0 ms |
+| Ingest + maintenance | 8.1–12.1 s | 8.2–8.3 s | 8.5–9.1 s | 10.4–10.5 s |
+| Retained disk | 134.0 MB | 134.0 MB | 127.6–128.4 MB | 223.3 MB |
+| Ingest peak private commit | 25.5–27.8 MiB | 26.0–27.8 MiB | 43.6–47.5 MiB | 17.9 MiB |
+| Idle private commit | 1.3–1.4 MiB | 1.3–1.4 MiB | 1.1 MiB | 0.8 MiB |
+| Reader ready to first result, p50 | 5.4–5.8 ms | 5.4 ms | 7.5–7.6 ms | 3.2–4.9 ms |
+| Single update until visible, p50 / p95 | 17.4–18.7 / 25.7–27.1 ms | 1.5 / 3.2 ms | 34.4–35.9 / 55.2–56.5 ms | 1.6–2.0 / 5.4–8.0 ms |
+| 32 MiB document: engine peak share | 17.7–18.9 MiB | 64.8–64.9 MiB | 250.0–250.3 MiB | 141.0–141.6 MiB |
+| Maintenance after large documents | 762–793 ms | 758–764 ms | 5.0–5.5 ms | 680–687 ms |
+| Maintenance after large documents: peak private | 6.0–6.2 MiB | 5.8–5.9 MiB | 3.5 MiB | 3.5 MiB |
+
+- Siftwake had the fastest first page in 41 of 41 prefix and 41 of 41 word
+  queries.
+- Ingest + maintenance: 12.1 s in the first run of the session, 8.1–8.5 s in
+  the other three.
+- Ingest peak is above the 22.0–25.2 MiB of 0.3.2: merges now collect the gram
+  lists while they copy.
+- Searching while writing was measured for Siftwake only
+  ([report](CONCURRENT-LOAD-50K-20261217.md)).
+- Not measured: cold cache, Linux, more than 50k documents, substring
+  matching against the other engines in this session.
+
+[Report](THREE-ENGINE-50K-20261218.md)
+
 ## Siftwake 0.3.2, Tantivy and SQLite FTS5, 50k (15 December 2026)
 
 Same harness, corpus and method as the 3 December section below
