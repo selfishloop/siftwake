@@ -1,9 +1,7 @@
 //! Full index CRC with bounded exact reads; source/WAL checksum code is unchanged.
+use crate::durable::File;
 use crate::{Error, Result};
-use std::{
-    fs::File,
-    io::{Read, Seek, SeekFrom},
-};
+use std::io::{Read, Seek, SeekFrom};
 
 #[cfg(test)]
 thread_local! {

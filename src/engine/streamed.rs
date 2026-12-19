@@ -58,13 +58,13 @@ impl Stage {
             std::process::id(),
             TEMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
-        let mut file = OpenOptions::new()
+        let file = OpenOptions::new()
             .read(true)
             .write(true)
             .create_new(true)
             .open(&path)?;
-        file.write_all(&[0; HEADER + 5])?;
-        Ok(Self {
+        // Dropping the stage removes the file, also when this write fails.
+        let mut stage = Self {
             path,
             file: Some(file),
             rows: BTreeMap::new(),
@@ -77,7 +77,9 @@ impl Stage {
             indexed: Default::default(),
             sequence: 0,
             pending: Vec::new(),
-        })
+        };
+        (stage.file.as_mut().unwrap()).write_all(&[0; HEADER + 5])?;
+        Ok(stage)
     }
     fn write_pending(&mut self) -> Result<()> {
         if self.pending.is_empty() {
@@ -767,6 +769,7 @@ impl Database {
         // No WAL frame: the run source and index are synced before the
         // manifest that publishes them, and that publication is the commit
         // boundary. An unpublished run is collected at the next open.
+        let first = self.next_id;
         let result = (|| {
             let id = self.allocate()?;
             let run_phase = super::profile::phase(
@@ -832,8 +835,14 @@ impl Database {
             }
             Ok(sequence)
         })();
-        if result.is_err() {
-            self.poisoned = true;
+        // Only `publish` can leave the outcome open, and it poisons the
+        // handle then. After any other I/O error nothing was published and
+        // the handle goes on as before the commit. Bytes that read back
+        // different, or anything else unexpected, still close it.
+        match &result {
+            Ok(_) => {}
+            Err(Error::Io(_)) => self.discard_unpublished(first..self.next_id),
+            Err(_) => self.poisoned = true,
         }
         drop(stage);
         drop(intake);
@@ -1029,7 +1038,7 @@ mod tests {
         let (offset, ..) = stage.rows[&b];
         let at = offset + 5 + payload.len() as u64 / 2;
         let flip = |stage: &Stage| {
-            let mut file = std::fs::OpenOptions::new()
+            let mut file = crate::durable::OpenOptions::new()
                 .read(true)
                 .write(true)
                 .open(&stage.path)

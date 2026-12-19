@@ -1921,7 +1921,7 @@ pub(crate) fn build_in_memory(
     ));
     let result = (|| -> Result<()> {
         let mut output = std::io::BufWriter::new(
-            std::fs::OpenOptions::new()
+            crate::durable::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(&temporary)?,

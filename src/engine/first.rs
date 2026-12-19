@@ -1662,7 +1662,7 @@ mod tests {
         db.set_streamed_wal_layer(true).unwrap();
         db.commit((0..80).map(|n| Ok(put(n, "needle")))).unwrap();
         let location = db.light.values().next().unwrap().location;
-        let mut file = std::fs::OpenOptions::new()
+        let mut file = crate::durable::OpenOptions::new()
             .read(true)
             .write(true)
             .open(manifest::path(&t.0, db.active.id, "fdb"))

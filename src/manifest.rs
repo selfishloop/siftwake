@@ -1,7 +1,7 @@
+use crate::durable::{File, OpenOptions};
 use crate::format::{Batch, MAGIC_V4, append, crc, encode};
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
-use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -258,6 +258,21 @@ fn publish_ready(pending: &Path, ready: &Path) -> Result<()> {
 }
 
 pub(crate) fn publish(dir: &Path, id: u64, manifest: &Manifest) -> Result<()> {
+    prepare(dir, id, manifest)?;
+    commit(dir, id)
+}
+
+/// Writes the publication under its pending name. After an error nothing is
+/// published and the pending file is removed.
+pub(crate) fn prepare(dir: &Path, id: u64, manifest: &Manifest) -> Result<()> {
+    let result = write_pending(dir, id, manifest);
+    if result.is_err() {
+        let _ = std::fs::remove_file(path(dir, id, "pending"));
+    }
+    result
+}
+
+fn write_pending(dir: &Path, id: u64, manifest: &Manifest) -> Result<()> {
     let payload = serde_json::to_vec(manifest)?;
     if payload.len() > 16 * 1024 * 1024 - 24 {
         return Err(Error::Invalid("manifest exceeds 16 MiB".into()));
@@ -280,8 +295,20 @@ pub(crate) fn publish(dir: &Path, id: u64, manifest: &Manifest) -> Result<()> {
     // The names of the files this publication refers to must not be lost
     // while its own survives. No-op on Windows, where the write-through
     // rename of a journaled file system covers them.
-    sync_dir(dir)?;
+    sync_dir(dir)
+}
+
+/// Gives a prepared publication its final name: the commit boundary. After
+/// an error only a new open can tell whether it reached the disk.
+pub(crate) fn commit(dir: &Path, id: u64) -> Result<()> {
+    let pending = path(dir, id, "pending");
     let ready = path(dir, id, "ready");
+    #[cfg(test)]
+    crate::durable::fault::check(
+        Some(&pending),
+        crate::durable::fault::Operation::Name,
+        "publish",
+    )?;
     #[cfg(test)]
     if let Some(result) =
         crate::durable::recorder::renamed(&pending, &ready, || {

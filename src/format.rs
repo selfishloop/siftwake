@@ -1,9 +1,9 @@
 //! FDBLOG04: binary payloads in TXN2 frames; legacy JSON replay retained for fixtures.
 //! file magic, then independently checksummed atomic transaction frames.
+use crate::durable::File;
 use crate::model::StoredDocument;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
-use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 
 pub(crate) const MAGIC: &[u8; 8] = b"FDBLOG01";
@@ -814,7 +814,7 @@ fn replay_impl(
     }
     let mut magic = [0; 8];
     file.read_exact(&mut magic)
-        .map_err(|_| Error::Corrupt("truncated file header".into()))?;
+        .map_err(|e| crate::durable::short_read(e, "truncated file header"))?;
     if &magic != MAGIC && &magic != MAGIC_V3 && &magic != MAGIC_V4 {
         return Err(unsupported_magic(&magic));
     }
@@ -973,7 +973,7 @@ mod crc_tests {
     }
     #[test]
     fn streaming_checkpoint_checks_crc_before_emitting_and_rejects_schema_errors() {
-        use std::fs::OpenOptions;
+        use crate::durable::OpenOptions;
         let path = std::env::temp_dir().join(format!(
             "fdb-checkpoint-stream-{}-{}.tmp",
             std::process::id(),
@@ -1104,7 +1104,7 @@ mod crc_tests {
     }
     #[test]
     fn streamed_checkpoint_is_byte_compatible_and_every_cut_is_rejected() {
-        use std::fs::OpenOptions;
+        use crate::durable::OpenOptions;
         let path = std::env::temp_dir().join(format!(
             "fdb-stream-frame-{}-{}",
             std::process::id(),
@@ -1155,7 +1155,7 @@ mod crc_tests {
 
     #[test]
     fn large_fields_start_another_frame_before_crossing_existing_limit() {
-        use std::fs::OpenOptions;
+        use crate::durable::OpenOptions;
         let path = std::env::temp_dir().join(format!(
             "fdb-stream-large-{}-{}",
             std::process::id(),

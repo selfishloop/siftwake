@@ -30,24 +30,31 @@ pub(crate) fn field_suffix(field: &str) -> String {
     format!("sort-{:08x}.idx", crc(field.as_bytes()))
 }
 
-/// Field name of a SWSRT001 file whose header and name checks pass.
-pub(crate) fn read_field_name(path: &Path) -> Option<String> {
-    let file = File::open(path).ok()?;
+/// Field name of a SWSRT001 file whose header and name checks pass. An error
+/// is one of the device: it says nothing about the file.
+pub(crate) fn read_field_name(path: &Path) -> Result<Option<String>> {
+    match field_name(&File::open(path)?) {
+        Err(Error::Corrupt(_)) => Ok(None),
+        result => result,
+    }
+}
+
+fn field_name(file: &File) -> Result<Option<String>> {
     let mut h = [0u8; HEADER as usize];
-    read_at(&file, 0, &mut h).ok()?;
+    read_at(file, 0, &mut h)?;
     if &h[..8] != FIELD_MAGIC || u32_at(&h, 8) != VERSION || crc(&h[..92]) != u32_at(&h, 92) {
-        return None;
+        return Ok(None);
     }
     let len = u32_at(&h, 68) as usize;
     if len == 0 || len > MAX_FIELD {
-        return None;
+        return Ok(None);
     }
     let mut name = vec![0u8; len];
-    read_at(&file, HEADER, &mut name).ok()?;
+    read_at(file, HEADER, &mut name)?;
     if crc(&name) != u32_at(&h, 72) {
-        return None;
+        return Ok(None);
     }
-    String::from_utf8(name).ok()
+    Ok(String::from_utf8(name).ok())
 }
 
 fn u32_at(b: &[u8], at: usize) -> u32 {
@@ -401,7 +408,7 @@ fn write_named(
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
     let result = (|| -> Result<()> {
-        let mut output = std::fs::OpenOptions::new()
+        let mut output = crate::durable::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&temporary)?;

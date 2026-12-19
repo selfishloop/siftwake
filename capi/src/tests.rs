@@ -1511,3 +1511,79 @@ fn next_warning_keeps_a_message_that_does_not_fit() {
     );
     assert_eq!(code, session::warning::INDEX_REPAIRED);
 }
+
+/// Names the engine cannot create stand in for a disk that takes no writes.
+struct Blocked(Vec<PathBuf>);
+impl Blocked {
+    fn new(dir: &Path, stem: &str, suffix: &str) -> Self {
+        Self(
+            (1..200)
+                .map(|id| dir.join(format!("{stem}-{id:016x}.{suffix}")))
+                .filter(|path| fs::create_dir(path).is_ok())
+                .collect(),
+        )
+    }
+}
+impl Drop for Blocked {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            let _ = fs::remove_dir(path);
+        }
+    }
+}
+
+fn found(h: u64, text: &str) -> Vec<u64> {
+    let (status, ids, ..) = search(h, text, 0, 0);
+    assert_eq!(status, code::OK);
+    ids
+}
+
+/// A disk that refuses writes is `IO_ERROR`, never `REBUILD_REQUIRED`: the
+/// index is sound and the same session goes on once the disk takes writes.
+#[test]
+fn refused_writes_are_io_errors_and_the_session_goes_on() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    put(h.0, 1, "alpha", 0);
+    let record = packet(&[(2, 0, "beta".as_bytes())]);
+    let blocked = Blocked::new(&dir.0, "run", "fdb");
+    for _ in 0..3 {
+        assert_eq!(upsert_batch(h.0, &record).0, code::IO_ERROR);
+        assert_eq!(found(h.0, "alpha"), vec![1]);
+        assert_eq!(found(h.0, "beta"), Vec::<u64>::new());
+    }
+    drop(blocked);
+    assert_eq!(upsert_batch(h.0, &record).0, code::OK);
+    tick_to_idle(h.0);
+    assert_eq!(found(h.0, "beta"), vec![2]);
+
+    // The publication cannot be written: nothing reached the disk.
+    let more = packet(&[(4, 0, b"delta")]);
+    let blocked = Blocked::new(&dir.0, "generation", "pending");
+    assert_eq!(upsert_batch(h.0, &more).0, code::IO_ERROR);
+    assert_eq!(found(h.0, "alpha"), vec![1]);
+    drop(blocked);
+    assert_eq!(upsert_batch(h.0, &more).0, code::OK);
+    assert_eq!(found(h.0, "delta"), vec![4]);
+
+    // The publication itself fails: whether it reached the disk is open, so
+    // the session asks to be reopened, and the index needs no rebuild.
+    let blocked = Blocked::new(&dir.0, "generation", "ready");
+    assert_eq!(
+        upsert_batch(h.0, &packet(&[(3, 0, "gamma".as_bytes())])).0,
+        code::IO_ERROR
+    );
+    drop(blocked);
+    assert_eq!(
+        upsert_batch(h.0, &packet(&[(3, 0, "gamma".as_bytes())])).0,
+        code::POISONED
+    );
+    drop(h);
+    let h = Handle::open(&dir.0);
+    assert_eq!(found(h.0, "alpha"), vec![1]);
+    assert_eq!(
+        upsert_batch(h.0, &packet(&[(3, 0, "gamma".as_bytes())])).0,
+        code::OK
+    );
+    assert_eq!(found(h.0, "gamma"), vec![3]);
+}

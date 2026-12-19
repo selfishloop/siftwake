@@ -13,8 +13,8 @@ use super::words::{
 };
 use super::words::{BlockEncoder, put_slot_list};
 use super::{DiskIndex, Error, Path, Result};
+use crate::durable::{File, OpenOptions};
 use crate::format::crc;
-use std::fs::{File, OpenOptions};
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 

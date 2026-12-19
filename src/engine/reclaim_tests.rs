@@ -160,7 +160,6 @@ fn active_wal_tail_updates_and_deletes_survive_reclamation() {
 #[cfg(windows)]
 #[test]
 fn locked_obsolete_file_can_be_retried_without_poisoning_writes() {
-    use std::os::windows::fs::OpenOptionsExt;
     let t = Temp::new();
     let mut db = seed(&t);
     let old = t.0.join("generation-0000000000000001.fdb");

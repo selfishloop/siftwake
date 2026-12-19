@@ -135,7 +135,7 @@ impl Checks {
             NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         let result = (|| {
-            let mut output = std::fs::OpenOptions::new()
+            let mut output = crate::durable::OpenOptions::new()
                 .create_new(true)
                 .write(true)
                 .open(&temporary)?;

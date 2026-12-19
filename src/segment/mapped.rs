@@ -20,7 +20,7 @@
 //! at the first read). Repeated queries read through the view.
 use super::read_at;
 use crate::Result;
-use std::fs::File;
+use crate::durable::File;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -208,7 +208,7 @@ mod tests {
         let dir = tempfile_dir("view-reads");
         let path = dir.join("data");
         let bytes: Vec<u8> = (0..70_000u32).map(|n| (n * 7 % 251) as u8).collect();
-        std::fs::File::create(&path)
+        crate::durable::File::create(&path)
             .unwrap()
             .write_all(&bytes)
             .unwrap();
@@ -240,7 +240,7 @@ mod tests {
     fn an_empty_file_reads_positionally() {
         let dir = tempfile_dir("view-empty");
         let path = dir.join("empty");
-        std::fs::File::create(&path).unwrap();
+        crate::durable::File::create(&path).unwrap();
         let file = File::open(&path).unwrap();
         let view = LazyView::after(0);
         assert!(view.read(&file, 0, &mut [0u8; 1]).is_err());
@@ -264,9 +264,12 @@ mod tests {
         let mut got = [0u8; 4];
         view.read(&file, 100, &mut got).unwrap();
         assert!(view.mapped());
-        let writer = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        let writer = crate::durable::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap();
         assert!(writer.set_len(10).is_err());
-        assert!(std::fs::File::create(&path).is_err());
+        assert!(crate::durable::File::create(&path).is_err());
         use std::os::windows::fs::FileExt;
         writer.seek_write(b"xyz!", 100).unwrap();
         view.read(&file, 100, &mut got).unwrap();

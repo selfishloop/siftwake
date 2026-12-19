@@ -1,0 +1,21 @@
+   Compiling siftwake v0.3.3 (D:\Vibeprojects\siftwake)
+    Finished `release` profile [optimized] target(s) in 2m 17s
+     Running unittests src\lib.rs (target\release\deps\siftwake-45df8ef7296add56.exe)
+
+running 7 tests
+test engine::disk_fault_tests::a_database_opens_and_reads_on_a_full_disk ... ok
+test engine::disk_fault_tests::a_failed_read_is_reported_as_one ... Read: 1544 operations, 1544 faults
+ok
+test engine::disk_fault_tests::a_failed_write_loses_nothing ... Write: 773 operations, 773 faults
+ok
+test engine::disk_fault_tests::a_full_disk_loses_nothing_and_ends_with_the_fault ... Full: 636 operations, 636 faults
+ok
+test engine::disk_fault_tests::caches_are_built_once_a_full_disk_has_space_again ... ok
+test engine::disk_fault_tests::disk_faults_with_the_light_wal_layer_lose_nothing ... Full: 414 operations, 413 faults
+Write: 493 operations, 493 faults
+Read: 1118 operations, 1118 faults
+ok
+test engine::disk_fault_tests::refused_commits_leave_no_files ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 282 filtered out; finished in 517.40s
+

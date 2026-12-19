@@ -265,7 +265,10 @@ fn damaged_or_swapped_dictionary_is_corrupt_not_served() {
     // that refuses it there.
     let write = |bytes: &[u8]| {
         std::fs::write(&path, bytes).unwrap();
-        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        let file = crate::durable::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap();
         file.set_modified(modified).unwrap();
     };
     let len = u32::from_le_bytes(good[8..12].try_into().unwrap()) as usize;
@@ -330,14 +333,14 @@ fn every_cut_of_a_dictionary_source_is_rejected() {
     cuts.extend([12, 12 + len, 16 + len, good.len() - 1]);
     for end in cuts {
         std::fs::write(&cut, &good[..end]).unwrap();
-        let mut file = std::fs::File::open(&cut).unwrap();
+        let mut file = crate::durable::File::open(&cut).unwrap();
         let checksum = format::crc(&good[..end]);
         assert!(
             format::check_native_prefix(&mut file, end as u64, checksum).is_err(),
             "cut at {end}"
         );
     }
-    let mut file = std::fs::File::open(&path).unwrap();
+    let mut file = crate::durable::File::open(&path).unwrap();
     let checksum = format::crc(&good);
     format::check_native_prefix(&mut file, good.len() as u64, checksum).unwrap();
 }

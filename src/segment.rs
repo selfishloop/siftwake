@@ -1,10 +1,10 @@
 //! Immutable, derived disk index. Full contents and posting lists stay on disk.
 //! The transaction log is authoritative; missing/corrupt segments are rebuilt.
+use crate::durable::{File, OpenOptions};
 use crate::format::{crc, prefix_crc};
 use crate::{Error, Key, Query, Result, StoredDocument};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
-use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -1388,6 +1388,7 @@ const DENY_WRITERS: u32 = 1 | 4;
 pub(crate) fn deny_writers(options: &mut OpenOptions) -> &mut OpenOptions {
     #[cfg(windows)]
     {
+        #[cfg_attr(test, allow(unused_imports))]
         use std::os::windows::fs::OpenOptionsExt;
         options.share_mode(DENY_WRITERS);
     }
@@ -1523,6 +1524,8 @@ impl DiskIndex {
 // Positional I/O leaves the shared file cursor untouched. Hot readers of files
 // that are not rewritten while open read through `mapped::LazyView` instead.
 pub(crate) fn read_at(file: &File, mut offset: u64, mut buffer: &mut [u8]) -> Result<()> {
+    #[cfg(test)]
+    file.check_read()?;
     while !buffer.is_empty() {
         #[cfg(windows)]
         let n = {

@@ -28,10 +28,11 @@ pub use light::{ChunkedCommit, ChunkedCommitError};
 pub use profile::{WriteFrame, WritePhase, WriteTrace};
 mod first;
 mod streamed;
+use crate::durable::{File, OpenOptions};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::collections::{BTreeSet, BinaryHeap};
-use std::fs::{self, File, OpenOptions};
+use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -758,7 +759,7 @@ impl Database {
             let unlisted = if suffix == crate::segment::order::SUFFIX {
                 !mtime
             } else if suffix.starts_with("sort-") {
-                match crate::segment::order::read_field_name(&path) {
+                match crate::segment::order::read_field_name(&path)? {
                     Some(field) if self.sorted_fields.contains(&field) => false,
                     Some(field) => {
                         forgotten.insert(field);
@@ -2174,12 +2175,34 @@ impl Database {
         };
         let context = self.snapshot_context.clone();
         let _snapshot_gc = context.as_ref().map(|c| c.gc.writer_guard()).transpose()?;
-        if let Err(e) = manifest::publish(&self.dir, id, m) {
+        // Nothing is published yet: the handle stays usable after an error.
+        manifest::prepare(&self.dir, id, m)?;
+        if let Err(e) = manifest::commit(&self.dir, id) {
             self.poisoned = true;
             return Err(e);
         }
         self.generation = id;
         Ok(())
+    }
+    /// Removes the files of IDs that a failed write or merge allocated and
+    /// never published, so that retries on a full disk do not use up what is
+    /// left of it. Kept when the publication itself is in doubt. Best effort:
+    /// what stays is collected after a later publication, as after a crash.
+    fn discard_unpublished(&self, ids: std::ops::Range<u64>) {
+        if self.poisoned || ids.contains(&self.generation) {
+            return;
+        }
+        let Ok(entries) = fs::read_dir(&self.dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let unpublished = (name.to_str().and_then(crate::reclaim::owned))
+                .is_some_and(|(_, id, suffix)| ids.contains(&id) && suffix != "ready");
+            if unpublished {
+                let _ = crate::durable::remove(&entry.path());
+            }
+        }
     }
     /// Write only the resident delta and retain all prior immutable sources.
     pub fn flush(&mut self) -> Result<Stats> {
@@ -2225,6 +2248,26 @@ impl Database {
             .take()
             .map(crate::index::Words::finish)
             .transpose()?;
+        let first = self.next_id;
+        let result = self.publish_delta(&index, words, order);
+        if result.is_err() {
+            self.discard_unpublished(first..self.next_id);
+        }
+        result?;
+        self.refresh_snapshots()?;
+        self.try_reclaim();
+        if self.runs.len() >= 4 {
+            self.start_compaction_mode(true)?;
+        }
+        self.stats()
+    }
+    /// Writes the delta as a run and publishes it with a new active log.
+    fn publish_delta(
+        &mut self,
+        index: &Index,
+        words: Option<crate::segment::words_build::WordPairs>,
+        order: Option<crate::segment::order::OrderIndex>,
+    ) -> Result<()> {
         let id = self.allocate()?;
         let changes = self.shadow.iter().map(|key| {
             Ok(match self.get(key)? {
@@ -2249,7 +2292,7 @@ impl Database {
             id,
             self.sequence,
             changes,
-            &index,
+            index,
             words,
             &records,
             order,
@@ -2279,12 +2322,7 @@ impl Database {
         self.light.clear();
         self.shadow.clear();
         self.delta_bytes = 0;
-        self.refresh_snapshots()?;
-        self.try_reclaim();
-        if self.runs.len() >= 4 {
-            self.start_compaction_mode(true)?;
-        }
-        self.stats()
+        Ok(())
     }
     /// Flush, then schedule at most one bounded merge; does not wait for it.
     pub(crate) fn compact(&mut self) -> Result<Stats> {
@@ -2495,9 +2533,14 @@ impl Database {
         let output = job
             .handle
             .join()
-            .map_err(|_| Error::Invalid("compaction worker panicked".into()))??;
+            .map_err(|_| Error::Invalid("compaction worker panicked".into()))
+            .and_then(|output| output);
         drop(join_profile);
-        self.install_output(&job.inputs, output, true)
+        let result = output.and_then(|output| self.install_output(&job.inputs, output, true));
+        if result.is_err() {
+            self.discard_unpublished(job.output_id..job.output_id + 1);
+        }
+        result
     }
     fn install_output(
         &mut self,
@@ -2729,5 +2772,7 @@ mod recorded_tests;
 mod commit_words_tests;
 #[cfg(test)]
 mod compressed_tests;
+#[cfg(test)]
+mod disk_fault_tests;
 #[cfg(test)]
 mod power_loss_tests;

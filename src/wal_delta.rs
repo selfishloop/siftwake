@@ -1,7 +1,7 @@
 //! Volatile references to validated documents in the active transaction log.
 //! Native OFF1 locations in TXN2; legacy JSON locations remain readable.
+use crate::durable::File;
 use crate::{Error, Key, Result, StoredDocument, format};
-use std::fs::File;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Location {
@@ -190,7 +190,7 @@ mod tests {
         };
         let bytes = serde_json::to_vec(stored).unwrap();
         let path = std::env::temp_dir().join(format!("fdb-wal-row-{}.tmp", std::process::id()));
-        let file = std::fs::OpenOptions::new()
+        let file = crate::durable::OpenOptions::new()
             .read(true)
             .write(true)
             .create_new(true)

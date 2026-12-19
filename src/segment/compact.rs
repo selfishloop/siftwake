@@ -270,7 +270,13 @@ impl<R: Read> Input<R> {
             return Err(bad());
         }
         let mut bytes = vec![0; len as usize];
-        self.reader.read_exact(&mut bytes).map_err(|_| bad())?;
+        self.reader.read_exact(&mut bytes).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::UnexpectedEof {
+                bad()
+            } else {
+                Error::Io(e)
+            }
+        })?;
         self.position += len;
         String::from_utf8(bytes).map_err(|_| bad())
     }

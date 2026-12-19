@@ -20,6 +20,7 @@ impl SourceLease {
     pub(crate) fn open(path: &Path, immutable: bool) -> Result<Self> {
         #[cfg(windows)]
         if immutable {
+            #[cfg_attr(test, allow(unused_imports))]
             use std::os::windows::fs::OpenOptionsExt;
             let file = OpenOptions::new().read(true).share_mode(1).open(path)?;
             // Reparse paths retain the old metadata guard. Do not authorize a

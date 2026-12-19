@@ -58,6 +58,12 @@ directory without the corresponding marker must be rebuilt by the caller.
 The ABI returns `SW_REBUILD_REQUIRED` for an incompatible profile or corrupt
 source, and `SW_FORMAT_TOO_NEW` for a folder a newer library wrote. A session that encounters corruption or a panic must be closed.
 On `SW_POISONED`, close and try strict reopen before deciding to rebuild.
+`SW_IO_ERROR` (a full disk, a failed read) says nothing about the index: do
+not rebuild. A refused write was not applied and the session keeps answering
+searches; repeat the write once the disk works again. If the next call returns
+`SW_POISONED`, the last step of a publication failed and only a reopen can tell
+whether that write is there. A call may also report the error of background
+work once.
 The caller owns any rebuild or directory removal.
 
 Handles are opaque integers. Writes, flush, tick and stats serialize per

@@ -141,17 +141,29 @@ impl Database {
         let prepared = job
             .handle
             .join()
-            .map_err(|_| Error::Invalid("revision worker panicked".into()))?;
+            .map_err(|_| Error::Invalid("revision worker panicked".into()))
+            .and_then(|prepared| prepared);
         if job.control.is_cancelled() || !prefix_matches(&self.runs, &job.base) {
             state.collect = true;
             return Ok(false);
         }
-        let Some(prepared) = prepared? else {
-            state.examined = Some(job.base);
+        let prepared = match prepared {
+            Ok(prepared) => prepared,
+            Err(e) => {
+                self.discard_unpublished(job.id..job.id + 1);
+                return Err(e);
+            }
+        };
+        let Some(prepared) = prepared else {
+            self.background_revision.examined = Some(job.base);
             return Ok(false);
         };
-        state.collect = true;
-        self.install_output(&job.base[prepared.range], prepared.output, false)
+        self.background_revision.collect = true;
+        let result = self.install_output(&job.base[prepared.range], prepared.output, false);
+        if result.is_err() {
+            self.discard_unpublished(job.id..job.id + 1);
+        }
+        result
     }
 
     pub(super) fn collect_background_revision(&mut self) -> Result<bool> {

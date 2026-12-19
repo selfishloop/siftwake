@@ -1,10 +1,10 @@
 //! External posting sort: bounded batches, checksummed spill runs, streaming merge.
+use crate::durable::{File, OpenOptions};
 use crate::format::{crc, crc_extend};
 use crate::segment::Term;
 use crate::{Error, Result};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
-use std::fs::{File, OpenOptions};
 use std::io::Seek;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::PathBuf;

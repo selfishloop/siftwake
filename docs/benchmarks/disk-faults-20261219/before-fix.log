@@ -1,0 +1,67 @@
+   Compiling siftwake v0.3.3 (D:\Vibeprojects\siftwake)
+warning: function `failed` is never used
+  --> src\durable\fault.rs:60:15
+   |
+60 | pub(crate) fn failed(dir: &Path) -> bool {
+   |               ^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `siftwake` (lib test) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 4m 03s
+     Running unittests src\lib.rs (target\release\deps\siftwake-45df8ef7296add56.exe)
+
+running 4 tests
+test engine::disk_fault_tests::a_failed_read_is_reported_as_one ... Read: 1544 operations, 1544 faults
+
+thread 'engine::disk_fault_tests::a_failed_read_is_reported_as_one' (18496) panicked at src\engine\disk_fault_tests.rs:207:5:
+{
+    "maintain reported corrupt database: truncated file header": (
+        2,
+        Some(
+            "read generation-0000000000000008.fdb",
+        ),
+    ),
+    "open reported corrupt database: truncated file header": (
+        2,
+        Some(
+            "read generation-0000000000000001.fdb",
+        ),
+    ),
+}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test engine::disk_fault_tests::a_failed_write_loses_nothing ... Write: 773 operations, 773 faults
+ok
+test engine::disk_fault_tests::a_full_disk_loses_nothing_and_ends_with_the_fault ... Full: 636 operations, 636 faults
+ok
+test engine::disk_fault_tests::disk_faults_with_the_light_wal_layer_lose_nothing ... Full: 414 operations, 413 faults
+Write: 493 operations, 493 faults
+Read: 1126 operations, 1124 faults
+
+thread 'engine::disk_fault_tests::disk_faults_with_the_light_wal_layer_lose_nothing' (40880) panicked at src\engine\disk_fault_tests.rs:207:5:
+{
+    "maintain reported corrupt database: truncated file header": (
+        2,
+        Some(
+            "read generation-0000000000000008.fdb",
+        ),
+    ),
+    "open reported corrupt database: truncated file header": (
+        2,
+        Some(
+            "read generation-0000000000000001.fdb",
+        ),
+    ),
+}
+FAILED
+
+failures:
+
+failures:
+    engine::disk_fault_tests::a_failed_read_is_reported_as_one
+    engine::disk_fault_tests::disk_faults_with_the_light_wal_layer_lose_nothing
+
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 282 filtered out; finished in 545.77s
+
+error: test failed, to rerun pass `--lib`

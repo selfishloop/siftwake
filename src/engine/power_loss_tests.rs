@@ -7,12 +7,12 @@ use crate::reclaim::tests::Temp;
 use crate::{Document, Guard, Mutation, Query};
 
 const STATES: usize = 100;
-type Model = BTreeMap<String, Document>;
+pub(super) type Model = BTreeMap<String, Document>;
 
 fn key(n: usize) -> Key {
     Key::new("shared", "texts", &format!("{n:03}"))
 }
-fn put(n: usize, revision: usize, words: usize) -> Mutation {
+pub(super) fn put(n: usize, revision: usize, words: usize) -> Mutation {
     Mutation::Put {
         document: Document {
             key: key(n),
@@ -27,7 +27,7 @@ fn put(n: usize, revision: usize, words: usize) -> Mutation {
         guard: Guard::Any,
     }
 }
-fn delete(n: usize) -> Mutation {
+pub(super) fn delete(n: usize) -> Mutation {
     Mutation::Delete {
         key: key(n),
         guard: Guard::Any,
@@ -35,7 +35,7 @@ fn delete(n: usize) -> Mutation {
 }
 
 /// A step of the workload; the recorder's transaction count follows commits.
-enum Step {
+pub(super) enum Step {
     Commit(Vec<Mutation>),
     Maintain,
     Reopen,
@@ -48,7 +48,7 @@ struct Case {
     steps: Vec<Step>,
 }
 
-fn models(steps: &[Step]) -> Vec<Model> {
+pub(super) fn models(steps: &[Step]) -> Vec<Model> {
     let mut models = vec![Model::new()];
     for step in steps {
         let Step::Commit(mutations) = step else {
@@ -100,7 +100,7 @@ fn record(case: Case) -> (Vec<Model>, Vec<State>, usize) {
     (models, recorded.states, recorded.points)
 }
 
-fn contents(db: &Database) -> Result<Model> {
+pub(super) fn contents(db: &Database) -> Result<Model> {
     let mut found = Model::new();
     for n in 0..40 {
         if let Some(stored) = db.get(&key(n))? {
@@ -110,7 +110,7 @@ fn contents(db: &Database) -> Result<Model> {
     Ok(found)
 }
 
-fn searches(db: &Database, model: &Model) -> std::result::Result<(), String> {
+pub(super) fn searches(db: &Database, model: &Model) -> std::result::Result<(), String> {
     for (term, mode) in [
         ("kitap", crate::Match::Prefix),
         ("belge7", crate::Match::Word),
@@ -221,7 +221,7 @@ fn run(case: Case) -> BTreeMap<String, (usize, String)> {
     failures.into_inner().unwrap()
 }
 
-fn ordinary() -> Vec<Step> {
+pub(super) fn ordinary() -> Vec<Step> {
     vec![
         Step::Commit((0..12).map(|n| put(n, 1, 4)).collect()),
         Step::Commit((6..16).map(|n| put(n, 2, 40)).collect()),

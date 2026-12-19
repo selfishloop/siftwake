@@ -1393,7 +1393,10 @@ Anahtar (scope, collection, id) üçlüsüdür. Batch'teki bütün kayıtlar ve
 guard'lar önceki sürümlerle doğrulanır; aynı anahtar iki kez değiştirilemez.
 Geçerli işlem bir sequence alır, günlükte tek frame olarak yazılır ve
 sync_all sonrası RAM delta/index güncellenir. Başarılı yanıt kalıcı yazma
-sonrasındadır. I/O hatası motoru poisoned yapar; yeniden açıp sürümü sorgulayın.
+sonrasındadır. Yayından önceki I/O hatası commit'i reddeder: dosyaları silinir,
+motor açık kalır. Yalnız yayının taşıma adımı (ve hafif WAL'de günlüğe ekleme)
+hata verirse motor poisoned olur; yeniden açıp sürümü sorgulayın
+([rapor](DISK-FAULTS-20261219.md)).
 
 0.3 kaynak başlığı FDBLOG03; eski FDBLOG01 de okunur. Frame biçimi:
 TXN1, little-endian u32 payload uzunluğu, u64 sequence, payload CRC32,

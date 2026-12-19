@@ -50,6 +50,10 @@ After a power loss an acknowledged transaction is there and one in flight is
 there whole or not at all, provided the disk keeps what a completed sync
 wrote. This is checked on a model of the file operations, not with real power
 cuts ([report](POWER-LOSS-20261219.md)).
+A write refused by a full disk or a device error is not applied, its files are
+removed and the handle stays usable; only an error of the publishing rename
+itself closes it until a reopen ([report](DISK-FAULTS-20261219.md)). With the
+light WAL layer an error while appending closes the handle too.
 Readers acquire a committed sequence and pin the associated storage. Background
 work builds immutable outputs, and the owner publishes ready work.
 

@@ -1,6 +1,7 @@
 # 0.3.4 planı: elektrik kesintisi, veri bütünlüğü, veri bozulması
 
-19 Aralık 2026. İş 1 ve 2 yapıldı ([rapor](POWER-LOSS-20261219.md)); 3–6 açık.
+19 Aralık 2026. İş 1 ve 2 ([rapor](POWER-LOSS-20261219.md)) ile 3
+([rapor](DISK-FAULTS-20261219.md)) yapıldı; 4–6 açık.
 
 Hedef söz:
 
@@ -16,7 +17,7 @@ Hedef söz:
 | --- | --- | --- |
 | Onaydan önce günlüğün diske yazdırılması | Var | `streamed.rs` `append` → `sync_all` |
 | Yayın sırası: kaynak, önbellek, yeni günlük, en son `.ready` | Var | `manifest.rs` `publish`, Windows'ta write-through taşıma |
-| Yazma hatasından sonra motorun durması | Var | `poisoned` |
+| Yazma hatasından sonra davranış | Düzeltildi: yayından önceki hatada motor açık kalır, belirsiz yayında durur | [Rapor](DISK-FAULTS-20261219.md) |
 | Kaynak, günlük ve manifestte sağlama toplamı | Var | `format.rs`, `manifest.rs` |
 | Süreç öldürme | Sınandı | Commit, birleştirme, silme, önbellek kurma testleri |
 | Elektrik kesintisi | Benzetimle sınandı; gerçek kesinti sınanmadı | [Rapor](POWER-LOSS-20261219.md) |
@@ -25,7 +26,7 @@ Hedef söz:
 | Host'un isteyebileceği tam denetim | Yok | C ABI'de çağrı yok; Rust'ta `Check::Strict` ile yeniden açma |
 | Bozuk veritabanından kurtarma | Yok | |
 | Açıkken yedek alma | Yok | Kapatıp klasörü kopyalamak gerekiyor |
-| Disk dolması, okuma/yazma hatası | Hata enjekte eden test bulunamadı | |
+| Disk dolması, okuma/yazma hatası | Hata verdirilerek sınandı; gerçek dolu disk sınanmadı | [Rapor](DISK-FAULTS-20261219.md) |
 
 ## Bulgu 1: sıfırla dolu günlük sonu açılışı engelliyor
 

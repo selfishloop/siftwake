@@ -7,6 +7,7 @@
 //! live; existing snapshots keep their old handle, so one query never sees
 //! its candidate and verification choice change. Commits never wait.
 use super::*;
+use std::time::{Duration, Instant};
 
 pub(super) struct Job {
     source: Source,
@@ -19,12 +20,19 @@ pub(super) struct State {
     pub(super) jobs: Vec<Job>,
     /// Runs whose caches could not be prepared; not retried in this handle.
     pub(super) skipped: std::collections::BTreeSet<u64>,
+    /// Runs whose build met an I/O error (a full disk, say), with the time
+    /// maintenance tries again.
+    pub(super) retry: BTreeMap<u64, Instant>,
     pub(super) disabled: bool,
     /// Runs present at open whose caches maintenance still checks in the
     /// background, with the next position (`DiskIndex::scrub`). Runs this
     /// handle writes later have fresh caches.
     pub(super) scrub: std::collections::VecDeque<(u64, u64)>,
 }
+
+/// Wait after a cache build met an I/O error. The run's searches stay correct
+/// without the cache; a loop of builds on a full disk would help nobody.
+const RETRY: Duration = Duration::from_secs(30);
 
 /// Cache blocks (64 KiB) checked per maintenance step.
 const SCRUB_BLOCKS: u64 = 64;
@@ -160,6 +168,17 @@ fn build(
     Ok(run)
 }
 
+impl State {
+    /// No build for this run now: it failed for good, or its retry is due later.
+    fn waits(&self, id: u64) -> bool {
+        self.skipped.contains(&id) || self.retry.get(&id).is_some_and(|at| *at > Instant::now())
+    }
+    #[cfg(test)]
+    pub(super) fn retry_now(&mut self) -> usize {
+        std::mem::take(&mut self.retry).len()
+    }
+}
+
 impl Database {
     /// Whether maintenance prepares derived caches for new runs.
     /// Enabled by default when the feature is compiled in.
@@ -219,7 +238,7 @@ impl Database {
         let wanted = self.wanted();
         self.runs
             .iter()
-            .any(|r| self.missing(r, &wanted) && !self.derived.skipped.contains(&r.source.id))
+            .any(|r| self.missing(r, &wanted) && !self.derived.waits(r.source.id))
     }
 
     /// Live runs with a derived cache found damaged: their searches stay
@@ -277,7 +296,7 @@ impl Database {
             let ready = |r: &&Run| {
                 self.missing(r, &wanted)
                     && !replaced(r)
-                    && !self.derived.skipped.contains(&r.source.id)
+                    && !self.derived.waits(r.source.id)
                     && !self.derived.jobs.iter().any(|j| j.source == r.source)
             };
             // Damaged caches first: every search of their run scans.
@@ -343,6 +362,10 @@ impl Database {
             }
             // A derived cache never fails the database; the run keeps its
             // current handle and normal search paths.
+            Err(Error::Io(_)) => {
+                let at = Instant::now() + RETRY;
+                self.derived.retry.insert(job.source.id, at);
+            }
             Ok(_) | Err(_) => {
                 self.derived.skipped.insert(job.source.id);
             }
@@ -364,6 +387,7 @@ impl Database {
     /// Start missing caches on several workers and return; results install
     /// on later commits, polls or `wait_for_derived_indexes`.
     pub(super) fn start_derived_background(&mut self) -> Result<bool> {
+        self.derived.retry.clear();
         self.start_derived_limit(Self::drain_workers())
     }
 
@@ -376,6 +400,8 @@ impl Database {
     /// Prepare every missing cache synchronously, several runs in parallel.
     pub(super) fn drain_derived(&mut self) -> Result<()> {
         let workers = Self::drain_workers();
+        // Asked for explicitly: one try now, whatever failed before.
+        self.derived.retry.clear();
         loop {
             self.start_derived_limit(workers)?;
             if !self.collect_derived(true)? {

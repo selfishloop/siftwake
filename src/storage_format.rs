@@ -66,9 +66,9 @@ fn probe(dir: &Path) -> Result<u32> {
 
 fn source_format(path: &Path) -> Result<u32> {
     let mut magic = [0u8; 8];
-    std::fs::File::open(path)?
+    crate::durable::File::open(path)?
         .read_exact(&mut magic)
-        .map_err(|_| Error::Corrupt("truncated file header".into()))?;
+        .map_err(|e| crate::durable::short_read(e, "truncated file header"))?;
     if &magic == MAGIC || &magic == MAGIC_V3 || &magic == MAGIC_V4 {
         Ok(1)
     } else if &magic == MAGIC_V5 {
