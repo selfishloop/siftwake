@@ -90,5 +90,5 @@ kadar görünmez. Artık tam denetim de gösterir (iş 4).
 - Bozulan her kaynak baytı tam denetimde raporlanıyor; yanlış belge dönmüyor.
 - Disk dolunca ve hata dönünce onaylı veri yerinde.
 - C ABI testleri `tick` yoluyla da geçiyor.
-- Commit ve açılış hızı 0.3.3'e göre ölçülmüş; README ve sürüm notu neyin
+- Commit ve açılış hızı 0.3.3'e göre ölçülmüş ([yapıldı](VERSUS-0.3.3-20261221.md)); README ve sürüm notu neyin
   garanti edildiğini ve edilmediğini söylüyor (sync sözünü tutmayan disk gibi).

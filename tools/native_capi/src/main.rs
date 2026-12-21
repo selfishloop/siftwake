@@ -1103,6 +1103,71 @@ fn write_load(
     Ok(w)
 }
 
+/// Opens and commits of the seeded index, for comparing two DLLs: opens when
+/// calm, commits of 1 document and of a batch with a tick after each, removes,
+/// and opens with the runs as the last commits left them.
+fn versus(path: &Path) -> Result<()> {
+    let mut corpus = corpus()?;
+    let single = (0..200)
+        .map(|n| encode(&mut corpus, std::iter::once(n * 241 % N)))
+        .collect::<Result<Vec<_>>>()?;
+    let batches = rewrite_packets(&mut corpus)?;
+    drop(corpus);
+    let opens = |count: usize| -> Result<Vec<u32>> {
+        (0..count)
+            .map(|_| {
+                let at = Instant::now();
+                let h = Handle::open(path)?;
+                let time = at.elapsed().as_micros() as u32;
+                drop(h);
+                Ok(time)
+            })
+            .collect()
+    };
+    let calm = opens(40)?;
+    let h = Handle::open(path)?;
+    let tick = || -> Result<()> {
+        let mut state = 0;
+        check(h.0, unsafe { (abi().tick)(h.0, 5, &mut state) }, "tick")
+    };
+    let commit = |bytes: &[u8]| -> Result<u32> {
+        let mut applied = 0;
+        let at = Instant::now();
+        let status =
+            unsafe { (abi().upsert_batch)(h.0, bytes.as_ptr(), bytes.len() as u32, &mut applied) };
+        let time = at.elapsed().as_micros() as u32;
+        check(h.0, status, "upsert_batch")?;
+        tick()?;
+        Ok(time)
+    };
+    let one = (single.iter().map(|b| commit(b))).collect::<Result<Vec<_>>>()?;
+    tick_until_idle(h.0)?;
+    let batch = (batches.iter().cycle().take(60))
+        .map(|b| commit(b))
+        .collect::<Result<Vec<_>>>()?;
+    tick_until_idle(h.0)?;
+    let mut remove = Vec::new();
+    for n in 0..100usize {
+        let id = (n * 241 % N) as u64;
+        let at = Instant::now();
+        let status = unsafe { (abi().remove_batch)(h.0, &id, 1) };
+        remove.push(at.elapsed().as_micros() as u32);
+        check(h.0, status, "remove_batch")?;
+        tick()?;
+    }
+    for bytes in &single[..100] {
+        commit(bytes)?;
+    }
+    drop(h);
+    let busy = opens(40)?;
+    emit(
+        json!({"mode":"versus","open_calm":percentiles(calm),"open_busy":percentiles(busy),
+        "commit_1":percentiles(one),"commit_batch":percentiles(batch),"batch":WRITE_BATCH,
+        "remove_1":percentiles(remove),"memory":memory()}),
+    );
+    Ok(())
+}
+
 /// Commits `batches` rewrite batches with no tick and closes: the runs stay
 /// as commits wrote them, for in-process diagnosis.
 fn dirty(path: &Path, batches: usize) -> Result<()> {
@@ -1946,6 +2011,7 @@ fn main() -> Result<()> {
             args.get(3).ok_or("damage-probe <mask> <files>")?.parse()?,
             args.get(4).ok_or("damage-probe <mask> <files>")?.parse()?,
         ),
+        "versus" => versus(path),
         "check" => check_cost(path, args.get(3).map_or(Ok(8), |a| a.parse())?),
         "backup" => backup_cost(path, Path::new(args.get(3).ok_or("backup <copy>")?)),
         "concurrent" => concurrent(
