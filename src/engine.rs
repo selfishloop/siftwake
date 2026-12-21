@@ -204,16 +204,26 @@ fn builder_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
         .map_err(|_| Error::Invalid("builder workspace poisoned".into()))
 }
 
+/// Most inputs of one automatic merge.
+const MERGE_INPUTS: usize = 8;
+
+/// Neighbouring runs to merge, the cheapest group per run it saves.
 /// `blocked`: runs with damage a merge would run into.
 fn select_merge(
     sources: &[Source],
     automatic: bool,
     blocked: &BTreeSet<u64>,
 ) -> Option<(usize, usize)> {
+    // Runs that would fit in one merge with another of their kind must not
+    // pile up, whatever their sizes: each keeps files open and costs searches.
+    let backlog = (sources.iter())
+        .filter(|s| s.keys <= 50_000 && s.end <= 32 * 1024 * 1024 && !blocked.contains(&s.id))
+        .count()
+        >= PENDING_RUN_LIMIT;
     let mut best: Option<(usize, usize, usize)> = None;
     for start in 0..sources.len().saturating_sub(1) {
         let (mut keys, mut bytes, mut min, mut max) = (0usize, 0u64, usize::MAX, 0usize);
-        for (local, source) in sources[start..].iter().take(4).enumerate() {
+        for (local, source) in sources[start..].iter().take(MERGE_INPUTS).enumerate() {
             if blocked.contains(&source.id) {
                 break;
             }
@@ -221,13 +231,20 @@ fn select_merge(
             bytes = bytes.checked_add(source.end)?;
             min = min.min(source.keys.max(1));
             max = max.max(source.keys.max(1));
-            if keys > 100_000 || bytes > 64 * 1024 * 1024 || max > min.saturating_mul(4) {
+            if keys > 100_000 || bytes > 64 * 1024 * 1024 {
                 break;
             }
             let count = local + 1;
-            // Automatic maintenance waits for four similarly sized inputs;
-            // explicit maintenance can drain remaining smaller groups.
-            if count < 2 || (automatic && (count != 4 || max > min.saturating_mul(2))) {
+            // Automatic maintenance waits for four inputs of which none is
+            // larger than the others together: whatever sizes commits have,
+            // a key is then rewritten a logarithmic number of times. Explicit
+            // maintenance can drain remaining smaller groups.
+            let wanted = if automatic {
+                backlog || (count >= 4 && max <= keys.max(count) - max)
+            } else {
+                count <= 4 && (backlog || max <= min.saturating_mul(4))
+            };
+            if count < 2 || !wanted {
                 continue;
             }
             let end = start + count;
@@ -283,6 +300,54 @@ mod merge_selection_tests {
         let mut huge = sources(&[1, 1]);
         huge[0].end = 64 * 1024 * 1024;
         assert_eq!(select_merge(&huge, false, &BTreeSet::new()), None);
+    }
+    /// Commits of uneven sizes merge as soon as the largest is no larger than
+    /// the others together; past the run limit any do, the cheapest first.
+    #[test]
+    fn uneven_runs_merge() {
+        let none = BTreeSet::new();
+        let group = |sizes: &[usize]| select_merge(&sources(sizes), true, &none);
+        assert_eq!(group(&[40_000, 1, 40, 1]), None);
+        assert_eq!(group(&[40_000, 1, 40, 1, 40]), Some((1, 5)));
+        assert_eq!(group(&[37, 3, 20, 1]), None);
+        assert_eq!(group(&[37, 3, 20, 1, 37]), Some((0, 5)));
+        // Each four times the next: no group, until there are too many.
+        let steep: Vec<usize> = (0..8).rev().map(|n| 4usize.pow(n)).collect();
+        assert_eq!(group(&steep), None);
+        let mut sizes = vec![40_000; 12];
+        sizes.extend(&steep);
+        let (start, end) = group(&sizes).unwrap();
+        assert!(start >= 12 && end - start > 1);
+        // Runs too large to merge are no backlog.
+        let mut large = vec![90_000; 30];
+        large.extend([1000, 1]);
+        assert_eq!(group(&large), None);
+    }
+    #[test]
+    fn uneven_commits_without_maintenance_keep_few_runs() {
+        let dir = std::env::temp_dir().join(format!("fdb-uneven-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut db = Database::open(&dir).unwrap();
+        let mut most = 0;
+        for n in 0..120u64 {
+            let count = [1, 37, 3, 20][n as usize % 4];
+            db.commit((0..count).map(|k| crate::Mutation::Put {
+                document: crate::Document {
+                    key: Key::new("shared", "files", &format!("{}", (n * 40 + k) % 1000)),
+                    title: String::new(),
+                    text: format!("belge {n}"),
+                    fields: Default::default(),
+                    links: vec![],
+                },
+                guard: crate::Guard::Any,
+            }))
+            .unwrap();
+            most = most.max(db.runs.len());
+        }
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+        // Where a commit waits for the merge, however slow the machine is.
+        assert!(most <= PENDING_RUN_LIMIT + 1, "{most} runs");
     }
 }
 
@@ -359,7 +424,7 @@ impl MaskCache {
 /// One exclusive owner. Background merge workers never publish manifests.
 pub struct Database {
     dir: PathBuf,
-    _lock: File,
+    _lock: Arc<DirLock>,
     log: File,
     active: Active,
     generation: u64,
@@ -377,6 +442,9 @@ pub struct Database {
     revision_responsive: bool,
     maintenance_activity: Arc<maintenance::Activity>,
     poisoned: bool,
+    /// I/O error of background work a commit came across; the next maintenance
+    /// call reports it.
+    background_error: Option<Error>,
     mask_cache: std::sync::Mutex<MaskCache>,
     snapshot_context: Option<Arc<snapshot::Context>>,
     light: BTreeMap<Arc<Key>, light::LightRow>,
@@ -1492,7 +1560,7 @@ impl Database {
         let derived_disabled = !options.derived_indexes;
         let mut db = Self {
             dir,
-            _lock: lock,
+            _lock: Arc::new(DirLock(lock)),
             log,
             active,
             generation,
@@ -1512,6 +1580,7 @@ impl Database {
             revision_responsive: true,
             maintenance_activity: Arc::default(),
             poisoned: false,
+            background_error: None,
             mask_cache: std::sync::Mutex::new(mask_cache),
             snapshot_context: None,
             light,
@@ -2242,7 +2311,11 @@ impl Database {
     /// is slow on Windows.
     pub(crate) fn flush_with(&mut self, reclaim_unchanged: bool) -> Result<Stats> {
         let _writer = crate::access::WriterScope::enter();
-        self.light_flush_ready(true)?;
+        match self.light_flush_ready(true) {
+            // The same rows are flushed right here instead.
+            Err(Error::Io(_)) if !self.poisoned => {}
+            other => drop(other?),
+        }
         self.healthy()?;
         self.ensure_sources()?;
         self.poll_compaction()?;
@@ -2646,13 +2719,38 @@ impl Database {
     /// the overlap.
     pub(super) fn drain_for_large_commit(&mut self) -> Result<()> {
         self.healthy()?;
-        self.light_flush_ready(true)?;
-        if self.runs.len() >= PENDING_RUN_LIMIT {
-            self.wait_for_merge()?;
+        let flushed = self.light_flush_ready(true);
+        self.beside_commit(flushed)?;
+        let merged = if self.runs.len() >= PENDING_RUN_LIMIT {
+            self.wait_for_merge()
         } else {
-            self.poll_normal_compaction()?;
+            self.poll_normal_compaction()
+        };
+        self.beside_commit(merged)
+    }
+    /// Commits go on past a failed merge only up to the run limit: every run
+    /// keeps files open, and a disk with room for small commits but not for a
+    /// merge would collect them without end. From there on a commit first
+    /// tries the merge again, and is refused with its error.
+    pub(super) fn merge_backlog(&mut self) -> Result<()> {
+        if self.background_error.is_some() && self.runs.len() >= PENDING_RUN_LIMIT {
+            self.start_compaction_mode(true)?;
+            self.wait_for_merge()?;
+            self.background_error = None;
         }
         Ok(())
+    }
+    /// The result of a merge or revision for a commit, which does not need
+    /// one: an I/O error there published nothing, the old runs stay, and the
+    /// commit neither fails for it nor, once published, reports it as its own.
+    pub(super) fn beside_commit(&mut self, result: Result<bool>) -> Result<()> {
+        match result {
+            Err(Error::Io(e)) if !self.poisoned => {
+                self.background_error = Some(Error::Io(e));
+                Ok(())
+            }
+            other => other.map(drop),
+        }
     }
     fn wait_for_merge(&mut self) -> Result<bool> {
         self.healthy()?;
@@ -2668,6 +2766,9 @@ impl Database {
     /// worker is never joined here. Returns whether this call made progress.
     pub(crate) fn maintenance_tick(&mut self) -> Result<bool> {
         self.healthy()?;
+        if let Some(error) = self.background_error.take() {
+            return Err(error);
+        }
         self.ensure_sources()?;
         if self.light_flush_ready(false)? {
             return Ok(true);
@@ -2720,6 +2821,8 @@ impl Database {
     /// started here; see `wait_for_derived_indexes`.
     /// Readers retain their snapshots; a long-lived pin can retain disk space.
     pub fn maintain_idle(&mut self) -> Result<Stats> {
+        // Whatever failed is tried again here and reports for itself.
+        self.background_error = None;
         self.flush()?;
         self.wait_for_compaction()?;
         while self.start_compaction()? {
@@ -2771,6 +2874,17 @@ impl Database {
         })
     }
 }
+/// The directory lock, shared by the database and its snapshots; the last one
+/// releases it. Not left to closing the file: on Linux a process the host is
+/// starting on another thread holds a copy of the handle until its `exec`, and
+/// an open right after a close would be refused as `Locked`.
+struct DirLock(File);
+impl Drop for DirLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 impl Drop for Database {
     fn drop(&mut self) {
         self.background_revision.cancel();

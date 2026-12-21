@@ -103,7 +103,7 @@ them.
 | Mutations per commit | 1–10,000, one per key |
 | Commit (WAL frame) | 64 MiB encoded |
 | Commit key bytes | 1 MiB of key strings (about 340 keys at the 3 × 1,024-byte maximum; ordinary keys reach the 10,000-mutation limit first) |
-| Commit index estimate | 4 MiB for ordinary documents, 24 MiB with large ones (above 256 KiB); many small documents with fields and links reach it near 8,000 |
+| Commit index estimate | 24 MiB; ordinary documents reach the 10,000-mutation limit first |
 | Query text | 4,096 bytes |
 | Query `limit` | Key order: 1–1,000. First page (`Count::Fast`, offset 0) and `Sort::Field`: 1–200 |
 | `offset + limit` | 4,096 (cancellable and first-page paths) |

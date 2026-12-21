@@ -130,11 +130,10 @@ impl Database {
 
     pub(super) fn finish_background_revision(&mut self, wait: bool) -> Result<bool> {
         let state = &mut self.background_revision;
-        if self.job.is_some()
-            || !state
-                .job
-                .as_ref()
-                .is_some_and(|job| wait || job.handle.is_finished())
+        if !state
+            .job
+            .as_ref()
+            .is_some_and(|job| wait || job.handle.is_finished())
         {
             return Ok(false);
         }
@@ -144,7 +143,7 @@ impl Database {
             .join()
             .map_err(|_| Error::Invalid("revision worker panicked".into()))
             .and_then(|prepared| prepared);
-        if job.control.is_cancelled() || !prefix_matches(&self.runs, &job.base) {
+        if job.control.is_cancelled() {
             state.collect = true;
             return Ok(false);
         }
@@ -160,7 +159,18 @@ impl Database {
             return Ok(false);
         };
         self.background_revision.collect = true;
-        let result = self.install_output(&job.base[prepared.range], prepared.output, false);
+        // Commits and merges of other runs since the capture change nothing for
+        // the rewritten ones: what was hidden there stays hidden, and older
+        // runs gain no keys. Under a steady write load there always are some.
+        let inputs = &job.base[prepared.range];
+        let there =
+            (self.runs.windows(inputs.len())).any(|runs| runs.iter().map(|r| &r.source).eq(inputs));
+        let merging =
+            (self.job.as_ref()).is_some_and(|m| m.inputs.iter().any(|s| inputs.contains(s)));
+        if !there || merging {
+            return Ok(false);
+        }
+        let result = self.install_output(inputs, prepared.output, false);
         if result.is_err() {
             self.discard_unpublished(job.id..job.id + 1);
         }

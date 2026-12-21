@@ -1,7 +1,7 @@
 use serde_json::json;
 #[allow(unused_imports)]
 use siftwake::diag::*;
-use siftwake::{Database, Document, Error, Guard, Key, Mutation, Range};
+use siftwake::{Database, Document, Error, Guard, Key, Mutation, Query, Range};
 use std::{collections::BTreeMap, path::PathBuf};
 struct Temp(PathBuf);
 impl Temp {
@@ -835,9 +835,60 @@ fn substring_query(scope: &str) -> siftwake::Query {
     q
 }
 
+/// 10,000 documents of 1 KB with fields, a link and words of their own are one
+/// commit: the index estimate limit once stopped them near 8,000. One over the
+/// limit is refused and leaves nothing behind.
+#[test]
+fn a_commit_takes_ten_thousand_documents_with_fields_and_links() {
+    let t = Temp::new();
+    let mut db = Database::open(&t.0).unwrap();
+    let put = |n: usize, field: usize| {
+        let mut fields = BTreeMap::new();
+        fields.insert("path".into(), format!("{n:0field$}").into());
+        fields.insert("size".into(), (n as i64).into());
+        Mutation::Put {
+            document: Document {
+                key: Key::new("shared", "files", &format!("{n:05}")),
+                title: format!("title{n}"),
+                text: format!("own{n} {}", "common words here ".repeat(55)),
+                fields,
+                links: vec![Key::new("shared", "files", &format!("{:05}", n / 2))],
+            },
+            guard: Guard::Any,
+        }
+    };
+    db.commit((0..10_000).map(|n| put(n, 24)).collect::<Vec<_>>())
+        .unwrap();
+    let before = db.stats().unwrap();
+    assert_eq!(before.documents, 10_000);
+    // Field values of 4 KB are kept whole in the index: over 24 MiB.
+    let error = db
+        .commit((10_000..20_000).map(|n| put(n, 4096)).collect::<Vec<_>>())
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("commit index estimate"),
+        "{error}"
+    );
+    let after = db.stats().unwrap();
+    assert_eq!(
+        (after.documents, after.sequence),
+        (before.documents, before.sequence)
+    );
+    drop(db);
+    let db = Database::open(&t.0).unwrap();
+    assert_eq!(db.stats().unwrap().documents, 10_000);
+    for n in [0, 7_999, 9_999] {
+        let found = db.search(&Query {
+            text: format!("own{n}"),
+            matching: siftwake::Match::Word,
+            ..Query::new("shared")
+        });
+        assert_eq!(found.unwrap().hits.len(), 1);
+    }
+}
+
 /// One commit takes the documented 10,000 mutations with ordinary keys. The
 /// key allowance counts key string bytes (1 MiB), so only long keys reach it.
-/// Small documents keep the separate 4 MiB index estimate out of the way.
 #[test]
 fn a_commit_takes_ten_thousand_mutations_and_bounds_key_bytes() {
     let t = Temp::new();

@@ -39,8 +39,15 @@ verdirildi; gerçek dolu disk ya da arızalı disk kullanılmadı.
   yalnız o zaman eskisi gibi kapanır ve yeniden açma ister.
 - Hafif WAL katmanında günlüğe yazma hatası motoru hâlâ kapatır; onaylı veri
   yerinde kalır. C ABI bu katmanı kullanmaz.
-- Arka plandaki bir birleştirmenin hatası sonraki bir çağrıdan (commit ya da
-  `tick`) bir kez döner. O commit uygulanmamıştır; tekrarlanabilir.
+- Arka plandaki bir birleştirmenin hatası bir kez, sonraki bakım çağrısından
+  (`tick`) döner. 21 Aralık'a kadar sonraki commit'ten de dönebiliyordu:
+  gerçekten dolu diskte, yer açıldıktan sonraki ilk commit reddediliyordu.
+- Hafif WAL katmanında aynı şey arka plan boşaltmasında da vardı ve orada
+  motoru da kapatıyordu. Artık yarım boşaltma bırakılır, eksiksiz duran WAL ile
+  devam edilir ve sonra yeniden denenir (21 Aralık).
+- Birleştirmeye yer yokken gelen küçük commit'ler 20 parçadan sonra
+  birleştirmeyi önce kendileri dener ve olmazsa onun hatasıyla reddedilir;
+  yoksa parçalar ve açık dosyalar sınırsız birikiyordu.
 
 ## Sonuç
 

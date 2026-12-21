@@ -89,8 +89,7 @@ frame and memory admission limits. **Each encoded document is at most
 one is `Invalid` with its key and size in the message, and nothing of the
 commit is written. The WAL frame limit is 64 MiB per commit, so at most two
 near-limit documents fit in one. Key strings are limited to 1 MiB per commit
-and the estimated index-builder memory to 4 MiB (24 MiB with large
-documents); either can reject a batch before the frame limit. These constraints should be handled as input
+and the estimated index-builder memory to 24 MiB; either can reject a batch before the frame limit. These constraints should be handled as input
 errors. See [Limits](ENGINE.md#limits).
 
 `commit_borrowed` is `commit` for documents whose title and text the caller
@@ -118,7 +117,8 @@ Exact metadata equality has its own typed matching rules.
 
 `Query::matching` says how a term matches. A word is a run of letters and
 digits in the folded text; anything else (space, punctuation, apostrophe)
-is a boundary.
+is a boundary. A term that itself starts or ends with such a character needs
+no boundary there: `Prefix` ".pdf" finds "rapor.pdf".
 
 | `Match` | A term matches | Example |
 | --- | --- | --- |

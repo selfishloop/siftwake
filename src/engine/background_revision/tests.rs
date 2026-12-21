@@ -95,6 +95,41 @@ fn finished_revision_is_published_only_for_the_captured_prefix() {
     }
 }
 
+/// Under a steady write load a merge of new runs is nearly always there. It
+/// must neither hold back nor void the rewrite of an old one: superseded
+/// documents were never reclaimed then.
+#[test]
+fn a_revision_is_published_beside_a_merge_of_other_runs() {
+    let t = Temp::new();
+    let mut db = prepared(&t);
+    db.set_revision_reclamation(false);
+    for id in 300..303 {
+        db.commit(vec![put(id, "new")]).unwrap();
+        db.flush().unwrap();
+    }
+    db.set_revision_reclamation(true);
+    while !db.background_revision.pending() {
+        assert!(db.maintenance_tick().unwrap());
+    }
+    wait_ready(&db);
+    let before = db.descriptors();
+    let pause = test_jobs::pause(&t.0);
+    assert!(db.start_normal_compaction(false).unwrap());
+    assert!(db.finish_background_revision(false).unwrap());
+    let after = db.descriptors();
+    assert_ne!(before[0], after[0]);
+    assert_eq!(before[2..], after[2..]);
+    drop(pause);
+    assert!(db.wait_for_merge().unwrap());
+    assert!(db.descriptors().len() < after.len());
+    for (id, text) in [(0, "after"), (100, "before"), (302, "new")] {
+        let stored = db.get(&doc(&format!("{id:04}")).key).unwrap().unwrap();
+        assert!(stored.document.text.starts_with(text));
+    }
+    assert!(db.get(&doc("0080").key).unwrap().is_none());
+    db.check_integrity().unwrap();
+}
+
 #[test]
 fn disabling_default_reclaim_discards_even_a_finished_rewrite() {
     let t = Temp::new();

@@ -5,7 +5,8 @@ use super::*;
 use std::io::{Seek, SeekFrom};
 
 pub(super) struct Pending {
-    handle: JoinHandle<Result<Run>>,
+    /// Taken when joined.
+    handle: Option<JoinHandle<Result<Run>>>,
     output: u64,
     active: Active,
     log: File,
@@ -23,6 +24,23 @@ impl Database {
         if !self.light_flush_can_start() {
             return Ok(false);
         }
+        let first = self.next_id;
+        let result = self.capture_light_flush();
+        if result.is_err() {
+            self.discard_unpublished(first..self.next_id);
+        }
+        result
+    }
+    /// Gives a flush up. The WAL it was to replace holds every commit, those
+    /// since the capture too, and stays the active one.
+    pub(super) fn abandon_light_flush(&mut self, pending: Pending) {
+        let ids = [pending.output, pending.active.id];
+        pending.finish();
+        for id in ids {
+            self.discard_unpublished(id..id + 1);
+        }
+    }
+    fn capture_light_flush(&mut self) -> Result<bool> {
         // Independent read handle: Windows positional reads can change the
         // shared cursor of try_clone(), which must never race WAL appends.
         let reader = {
@@ -111,7 +129,7 @@ impl Database {
             )
         });
         self.light_flush = Some(Pending {
-            handle,
+            handle: Some(handle),
             output,
             active,
             log,
@@ -126,45 +144,30 @@ impl Database {
         if !self
             .light_flush
             .as_ref()
-            .is_some_and(|p| wait || p.handle.is_finished())
+            .is_some_and(|p| wait || p.finished())
         {
             return Ok(false);
         }
-        let pending = self.light_flush.take().unwrap();
+        let mut pending = self.light_flush.take().unwrap();
         let _phase = profile::phase(
             self.write_profile.is_some(),
             "prefix.install",
             self.sequence,
             self.active.id,
         );
+        let run = match self.publish_light_flush(&mut pending) {
+            Ok(run) => run,
+            Err(error) => {
+                // An I/O error published nothing (or closed the handle): the
+                // next flush tries again.
+                self.poisoned |= !matches!(error, Error::Io(_));
+                self.abandon_light_flush(pending);
+                return Err(error);
+            }
+        };
+        #[cfg(test)]
+        kill_barrier("after_publish");
         let result = (|| {
-            let run = {
-                let _phase = profile::phase(
-                    self.write_profile.is_some(),
-                    "prefix.worker_join",
-                    self.sequence,
-                    self.active.id,
-                );
-                pending
-                    .handle
-                    .join()
-                    .map_err(|_| Error::Invalid("WAL prefix worker panicked".into()))??
-            };
-            let mut runs = self.descriptors();
-            runs.push(run.source.clone());
-            let id = self.allocate()?;
-            #[cfg(test)]
-            kill_barrier("before_publish");
-            self.publish(
-                id,
-                &Manifest {
-                    version: 3,
-                    runs,
-                    active: pending.active.clone(),
-                },
-            )?;
-            #[cfg(test)]
-            kill_barrier("after_publish");
             // Only keys written since capture belong to the replacement WAL.
             // Freeze-before/after snapshot views own different maps/row offsets.
             self.light.retain(|key, row| {
@@ -190,7 +193,8 @@ impl Database {
             self.refresh_snapshots()?;
             self.try_reclaim();
             if self.runs.len() >= 4 {
-                self.start_compaction_mode(true)?;
+                let started = self.start_compaction_mode(true);
+                self.beside_commit(started)?;
             }
             Ok(true)
         })();
@@ -198,6 +202,37 @@ impl Database {
             self.poisoned = true;
         }
         result
+    }
+
+    /// Joins the worker and publishes its run with the replacement WAL.
+    fn publish_light_flush(&mut self, pending: &mut Pending) -> Result<Run> {
+        let run = {
+            let _phase = profile::phase(
+                self.write_profile.is_some(),
+                "prefix.worker_join",
+                self.sequence,
+                self.active.id,
+            );
+            (pending.handle.take().unwrap().join())
+                .map_err(|_| Error::Invalid("WAL prefix worker panicked".into()))??
+        };
+        let mut runs = self.descriptors();
+        runs.push(run.source.clone());
+        let id = self.allocate()?;
+        #[cfg(test)]
+        kill_barrier("before_publish");
+        let result = self.publish(
+            id,
+            &Manifest {
+                version: 3,
+                runs,
+                active: pending.active.clone(),
+            },
+        );
+        if result.is_err() {
+            self.discard_unpublished(id..id + 1);
+        }
+        result.map(|()| run)
     }
 
     pub(super) fn light_flush_live(&self, live: &mut BTreeSet<(Kind, u64)>) {
@@ -222,9 +257,8 @@ fn kill_barrier(stage: &str) {
 mod tests;
 
 impl Pending {
-    #[cfg(test)]
-    pub(super) fn ready(&self) -> bool {
-        self.handle.is_finished()
+    pub(super) fn finished(&self) -> bool {
+        self.handle.as_ref().is_none_or(|h| h.is_finished())
     }
     pub(super) fn append(
         &mut self,
@@ -239,6 +273,8 @@ impl Pending {
         Ok(())
     }
     pub(super) fn finish(self) {
-        let _ = self.handle.join();
+        if let Some(handle) = self.handle {
+            let _ = handle.join();
+        }
     }
 }

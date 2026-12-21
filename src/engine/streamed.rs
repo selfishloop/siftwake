@@ -6,13 +6,14 @@ use std::io::{Read, Seek, SeekFrom, Write};
 const INPUT_ENTRY_LIMIT: usize = crate::MAX_DOCUMENT_BYTES + 64;
 /// Key string bytes of one commit.
 const KEY_ALLOWANCE: usize = 1024 * 1024;
-/// Estimated index-builder bytes ordinary documents of one commit share.
-const INDEX_ALLOWANCE: usize = 4 * 1024 * 1024;
-/// Entries above this are large documents with their own index cost.
+/// Entries above this are large documents, indexed as they are staged.
 const LARGE_ENTRY: usize = 256 * 1024;
-/// Index-builder ceiling of one commit, large documents included. The
-/// 64 MiB frame holds at most two 32 MiB documents (2 x 6.7 MiB measured).
+/// Estimated index-builder bytes of one commit. The 64 MiB frame holds at
+/// most two 32 MiB documents (2 x 6.7 MiB measured).
 const INDEX_CEILING: usize = 24 * 1024 * 1024;
+/// The estimate walks the whole index, so it is taken once per this many
+/// staged documents or `LARGE_ENTRY` bytes, not for each document.
+const ESTIMATE_ROWS: usize = 64;
 const HEADER: usize = 24;
 /// Staged entry bytes collected before one write to the stage file; the
 /// buffer never grows past it. Larger entries are written on their own.
@@ -38,8 +39,8 @@ struct Stage {
     key_bytes: usize,
     length: usize,
     index: Index,
-    /// Index-builder bytes of large documents, outside `INDEX_ALLOWANCE`.
-    large_index_bytes: usize,
+    /// `rows` and `length` at the last index estimate.
+    estimated: (usize, usize),
     filters: BTreeMap<Key, Arc<super::light::LightFilter>>,
     build_filters: bool,
     /// Large documents indexed as they were staged, inside the small-commit
@@ -71,7 +72,7 @@ impl Stage {
             key_bytes: 0,
             length: 5,
             index: Index::default(),
-            large_index_bytes: 0,
+            estimated: (0, 0),
             filters: BTreeMap::new(),
             build_filters: false,
             indexed: Default::default(),
@@ -150,18 +151,12 @@ impl Stage {
         if self.rows.len() == deferred {
             self.write_pending()?;
             let mut index = std::mem::take(&mut self.index);
-            let mut large = 0;
             for previous in self.changes()? {
                 if let Change::Put { stored } = previous? {
-                    let before = index.builder_memory_bytes();
                     index.add_builder(&stored)?;
-                    if crate::payload::encoded_len(&stored.document)? + 5 > LARGE_ENTRY {
-                        large += index.builder_memory_bytes().saturating_sub(before);
-                    }
                 }
             }
             self.index = index;
-            self.large_index_bytes += large;
         }
         // A large document can not be a WAL-layer frame: index it now.
         let eager = length > LARGE_ENTRY && (!self.build_filters || length > WAL_LAYER_BYTES);
@@ -171,23 +166,23 @@ impl Stage {
             if self.rows.len() < deferred {
                 self.indexed.insert(key.clone());
             }
-            let before = self.index.builder_memory_bytes();
             self.index.add_view(d)?;
-            // A large document brings its own index cost (measured: 6.7 MiB
-            // at 32 MiB of Turkish text); only the rest shares the allowance.
-            if length > LARGE_ENTRY {
-                self.large_index_bytes += self.index.builder_memory_bytes().saturating_sub(before);
-            }
         }
-        let index = self.index.builder_memory_bytes();
-        if index.saturating_sub(self.large_index_bytes) > INDEX_ALLOWANCE || index > INDEX_CEILING {
+        let index = if self.rows.len() >= self.estimated.0 + ESTIMATE_ROWS
+            || self.length + length > self.estimated.1 + LARGE_ENTRY
+        {
+            self.estimated = (self.rows.len(), self.length + length);
+            self.index.builder_memory_bytes()
+        } else {
+            0
+        };
+        if index > INDEX_CEILING {
             return Err(Error::Invalid(format!(
-                "commit index estimate is {:.1} MiB at {}/{}/{}; the limits are {} MiB for ordinary documents and {} MiB in total",
+                "commit index estimate is {:.1} MiB at {}/{}/{}; the limit per commit is {} MiB",
                 index as f64 / (1024.0 * 1024.0),
                 key.scope,
                 key.collection,
                 key.id,
-                INDEX_ALLOWANCE / (1024 * 1024),
                 INDEX_CEILING / (1024 * 1024)
             )));
         }
@@ -508,7 +503,8 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            self.light_flush_ready(false)?;
+            let flushed = self.light_flush_ready(false);
+            self.beside_commit(flushed)?;
         }
         {
             let _phase = super::profile::phase(
@@ -517,7 +513,9 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            self.poll_normal_compaction()?;
+            let merged = self.poll_normal_compaction();
+            self.beside_commit(merged)?;
+            self.merge_backlog()?;
         }
         let sequence = self
             .sequence
@@ -596,9 +594,11 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            self.finish_background_revision(false)?;
+            let revised = self.finish_background_revision(false);
+            self.beside_commit(revised)?;
             if self.runs.len() > 1 {
-                self.schedule_background_revision()?;
+                let scheduled = self.schedule_background_revision();
+                self.beside_commit(scheduled)?;
             }
         }
         if self.streamed_wal_layer
@@ -623,6 +623,7 @@ impl Database {
                 return Err(error);
             }
             drop(wal_profile);
+            let mut follow = Ok(false);
             if let Some(pending) = &mut self.light_flush {
                 let _phase = super::profile::phase(
                     self.write_profile.is_some(),
@@ -631,9 +632,13 @@ impl Database {
                     self.active.id,
                 );
                 let keys: Vec<_> = stage.rows.keys().cloned().collect();
-                if let Err(error) = pending.append(|log| stage.append(log), keys.into_iter()) {
-                    self.poisoned = true;
-                    return Err(error);
+                let copied = pending.append(|log| stage.append(log), keys.into_iter());
+                if let Err(error) = copied {
+                    // The commit is in the WAL already; only the flush, whose
+                    // replacement WAL lacks it now, is given up.
+                    let pending = self.light_flush.take().unwrap();
+                    self.abandon_light_flush(pending);
+                    follow = Err(error);
                 }
             }
             #[cfg(test)]
@@ -686,9 +691,10 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            if (self.shadow.len() >= 256 || self.log.metadata()?.len() >= 8 * 1024 * 1024)
-                && let Err(error) = self.start_light_flush()
-            {
+            if self.shadow.len() >= 256 || self.log.metadata()?.len() >= 8 * 1024 * 1024 {
+                follow = follow.and_then(|_| self.start_light_flush());
+            }
+            if let Err(error) = self.beside_commit(follow) {
                 self.poisoned = true;
                 return Err(error);
             }
@@ -702,7 +708,8 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            self.preempt_revision_work()?;
+            let preempted = self.preempt_revision_work().map(|()| true);
+            self.beside_commit(preempted)?;
             self.drain_for_large_commit()?;
         }
         {
@@ -871,7 +878,8 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            self.start_compaction_mode(true)?;
+            let started = self.start_compaction_mode(true);
+            self.beside_commit(started)?;
         }
         result
     }

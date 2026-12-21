@@ -88,7 +88,7 @@ struct GcState {
 }
 pub(super) struct Reclaimer {
     dir: PathBuf,
-    _lock: File,
+    _lock: Arc<super::DirLock>,
     state: Mutex<GcState>,
     writer_active: AtomicBool,
 }
@@ -653,7 +653,7 @@ impl Database {
         if self.snapshot_context.is_none() {
             let gc = Arc::new(Reclaimer {
                 dir: self.dir.clone(),
-                _lock: self._lock.try_clone()?,
+                _lock: self._lock.clone(),
                 state: Mutex::default(),
                 writer_active: AtomicBool::new(false),
             });
@@ -756,7 +756,7 @@ impl Database {
         let phase = Instant::now();
         let view = Database {
             dir: self.dir.clone(),
-            _lock: self._lock.try_clone()?,
+            _lock: self._lock.clone(),
             log,
             active: self.active.clone(),
             generation: self.generation,
@@ -774,6 +774,7 @@ impl Database {
             revision_responsive: self.revision_responsive,
             maintenance_activity: self.maintenance_activity.clone(),
             poisoned: false,
+            background_error: None,
             mask_cache: Mutex::new(mask_cache),
             snapshot_context: None,
             light: self.light.clone(),

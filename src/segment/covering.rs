@@ -193,12 +193,10 @@ impl Covering {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
-    #[cfg(windows)]
     use std::sync::Arc;
-    #[cfg(windows)]
     #[test]
     fn immutable_handle_lives_until_last_arc_and_existing_writers_are_rejected() {
         struct Temp(PathBuf);
@@ -229,7 +227,6 @@ mod tests {
         assert!(!fallback.pinned);
         assert!(OpenOptions::new().write(true).open(&temp.0).is_ok());
     }
-    #[cfg(windows)]
     #[test]
     fn final_path_comparison_ignores_only_case_and_the_extended_prefix() {
         assert!(same_path(r"\\?\C:\Data\run-1.fdb", r"C:\Data\run-1.fdb"));
@@ -251,7 +248,6 @@ mod tests {
     }
     /// A plain path is pinned through any spelling the system resolves to
     /// itself (`..` is resolved by name before the open, as before).
-    #[cfg(windows)]
     #[test]
     fn plain_paths_are_pinned_through_every_spelling() {
         let dir = std::env::temp_dir().join(format!("fdb-source-plain-{}", std::process::id()));

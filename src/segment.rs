@@ -626,7 +626,7 @@ fn window_match(window: &str, term: &str, mode: crate::Match, first: bool, last:
     let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
     let check_before = word(term.chars().next());
     let check_after = mode == crate::Match::Word && word(term.chars().next_back());
-    window.match_indices(term).any(|(at, _)| {
+    crate::index::any_occurrence(window, term, |at| {
         let end = at + term.len();
         if (!first && at == 0) || (!last && end == window.len()) {
             return false;

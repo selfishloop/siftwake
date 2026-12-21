@@ -10,6 +10,11 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::PathBuf;
 mod bounded;
 
+/// Written files whose handles stay open for reading back. A large index
+/// spills more files than a process may have open (1,024 by default on Linux);
+/// the others are opened again when they are merged, 32 at a time.
+const KEPT_FILES: usize = 64;
+
 pub(crate) struct Spills {
     stem: PathBuf,
     buffered: BTreeMap<Term, Vec<u32>>,
@@ -91,9 +96,14 @@ impl Spills {
         let file = f.into_inner().map_err(|e| Error::Io(e.into_error()))?;
         let path = self.paths.last().unwrap().clone();
         self.lengths.insert(path.clone(), file.metadata()?.len());
-        self.files.insert(path, file);
+        self.keep(path, file);
         self.estimated = 0;
         Ok(())
+    }
+    fn keep(&mut self, path: PathBuf, file: File) {
+        if self.files.len() < KEPT_FILES {
+            self.files.insert(path, file);
+        }
     }
     #[cfg(test)]
     pub fn merge(
@@ -413,6 +423,7 @@ mod tests {
         for id in 0..1057 {
             s.add(Term::Scope("same".into()), id).unwrap();
         }
+        assert!(s.files.len() <= KEPT_FILES);
         let mut bytes = vec![];
         let mut offset = 0;
         assert_eq!(

@@ -459,6 +459,39 @@ mod tests {
         dir
     }
 
+    /// The rarest gram of a term is in 71 words, the others in 5,000, and the
+    /// term in one word. Stopping at the 71 took it for a broad term, whose
+    /// first page checks documents: hundreds of ms for a rare word.
+    #[test]
+    fn a_rare_substring_of_common_grams_is_answered_from_the_dictionary() {
+        let dir = temp("rare-substring");
+        let mut db = Database::open(&dir).unwrap();
+        let mut text = String::from("aqwerxa");
+        for n in 0..5_000 {
+            text += &format!(" {n}wer {n}erx");
+        }
+        for n in 0..70 {
+            text += &format!(" qwe{n}");
+        }
+        db.commit(vec![put("a", &text, 1), put("b", "qwe wer erx", 2)])
+            .unwrap();
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        assert_eq!(db.runs.len(), 1);
+        let words = db.runs[0].index.word_index().unwrap();
+        let plan = (words.plan_for("qwerx", crate::Match::Substring).unwrap()).unwrap();
+        assert_eq!(plan.tokens.len(), 1);
+        assert!(plan.fits_first_page());
+        let mut q = Query::new("shared");
+        q.text = "qwerx".into();
+        q.matching = crate::Match::Substring;
+        let hits = db.search(&q).unwrap().hits;
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].key.id, "a");
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn result_for_a_run_merged_away_meanwhile_is_dropped() {
         let dir = temp("derived-merged");

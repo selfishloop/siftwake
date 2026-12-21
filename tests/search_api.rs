@@ -236,3 +236,65 @@ fn substring_query(scope: &str) -> siftwake::Query {
     q.matching = siftwake::Match::Substring;
     q
 }
+
+/// A first page whose range covers more values, or whose word is in more
+/// documents, than the page's posting workspace holds.
+#[test]
+fn a_first_page_answers_however_many_postings_match() {
+    let dir = std::env::temp_dir().join(format!("siftwake-wide-range-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut db = siftwake::Database::open(&dir).unwrap();
+    const N: i64 = 2500;
+    for part in (0..N).collect::<Vec<_>>().chunks(500) {
+        db.commit(part.iter().map(|&n| {
+            siftwake::Mutation::Put {
+                document: siftwake::Document {
+                    key: siftwake::Key::new("shared", "files", &format!("{n:06}")),
+                    title: String::new(),
+                    text: "ortak".into(),
+                    fields: [
+                        ("mtime".to_string(), serde_json::json!(N - n)),
+                        ("size".to_string(), serde_json::json!(n * 10)),
+                    ]
+                    .into(),
+                    links: vec![],
+                },
+                guard: siftwake::Guard::Any,
+            }
+        }))
+        .unwrap();
+    }
+    for maintained in [false, true] {
+        if maintained {
+            db.maintain_idle().unwrap();
+            db.wait_for_derived_indexes().unwrap();
+        }
+        for (min, text) in [(0, ""), (30, ""), (30, "ortak"), (30, "o")] {
+            let mut q = siftwake::Query::new("shared");
+            q.text = text.into();
+            q.limit = 5;
+            q.ranges.push(siftwake::Range {
+                field: "size".into(),
+                min,
+                max: i64::MAX,
+            });
+            let ids = |q: &siftwake::Query| -> Vec<i64> {
+                let page = db
+                    .search(q)
+                    .unwrap_or_else(|e| panic!("{maintained} {q:?}: {e}"));
+                page.hits
+                    .iter()
+                    .map(|h| h.key.id.parse().unwrap())
+                    .collect()
+            };
+            let first = min / 10;
+            assert_eq!(ids(&q), (first..first + 5).collect::<Vec<_>>());
+            q.sort = siftwake::Sort::field("mtime", siftwake::SortOrder::Asc);
+            assert_eq!(ids(&q), (N - 5..N).rev().collect::<Vec<_>>());
+            q.sort = siftwake::Sort::field("mtime", siftwake::SortOrder::Desc);
+            assert_eq!(ids(&q), (first..first + 5).collect::<Vec<_>>());
+        }
+    }
+    drop(db);
+    let _ = std::fs::remove_dir_all(&dir);
+}

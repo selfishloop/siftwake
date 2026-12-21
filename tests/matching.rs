@@ -114,6 +114,8 @@ const WORDS: &[&str] = &[
     "“if”",
     "tarif",
     "ifade",
+    "10.0.0",
+    "ax-x-x",
 ];
 const QUERIES: &[&str] = &[
     "kartal",
@@ -141,6 +143,9 @@ const QUERIES: &[&str] = &[
     "kitap.",
     "istanbul'da",
     "zeytin;",
+    // Their later occurrences in "10.0.0" and "ax-x-x" overlap the first.
+    "0.0",
+    "x-x",
     "'",
     "-",
     "kartal) ankara",

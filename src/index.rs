@@ -15,10 +15,35 @@ pub(crate) fn term_in(text: &str, term: &str, mode: crate::Match) -> bool {
     let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
     let check_before = word(term.chars().next());
     let check_after = mode == crate::Match::Word && word(term.chars().next_back());
-    text.match_indices(term).any(|(at, _)| {
+    any_occurrence(text, term, |at| {
         (!check_before || !word(text[..at].chars().next_back()))
             && (!check_after || !word(text[at + term.len()..].chars().next()))
     })
+}
+
+/// Whether `judge` accepts the start of any occurrence of `term`.
+/// `match_indices` skips an occurrence that overlaps the one before it: of
+/// "0.0" in "10.0.0" it gives only the first, which starts inside a word. A
+/// term of letters and digits needs no second look: such an occurrence always
+/// follows a letter or digit of the term itself.
+pub(crate) fn any_occurrence(text: &str, term: &str, judge: impl Fn(usize) -> bool) -> bool {
+    if text.match_indices(term).any(|(at, _)| judge(at)) {
+        return true;
+    }
+    let Some(first) = term.chars().next() else {
+        return false;
+    };
+    if term.len() == first.len_utf8() || term.chars().all(char::is_alphanumeric) {
+        return false;
+    }
+    let mut from = 0;
+    while let Some(at) = text[from..].find(term) {
+        if judge(from + at) {
+            return true;
+        }
+        from += at + first.len_utf8();
+    }
+    false
 }
 
 pub(crate) fn fold(text: &str) -> String {

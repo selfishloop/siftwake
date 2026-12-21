@@ -79,7 +79,7 @@ pub fn recover(
                 std::fs::TryLockError::WouldBlock => Error::Locked,
                 std::fs::TryLockError::Error(e) => Error::Io(e),
             })?;
-            Some(lock)
+            Some(super::DirLock(lock))
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.into()),

@@ -162,7 +162,7 @@ mod tests {
         db.commit([Ok(put("a"))]).unwrap();
         drop(block);
         let began = Instant::now();
-        while !db.light_flush.as_ref().unwrap().ready() {
+        while !db.light_flush.as_ref().unwrap().finished() {
             assert!(began.elapsed().as_secs() < 10);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }

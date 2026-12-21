@@ -1240,8 +1240,13 @@ impl WordIndex {
             return Err(Error::Corrupt("word dictionary gram posting length".into()));
         }
         for e in &entries[1..] {
-            // Few candidates are cheaper to check as strings than another list.
-            if tokens.len() <= 8 || u64::from(e.count) > 64 * tokens.len() as u64 {
+            // Few candidates are cheaper to check as strings than another
+            // list. More than a first page takes would send a rare term to
+            // the documents as if it were a broad one: read on.
+            if tokens.len() <= 8
+                || (tokens.len() <= FIRST_PAGE_SINGLE_TOKENS as usize
+                    && u64::from(e.count) > 64 * tokens.len() as u64)
+            {
                 break;
             }
             self.gram_bytes(*e, &mut bytes)?;

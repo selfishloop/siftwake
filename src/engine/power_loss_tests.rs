@@ -9,7 +9,7 @@ use crate::{Document, Guard, Mutation, Query};
 const STATES: usize = 100;
 pub(super) type Model = BTreeMap<String, Document>;
 
-fn key(n: usize) -> Key {
+pub(super) fn key(n: usize) -> Key {
     Key::new("shared", "texts", &format!("{n:03}"))
 }
 pub(super) fn put(n: usize, revision: usize, words: usize) -> Mutation {

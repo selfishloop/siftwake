@@ -122,12 +122,7 @@ fn attempt(
                         let found = run.recover(&e, "commit", &[model, next])?;
                         if &found != next {
                             // The same transaction again, with the disk back.
-                            // A background worker may still report the fault once.
-                            let mut again = run.db.as_mut().unwrap().commit(mutations.clone());
-                            if let Err(e) = again {
-                                run.recover(&e, "second commit", &[model, next])?;
-                                again = run.db.as_mut().unwrap().commit(mutations);
-                            }
+                            let again = run.db.as_mut().unwrap().commit(mutations);
                             text(again, "commit after the fault")?;
                         }
                     }
@@ -280,6 +275,144 @@ fn caches_are_built_once_a_full_disk_has_space_again() {
     assert_eq!(db.derived.retry_now(), 1);
     tick(&mut db).unwrap();
     assert_eq!(attached(&db), db.runs.len());
+}
+
+/// A merge that failed beside the writer is reported by maintenance, once; a
+/// commit that has room is not refused for it.
+#[test]
+fn a_failed_merge_does_not_refuse_the_next_commit() {
+    let temp = Temp::new();
+    let mut db = Database::open_with_options(&temp.0, Options::default()).unwrap();
+    let dir = temp.0.canonicalize().unwrap();
+    let mut n = 0;
+    let mut commit = |db: &mut Database| {
+        n += 1;
+        db.commit(vec![super::power_loss_tests::put(n, 0, 20)])
+            .map(|_| n)
+    };
+    for _ in 0..200 {
+        commit(&mut db).unwrap();
+        if db.job.is_none() {
+            continue;
+        }
+        fault::set(&dir, Kind::Full, 0);
+        while !db.job.as_ref().unwrap().handle.is_finished() {
+            std::thread::yield_now();
+        }
+        if fault::clear(&dir).0.is_none() {
+            continue; // The merge was faster than the fault.
+        }
+        let last = commit(&mut db).unwrap();
+        assert_eq!(contents(&db).unwrap().len(), last);
+        let error = db.poll_maintenance(std::time::Duration::from_millis(5));
+        assert!(matches!(error, Err(Error::Io(_))), "{error:?}");
+        tick(&mut db).unwrap();
+        assert_eq!(contents(&db).unwrap().len(), last);
+        return;
+    }
+    panic!("no merge met the full disk");
+}
+
+/// The same for the flush of the light WAL layer: the WAL still holds every
+/// commit, so neither a flush that failed beside the writer nor one that
+/// could not start, or not follow, may refuse a commit or close the handle.
+#[test]
+fn a_failed_light_flush_does_not_refuse_commits() {
+    let temp = Temp::new();
+    let options = Options {
+        streamed_wal_layer: true,
+        ..Options::default()
+    };
+    let mut db = Database::open_with_options(&temp.0, options).unwrap();
+    let dir = temp.0.canonicalize().unwrap();
+    // Every document is read back and found by the search.
+    let count = |db: &Database| {
+        let found = (0..)
+            .take_while(|n| {
+                db.get(&super::power_loss_tests::key(n + 1))
+                    .unwrap()
+                    .is_some()
+            })
+            .count();
+        let mut q = Query::new("shared");
+        q.text = "deniz".into();
+        q.count = crate::Count::Exact;
+        assert_eq!(db.search(&q).unwrap().total.count(), found);
+        found
+    };
+    let mut n = 0;
+    let commit = |db: &mut Database, n: &mut usize| {
+        db.commit(vec![super::power_loss_tests::put(*n + 1, 0, 20)])?;
+        *n += 1;
+        Ok::<_, Error>(*n)
+    };
+    let mut met = 0;
+    for _ in 0..40 {
+        commit(&mut db, &mut n).unwrap();
+        assert!(db.start_light_flush().unwrap());
+        fault::set(&dir, Kind::Full, 0);
+        while !db.light_flush.as_ref().unwrap().finished() {
+            std::thread::yield_now();
+        }
+        let failed = fault::clear(&dir).0.is_some();
+        let last = commit(&mut db, &mut n).unwrap();
+        assert_eq!(count(&db), last);
+        if failed {
+            met += 1;
+            let error = db.poll_maintenance(std::time::Duration::from_millis(5));
+            assert!(matches!(error, Err(Error::Io(_))), "{error:?}");
+        }
+    }
+    assert!(met > 0, "no flush met the full disk");
+    // Every operation of a commit beside a running flush, and of one that
+    // starts a flush: once the WAL frame is synced the commit is there.
+    for start in [false, true] {
+        for at in 0..200 {
+            tick(&mut db).unwrap();
+            db.flush().unwrap();
+            if start {
+                for _ in 0..255 {
+                    commit(&mut db, &mut n).unwrap();
+                }
+            } else {
+                commit(&mut db, &mut n).unwrap();
+                db.start_light_flush().unwrap();
+                while !db.light_flush.as_ref().unwrap().finished() {
+                    std::thread::yield_now();
+                }
+            }
+            let before = count(&db);
+            fault::set(&dir, Kind::Full, at);
+            let done = commit(&mut db, &mut n);
+            let met = fault::clear(&dir).0;
+            match done {
+                Ok(last) => assert_eq!(count(&db), last, "{start} {at}"),
+                // Refused by the frame itself.
+                Err(_) => {
+                    drop(db);
+                    db = Database::open_with_options(
+                        &temp.0,
+                        Options {
+                            streamed_wal_layer: true,
+                            ..Options::default()
+                        },
+                    )
+                    .unwrap();
+                    // A frame that was written but whose sync failed is in
+                    // doubt: there or not, and the handle was closed for it.
+                    n = count(&db);
+                    assert!(n == before || n == before + 1, "{start} {at}: {met:?}");
+                }
+            }
+            if met.is_none() {
+                break;
+            }
+            let _ = db.poll_maintenance(std::time::Duration::from_millis(1));
+        }
+    }
+    drop(db);
+    let db = Database::open(&temp.0).unwrap();
+    assert_eq!(count(&db), n);
 }
 
 /// Commits refused by a full disk must not use up what is left of it.

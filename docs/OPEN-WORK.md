@@ -7,6 +7,10 @@
 
 ## Bilinen sorunlar (sonraya bırakıldı)
 
+- **Başlığı bozuk önbellek uyarısız yeniden kuruluyor** (21 Aralık). Türetilmiş önbelleğin (`words`/`grams`/`order`) verisi bozulunca host `INDEX_DAMAGED`/`INDEX_REPAIRED` uyarısı alıyor; 96–128 baytlık başlığı bozulunca açılış onu eksik sayıp sessizce yeniden kuruyor. Sonuçlar doğru, yalnız uyarı eksik. 0.3.3'te de aynı.
+
+- **Sınırsız toplu yükleme** (21 Aralık, kullanıcı kararı: 0.3.4'ten sonra). Tek atomik commit en çok 10.000 işlem, 64 MiB kodlanmış veri, 1 MiB anahtar metni ve 24 MiB dizin tahmini alıyor (sonuncusu 0.3.4 adayında 4 MiB'tan çıkarıldı; ölçümü sürüyor). Rakiplerde sabit belge sınırı bilmiyoruz. Fikir: büyük commit'in koşularını parça parça diske yazıp hepsini son adımda tek seferde yayınlamak; RAM düşük kalır. Gereken: sürümün hepsinde aynı olması, 10.000'den fazla anahtarda tekrar ve guard denetimi, yarım kalan parçaların açılışta temizliği, C ABI yolu (tek paket sınırı da 10.000), kesinti/öldürme/dolu disk testleri. Kapanış ölçütü: 1M belge tek commit'te, tepe RAM sınırlı, kesintide ya hepsi ya hiçbiri.
+
 - **Dağınık silmelerden sonra alt dize 8–12 ms'de kalabiliyor** (18 Aralık, 50k; normal ~1 ms). Bakım bitse de, yeniden açılsa da sürüyor; sonuçlar doğru, önek/kelime normal. 0.3.2'de de aynı, gerileme değil. Nedeni bulunmadı; kurulamayan önbellek olmadığı görüldü ([rapor](DELETE-KILL-50K-20261218.md#yan-bulgu-dağınık-silmeden-sonra-alt-dize-812-ms)). Tekrarı: `delete-kill` bench'i, `BENCH_KILL_REFILL=1`, tur 23/26/29.
 
 - **Gram listesi olmayan alt dize taraması SWWRD005 ile +%11** (15 Aralık; SWWRD005 ile gelen C ABI alt dize +%5–8 gerilemesi aynı gün kapandı, [rapor](SUBSTRING-DECODE-50K-20261215.md)). İlk bakımdan önce, gram listeleri kurulmadan 37 alt dize sorgusu SWWRD004'te 2,71–2,97 s, yenide 3,20–3,31 s (C ABI, 50k, üç eşli oturum). Geçici bir durum: ilk bakımdan sonra gram listeleri devreye giriyor. Yol: `scan_containing` (tek tamponda kelime yeniden kurma). Bakılmadı. 17 Aralık kullanıcı kararı: öncelik değil, bakım gelince kendiliğinden kapanıyor; şimdilik zaman harcanmayacak.

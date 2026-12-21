@@ -23,7 +23,39 @@ pub(crate) struct Candidates<'a> {
     previous: Option<u32>,
     pub(crate) keys: KeyCursor,
     word: Option<(Vec<u32>, usize)>,
+    /// More candidates than `budget` holds as lists: one bit per record.
+    set: Option<IdSet>,
+    /// Text terms the dictionary covers are answered exactly.
+    word_mode: bool,
     bits: Option<Vec<u64>>,
+}
+/// Record numbers in ascending order from a bitset.
+struct IdSet {
+    bits: Vec<u64>,
+    at: usize,
+}
+impl IdSet {
+    fn new(records: usize) -> Self {
+        Self {
+            bits: vec![0; records.div_ceil(64)],
+            at: 0,
+        }
+    }
+    fn insert(&mut self, id: u32) {
+        self.bits[id as usize / 64] |= 1 << (id % 64);
+    }
+    /// The smallest record left, removed from the set.
+    fn next(&mut self) -> Option<u32> {
+        while let Some(bits) = self.bits.get_mut(self.at) {
+            if *bits != 0 {
+                let id = self.at as u32 * 64 + bits.trailing_zeros();
+                *bits &= *bits - 1;
+                return Some(id);
+            }
+            self.at += 1;
+        }
+        None
+    }
 }
 impl<'a> Candidates<'a> {
     pub(crate) fn new_cancellable(
@@ -47,7 +79,7 @@ impl<'a> Candidates<'a> {
         Self::build(index, q, mask, budget, cancel, true)
     }
     pub(crate) fn word_mode(&self) -> bool {
-        self.word.is_some()
+        self.word_mode
     }
     fn build(
         index: &'a DiskIndex,
@@ -98,6 +130,8 @@ impl<'a> Candidates<'a> {
         groups.sort_by_key(|g| g.iter().map(|p| u64::from(p.count)).sum::<u64>());
         // The exact dictionary slot list replaces the posting seed; every
         // remaining group (scope/collection, fields, uncovered grams) filters it.
+        let word_mode = word.is_some();
+        let mut set = None;
         let word = match word {
             Some(w) => {
                 let slots = if groups.iter().any(Vec::is_empty) {
@@ -106,23 +140,25 @@ impl<'a> Candidates<'a> {
                     w.slots
                 };
                 if slots.len().saturating_mul(4) > *budget {
-                    return Err(Error::Invalid(
-                        "first-page posting workspace allowance".into(),
-                    ));
+                    let ids = set.insert(IdSet::new(index.len()));
+                    slots.into_iter().for_each(|id| ids.insert(id));
+                    *budget = budget.saturating_sub(index.len() / 8);
+                    None
+                } else {
+                    *budget -= slots.len() * 4;
+                    Some((slots, 0usize))
                 }
-                *budget -= slots.len() * 4;
-                Some((slots, 0usize))
             }
             None => None,
         };
-        let smallest = if word.is_some() || probe {
+        let mut smallest = if word_mode || probe {
             Vec::new()
         } else {
             groups.remove(0)
         };
         // A ranked walk visits slots out of key order. The most selective group
         // becomes a bitset so most rejections need no posting page.
-        let bits = if probe && word.is_none() && !groups.is_empty() {
+        let bits = if probe && !word_mode && !groups.is_empty() {
             let n = groups[0].iter().map(|p| p.count as usize).sum::<usize>();
             if n * 4 + index.len() / 8 <= *budget {
                 let ids = index.read_small_group(&groups.remove(0))?;
@@ -139,9 +175,19 @@ impl<'a> Candidates<'a> {
             None
         };
         if smallest.len().saturating_mul(4096) > *budget {
-            return Err(Error::Invalid(
-                "first-page posting workspace allowance".into(),
-            ));
+            // One block per posting is too much, as for a range over many
+            // values: read them one after the other.
+            let ids = set.insert(IdSet::new(index.len()));
+            for (n, p) in std::mem::take(&mut smallest).into_iter().enumerate() {
+                if n.is_multiple_of(64) {
+                    crate::cancel::check(cancel)?;
+                }
+                let mut stream = index.posting_stream(p)?;
+                while let Some(id) = stream.next(index)? {
+                    ids.insert(id);
+                }
+            }
+            *budget = budget.saturating_sub(index.len() / 8);
         }
         *budget -= smallest.len() * 4096;
         let mut seeds = Vec::new();
@@ -177,6 +223,8 @@ impl<'a> Candidates<'a> {
             previous: None,
             keys: KeyCursor::default(),
             word,
+            set,
+            word_mode,
             bits,
         })
     }
@@ -227,6 +275,15 @@ impl<'a> Candidates<'a> {
                 if self.included(id)? {
                     return Ok(Some(id));
                 }
+            }
+        }
+        while let Some(id) = self.set.as_mut().and_then(IdSet::next) {
+            scanned += 1;
+            if scanned.is_multiple_of(64) {
+                crate::cancel::check(self.cancel)?;
+            }
+            if self.included(id)? {
+                return Ok(Some(id));
             }
         }
         while let Some(Reverse((id, n))) = self.heap.pop() {

@@ -19,7 +19,7 @@ pub(super) fn collapse(spills: &mut Spills) -> Result<()> {
             spills.all_paths.push(path.clone());
             let (length, file) = write_group(spills, group, file)?;
             spills.lengths.insert(path.clone(), length);
-            spills.files.insert(path.clone(), file);
+            spills.keep(path.clone(), file);
             outputs.push(path);
         }
         spills.paths = outputs;

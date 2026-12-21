@@ -229,6 +229,11 @@ fn search_flags_select_matching_and_mtime_order() {
     put(h.0, 3, "ankitap ve İstanbul", 20);
     put(h.0, 4, "Ankara'nın kitabı", 20);
     let ids = |q: &str, flags: u32| search_flags(h.0, q, 0, flags, 0).1;
+    // The occurrence that starts a word overlaps one that does not.
+    put(h.0, 5, "surum 10.0.0", 5);
+    assert_eq!(ids("0.0", MATCH_PREFIX), vec![5]);
+    assert_eq!(ids("0.0", MATCH_WORD), vec![5]);
+    assert_eq!(ids("0.0", MATCH_WORD | ORDER_MTIME_DESC), vec![5]);
     assert_eq!(ids("kitap", 0), vec![1, 2, 3]);
     assert_eq!(ids("kitap", MATCH_PREFIX), vec![1, 2]);
     assert_eq!(ids("kitap", MATCH_WORD), vec![2]);
@@ -430,6 +435,36 @@ fn large_batch_text_is_committed_from_the_packet() {
         search_flags(h.0, "zebrakelime", 0, MATCH_WORD, 0).1,
         vec![2]
     );
+}
+
+/// The largest batch the ABI takes is one engine commit, words of its own in
+/// each record; one record more is refused.
+#[test]
+fn a_batch_takes_ten_thousand_records() {
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    let texts: Vec<String> = (0..=10_000)
+        .map(|n| format!("kendi{n} {}", "ortak kelimeler burada ".repeat(45)))
+        .collect();
+    let records: Vec<_> = (texts.iter().enumerate())
+        .map(|(n, text)| (n as u64 + 1, n as i64, text.as_bytes()))
+        .collect();
+    assert_ne!(upsert_batch(h.0, &packet(&records)).0, code::OK);
+    assert_eq!(stats(h.0, false).document_count, 0);
+    assert_eq!(
+        upsert_batch(h.0, &packet(&records[..10_000])),
+        (code::OK, 10_000)
+    );
+    drop(h);
+    let h = Handle::open(&dir.0);
+    assert_eq!(stats(h.0, false).document_count, 10_000);
+    for n in [0, 8_500, 9_999] {
+        let word = format!("kendi{n}");
+        assert_eq!(
+            search_flags(h.0, &word, 0, MATCH_WORD, 0).1,
+            vec![n as u64 + 1]
+        );
+    }
 }
 
 /// Text of pseudo-words: compresses, unlike noise, but not to nothing.
@@ -1425,14 +1460,21 @@ fn damaged_derived_cache_never_reports_rebuild_required() {
         settle(h.0);
         answers(h.0)
     };
-    let caches: Vec<_> = fs::read_dir(&dir.0)
+    // Files whose middle is data: a run of a few documents has caches that
+    // are mostly header, and one with a damaged header is built again at open
+    // like a missing one, without a warning. Sorted: a rebuilt dictionary
+    // replaces its gram file, so that file goes first.
+    let mut caches: Vec<_> = fs::read_dir(&dir.0)
         .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|p| {
-            let n = p.file_name().unwrap().to_string_lossy().into_owned();
-            n.ends_with(".words.idx") || n.ends_with(".grams.idx") || n.ends_with(".order.idx")
+        .map(|e| e.unwrap())
+        .filter(|e| {
+            let n = e.file_name().to_string_lossy().into_owned();
+            (n.ends_with(".words.idx") || n.ends_with(".grams.idx") || n.ends_with(".order.idx"))
+                && e.metadata().unwrap().len() > 1000
         })
+        .map(|e| e.path())
         .collect();
+    caches.sort();
     assert!(!caches.is_empty());
     let h = Handle::open(&dir.0);
     assert_eq!(warnings(h.0), vec![], "sound caches warn");
