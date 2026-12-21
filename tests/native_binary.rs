@@ -254,7 +254,7 @@ fn block_cache_is_optional_and_does_not_hide_bad_sources_or_change_seg04() {
     corrupt[n] ^= 1;
     fs::write(&source, &corrupt).unwrap();
     let db = Database::open(&temp.0).unwrap();
-    assert!(matches!(db.get(&expected.key), Err(Error::Corrupt(_))));
+    assert!(matches!(db.get(&expected.key), Err(Error::Damaged(_))));
     drop(db);
     fs::write(&source, &before_source).unwrap();
     // Full/old readers ignore VFY01 and still accept the unmodified SEG04.

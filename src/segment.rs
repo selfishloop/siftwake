@@ -1937,6 +1937,14 @@ impl DiskIndex {
     pub(crate) fn has_record_file(&self) -> bool {
         self.paged.is_some()
     }
+    /// The error of a payload that does not match its record's CRC.
+    #[cold]
+    fn damaged_document(&self, id: u32) -> Error {
+        Error::Damaged(match self.key(id) {
+            Ok(key) => format!("document {}/{}/{}", key.scope, key.collection, key.id),
+            Err(_) => "document".into(),
+        })
+    }
     /// Where a slot's payload is stored, with its key and CRC.
     pub(crate) fn stored(&self, id: u32) -> Result<Stored> {
         let r = self.record(id)?;
@@ -2084,7 +2092,7 @@ impl DiskIndex {
         let mut bytes = vec![0; r.len as usize];
         self.read_payload_at(r.offset, &mut bytes)?;
         if crc(&bytes) != r.checksum {
-            return Err(Error::Corrupt("segment document checksum mismatch".into()));
+            return Err(self.damaged_document(id));
         }
         Ok(bytes)
     }
@@ -2113,7 +2121,7 @@ impl DiskIndex {
             at += n;
         }
         if !state != r.checksum {
-            return Err(Error::Corrupt("segment document checksum mismatch".into()));
+            return Err(self.damaged_document(id));
         }
         Ok(())
     }
@@ -2155,7 +2163,7 @@ impl DiskIndex {
             let mut bytes = vec![0; record.len as usize];
             self.read_payload_at(record.offset, &mut bytes)?;
             if crc(&bytes) != record.checksum {
-                return Err(Error::Corrupt("segment document checksum mismatch".into()));
+                return Err(self.damaged_document(id));
             }
             let stored = self.decode_payload(&bytes)?;
             if stored.document.key != record.key || stored.version != record.version {
@@ -2187,14 +2195,14 @@ impl DiskIndex {
                 Ok(())
             })?;
             if !state != r.checksum {
-                return Err(Error::Corrupt("segment document checksum mismatch".into()));
+                return Err(self.damaged_document(id));
             }
             bytes
         } else {
             let mut bytes = vec![0; len];
             self.read_payload_at(r.offset, &mut bytes)?;
             if crc(&bytes) != r.checksum {
-                return Err(Error::Corrupt("segment document checksum mismatch".into()));
+                return Err(self.damaged_document(id));
             }
             bytes
         };
@@ -2287,7 +2295,7 @@ impl DiskIndex {
         }
         {
             if !scratch.crc_matches(&scratch.payload, r.checksum) {
-                return Err(Error::Corrupt("segment document checksum mismatch".into()));
+                return Err(self.damaged_document(id));
             }
         }
         let bytes = std::mem::take(&mut scratch.payload);
@@ -2403,7 +2411,7 @@ impl DiskIndex {
         let payload_range = start..start + r.len as usize;
         {
             if !scratch.crc_matches(&scratch.payload[payload_range.clone()], r.checksum) {
-                return Err(Error::Corrupt("segment document checksum mismatch".into()));
+                return Err(self.damaged_document(id));
             }
         }
         // Take the reusable buffer so title/text can be borrowed while mutating fold scratch.
@@ -2436,7 +2444,7 @@ impl DiskIndex {
     fn decode_document(&self, id: u32, bytes: &[u8]) -> Result<StoredDocument> {
         let r = self.metadata(id)?;
         if bytes.len() != r.len as usize || crc(bytes) != r.checksum {
-            return Err(Error::Corrupt("segment document checksum mismatch".into()));
+            return Err(self.damaged_document(id));
         }
         let stored = self.decode_payload(bytes)?;
         let key = &stored.document.key;
@@ -2537,7 +2545,7 @@ impl DiskIndex {
         scratch: &mut QueryTextScratch,
     ) -> Result<StoredDocument> {
         if bytes.len() != record.len as usize || crc(bytes) != record.checksum {
-            return Err(Error::Corrupt("segment document checksum mismatch".into()));
+            return Err(self.damaged_document(id));
         }
         let stored = self.decode_payload(bytes)?;
         let key = &stored.document.key;

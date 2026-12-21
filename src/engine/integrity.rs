@@ -191,6 +191,44 @@ impl Database {
         self.integrity.report.as_ref()
     }
 
+    /// Runs maintenance leaves alone because it found damage in them. Reads of
+    /// their sound documents go on; `start_check` names the damaged ones.
+    pub fn damaged_runs(&self) -> usize {
+        self.damaged_runs.len()
+    }
+
+    /// The result of a merge or revision of `inputs`. One that met damage
+    /// published nothing: its damaged inputs are left alone from now on,
+    /// instead of failing the database on every attempt.
+    pub(super) fn without_damaged(
+        &mut self,
+        result: Result<bool>,
+        inputs: &[Source],
+    ) -> Result<bool> {
+        if self.poisoned || !matches!(result, Err(Error::Corrupt(_) | Error::Damaged(_))) {
+            return result;
+        }
+        let sound = |run: &Run| -> Result<bool> {
+            let mut file = File::open(run.source.path(&self.dir, "fdb"))?;
+            let index = run.index.verify_reuse().is_ok();
+            if !index {
+                // As after a full check: the next open builds it again.
+                let seal = run.source.path(&self.dir, crate::segment::seal::SUFFIX);
+                let _ = crate::durable::remove(&seal);
+            }
+            Ok(index && format::prefix_crc(&mut file, run.source.end)? == run.source.checksum)
+        };
+        let mut found: Vec<u64> = (self.runs.iter())
+            .filter(|run| inputs.contains(&run.source) && !sound(run).unwrap_or(false))
+            .map(|run| run.source.id)
+            .collect();
+        if found.is_empty() {
+            found = inputs.iter().map(|source| source.id).collect();
+        }
+        self.damaged_runs.extend(found);
+        Ok(false)
+    }
+
     /// Run a full check now, to its end.
     pub fn check_now(&mut self) -> Result<CheckReport> {
         self.start_check()?;
@@ -393,7 +431,7 @@ impl Database {
     }
 
     /// A newer version or a deletion of `key` hides the one in `run`.
-    fn hidden(&self, run: usize, key: &Key) -> bool {
+    pub(super) fn hidden(&self, run: usize, key: &Key) -> bool {
         self.shadow.contains(key)
             || (self.runs[run + 1..].iter()).any(|r| r.index.contains_key(key).unwrap_or(false))
     }

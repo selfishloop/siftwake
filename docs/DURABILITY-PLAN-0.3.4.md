@@ -1,8 +1,8 @@
 # 0.3.4 planı: elektrik kesintisi, veri bütünlüğü, veri bozulması
 
 19 Aralık 2026. İş 1 ve 2 ([rapor](POWER-LOSS-20261219.md)) ile 3
-([rapor](DISK-FAULTS-20261219.md)) ve 4 ([rapor](INTEGRITY-CHECK-20261221.md))
-yapıldı; 5 ve 6 açık.
+([rapor](DISK-FAULTS-20261219.md)) , 4 ([rapor](INTEGRITY-CHECK-20261221.md))
+ve 5 ([rapor](BACKUP-RECOVERY-20261221.md)) yapıldı; 6 açık.
 
 Hedef söz:
 
@@ -25,8 +25,9 @@ Hedef söz:
 | Kesintiden sonra sıfırla dolu günlük sonu | Düzeltildi, bulgu 1 | Yalnız hafif WAL katmanında oluşabilir |
 | Belgelerin arka planda taranması | Host isteyince | Kendiliğinden başlamaz; `tick` ilerletir |
 | Host'un isteyebileceği tam denetim | Var (Rust, CLI, C ABI 5) | [Rapor](INTEGRITY-CHECK-20261221.md) |
-| Bozuk veritabanından kurtarma | Yok | |
-| Açıkken yedek alma | Yok | Kapatıp klasörü kopyalamak gerekiyor |
+| Bozuk veritabanından kurtarma | Var (Rust, CLI, C ABI 5) | [Rapor](BACKUP-RECOVERY-20261221.md) |
+| Açıkken yedek alma | Var (Rust, CLI, C ABI 5) | Aynı rapor |
+| Bozuk belgeyle çalışmaya devam | Var; oturum kapanmaz | Aynı rapor |
 | Disk dolması, okuma/yazma hatası | Hata verdirilerek sınandı; gerçek dolu disk sınanmadı | [Rapor](DISK-FAULTS-20261219.md) |
 
 ## Bulgu 1: sıfırla dolu günlük sonu açılışı engelliyor
@@ -80,7 +81,7 @@ kadar görünmez. Artık tam denetim de gösterir (iş 4).
    makineyi yazma sırasında zorla kapatmak. Kurulum ister, ayrıca sorulacak.
    Fiziksel diskin kendi önbelleğini kapsamaz.
 
-1–4 sürüm için gerekli. 5 büyürse 0.3.5'e kalabilir; karar kullanıcının.
+1–4 sürüm için gerekliydi; 5 de 0.3.4'e girdi (21 Aralık, kullanıcı kararı).
 
 ## Bitiş koşulu
 

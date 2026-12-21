@@ -1403,6 +1403,13 @@ ilerler. Her kaynak yayındaki CRC'siyle karşılaştırılır; tutmazsa belgele
 tek denetlenir ve bozuklar adıyla raporlanır. Bozuk indeksin mührü silinir,
 sonraki açılış onu kaynaktan kurar ([rapor](INTEGRITY-CHECK-20261221.md)).
 
+Yedek (`engine/backup.rs`) bir anlık görüntünün kaynaklarını, günlüğünü ve ana
+indekslerini kopyalar; yayın en son yazılır. Kurtarma (`engine/recover.rs`) bozuk
+klasörü yalnız okur; koşuların kimliği, sırası ve belge sürümleri korunur, bozuk
+belgenin yerine silme kaydı konur. Hasara rastlayan birleştirme yayın yapmaz,
+girdisini tutamak açık kaldıkça kenara ayırır
+([rapor](BACKUP-RECOVERY-20261221.md)).
+
 0.3 kaynak başlığı FDBLOG03; eski FDBLOG01 de okunur. Frame biçimi:
 TXN1, little-endian u32 payload uzunluğu, u64 sequence, payload CRC32,
 header CRC32, UTF-8 JSON batch, FDBDONE1. Payload en fazla 64 MiB.

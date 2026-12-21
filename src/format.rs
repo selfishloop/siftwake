@@ -88,6 +88,14 @@ pub(crate) fn source_dictionary(file: &File) -> Result<Option<crate::payload::Di
     Ok(Some(read_dictionary(&mut reader, len.saturating_sub(8))?.1))
 }
 
+/// The dictionary block of a source whose magic may be damaged; its own CRC
+/// tells whether it is one.
+pub(crate) fn salvaged_dictionary(file: &File) -> Option<crate::payload::Dict> {
+    let len = file.metadata().ok()?.len();
+    let mut reader = PositionedReader { file, at: 8 };
+    Some(read_dictionary(&mut reader, len.checked_sub(8)?).ok()?.1)
+}
+
 struct PositionedReader<'a> {
     file: &'a File,
     at: u64,
@@ -105,6 +113,7 @@ const HEADER: usize = 24;
 const FOOTER: &[u8; 8] = b"FDBDONE1";
 
 pub(crate) mod native_check;
+pub(crate) mod scan;
 pub(crate) use native_check::check_native_prefix;
 pub(crate) use native_check::visit_native_prefix;
 
@@ -764,6 +773,22 @@ pub(crate) fn check_log(
         false,
         &mut |seq, batch, _, _| apply(seq, batch),
     )
+}
+
+/// Where commit `sequence` ends in a log another handle may be appending to.
+/// `end` and `last`: the end and sequence of its checkpoint.
+pub(crate) fn log_end(file: &File, mut end: u64, mut last: u64, sequence: u64) -> Result<u64> {
+    while last < sequence {
+        let mut header = [0; HEADER];
+        crate::segment::read_at(file, end, &mut header)?;
+        if crc(&header[..20]) != u32::from_le_bytes(header[20..24].try_into().unwrap()) {
+            return Err(Error::Corrupt("log frame header".into()));
+        }
+        let len = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
+        last = u64::from_le_bytes(header[8..16].try_into().unwrap());
+        end += (HEADER + len + 8) as u64;
+    }
+    Ok(end)
 }
 
 /// Whether the invalid frame in `start..end` of an active log is a write a

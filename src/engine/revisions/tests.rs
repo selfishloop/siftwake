@@ -366,10 +366,12 @@ fn worker_rechecks_source_binding_before_publishing_replacement() {
     let mut db = seed(&t);
     let generation = db.generation;
     // No live source can be mutated through its Windows immutable lease. An
-    // incorrect worker binding still must fail before publication.
+    // incorrect worker binding must not be published.
     db.runs[0].source.checksum ^= 1;
     assert!(db.start_revision_reclamation().unwrap());
-    assert!(db.wait_for_compaction().is_err());
+    // Nothing is published, and maintenance leaves the run alone.
+    assert!(!db.wait_for_compaction().unwrap());
+    assert_eq!(db.damaged_runs(), 1);
     assert_eq!(db.generation, generation);
     drop(db);
     Database::open(&t.0).unwrap().check_integrity().unwrap();

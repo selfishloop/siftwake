@@ -442,13 +442,13 @@ fn damage_inside_a_large_document_is_refused() {
         if let Ok(db) = Database::open(&t.0) {
             let read = db.get(&Key::new("shared", "large", "big"));
             assert!(
-                matches!(read, Err(Error::Corrupt(_))),
+                matches!(read, Err(Error::Damaged(_))),
                 "sealed read at {at}"
             );
             // Reading only the fields still checks the whole record.
             let fields = db.get_fields(&Key::new("shared", "large", "big"));
             assert!(
-                matches!(fields, Err(Error::Corrupt(_))),
+                matches!(fields, Err(Error::Damaged(_))),
                 "sealed fields at {at}"
             );
         }

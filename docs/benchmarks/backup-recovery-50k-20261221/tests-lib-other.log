@@ -1,0 +1,163 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running unittests src\lib.rs (target\debug\deps\siftwake-746752b301e87897.exe)
+
+running 152 tests
+test bounded::tests::serialization_preserves_original_destination_error ... ok
+test bounded::tests::short_writes_count_exactly_and_limits_stop_before_forwarding ... ok
+test index::intake_fold_tests::existing_corpus_normalization_probe ... ignored, read-only normalization benchmark over the existing first 10k corpus
+test index::intake_fold_tests::existing_corpus_postwrite_control ... ignored, same-binary post-write attribution;requires the owned fixed FDB slot reset
+test binary_batch_tests::binary_batch_prefix_offsets_sizes_and_every_cut ... ok
+test format::crc_tests::binary_frame_has_versioned_header_and_expected_crc ... ok
+test index::checkpoint_ids::tests::checkpoint_ids_reject_duplicate_ids_and_release_empty_input ... ok
+test index::builder_tests::capacity_and_duplicate_checks_leave_index_unchanged ... ok
+test index::checkpoint_ids::tests::checkpoint_ids_match_key_lookup_after_unsorted_intake ... ok
+test format::crc_tests::streaming_checkpoint_checks_crc_before_emitting_and_rejects_schema_errors ... ok
+test payload::dict_lz4::tests::a_limit_stops_without_touching_the_output ... ok
+test index::scratch_fold_tests::unchanged_unicode_runs_keep_ascii_lowering_and_changed_scalar_boundaries ... ok
+test format::crc_tests::ieee_crc_and_streaming_boundaries_remain_compatible ... ok
+test index::posting::tests::representations_and_distant_ids_match_ordered_set ... ok
+test payload::piece_tests::read_without_text_refuses_bad_utf8_and_offsets ... ok
+test payload::piece_tests::utf8_pieces_match_std_for_every_cut ... ok
+test payload::prefix_lz4::tests::a_new_dictionary_replaces_the_thread_buffer ... ok
+test format::crc_tests::streamed_checkpoint_is_byte_compatible_and_every_cut_is_rejected ... ok
+test index::posting::tests::randomized_inserts_match_set ... ok
+test index::scratch_fold_tests::wide_ascii_prefix_handles_each_lane_and_unaligned_tails ... ok
+test payload::prefix_lz4::tests::references_before_the_dictionary_and_short_buffers_fail ... ok
+test payload::piece_tests::read_without_text_matches_the_whole_payload ... ok
+test index::intake_fold_tests::intake_capacity_matches_scalar_for_expansion_shrink_and_small_texts ... ok
+test reclaim::tests::corrupt_active_wal_or_changed_root_rejects_explicit_reclaim_without_unlinks ... ok
+test index::word_piece_tests::pieces_keep_text_and_folded_words_and_stay_bounded ... ok
+test reclaim::tests::corrupt_latest_marker_or_source_prevents_any_reclamation ... ok
+test payload::document_limit_tests::borrowed_limits_match_owned_validation ... ok
+test reclaim::tests::filename_allowlist_live_future_links_and_directories_are_preserved ... ok
+test format::native_check::tests::valid_crcs_do_not_hide_invalid_schema_limits_keys_links_or_versions ... ok
+test reclaim::tests::reclaim_child ... ignored, subprocess helper for reclaim process kill
+test reclaim::tests::deferred_open_preserves_old_files_until_explicit_full_check ... ok
+test reclaim::tests::automatic_reclaim_kill_after_publication_preserves_newly_published_write ... ok
+test segment::block_check::tests::prepare_child ... ignored, process helper
+test segment::block_check::tests::process_kill_before_publication_keeps_previous_checksum_cache ... ok
+test reclaim::tests::strict_open_removes_only_exact_scratch_names_and_refuses_cleanup_on_corrupt_root ... ok
+test segment::checked_page::tests::page_uses_global_keys_and_preserves_full_document ... ok
+test segment::checked_page::tests::retained_bytes_are_owned_and_slot_identity_is_enforced ... ok
+test reclaim::tests::dirty_open_scavenges_before_recovery_flush_can_start_a_live_merge ... ok
+test index::scratch_fold_tests::query_scratch_fold_matches_every_unicode_scalar_and_reuse ... ok
+test segment::compact::tests::native_builder_checks_final_crc_before_publication_and_handles_empty_checkpoint ... ok
+test segment::compact::tests::rebuild_child ... ignored, subprocess helper for default builder kill tests
+test segment::compact::tests::repack_child ... ignored, subprocess helper for publication kill tests
+test segment::compact::tests::term_codec_roundtrips_all_tags_and_rejects_every_cut_and_invalid_utf8 ... ok
+test segment::covering::tests::final_path_comparison_ignores_only_case_and_the_extended_prefix ... ok
+test segment::checksum::tests::exact_crc_reads_preserve_prefix_position_truncation_and_corruption ... ok
+test segment::covering::tests::immutable_handle_lives_until_last_arc_and_existing_writers_are_rejected ... ok
+test segment::covering::tests::plain_paths_are_pinned_through_every_spelling ... ok
+test segment::grouped_tests::adjacent_and_gapped_slots_share_one_window_with_independent_payload_checks ... ok
+test segment::grouped_tests::invalid_slots_tombstone_short_read_and_empty_batch ... ok
+test segment::covering::tests::junction_ancestor_keeps_metadata_guard_instead_of_trusting_path_alias ... ok
+test segment::grouped_tests::paged_batch_reuses_checked_leaves_without_skipping_payload_checks ... ok
+test reclaim::tests::kill_during_marker_and_data_phases_keeps_current_sources_byte_equal ... ok
+test segment::grouped_tests::valid_crc_still_requires_matching_key_and_version ... ok
+test segment::mapped::tests::a_file_is_mapped_only_after_map_after_reads ... ok
+test segment::mapped::tests::a_mapped_file_cannot_shrink_but_can_be_replaced ... ok
+test segment::mapped::tests::an_empty_file_reads_positionally ... ok
+test segment::mapped::tests::view_reads_match_positional_reads_and_fall_back_outside ... ok
+test segment::grouped_tests::window_budget_gaps_and_oversized_payload_fallback ... ok
+test segment::order::field_kill_tests::field_build_child ... ignored, subprocess helper, started by process_kill_during_field_cache_build
+test segment::grouped_tests::piece_copy_and_field_read_check_the_record_crc ... ok
+test segment::order::field_kill_tests::removal_child ... ignored, subprocess helper, started by process_kill_during_unlisted_cache_removal
+test segment::order::tests::build_child ... ignored, subprocess helper, started by process_kill_during_build
+test reclaim::tests::interruption_after_each_unlink_is_safe_and_retryable ... ok
+test segment::order::field_kill_tests::process_kill_during_field_cache_build_keeps_results_and_cleans_scratch ... ok
+test segment::packed_postings::disk_tests::disk_contains_and_stream_match_the_list ... ok
+test segment::packed_postings::tests::block_buffered_encoder_matches_a_per_id_reference ... ok
+test segment::packed_postings::tests::encoder_rejects_empty_or_unordered_lists ... ok
+test segment::block_check::tests::lazy_blocks_check_boundaries_corruption_cuts_and_table_root ... ok
+test segment::packed_postings::disk_tests::table_and_block_reads_cover_every_id_once ... ok
+test segment::packed_postings::tests::size_matches_the_layout ... ok
+test segment::order::field_kill_tests::process_kill_during_unlisted_cache_removal_keeps_listed_caches ... ok
+test segment::compact::tests::process_kill_before_during_and_after_cache_replacement_preserves_sources ... ok
+test segment::paged::streaming::tests::intact_sidecar_cannot_hide_invalid_seg03_record_directory ... ok
+test segment::order::tests::process_kill_during_build_keeps_ranked_results_and_cleans_scratch ... ok
+test segment::checked_page::tests::page_bounds_payload_bytes_and_slots_with_oversized_fallback ... ok
+test format::crc_tests::large_fields_start_another_frame_before_crossing_existing_limit ... ok
+test segment::paged::streaming::tests::builder_writes_pages_so_the_first_open_only_validates_them ... ok
+test segment::paged::tests::text_windows_check_selected_crc_and_identity_and_handle_oversized_payloads ... ok
+test segment::paged::tests::corruption_truncation_binding_rebuild_and_runtime_error ... ok
+test segment::paged::tests::concurrent_readers_share_pages_within_the_budget ... ok
+test segment::posting_pages::tests::advancing_membership_and_backwards_reset_match_binary_oracle ... ok
+test segment::posting_pages::tests::bounded_eviction_and_reverse_page_visits_preserve_ids ... ok
+test segment::posting_pages::tests::cut_order_boundary_and_out_of_range_fail_without_caching_bad_page ... ok
+test segment::posting_spool::tests::same_directory_bytes_and_torn_or_corrupt_spool_fail_closed ... ok
+test segment::query_scratch_tests::cached_body_never_reuses_title_and_oversize_text_does_not_escape_budget ... ok
+test segment::paged::tests::maximal_keys_unicode_prefixes_empty_and_malformed_leaf ... ok
+test segment::paged::tests::two_level_slots_lookup_eviction_and_shared_budget ... ok
+test index::scratch_fold_tests::ascii_prefix_matches_byte_scan_at_every_alignment_and_boundary ... ok
+test segment::query_scratch_tests::speculative_scan_budget_never_limits_match_semantics ... ok
+test segment::reuse::tests::cursor_reset_discards_partial_buffers_and_validation_state ... ok
+test segment::record_spool::tests::every_torn_spool_and_payload_corruption_fails_without_source_mutation ... ok
+test segment::record_spool::tests::streamed_directory_is_byte_compatible_and_spool_is_removed ... ok
+test segment::reuse::tests::posting_compression_size_probe ... ignored, read-only posting size probe of the existing fixed slot, never generates a corpus
+test segment::reuse::tests::posting_workspace_existing_10k_probe ... ignored, read-only probe of the existing fixed 10k indexes, never generates a corpus
+test segment::packed_postings::tests::short_long_and_boundary_lists_round_trip ... ok
+test segment::reuse::tests::delta_export_matches_reindex_after_unsorted_intake_and_tombstones ... ok
+test segment::seal::tests::binary_body_roundtrips_and_rejects_every_cut ... ok
+test segment::short_ascii::tests::ambiguous_unicode_letters_and_unsupported_needles_use_fallback ... ok
+test segment::reuse::tests::reused_postings_are_byte_equal_to_independent_reindex_and_reject_bad_maps_and_crc ... ok
+test segment::spool_buffer::tests::small_spools_stay_in_memory_and_large_ones_spill_once ... ok
+test segment::streaming::tests::entry_budget_and_order_are_rejected_without_unbounded_scratch ... ok
+test segment::streaming::tests::framing_handles_escapes_boundaries_and_strict_schema ... ok
+test segment::streaming::tests::large_exact_values_remain_compatible_with_existing_seg03 ... ok
+test segment::term_pages::tests::hot_descriptors_are_bounded_and_bound_to_each_index_owner ... ok
+test segment::reuse::tests::legacy_footer_is_verified_with_its_own_codec_and_rejects_corruption ... ok
+test segment::paged::streaming::tests::streamed_pages_are_byte_compatible_and_have_no_resident_record_table ... ok
+test segment::term_pages::tests::sparse_lookup_ranges_cursor_cache_and_uncached_corruption ... ok
+test segment::window_tests::large_document_keeps_exact_read_and_record_validation ... ok
+test segment::window_tests::prefetched_corrupt_record_is_checked_before_it_matches ... ok
+test segment::window_tests::checked_capture_rejects_corruption_and_cuts_before_admission ... ok
+test segment::window_tests::covering_needs_source_authorization_and_rejects_modified_unselected_payload ... ok
+test segment::window_tests::sparse_window_stops_read_ahead_but_dense_window_keeps_it ... ok
+test segment::window_tests::raw_ascii_matches_and_absence_reject_payload_corruption_and_truncation ... ok
+test segment::window_tests::sealed_read_window_rejects_corrupt_index_blocks_and_cuts ... ok
+test segment::window_tests::window_matches_exact_reads_across_boundaries_and_sparse_order ... ok
+test segment::query_scratch_tests::ascii_proof_and_unicode_fallback_match_folded_contains ... ok
+test segment::words::format_tests::memory_and_spilled_gram_files_are_the_same_bytes ... ok
+test segment::words::format_tests::previous_version_is_refused ... ok
+test segment::words::format_tests::sorted_lists_decode_every_gap_width_and_refuse_damage ... ok
+test segment::words::format_tests::streamed_intersection_matches_a_set_intersection_and_refuses_damage ... ok
+test segment::words::tests::build_child ... ignored, subprocess helper, started by process_kill_during_build
+test segment::words::tests::process_kill_during_build_leaves_trigram_path_and_cleans_scratch ... ok
+test segment::words_build::buffer_tests::long_gram_lists_are_written_in_pieces_as_one_list ... ok
+test segment::packed_postings::tests::malformed_bytes_are_corrupt_never_a_panic ... ok
+test spill::tests::chunk_boundaries_preserve_bytes_and_reject_duplicate_ids ... ok
+test segment::words_build::buffer_tests::sorter_capacity_stays_within_its_budget ... ok
+test spill::tests::corrupt_spill_header_term_and_postings_fail_closed ... ok
+test spill::tests::empty_and_complete_term_boundary_truncation_are_rejected ... ok
+test segment::short_ascii::tests::every_non_ascii_scalar_folds_without_eligible_ascii_letters ... ok
+test spill::tests::spilled_groups_merge_in_term_and_id_order_and_are_removed ... ok
+test storage_format::tests::folders_report_the_format_their_sources_need ... ok
+test format::native_check::tests::native_pass_checks_every_cut_byte_and_independent_source_crc ... ok
+test storage_format::tests::only_later_members_of_a_family_are_newer ... ok
+test wal_delta::tests::located_encoder_matches_existing_bytes_and_borrowed_replay_offsets ... ok
+test wal_delta::tests::raw_offsets_accept_whitespace_and_reordered_existing_schema ... ok
+test wal_delta::tests::valid_crc_still_requires_identity_and_complete_bytes ... ok
+test storage_format::tests::newer_formats_are_refused_before_anything_changes ... ok
+test write_budget::tests::reservations_shrink_wait_and_release_on_error ... ok
+test spill::tests::every_staged_cut_and_crc_corruption_fail_closed_and_cleanup ... ok
+test spill::tests::multiple_stages_preserve_all_ids_and_release_every_owned_file ... ok
+test segment::query_scratch_tests::chunked_scan_matches_full_fold_at_utf8_and_term_boundaries ... ok
+test payload::prefix_lz4::tests::decodes_what_the_prepared_dictionary_encoder_writes ... ok
+test payload::dict_lz4::tests::lz4_flex_decodes_the_input_back ... ok
+test segment::words::format_tests::long_prefix_ranges_end_anywhere_in_a_block ... ok
+test segment::words::format_tests::front_coded_blocks_round_trip_and_answer_like_a_sorted_list ... ok
+test segment::paged::streaming::tests::every_torn_sidecar_and_crc_valid_wrong_record_rebuild_from_seg03 ... ok
+test payload::prefix_lz4::tests::malformed_blocks_are_rejected_without_panicking ... ok
+test payload::prefix_lz4::tests::decodes_what_lz4_flex_encodes_with_and_without_a_dictionary ... ok
+test segment::short_ascii::tests::all_short_spellings_and_unicode_boundaries_match_canonical_fold ... ok
+test format::crc_tests::accelerated_ieee_matches_tables_for_offsets_lengths_states_and_chaining ... ok
+test segment::words::format_tests::damaged_blocks_with_valid_checksums_never_panic ... ok
+test payload::document_limit_tests::utf8_validation_matches_std_including_boundaries_and_invalid_bytes ... ok
+
+test result: ok. 140 passed; 0 failed; 12 ignored; 0 measured; 153 filtered out; finished in 38.47s
+

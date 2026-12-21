@@ -785,6 +785,7 @@ impl Database {
                 ..Default::default()
             },
             integrity: Default::default(),
+            damaged_runs: BTreeSet::new(),
             sorted_fields: self.sorted_fields.clone(),
             large_documents: self.large_documents,
         };

@@ -92,7 +92,7 @@ fn adjacent_and_gapped_slots_share_one_window_with_independent_payload_checks() 
     temp.replace(index.records[2].offset, &[255]);
     assert!(matches!(
         index.read_selected_batch(&[(0, 0), (2, 1)], &mut scratch, &mut output),
-        Err(Error::Corrupt(_))
+        Err(Error::Damaged(_))
     ));
 }
 
@@ -254,7 +254,7 @@ fn paged_batch_reuses_checked_leaves_without_skipping_payload_checks() {
     temp.replace(record.offset + record.len as u64 - 1, &[255]);
     assert!(matches!(
         index.read_selected_batch(&[(64, 0)], &mut scratch, &mut Vec::new()),
-        Err(Error::Corrupt(_))
+        Err(Error::Damaged(_))
     ));
     OpenOptions::new()
         .write(true)
@@ -292,7 +292,7 @@ fn piece_copy_and_field_read_check_the_record_crc() {
     index.records[0].checksum ^= 1;
     assert!(matches!(
         index.copy_stored_payload(0, &mut |_| Ok(())),
-        Err(Error::Corrupt(_))
+        Err(Error::Damaged(_))
     ));
-    assert!(matches!(index.read_fields(0), Err(Error::Corrupt(_))));
+    assert!(matches!(index.read_fields(0), Err(Error::Damaged(_))));
 }

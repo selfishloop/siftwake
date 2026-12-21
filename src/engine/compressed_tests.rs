@@ -212,7 +212,7 @@ fn damaged_compressed_payload_is_reported_not_served() {
         let key = Key::new("shared", "texts", &format!("{n:03}"));
         match db.get(&key) {
             Ok(Some(stored)) => assert_eq!(stored.document, document(n)),
-            Err(Error::Corrupt(_)) => failed += 1,
+            Err(Error::Damaged(_)) => failed += 1,
             other => panic!("{n}: {other:?}"),
         }
     }
@@ -221,7 +221,7 @@ fn damaged_compressed_payload_is_reported_not_served() {
     q.text = "kitap".into();
     q.matching = crate::Match::Prefix;
     q.limit = 1000;
-    assert!(matches!(db.search(&q), Err(Error::Corrupt(_))));
+    assert!(matches!(db.search(&q), Err(Error::Damaged(_))));
     drop(db);
     let strict = Database::open_with_options(
         &temp.0,

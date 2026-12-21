@@ -30,6 +30,7 @@ pub use storage_format::{FORMAT_VERSION, storage_format};
 mod wal_delta;
 pub mod write_budget;
 pub use engine::WordIndexReport;
+pub use engine::{BackupReport, RecoverReport, recover};
 pub use engine::{CheckReport, DamagedDocument};
 pub use engine::{ChunkedCommit, ChunkedCommitError};
 pub use engine::{ContentStats, MaintenanceStep};
@@ -63,6 +64,10 @@ pub enum Error {
     Invalid(String),
     Conflict(Key),
     Corrupt(String),
+    /// A document or a source file no longer matches its checksum. Only what
+    /// needs it fails: the handle stays usable. See
+    /// [`Database::start_check`] and [`recover()`].
+    Damaged(String),
     /// The database is in a storage format newer than this release reads
     /// (see [`FORMAT_VERSION`]). Nothing was changed; open it with a newer
     /// release.
@@ -81,6 +86,7 @@ impl std::fmt::Display for Error {
                 write!(f, "version conflict: {}/{}/{}", k.scope, k.collection, k.id)
             }
             Self::Corrupt(e) => write!(f, "corrupt database: {e}"),
+            Self::Damaged(e) => write!(f, "damaged: {e} does not match its checksum"),
             Self::FormatTooNew(e) => write!(
                 f,
                 "database format is newer than this release (format {FORMAT_VERSION}): {e}"

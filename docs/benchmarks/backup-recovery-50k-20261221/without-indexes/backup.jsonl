@@ -1,0 +1,16 @@
+{"bytes":87273904,"mode":"backup","ms":86.38759999999999,"n":0}
+{"bytes":87273904,"mode":"backup","ms":94.8125,"n":1}
+{"bytes":87273904,"mode":"backup","ms":82.8343,"n":2}
+{"bytes":87273904,"mode":"backup","ms":92.0507,"n":3}
+{"bytes":87273904,"mode":"backup","ms":91.28699999999999,"n":4}
+{"after":{"os_lifetime_peak_private_commit_bytes":18673664,"os_lifetime_peak_working_set_bytes":42881024,"private_bytes":8208384,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":41832448},"before":{"os_lifetime_peak_private_commit_bytes":18673664,"os_lifetime_peak_working_set_bytes":41668608,"private_bytes":8204288,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":41668608},"mode":"backup-memory"}
+{"mode":"backup-open","n":0,"open_ms":1384.9726,"until_idle_ms":8249.3526}
+{"mode":"backup-open","n":1,"open_ms":4.2072,"until_idle_ms":77.98339999999999}
+{"block":0,"copies":0,"copying":false,"mode":"reader","search":{"max_ms":9.974,"n":10974,"p50_ms":0.152,"p95_ms":1.036,"p99_ms":6.158}}
+{"block":1,"copies":42,"copying":true,"mode":"reader","search":{"max_ms":11.275,"n":8891,"p50_ms":0.211,"p95_ms":1.361,"p99_ms":7.237}}
+{"block":2,"copies":0,"copying":false,"mode":"reader","search":{"max_ms":8.936,"n":10726,"p50_ms":0.163,"p95_ms":1.085,"p99_ms":6.182}}
+{"block":3,"copies":30,"copying":true,"mode":"reader","search":{"max_ms":10.307,"n":9496,"p50_ms":0.195,"p95_ms":1.308,"p99_ms":6.82}}
+{"bytes":100679584,"damaged":false,"documents":50000,"listed":0,"lost_documents":0,"memory":{"os_lifetime_peak_private_commit_bytes":18673664,"os_lifetime_peak_working_set_bytes":96104448,"private_bytes":12181504,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":16867328},"mode":"recover","ms":1630.0039,"publication_lost":0,"unnamed":0}
+{"mode":"recovered-open","n":0,"open_ms":5.1772,"until_idle_ms":8331.863}
+{"mode":"recovered-open","n":1,"open_ms":5.7867,"until_idle_ms":77.3075}
+{"bytes":100673233,"damaged":true,"documents":49999,"listed":1,"lost_documents":1,"memory":{"os_lifetime_peak_private_commit_bytes":19402752,"os_lifetime_peak_working_set_bytes":96104448,"private_bytes":14725120,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":19513344},"mode":"recover","ms":2011.6957000000002,"publication_lost":0,"unnamed":0}

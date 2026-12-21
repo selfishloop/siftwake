@@ -1676,3 +1676,113 @@ fn a_ticked_check_names_damaged_documents() {
     assert_eq!(check_status(h.0).damaged_documents, 0);
     assert_eq!(found(h.0, "belge7").len(), 1);
 }
+
+/// A backup of a session in use, a damaged document that does not close the
+/// session, and a recovery that names it.
+#[test]
+fn backup_and_recovery_through_the_abi() {
+    assert_eq!(std::mem::size_of::<BackupReportV1>(), 32);
+    assert_eq!(std::mem::size_of::<RecoverReportV1>(), 40);
+    let (dir, out) = (Temp::new(), Temp::new());
+    let text = |id: u64| format!("belge{id:03} ortak kelimeler burada");
+    let h = Handle::open(&dir.0);
+    for id in 1..=40 {
+        put(h.0, id, &text(id), id as i64);
+    }
+    tick_to_idle(h.0);
+    let backup = |h: u64, to: &Path, size: usize| {
+        let to = to.to_str().unwrap();
+        let mut report = BackupReportV1 {
+            struct_size: size as u32,
+            ..Default::default()
+        };
+        let status = unsafe { sw_content_backup(h, to.as_ptr(), to.len() as u32, &mut report) };
+        (status, report)
+    };
+    let to = out.0.join("backup");
+    assert_eq!(backup(h.0, &to, 8).0, code::BUFFER_TOO_SMALL);
+    let (status, report) = backup(h.0, &to, 32);
+    assert_eq!((status, report.documents), (code::OK, 40));
+    assert_eq!(backup(h.0, &to, 32).0, code::INVALID_ARG);
+    let copy = Handle::open(&to);
+    assert_eq!(found(copy.0, "belge007"), vec![7]);
+    assert_eq!(found(copy.0, "ortak").len(), 40);
+    drop(copy);
+    drop(h);
+
+    let mut damaged = 0;
+    for entry in fs::read_dir(&dir.0).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "fdb") {
+            continue;
+        }
+        let mut bytes = fs::read(&path).unwrap();
+        let text = text(7);
+        if let Some(at) = (bytes.windows(text.len())).position(|w| w == text.as_bytes()) {
+            bytes[at] ^= 1;
+            damaged += 1;
+            fs::write(&path, bytes).unwrap();
+        }
+    }
+    assert_eq!(damaged, 1);
+    let h = Handle::open(&dir.0);
+    let (mut mtime, mut size) = (0, 0);
+    assert_eq!(
+        unsafe { sw_content_doc_stat(h.0, 7, &mut mtime, &mut size) },
+        code::DATA_DAMAGED
+    );
+    assert_eq!(
+        unsafe { sw_content_doc_stat(h.0, 8, &mut mtime, &mut size) },
+        code::OK
+    );
+    assert_eq!(backup(h.0, &out.0.join("second"), 32).0, code::DATA_DAMAGED);
+    // Writes and the merges they start go on beside the damaged file.
+    let mut warned = Vec::new();
+    for id in 41..=200 {
+        put(h.0, id, &text(id), id as i64);
+        if id % 8 == 0 {
+            tick_to_idle(h.0);
+            warned.push(check_warning(h.0));
+        }
+    }
+    warned.retain(|code| *code != session::warning::NONE);
+    assert_eq!(warned, vec![session::warning::MAINTENANCE_LIMITED]);
+    assert_eq!(found(h.0, "belge150"), vec![150]);
+
+    let recover = |to: &Path, cap: u32| {
+        let (from, to) = (dir.0.to_str().unwrap(), to.to_str().unwrap());
+        let mut report = RecoverReportV1 {
+            struct_size: 40,
+            ..Default::default()
+        };
+        let (mut ids, mut len) = (vec![0; cap as usize], 9);
+        let status = unsafe {
+            sw_content_recover(
+                from.as_ptr(),
+                from.len() as u32,
+                to.as_ptr(),
+                to.len() as u32,
+                &mut report,
+                ids.as_mut_ptr(),
+                cap,
+                &mut len,
+            )
+        };
+        (status, report, ids, len)
+    };
+    let to = out.0.join("recovered");
+    assert_eq!(recover(&to, 4).0, code::LOCKED);
+    drop(h);
+    let (status, report, ids, len) = recover(&to, 4);
+    assert_eq!((status, len, ids[0]), (code::OK, 1, 7));
+    assert_eq!((report.documents, report.lost_documents), (199, 1));
+    assert_eq!((report.unnamed_damage, report.publication_lost), (0, 0));
+    let new = Handle::open(&to);
+    assert_eq!(found(new.0, "belge007"), Vec::<u64>::new());
+    assert_eq!(found(new.0, "belge150"), vec![150]);
+    put(new.0, 7, &text(7), 7);
+    assert_eq!(found(new.0, "belge007"), vec![7]);
+    drop(new);
+    let (status, _, _, len) = recover(&out.0.join("third"), 0);
+    assert_eq!((status, len), (code::OK, 1));
+}

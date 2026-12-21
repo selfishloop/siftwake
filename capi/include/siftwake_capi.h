@@ -32,7 +32,10 @@ enum sw_status {
     SW_LIMIT_EXCEEDED = -15,
     /* The folder holds a storage format newer than this library reads.
        Nothing was changed: open it with a newer library. ABI version 3. */
-    SW_FORMAT_TOO_NEW = -16
+    SW_FORMAT_TOO_NEW = -16,
+    /* A document or source file does not match its checksum. Only this call
+       failed: the session goes on. ABI version 5. */
+    SW_DATA_DAMAGED = -17
 };
 
 enum sw_total_kind { SW_EXACT = 0, SW_AT_LEAST = 1 };
@@ -81,12 +84,15 @@ enum sw_stat_mask {
  * SW_WARNING_INDEX_REPAIRED: every damaged index is rebuilt.
  * SW_WARNING_CHECK_FOUND_DAMAGE: a check (sw_content_check_start) ended with
  *   findings, see sw_content_check_status. ABI version 5.
+ * SW_WARNING_MAINTENANCE_LIMITED: maintenance found damaged source files and
+ *   leaves them as they are; everything else goes on. ABI version 5.
  */
 enum sw_warning {
     SW_WARNING_NONE = 0,
     SW_WARNING_INDEX_DAMAGED = 1,
     SW_WARNING_INDEX_REPAIRED = 2,
-    SW_WARNING_CHECK_FOUND_DAMAGE = 3
+    SW_WARNING_CHECK_FOUND_DAMAGE = 3,
+    SW_WARNING_MAINTENANCE_LIMITED = 4
 };
 enum sw_check_state { SW_CHECK_NONE = 0, SW_CHECK_RUNNING = 1, SW_CHECK_FINISHED = 2 };
 
@@ -175,6 +181,48 @@ int32_t SW_CALL sw_content_search(sw_content_handle h, const uint8_t *query, uin
     uint32_t *out_count, uint32_t *out_total, uint32_t *out_total_kind);
 int32_t SW_CALL sw_content_flush(sw_content_handle h);
 int32_t SW_CALL sw_content_tick(sw_content_handle h, uint32_t budget_ms, uint32_t *out_state);
+/* ABI version 5. */
+typedef struct sw_backup_report_v1 {
+    uint32_t struct_size;
+    uint32_t reserved;
+    uint64_t documents;
+    uint64_t sequence; /* the commit the copy ends with */
+    uint64_t bytes;
+} sw_backup_report_v1;
+
+typedef struct sw_recover_report_v1 {
+    uint32_t struct_size;
+    /* 1: the list of current files was damaged and every file found was used;
+       documents removed or replaced shortly before can be back. */
+    uint32_t publication_lost;
+    uint64_t documents;      /* in the new folder */
+    uint64_t lost_documents; /* damaged and not in the new folder */
+    uint64_t bytes;
+    /* Damaged places whose documents cannot be named for certain: lost IDs
+       may be missing or wrong, and older versions can be back. */
+    uint32_t unnamed_damage;
+    uint32_t reserved;
+} sw_recover_report_v1;
+
+/*
+ * Copy the index as it is now to `to`, a missing or empty folder outside of
+ * the index, which then opens as an index of its own. Blocks its own thread
+ * only: searches, writes and ticks go on. sw_content_close cancels it
+ * (SW_CANCELLED). SW_DATA_DAMAGED: a source file is damaged, use
+ * sw_content_recover. Unless it returns SW_OK, the folder is no backup.
+ * Set out->struct_size to sizeof(sw_backup_report_v1). ABI version 5.
+ */
+int32_t SW_CALL sw_content_backup(sw_content_handle h, const uint8_t *to, uint32_t to_len,
+    sw_backup_report_v1 *out);
+/*
+ * Write the sound documents of the damaged index `from` to `to`, a missing or
+ * empty folder. `from` must be closed (SW_LOCKED), is not changed and need not
+ * open. Up to cap IDs of lost documents go to `lost`; *out_len is how many
+ * could be listed (at most 10,000), also above cap. Set out->struct_size to
+ * sizeof(sw_recover_report_v1). Blocks until done. ABI version 5.
+ */
+int32_t SW_CALL sw_content_recover(const uint8_t *from, uint32_t from_len, const uint8_t *to,
+    uint32_t to_len, sw_recover_report_v1 *out, uint64_t *lost, uint32_t cap, uint32_t *out_len);
 /*
  * Full check of every document and index on disk. Start begins (or restarts)
  * it and returns at once; each tick then reads a few MiB, before it starts new

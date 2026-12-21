@@ -21,8 +21,13 @@ mod test_jobs;
 pub use snapshot::{
     Snapshot, SnapshotAdmission, SnapshotPublication, SnapshotReader, SnapshotRelease,
 };
+mod backup;
 mod integrity;
+mod recover;
+mod target;
+pub use backup::BackupReport;
 pub use integrity::{CheckReport, DamagedDocument};
+pub use recover::{RecoverReport, recover};
 mod light;
 mod light_flush;
 mod profile;
@@ -199,11 +204,19 @@ fn builder_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
         .map_err(|_| Error::Invalid("builder workspace poisoned".into()))
 }
 
-fn select_merge(sources: &[Source], automatic: bool) -> Option<(usize, usize)> {
+/// `blocked`: runs with damage a merge would run into.
+fn select_merge(
+    sources: &[Source],
+    automatic: bool,
+    blocked: &BTreeSet<u64>,
+) -> Option<(usize, usize)> {
     let mut best: Option<(usize, usize, usize)> = None;
     for start in 0..sources.len().saturating_sub(1) {
         let (mut keys, mut bytes, mut min, mut max) = (0usize, 0u64, usize::MAX, 0usize);
         for (local, source) in sources[start..].iter().take(4).enumerate() {
+            if blocked.contains(&source.id) {
+                break;
+            }
             keys = keys.checked_add(source.keys)?;
             bytes = bytes.checked_add(source.end)?;
             min = min.min(source.keys.max(1));
@@ -248,21 +261,28 @@ mod merge_selection_tests {
     #[test]
     fn automatic_merge_avoids_rewriting_large_run_and_explicit_merge_drains() {
         let runs = sources(&[40_000, 10_000, 10_000, 10_000]);
-        assert_eq!(select_merge(&runs, true), None);
-        assert_eq!(select_merge(&runs, false), Some((1, 4)));
+        assert_eq!(select_merge(&runs, true, &BTreeSet::new()), None);
+        assert_eq!(select_merge(&runs, false, &BTreeSet::new()), Some((1, 4)));
         assert_eq!(
-            select_merge(&sources(&[40_000, 10_000, 10_000, 10_000, 10_000]), true),
+            select_merge(
+                &sources(&[40_000, 10_000, 10_000, 10_000, 10_000]),
+                true,
+                &BTreeSet::new()
+            ),
             Some((1, 5))
         );
         assert_eq!(
-            select_merge(&sources(&[40_000, 40_000, 20_000]), false),
+            select_merge(&sources(&[40_000, 40_000, 20_000]), false, &BTreeSet::new()),
             Some((0, 3))
         );
-        assert_eq!(select_merge(&sources(&[70_000, 70_000]), false), None);
-        assert_eq!(select_merge(&[], false), None);
+        assert_eq!(
+            select_merge(&sources(&[70_000, 70_000]), false, &BTreeSet::new()),
+            None
+        );
+        assert_eq!(select_merge(&[], false, &BTreeSet::new()), None);
         let mut huge = sources(&[1, 1]);
         huge[0].end = 64 * 1024 * 1024;
-        assert_eq!(select_merge(&huge, false), None);
+        assert_eq!(select_merge(&huge, false, &BTreeSet::new()), None);
     }
 }
 
@@ -365,6 +385,9 @@ pub struct Database {
     write_profile: Option<profile::CaptureHandle>,
     derived: derived::State,
     integrity: integrity::State,
+    /// Runs a merge or revision found damaged. They stay as they are: their
+    /// sound documents are served, and maintenance goes on without them.
+    damaged_runs: BTreeSet<u64>,
     /// `Options::sorted_fields`, taken out of `options` at open so snapshot
     /// views share it without copying.
     sorted_fields: Arc<[String]>,
@@ -1500,6 +1523,7 @@ impl Database {
                 ..Default::default()
             },
             integrity: Default::default(),
+            damaged_runs: BTreeSet::new(),
             sorted_fields,
             large_documents,
         };
@@ -2359,7 +2383,7 @@ impl Database {
         self.start_revision_reclamation()
     }
     fn normal_compaction_range(&self, automatic: bool) -> Option<(usize, usize)> {
-        select_merge(&self.descriptors(), automatic)
+        select_merge(&self.descriptors(), automatic, &self.damaged_runs)
     }
 
     fn start_normal_compaction(&mut self, automatic: bool) -> Result<bool> {
@@ -2544,7 +2568,7 @@ impl Database {
         if result.is_err() {
             self.discard_unpublished(job.output_id..job.output_id + 1);
         }
-        result
+        self.without_damaged(result, &job.inputs)
     }
     fn install_output(
         &mut self,
@@ -2787,3 +2811,5 @@ mod disk_fault_tests;
 mod integrity_tests;
 #[cfg(test)]
 mod power_loss_tests;
+#[cfg(test)]
+mod recover_tests;

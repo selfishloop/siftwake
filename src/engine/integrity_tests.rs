@@ -5,11 +5,11 @@ use crate::durable::fault::{self, Kind as Fault};
 use crate::reclaim::tests::Temp;
 use crate::{Document, Guard, MaintenanceStep};
 
-fn key(n: usize) -> Key {
+pub(super) fn key(n: usize) -> Key {
     Key::new("shared", "files", &format!("d{n:03}"))
 }
 /// A document above and below the size that is compressed.
-fn put(n: usize, revision: usize) -> Mutation {
+pub(super) fn put(n: usize, revision: usize) -> Mutation {
     let words = if n.is_multiple_of(3) { 4 } else { 300 };
     let text: Vec<_> = (0..words)
         .map(|w| format!("kelime{}", (n * 7919 + w * 31 + revision) % 5000))
@@ -44,7 +44,7 @@ fn tick_check(db: &mut Database) -> CheckReport {
     }
     db.check_report().unwrap().clone()
 }
-fn tick(db: &mut Database) {
+pub(super) fn tick(db: &mut Database) {
     while db
         .poll_maintenance(std::time::Duration::from_millis(5))
         .unwrap()
@@ -53,7 +53,7 @@ fn tick(db: &mut Database) {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
 }
-fn flip(path: &Path, at: u64) {
+pub(super) fn flip(path: &Path, at: u64) {
     use std::io::{Read, Seek, SeekFrom, Write};
     let mut file = std::fs::OpenOptions::new()
         .read(true)

@@ -26,6 +26,7 @@ pub mod code {
     pub const POISONED: i32 = -14;
     pub const LIMIT_EXCEEDED: i32 = -15;
     pub const FORMAT_TOO_NEW: i32 = -16;
+    pub const DATA_DAMAGED: i32 = -17;
 }
 const SCOPE: &str = "frunner";
 const COLLECTION: &str = "files";
@@ -100,6 +101,7 @@ impl From<Error> for Failure {
         let status = match &error {
             Error::Corrupt(_) | Error::Json(_) => code::REBUILD_REQUIRED,
             Error::FormatTooNew(_) => code::FORMAT_TOO_NEW,
+            Error::Damaged(_) => code::DATA_DAMAGED,
             Error::Locked => code::LOCKED,
             Error::Io(_) => code::IO_ERROR,
             Error::Cancelled => code::CANCELLED,
@@ -253,6 +255,28 @@ impl From<Option<&siftwake::CheckReport>> for CheckStatusV1 {
             damaged_indexes: report.damaged_indexes,
         }
     }
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct BackupReportV1 {
+    pub struct_size: u32,
+    pub reserved: u32,
+    pub documents: u64,
+    pub sequence: u64,
+    pub bytes: u64,
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct RecoverReportV1 {
+    pub struct_size: u32,
+    pub publication_lost: u32,
+    pub documents: u64,
+    pub lost_documents: u64,
+    pub bytes: u64,
+    pub unnamed_damage: u32,
+    pub reserved: u32,
 }
 
 impl From<ContentStats> for ContentStatsV1 {
@@ -624,10 +648,103 @@ pub unsafe extern "C" fn sw_content_tick(handle: u64, budget_ms: u32, out: *mut 
             if let Some(report) = db.check_report() {
                 session.note_check(report);
             }
+            session.note_limited(db.damaged_runs());
             Ok((step, db.damaged_index_runs()))
         })?;
         session.note_damage(damaged, true);
         unsafe { out.write(step as u32) };
+        Ok(())
+    })
+}
+
+/// Checks a caller's versioned struct and clears it; its size is written back
+/// with the result.
+unsafe fn versioned<T: Default>(out: *mut T) -> Result<u32> {
+    checked(out, 1)?;
+    let size = mem::size_of::<T>() as u32;
+    if unsafe { out.cast::<u32>().read() } < size {
+        return Err(Failure::new(code::BUFFER_TOO_SMALL, "struct too small"));
+    }
+    unsafe { reset(out)? };
+    Ok(size)
+}
+
+unsafe fn folder<'a>(bytes: *const u8, len: u32) -> Result<&'a Path> {
+    let path = utf8(unsafe { input(bytes, len)? })?;
+    if path.is_empty() || path.contains('\0') {
+        return Err(Failure::arg("invalid index path"));
+    }
+    Ok(Path::new(path))
+}
+
+/// Copy the index as it is now to a new folder. Blocks its own thread only.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_backup(
+    handle: u64,
+    to: *const u8,
+    to_len: u32,
+    out: *mut BackupReportV1,
+) -> i32 {
+    session::call(handle, |session, resources| {
+        let struct_size = unsafe { versioned(out)? };
+        let to = unsafe { folder(to, to_len)? };
+        let snapshot = resources.reader.acquire()?;
+        let report = snapshot.backup(to, Some(&session.closing))?;
+        session::mark_content(to)?;
+        unsafe {
+            out.write(BackupReportV1 {
+                struct_size,
+                reserved: 0,
+                documents: report.documents,
+                sequence: report.sequence,
+                bytes: report.bytes,
+            })
+        };
+        Ok(())
+    })
+}
+
+/// Write the sound documents of a closed index to a new folder.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_recover(
+    from: *const u8,
+    from_len: u32,
+    to: *const u8,
+    to_len: u32,
+    out: *mut RecoverReportV1,
+    lost: *mut u64,
+    cap: u32,
+    out_len: *mut u32,
+) -> i32 {
+    session::boundary(0, || {
+        let struct_size = unsafe { versioned(out)? };
+        unsafe { reset(out_len)? };
+        let cap = checked(lost, cap)?;
+        let (from, to) = unsafe { (folder(from, from_len)?, folder(to, to_len)?) };
+        if !from.is_dir() {
+            return Err(Failure::new(code::NOT_FOUND, "index folder does not exist"));
+        }
+        session::check_content(from)?;
+        let report = siftwake::recover(from, to, None)?;
+        session::mark_content(to)?;
+        let ids: Vec<u64> = (report.lost.iter())
+            .filter_map(|key| parse_id(key).ok())
+            .collect();
+        for (n, id) in ids.iter().take(cap).enumerate() {
+            unsafe { lost.add(n).write(*id) };
+        }
+        unsafe {
+            out_len.write(ids.len() as u32);
+            out.write(RecoverReportV1 {
+                struct_size,
+                publication_lost: u32::from(report.publication_lost),
+                documents: report.documents,
+                lost_documents: report.lost_documents,
+                bytes: report.bytes,
+                unnamed_damage: report.unnamed_damage,
+                reserved: 0,
+            });
+        }
         Ok(())
     })
 }

@@ -42,7 +42,7 @@ fn execute(db: &mut Database, request: Request) -> siftwake::Result<Value> {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let dir = args.next().ok_or(
-        "usage: siftwake <database-directory> [--strict] [request.json | --stdio] | --format | --check",
+        "usage: siftwake <database-directory> [--strict] [request.json | --stdio] | --format | --check | --backup <new-directory> | --recover <new-directory>",
     )?;
     let mut mode = args.next().unwrap_or_else(|| "--stdio".into());
     // --format reports the folder's storage format without opening or
@@ -66,6 +66,24 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", json!({"ok": true, "result": result}));
         return Ok(());
     }
+    // --recover only reads the first folder: a damaged one may not open.
+    // Exit code 1 when something was lost.
+    let new = if mode == "--backup" || mode == "--recover" {
+        Some(args.next().ok_or("a new directory is missing")?)
+    } else {
+        None
+    };
+    if mode == "--recover" {
+        if args.next().is_some() {
+            return Err("too many arguments".into());
+        }
+        let report = siftwake::recover(dir, new.unwrap_or_default(), None)?;
+        println!("{}", json!({"ok": true, "result": report}));
+        if !report.is_complete() {
+            return Err("not every document could be recovered".into());
+        }
+        return Ok(());
+    }
     // --strict verifies every source and index completely before serving.
     let strict = mode == "--strict";
     if strict {
@@ -85,6 +103,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         Database::open(dir)?
     };
+    if let Some(to) = new {
+        let report = db.snapshot_reader()?.acquire()?.backup(to, None)?;
+        println!("{}", json!({"ok": true, "result": report}));
+        return Ok(());
+    }
     // --check reads every document and index again; exit code 1 on damage.
     if mode == "--check" {
         let report = db.check_now()?;

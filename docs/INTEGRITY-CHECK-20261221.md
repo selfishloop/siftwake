@@ -73,9 +73,8 @@ Ham çıktı ve betik: `docs/benchmarks/full-check-50k-20261221/`.
 
 ## Sınırlar
 
-- **Bozuk canlı belge hâlâ oturumu kapatabilir.** Onu okumak ya da onu
-  kopyalayan bir birleştirme C ABI'de `SW_REBUILD_REQUIRED` döndürür. Host
-  denetimden sonra listedeki belgeleri yeniden yazmalı. Kurtarma 5. iş.
+- Bu işte bozuk canlı belge oturumu hâlâ kapatabiliyordu. Aynı gün 5. işle
+  düzeltildi ([rapor](BACKUP-RECOVERY-20261221.md)).
 - Windows'un bellekte tuttuğu dosya bellekten okunur; diskteki hasar ancak
   bellekten düşünce, örneğin yeniden başlatınca görünür.
 - Arama önbelleklerinin bu oturumda zaten denetlenmiş blokları yeniden

@@ -230,6 +230,12 @@ fn compressed_head(bytes: &[u8]) -> Result<Option<(bool, usize)>> {
     Ok(Some((with_dict, raw)))
 }
 
+/// CRC of the dictionary a stored payload needs, if it needs one.
+pub(crate) fn needed_dictionary(bytes: &[u8]) -> Option<u32> {
+    let crc = bytes.get(8..12)?;
+    (bytes.starts_with(DICTIONARY_COMPRESSED)).then(|| u32::from_le_bytes(crc.try_into().unwrap()))
+}
+
 /// `dict` when it is the dictionary an OFZ2 payload names.
 fn matching_dict<'d>(bytes: &[u8], dict: Option<&'d Dict>) -> Result<&'d Dict> {
     let crc = u32::from_le_bytes(bytes[8..12].try_into().unwrap());

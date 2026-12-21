@@ -76,6 +76,7 @@ impl Database {
             && self.job.is_none()
             && !state.pending()
             && !self.runs.is_empty()
+            && self.damaged_runs.is_empty()
             && !state.examined.as_ref().is_some_and(|base| {
                 base.len() == self.runs.len() && prefix_matches(&self.runs, base)
             })
@@ -151,7 +152,7 @@ impl Database {
             Ok(prepared) => prepared,
             Err(e) => {
                 self.discard_unpublished(job.id..job.id + 1);
-                return Err(e);
+                return self.without_damaged(Err(e), &job.base);
             }
         };
         let Some(prepared) = prepared else {

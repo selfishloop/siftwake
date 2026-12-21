@@ -2,7 +2,7 @@
 
 ## Sıradaki sürümler (19 Aralık kararı)
 
-- **0.3.4: elektrik kesintisi, veri bütünlüğü, bozulma** ([plan](DURABILITY-PLAN-0.3.4.md)). Kesinti benzetimi yapıldı, dört açılmama durumu düzeltildi, onaylı belge kaybı bulunmadı ([rapor](POWER-LOSS-20261219.md)). Disk dolması ve okuma/yazma hatası sınandı, beş sorun düzeltildi ([rapor](DISK-FAULTS-20261219.md)). Açıkken tam denetim yapıldı, C ABI 5 ([rapor](INTEGRITY-CHECK-20261221.md)). Açık: kurtarma ve yedek, bozuk canlı belgenin birleştirmeyi ve C ABI oturumunu durdurması, gerçek kesinti, gerçek dolu disk, Linux'ta koşu, commit ve açılış hızının 0.3.3 ile kıyası.
+- **0.3.4: elektrik kesintisi, veri bütünlüğü, bozulma** ([plan](DURABILITY-PLAN-0.3.4.md)). Kesinti benzetimi yapıldı, dört açılmama durumu düzeltildi, onaylı belge kaybı bulunmadı ([rapor](POWER-LOSS-20261219.md)). Disk dolması ve okuma/yazma hatası sınandı, beş sorun düzeltildi ([rapor](DISK-FAULTS-20261219.md)). Açıkken tam denetim yapıldı, C ABI 5 ([rapor](INTEGRITY-CHECK-20261221.md)). Açıkken yedek ve kurtarma yapıldı; bozuk belge artık oturumu kapatmıyor ([rapor](BACKUP-RECOVERY-20261221.md)). Açık: bozuk belgeye denk gelen aramanın hata dönmesi, gerçek kesinti, gerçek dolu disk, Linux'ta koşu, commit ve açılış hızının 0.3.3 ile kıyası.
 - **0.4.0: alaka sıralaması, BM25** ([yol haritası](ROADMAP-0.4.0-BM25.md)). 0.3.4'ten sonra; tasarım onayı bekliyor.
 
 ## Bilinen sorunlar (sonraya bırakıldı)

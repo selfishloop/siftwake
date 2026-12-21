@@ -50,7 +50,9 @@ fn merge_reuse_rejects_runtime_source_or_index_corruption_before_publication() {
         }
         fs::write(&path, &bytes).unwrap();
         assert!(db.start_compaction().unwrap());
-        assert!(matches!(db.wait_for_compaction(), Err(Error::Corrupt(_))));
+        // Nothing is published; maintenance leaves the damaged run alone.
+        assert!(!db.wait_for_compaction().unwrap());
+        assert_eq!(db.damaged_runs(), 1);
         assert_eq!(fs::read(&marker).unwrap(), ready);
         assert_eq!(fs::read(&path).unwrap(), bytes);
         drop(db);

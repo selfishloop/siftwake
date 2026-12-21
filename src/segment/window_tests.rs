@@ -313,12 +313,12 @@ fn covering_needs_source_authorization_and_rejects_modified_unselected_payload()
     drop(file);
     assert!(matches!(
         index.prefix_matches(&query, &[0], 1, None),
-        Err(Error::Corrupt(_))
+        Err(Error::Damaged(_))
     ));
     query.text = "ne".into();
     assert!(matches!(
         index.prefix_matches(&query, &[0], 1, None),
-        Err(Error::Corrupt(_))
+        Err(Error::Damaged(_))
     ));
 }
 

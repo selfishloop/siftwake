@@ -21,6 +21,7 @@ pub mod warning {
     pub const INDEX_DAMAGED: u32 = 1;
     pub const INDEX_REPAIRED: u32 = 2;
     pub const CHECK_FOUND_DAMAGE: u32 = 3;
+    pub const MAINTENANCE_LIMITED: u32 = 4;
 }
 /// Queued warnings kept per session; older ones are dropped beyond this.
 const WARNINGS: usize = 16;
@@ -43,6 +44,8 @@ pub(crate) struct Session {
     damage_reported: AtomicBool,
     /// A check was started and its findings are not reported yet.
     pub(crate) check_pending: AtomicBool,
+    /// Damaged files maintenance leaves alone were reported.
+    limited_reported: AtomicBool,
 }
 
 impl Session {
@@ -86,6 +89,20 @@ impl Session {
             )
         };
         self.warn(message);
+    }
+
+    /// Queue one warning when maintenance first leaves damaged files alone.
+    pub(crate) fn note_limited(&self, damaged_runs: usize) {
+        if damaged_runs > 0 && !self.limited_reported.swap(true, Ordering::AcqRel) {
+            self.warn((
+                warning::MAINTENANCE_LIMITED,
+                format!(
+                    "maintenance found {damaged_runs} damaged source file(s) and leaves them as \
+                     they are: sw_content_check_start names the damaged documents, \
+                     sw_content_recover writes the sound ones to a new folder"
+                ),
+            ));
+        }
     }
 
     fn warn(&self, message: (u32, String)) {
@@ -220,6 +237,30 @@ fn open_profile(path: &Path, count: usize, sequence: u64) -> Result<()> {
     }
 }
 
+/// Mark a folder this library has just written as a content index.
+pub(crate) fn mark_content(path: &Path) -> Result<()> {
+    open_profile(path, 0, 0)
+}
+
+/// Refuse a folder of another profile. A missing or partly written marker is
+/// what a damaged index can have.
+pub(crate) fn check_content(path: &Path) -> Result<()> {
+    let mut contents = Vec::new();
+    match File::open(path.join(PROFILE_NAME)) {
+        Ok(file) => {
+            file.take(PROFILE.len() as u64 + 1)
+                .read_to_end(&mut contents)?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    if torn_profile(&contents) {
+        Ok(())
+    } else {
+        Err(Failure::arg("not a content index"))
+    }
+}
+
 pub(crate) fn open(path: &Path) -> Result<u64> {
     let mut writer = Database::open(path).map_err(|error| {
         if matches!(&error, siftwake::Error::Io(io) if io.kind() == std::io::ErrorKind::NotFound)
@@ -246,6 +287,7 @@ pub(crate) fn open(path: &Path) -> Result<u64> {
         warnings: Default::default(),
         damage_reported: AtomicBool::new(false),
         check_pending: AtomicBool::new(false),
+        limited_reported: AtomicBool::new(false),
     });
     let mut registry = registry().lock().map_err(|_| Failure::poisoned())?;
     let handle = registry.next;

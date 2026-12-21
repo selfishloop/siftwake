@@ -1339,6 +1339,210 @@ fn check_cost(path: &Path, seconds: u64) -> Result<()> {
     Ok(())
 }
 
+#[repr(C)]
+#[derive(Default)]
+struct BackupReport {
+    struct_size: u32,
+    reserved: u32,
+    documents: u64,
+    sequence: u64,
+    bytes: u64,
+}
+#[repr(C)]
+#[derive(Default)]
+struct RecoverReport {
+    struct_size: u32,
+    publication_lost: u32,
+    documents: u64,
+    lost_documents: u64,
+    bytes: u64,
+    unnamed_damage: u32,
+    reserved: u32,
+}
+type BackupFn = unsafe extern "C" fn(u64, *const u8, u32, *mut BackupReport) -> i32;
+type RecoverFn = unsafe extern "C" fn(
+    *const u8,
+    u32,
+    *const u8,
+    u32,
+    *mut RecoverReport,
+    *mut u64,
+    u32,
+    *mut u32,
+) -> i32;
+
+fn export(name: &str) -> *mut c_void {
+    abi();
+    let path = env::var("BENCH_CAPI_DLL").unwrap();
+    let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
+    let c = format!("{name}\0");
+    let p = unsafe { GetProcAddress(LoadLibraryW(wide.as_ptr()), c.as_ptr()) };
+    assert!(!p.is_null(), "missing export {name}");
+    p
+}
+
+/// Empties a folder of plain files this run made and removes it.
+fn drop_copy(path: &Path) -> Result<()> {
+    for file in fs::read_dir(path)? {
+        fs::remove_file(file?.path())?;
+    }
+    Ok(fs::remove_dir(path)?)
+}
+
+fn answers(h: u64, oracle: &Oracle) -> Result<()> {
+    for &(_, mode, flags) in &GROUPS {
+        round(h, oracle, mode, flags)?;
+    }
+    Ok(())
+}
+
+/// Backups and recoveries of the seeded index into `copy`, a folder beside the
+/// slot that is removed again; then one reader with and without backups.
+fn backup_cost(path: &Path, copy: &Path) -> Result<()> {
+    let backup: BackupFn = unsafe { std::mem::transmute(export("sw_content_backup")) };
+    let recover: RecoverFn = unsafe { std::mem::transmute(export("sw_content_recover")) };
+    let mut corpus = corpus()?;
+    let oracle = oracle(&mut corpus)?;
+    drop(corpus);
+    let (from, to) = (path.to_str().unwrap(), copy.to_str().unwrap());
+    let run = |h: u64| -> Result<(f64, u64)> {
+        let mut report = BackupReport {
+            struct_size: 32,
+            ..Default::default()
+        };
+        let at = Instant::now();
+        let status = unsafe { backup(h, to.as_ptr(), to.len() as u32, &mut report) };
+        check(h, status, "backup")?;
+        assert_eq!(report.documents as usize, N);
+        Ok((ms(at), report.bytes))
+    };
+    let open = |label: &str| -> Result<()> {
+        for n in 0..2 {
+            let at = Instant::now();
+            let h = Handle::open(copy)?;
+            let open_ms = ms(at);
+            let (idle_ms, _) = tick_until_idle(h.0)?;
+            answers(h.0, &oracle)?;
+            emit(
+                json!({"mode":format!("{label}-open"),"n":n,"open_ms":open_ms,"until_idle_ms":idle_ms}),
+            );
+        }
+        drop_copy(copy)
+    };
+    let h = Handle::open(path)?;
+    tick_until_idle(h.0)?;
+    let before = memory();
+    for n in 0..5 {
+        let (time, bytes) = run(h.0)?;
+        emit(json!({"mode":"backup","n":n,"ms":time,"bytes":bytes}));
+        if n < 4 {
+            drop_copy(copy)?;
+        }
+    }
+    emit(json!({"mode":"backup-memory","before":before,"after":memory()}));
+    open("backup")?;
+    for block in 0..4 {
+        let copying = block % 2 == 1;
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let (times, copies) = thread::scope(|scope| -> Result<_> {
+            let reader = scope.spawn(|| {
+                let (mut out, mut n) = (Vec::new(), 0);
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    let (_, mode, flags) = GROUPS[n % GROUPS.len()];
+                    let q = (n / GROUPS.len()) % oracle.queries.len();
+                    n += 1;
+                    if too_short(&oracle.queries[q], flags) {
+                        continue;
+                    }
+                    let at = Instant::now();
+                    let got = search(h.0, &oracle.queries[q], flags);
+                    out.push(at.elapsed().as_micros() as u32);
+                    verify_answer(&got, &oracle.ids[mode][q], &oracle.queries[q], flags).unwrap();
+                }
+                out
+            });
+            let (begin, mut copies) = (Instant::now(), 0);
+            while begin.elapsed().as_secs() < 5 {
+                if copying {
+                    run(h.0)?;
+                    drop_copy(copy)?;
+                    copies += 1;
+                } else {
+                    thread::sleep(Duration::from_millis(20));
+                }
+            }
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            Ok((reader.join().unwrap(), copies))
+        })?;
+        emit(
+            json!({"mode":"reader","copying":copying,"block":block,"copies":copies,"search":percentiles(times)}),
+        );
+    }
+    drop(h);
+    // Sound first, then with one inverted byte in the largest source.
+    let mut sources: Vec<_> = fs::read_dir(path)?
+        .map(|e| e.unwrap())
+        .filter(|e| e.path().extension().is_some_and(|x| x == "fdb"))
+        .map(|e| (e.metadata().unwrap().len(), e.path()))
+        .collect();
+    sources.sort();
+    let (len, largest) = sources.pop().ok_or("no source")?;
+    for damaged in [false, true] {
+        if damaged {
+            use std::os::windows::fs::FileExt;
+            let f = fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&largest)?;
+            let mut b = [0u8];
+            f.seek_read(&mut b, len / 2)?;
+            f.seek_write(&[b[0] ^ 0xFF], len / 2)?;
+        }
+        let mut report = RecoverReport {
+            struct_size: 40,
+            ..Default::default()
+        };
+        let (mut ids, mut listed) = ([0u64; 16], 0);
+        let at = Instant::now();
+        let status = unsafe {
+            recover(
+                from.as_ptr(),
+                from.len() as u32,
+                to.as_ptr(),
+                to.len() as u32,
+                &mut report,
+                ids.as_mut_ptr(),
+                16,
+                &mut listed,
+            )
+        };
+        let time = ms(at);
+        check(0, status, "recover")?;
+        emit(
+            json!({"mode":"recover","damaged":damaged,"ms":time,"documents":report.documents,
+            "lost_documents":report.lost_documents,"listed":listed,"unnamed":report.unnamed_damage,
+            "publication_lost":report.publication_lost,"bytes":report.bytes,"memory":memory()}),
+        );
+        assert_eq!(report.documents + report.lost_documents, N as u64);
+        if damaged {
+            assert_eq!((report.lost_documents, listed), (1, 1));
+            let h = Handle::open(copy)?;
+            let mut stat = (0, 0);
+            let found = (0..N as u64)
+                .filter(
+                    |id| unsafe { (abi().doc_stat)(h.0, *id, &mut stat.0, &mut stat.1) } == SW_OK,
+                )
+                .count();
+            assert_eq!(found, N - 1);
+            drop(h);
+            drop_copy(copy)?;
+        } else {
+            open("recovered")?;
+        }
+    }
+    Ok(())
+}
+
 /// One inverted byte in a random cache of the kinds in `mask`.
 fn damage_once(dir: &Path, mask: u32, seed: &mut u64) -> bool {
     use std::os::windows::fs::FileExt;
@@ -1743,6 +1947,7 @@ fn main() -> Result<()> {
             args.get(4).ok_or("damage-probe <mask> <files>")?.parse()?,
         ),
         "check" => check_cost(path, args.get(3).map_or(Ok(8), |a| a.parse())?),
+        "backup" => backup_cost(path, Path::new(args.get(3).ok_or("backup <copy>")?)),
         "concurrent" => concurrent(
             path,
             args.get(3)

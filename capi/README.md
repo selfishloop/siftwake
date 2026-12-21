@@ -6,7 +6,9 @@ and buffer ownership.
 
 `sw_abi_version` covers the function signatures, not the on-disk format.
 Version 5 adds a full check of the documents and indexes on disk
-(`sw_content_check_*`, see [Full check](#full-check)). Version 4 added host
+(`sw_content_check_*`, see [Full check](#full-check)), backups and recovery
+([below](#backup-and-recovery)), and `SW_DATA_DAMAGED` for a damaged document,
+which used to be `SW_REBUILD_REQUIRED` and closed the session. Version 4 added host
 warnings for a damaged search index
 (`sw_content_next_warning`, stats field `damaged_index_runs`, see
 [Damaged search index](#damaged-search-index)). Version 3 added the storage
@@ -186,15 +188,30 @@ damaged document nobody reads stays unnoticed, so a host can ask for a check:
 | Finding | Meaning | What to do |
 | --- | --- | --- |
 | `damaged_documents` | Their stored text is damaged | Upsert them again, or remove them |
-| `damaged_old_versions` | Damaged, but already replaced or removed | Nothing; maintenance drops them |
+| `damaged_old_versions` | Damaged, but already replaced or removed | Nothing is lost; a recovery drops them |
 | `damaged_indexes` | A derived index is damaged | Close and open: the open rebuilds it |
-| `damaged_sources` without damaged documents | Damage between the documents | Keep the session open, copy what matters, then rebuild |
+| `damaged_sources` without damaged documents | Damage between the documents | Recover to a new folder |
 
-Findings never fail the session. Reading a damaged document, or a merge that
-has to copy it, still returns `SW_REBUILD_REQUIRED` and closes the session, as
-before: read the list and upsert the documents soon after the check. Files the system
+Findings never fail the session. A call that needs a damaged document returns
+`SW_DATA_DAMAGED`; the session goes on. Maintenance leaves a damaged source file
+as it is and queues `SW_WARNING_MAINTENANCE_LIMITED` once: space in it is not
+reclaimed until a recovery. Files the system
 holds in memory are checked as it returns them: damage below its cache can
 show up only after a restart.
+
+### Backup and recovery
+
+`sw_content_backup` copies the index to a new folder while it is in use. Call it
+on a thread of its own. The copy holds the documents and the main index; the
+other search caches are built by ticks after its first open.
+
+`sw_content_recover` writes the sound documents of a damaged, closed index to a
+new folder and lists the IDs it could not save. The damaged folder is not
+changed. Damaged documents never come back as an older version unless
+`unnamed_damage` or `publication_lost` is set; then compare the new index with
+your own data.
+
+### Stats
 
 Initialize `struct_size` before each stats call. Fields with a cleared
 `valid_mask` bit are absent. Cheap stats provide the publication counters,

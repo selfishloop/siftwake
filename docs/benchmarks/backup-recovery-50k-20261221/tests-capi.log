@@ -1,0 +1,36 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
+     Running unittests src\lib.rs (target\debug\deps\siftwake_capi-9a2bfcd6e7aad2b8.exe)
+
+running 24 tests
+test tests::abi_crash_child ... ignored, subprocess helper
+test tests::delete_kill_child ... ignored, subprocess helper
+test tests::layouts_and_bad_arguments ... ok
+test tests::next_warning_keeps_a_message_that_does_not_fit ... ok
+
+running 1 test
+test tests::process_kill_reopens_abi_commit ... ok
+test tests::large_batch_text_is_committed_from_the_packet ... ok
+test tests::abi_model_after_prefix_merge_revision_and_gc ... ok
+test tests::probe_format_reports_folders_and_refuses_newer_formats ... ok
+test tests::timeout_and_concurrent_close_discard_search_results ... ok
+test tests::atomic_batches_capped_search_and_stats ... ok
+test tests::search_flags_select_matching_and_mtime_order ... ok
+test tests::panic_poison_and_corrupt_profile_or_source ... ok
+test tests::a_first_open_cut_short_opens_again ... ok
+test tests::revision_output_keeps_a_word_dictionary ... ok
+test tests::refused_writes_are_io_errors_and_the_session_goes_on ... ok
+test tests::concurrent_reader_sees_whole_abi_batch ... ok
+test tests::ticked_batches_rank_by_mtime_before_maintenance ... ok
+test tests::tick_writes_runs_with_a_payload_dictionary ... ok
+test tests::ticked_batches_with_a_reader_find_every_batch_and_clean_up ... ok
+test tests::a_ticked_check_names_damaged_documents ... ok
+test tests::backup_and_recovery_through_the_abi ... ok
+test tests::damaged_derived_cache_never_reports_rebuild_required ... ok
+test tests::process_kill_during_deletes ... ok
+test tests::random_abi_batches_match_model has been running for over 60 seconds
+test tests::random_abi_batches_match_model ... ok
+
+test result: ok. 22 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 99.32s
+

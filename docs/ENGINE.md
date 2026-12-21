@@ -35,6 +35,11 @@ establish the integrity of a damaged source.
 `Database::start_check` reads every source and index again while the database
 is open and names the damaged documents; maintenance advances it in steps of
 about 4 MiB ([report](INTEGRITY-CHECK-20261221.md)).
+A document that does not match its checksum is `Error::Damaged`; the handle
+stays usable, and maintenance leaves its run alone (`damaged_runs`).
+`Snapshot::backup` copies an open database to a new folder, and `recover`
+writes the sound documents of a damaged one to a new folder and names the lost
+ones ([report](BACKUP-RECOVERY-20261221.md)).
 
 Sources and the WAL use FDBLOG04; new runs store document bodies of
 128 B to 256 KiB compressed with LZ4 (OFZ1) when that makes them smaller. New runs write
