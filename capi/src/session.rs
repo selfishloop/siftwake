@@ -20,6 +20,7 @@ pub mod warning {
     pub const NONE: u32 = 0;
     pub const INDEX_DAMAGED: u32 = 1;
     pub const INDEX_REPAIRED: u32 = 2;
+    pub const CHECK_FOUND_DAMAGE: u32 = 3;
 }
 /// Queued warnings kept per session; older ones are dropped beyond this.
 const WARNINGS: usize = 16;
@@ -40,6 +41,8 @@ pub(crate) struct Session {
     warnings: Mutex<std::collections::VecDeque<(u32, String)>>,
     /// A damaged index was reported and its repair not yet.
     damage_reported: AtomicBool,
+    /// A check was started and its findings are not reported yet.
+    pub(crate) check_pending: AtomicBool,
 }
 
 impl Session {
@@ -82,11 +85,35 @@ impl Session {
                 "search index rebuilt: searches are fast again".to_string(),
             )
         };
+        self.warn(message);
+    }
+
+    fn warn(&self, message: (u32, String)) {
         if let Ok(mut queue) = self.warnings.lock() {
             if queue.len() == WARNINGS {
                 queue.pop_front();
             }
             queue.push_back(message);
+        }
+    }
+
+    /// Queue one warning when a check the host started ends with findings.
+    pub(crate) fn note_check(&self, report: &siftwake::CheckReport) {
+        if !report.finished || !self.check_pending.swap(false, Ordering::AcqRel) {
+            return;
+        }
+        if !report.is_sound() {
+            self.warn((
+                warning::CHECK_FOUND_DAMAGE,
+                format!(
+                    "integrity check found damage: {} document(s), {} old version(s), {} source \
+                     file(s), {} index(es)",
+                    report.damaged_documents,
+                    report.damaged_old_versions,
+                    report.damaged_sources,
+                    report.damaged_indexes
+                ),
+            ));
         }
     }
 
@@ -218,6 +245,7 @@ pub(crate) fn open(path: &Path) -> Result<u64> {
         poisoned: AtomicBool::new(false),
         warnings: Default::default(),
         damage_reported: AtomicBool::new(false),
+        check_pending: AtomicBool::new(false),
     });
     let mut registry = registry().lock().map_err(|_| Failure::poisoned())?;
     let handle = registry.next;

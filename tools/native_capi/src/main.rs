@@ -103,6 +103,19 @@ type ListFn = unsafe extern "C" fn(u64, *mut u64, u32, *mut u32) -> i32;
 type DocStatFn = unsafe extern "C" fn(u64, u64, *mut i64, *mut u64) -> i32;
 type ErrorFn = unsafe extern "C" fn(u64, *mut u8, u32, *mut u32) -> i32;
 type VersionFn = unsafe extern "C" fn() -> u32;
+#[repr(C)]
+#[derive(Default)]
+struct CheckStatus {
+    struct_size: u32,
+    state: u32,
+    checked_bytes: u64,
+    total_bytes: u64,
+    damaged_documents: u64,
+    damaged_old_versions: u64,
+    damaged_sources: u32,
+    damaged_indexes: u32,
+}
+type CheckFn = unsafe extern "C" fn(u64, *mut CheckStatus) -> i32;
 type WarningFn = unsafe extern "C" fn(u64, *mut u32, *mut u8, u32, *mut u32) -> i32;
 
 struct Abi {
@@ -119,6 +132,8 @@ struct Abi {
     last_error: ErrorFn,
     /// `sw_content_next_warning`, ABI version 4 on.
     next_warning: Option<WarningFn>,
+    /// `sw_content_check_start` and `_status`, ABI version 5 on.
+    check: Option<(FlushFn, CheckFn)>,
 }
 
 #[link(name = "kernel32")]
@@ -167,6 +182,16 @@ fn abi() -> &'static Abi {
                 )),
                 next_warning: (version() >= 4).then(|| {
                     std::mem::transmute::<*mut c_void, WarningFn>(symbol("sw_content_next_warning"))
+                }),
+                check: (version() >= 5).then(|| {
+                    (
+                        std::mem::transmute::<*mut c_void, FlushFn>(symbol(
+                            "sw_content_check_start",
+                        )),
+                        std::mem::transmute::<*mut c_void, CheckFn>(symbol(
+                            "sw_content_check_status",
+                        )),
+                    )
                 }),
             }
         }
@@ -1235,6 +1260,85 @@ fn damage_probe(path: &Path, mask: u32, files: usize) -> Result<()> {
     Ok(())
 }
 
+/// One full check, ticked without pause: its time, the longest tick, bytes.
+fn full_check(h: u64) -> Result<(f64, f64, u64)> {
+    let (start, status) = abi().check.ok_or("this mode needs C ABI version 5")?;
+    let begin = Instant::now();
+    check(h, unsafe { start(h) }, "check_start")?;
+    let mut longest = 0.0_f64;
+    loop {
+        let (mut state, at) = (0, Instant::now());
+        check(h, unsafe { (abi().tick)(h, 50, &mut state) }, "tick")?;
+        longest = longest.max(ms(at));
+        let mut s = CheckStatus {
+            struct_size: std::mem::size_of::<CheckStatus>() as u32,
+            ..Default::default()
+        };
+        check(h, unsafe { status(h, &mut s) }, "check_status")?;
+        if s.state == 2 {
+            let damage = s.damaged_documents + s.damaged_old_versions;
+            assert_eq!((damage, s.damaged_sources, s.damaged_indexes), (0, 0, 0));
+            return Ok((ms(begin), longest, s.checked_bytes));
+        }
+    }
+}
+
+/// The full check alone, then one reader with and without checks beside it.
+fn check_cost(path: &Path, seconds: u64) -> Result<()> {
+    let mut corpus = corpus()?;
+    let oracle = oracle(&mut corpus)?;
+    drop(corpus);
+    let h = Handle::open(path)?;
+    tick_until_idle(h.0)?;
+    let before = memory();
+    for n in 0..5 {
+        let (time, longest, bytes) = full_check(h.0)?;
+        emit(json!({"mode":"check","n":n,"ms":time,"longest_tick_ms":longest,"bytes":bytes}));
+    }
+    emit(json!({"mode":"check-memory","before":before,"after":memory()}));
+    let read = |stop: &std::sync::atomic::AtomicBool| -> Vec<u32> {
+        let mut out = Vec::new();
+        let mut n = 0;
+        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+            let (_, mode, flags) = GROUPS[n % GROUPS.len()];
+            let q = (n / GROUPS.len()) % oracle.queries.len();
+            n += 1;
+            if too_short(&oracle.queries[q], flags) {
+                continue;
+            }
+            let at = Instant::now();
+            let got = search(h.0, &oracle.queries[q], flags);
+            out.push(at.elapsed().as_micros() as u32);
+            verify_answer(&got, &oracle.ids[mode][q], &oracle.queries[q], flags).unwrap();
+        }
+        out
+    };
+    for block in 0..6 {
+        let checking = block % 2 == 1;
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let (times, checks) = thread::scope(|scope| -> Result<_> {
+            let reader = scope.spawn(|| read(&stop));
+            let begin = Instant::now();
+            let mut checks = 0;
+            while begin.elapsed().as_secs() < seconds {
+                if checking {
+                    full_check(h.0)?;
+                    checks += 1;
+                } else {
+                    thread::sleep(Duration::from_millis(20));
+                }
+            }
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            Ok((reader.join().unwrap(), checks))
+        })?;
+        emit(
+            json!({"mode":"reader","checking":checking,"block":block,"checks":checks,
+            "search":percentiles(times)}),
+        );
+    }
+    Ok(())
+}
+
 /// One inverted byte in a random cache of the kinds in `mask`.
 fn damage_once(dir: &Path, mask: u32, seed: &mut u64) -> bool {
     use std::os::windows::fs::FileExt;
@@ -1638,6 +1742,7 @@ fn main() -> Result<()> {
             args.get(3).ok_or("damage-probe <mask> <files>")?.parse()?,
             args.get(4).ok_or("damage-probe <mask> <files>")?.parse()?,
         ),
+        "check" => check_cost(path, args.get(3).map_or(Ok(8), |a| a.parse())?),
         "concurrent" => concurrent(
             path,
             args.get(3)

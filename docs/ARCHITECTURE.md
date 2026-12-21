@@ -1398,6 +1398,11 @@ motor açık kalır. Yalnız yayının taşıma adımı (ve hafif WAL'de günlü
 hata verirse motor poisoned olur; yeniden açıp sürümü sorgulayın
 ([rapor](DISK-FAULTS-20261219.md)).
 
+Tam denetim (`engine/integrity.rs`) host isteyince başlar, bakım adımlarıyla
+ilerler. Her kaynak yayındaki CRC'siyle karşılaştırılır; tutmazsa belgeleri tek
+tek denetlenir ve bozuklar adıyla raporlanır. Bozuk indeksin mührü silinir,
+sonraki açılış onu kaynaktan kurar ([rapor](INTEGRITY-CHECK-20261221.md)).
+
 0.3 kaynak başlığı FDBLOG03; eski FDBLOG01 de okunur. Frame biçimi:
 TXN1, little-endian u32 payload uzunluğu, u64 sequence, payload CRC32,
 header CRC32, UTF-8 JSON batch, FDBDONE1. Payload en fazla 64 MiB.

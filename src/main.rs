@@ -7,14 +7,22 @@ use std::io::{self, BufRead, Read, Write};
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
-    Commit { mutations: Vec<Mutation> },
-    Get { key: Key },
-    Search { query: Query },
+    Commit {
+        mutations: Vec<Mutation>,
+    },
+    Get {
+        key: Key,
+    },
+    Search {
+        query: Query,
+    },
     Compact,
     Flush,
     PollCompaction,
     WaitCompaction,
     Stats,
+    /// Read every document and index on disk again and name what is damaged.
+    Check,
 }
 
 fn execute(db: &mut Database, request: Request) -> siftwake::Result<Value> {
@@ -27,13 +35,14 @@ fn execute(db: &mut Database, request: Request) -> siftwake::Result<Value> {
         Request::PollCompaction => json!({"published": db.poll_compaction()?}),
         Request::WaitCompaction => json!({"published": db.wait_for_compaction()?}),
         Request::Stats => serde_json::to_value(db.stats()?)?,
+        Request::Check => serde_json::to_value(db.check_now()?)?,
     })
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let dir = args.next().ok_or(
-        "usage: siftwake <database-directory> [--strict] [request.json | --stdio] | --format",
+        "usage: siftwake <database-directory> [--strict] [request.json | --stdio] | --format | --check",
     )?;
     let mut mode = args.next().unwrap_or_else(|| "--stdio".into());
     // --format reports the folder's storage format without opening or
@@ -76,6 +85,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         Database::open(dir)?
     };
+    // --check reads every document and index again; exit code 1 on damage.
+    if mode == "--check" {
+        let report = db.check_now()?;
+        println!("{}", json!({"ok": true, "result": report}));
+        if !report.is_sound() {
+            return Err("the database is damaged".into());
+        }
+        return Ok(());
+    }
     if mode != "--stdio" {
         let request = serde_json::from_reader(std::fs::File::open(mode)?)?;
         println!(

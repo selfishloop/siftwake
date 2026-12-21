@@ -32,6 +32,9 @@ The default `Check::Sealed` open trusts each run's seal and verifies index
 blocks and documents when they are read; `Check::Strict` checks authoritative
 sources and index relationships before returning. An intact cache cannot
 establish the integrity of a damaged source.
+`Database::start_check` reads every source and index again while the database
+is open and names the damaged documents; maintenance advances it in steps of
+about 4 MiB ([report](INTEGRITY-CHECK-20261221.md)).
 
 Sources and the WAL use FDBLOG04; new runs store document bodies of
 128 B to 256 KiB compressed with LZ4 (OFZ1) when that makes them smaller. New runs write

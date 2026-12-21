@@ -784,6 +784,7 @@ impl Database {
                 disabled: true,
                 ..Default::default()
             },
+            integrity: Default::default(),
             sorted_fields: self.sorted_fields.clone(),
             large_documents: self.large_documents,
         };

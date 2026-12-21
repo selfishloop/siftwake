@@ -1,0 +1,14 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running unittests src\lib.rs (target\debug\deps\siftwake-746752b301e87897.exe)
+
+running 7 tests
+test engine::integrity_tests::a_damaged_log_document_is_named ... ok
+test engine::integrity_tests::a_read_error_is_reported_and_does_not_end_the_check ... ok
+test engine::integrity_tests::a_damaged_publication_is_reported ... ok
+test engine::integrity_tests::a_damaged_old_version_is_no_loss ... ok
+test engine::integrity_tests::every_damaged_source_byte_is_reported ... ok
+test engine::integrity_tests::a_sound_database_is_reported_sound_while_it_is_written ... ok
+test engine::integrity_tests::a_damaged_index_is_reported_and_rebuilt_by_the_next_open ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 289 filtered out; finished in 15.80s
+

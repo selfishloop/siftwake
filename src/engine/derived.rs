@@ -35,7 +35,7 @@ pub(super) struct State {
 const RETRY: Duration = Duration::from_secs(30);
 
 /// Cache blocks (64 KiB) checked per maintenance step.
-const SCRUB_BLOCKS: u64 = 64;
+pub(super) const SCRUB_BLOCKS: u64 = 64;
 
 /// Upper bound for parallel builds in maintain_idle.
 const DRAIN_WORKERS: usize = 4;

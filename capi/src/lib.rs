@@ -219,6 +219,42 @@ pub struct ContentStatsV1 {
     pub damaged_index_runs: u32,
 }
 
+#[repr(C)]
+#[derive(Default)]
+pub struct CheckStatusV1 {
+    pub struct_size: u32,
+    /// 0: none, 1: running, 2: finished.
+    pub state: u32,
+    pub checked_bytes: u64,
+    pub total_bytes: u64,
+    pub damaged_documents: u64,
+    pub damaged_old_versions: u64,
+    pub damaged_sources: u32,
+    pub damaged_indexes: u32,
+}
+
+impl From<Option<&siftwake::CheckReport>> for CheckStatusV1 {
+    fn from(report: Option<&siftwake::CheckReport>) -> Self {
+        let struct_size = mem::size_of::<Self>() as u32;
+        let Some(report) = report else {
+            return Self {
+                struct_size,
+                ..Self::default()
+            };
+        };
+        Self {
+            struct_size,
+            state: 1 + u32::from(report.finished),
+            checked_bytes: report.checked_bytes,
+            total_bytes: report.total_bytes,
+            damaged_documents: report.damaged_documents,
+            damaged_old_versions: report.damaged_old_versions,
+            damaged_sources: report.damaged_sources,
+            damaged_indexes: report.damaged_indexes,
+        }
+    }
+}
+
 impl From<ContentStats> for ContentStatsV1 {
     fn from(stats: ContentStats) -> Self {
         let mut valid_mask = 0x1E1F;
@@ -258,7 +294,7 @@ impl From<ContentStats> for ContentStatsV1 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_abi_version() -> u32 {
-    4
+    5
 }
 
 /// Newest storage format this library writes; it reads every earlier one.
@@ -585,10 +621,89 @@ pub unsafe extern "C" fn sw_content_tick(handle: u64, budget_ms: u32, out: *mut 
         unsafe { reset(out)? };
         let (step, damaged) = session.write(resources, |db| {
             let step = db.poll_maintenance(Duration::from_millis(budget_ms.into()))?;
+            if let Some(report) = db.check_report() {
+                session.note_check(report);
+            }
             Ok((step, db.damaged_index_runs()))
         })?;
         session.note_damage(damaged, true);
         unsafe { out.write(step as u32) };
+        Ok(())
+    })
+}
+
+/// Begin a full check of documents and indexes; ticks advance it.
+#[unsafe(no_mangle)]
+pub extern "C" fn sw_content_check_start(handle: u64) -> i32 {
+    session::call(handle, |session, resources| {
+        session.write(resources, |db| {
+            db.start_check()?;
+            session
+                .check_pending
+                .store(true, std::sync::atomic::Ordering::Release);
+            Ok(())
+        })
+    })
+}
+
+/// Stop a running check and forget its findings.
+#[unsafe(no_mangle)]
+pub extern "C" fn sw_content_check_cancel(handle: u64) -> i32 {
+    session::call(handle, |session, resources| {
+        session.write(resources, |db| {
+            db.cancel_check();
+            Ok(())
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_check_status(handle: u64, out: *mut CheckStatusV1) -> i32 {
+    session::call(handle, |session, resources| {
+        checked(out, 1)?;
+        let provided = unsafe { out.cast::<u32>().read() };
+        if provided < mem::size_of::<CheckStatusV1>() as u32 {
+            return Err(Failure::new(
+                code::BUFFER_TOO_SMALL,
+                "check status struct too small",
+            ));
+        }
+        unsafe { reset(out)? };
+        let status = session.write(resources, |db| Ok(CheckStatusV1::from(db.check_report())))?;
+        unsafe { out.write(status) };
+        Ok(())
+    })
+}
+
+/// IDs of the damaged documents found so far, without old versions.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_check_damaged(
+    handle: u64,
+    buf: *mut u64,
+    cap: u32,
+    out_len: *mut u32,
+) -> i32 {
+    session::call(handle, |session, resources| {
+        unsafe { reset(out_len)? };
+        let cap = checked(buf, cap)?;
+        let ids: Vec<u64> = session.write(resources, |db| {
+            Ok(db.check_report().map_or(Vec::new(), |report| {
+                (report.damaged.iter())
+                    .filter(|damaged| damaged.live)
+                    .filter_map(|damaged| parse_id(&damaged.key).ok())
+                    .collect()
+            }))
+        })?;
+        unsafe { out_len.write(ids.len() as u32) };
+        if cap < ids.len() {
+            return Err(Failure::new(
+                code::BUFFER_TOO_SMALL,
+                "damaged document ID buffer too small",
+            ));
+        }
+        if !ids.is_empty() {
+            unsafe { ptr::copy_nonoverlapping(ids.as_ptr(), buf, ids.len()) };
+        }
         Ok(())
     })
 }

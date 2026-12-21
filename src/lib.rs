@@ -30,6 +30,7 @@ pub use storage_format::{FORMAT_VERSION, storage_format};
 mod wal_delta;
 pub mod write_budget;
 pub use engine::WordIndexReport;
+pub use engine::{CheckReport, DamagedDocument};
 pub use engine::{ChunkedCommit, ChunkedCommitError};
 pub use engine::{ContentStats, MaintenanceStep};
 pub use engine::{

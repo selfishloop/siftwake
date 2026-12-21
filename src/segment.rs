@@ -1546,6 +1546,15 @@ pub(crate) fn read_at(file: &File, mut offset: u64, mut buffer: &mut [u8]) -> Re
     Ok(())
 }
 
+/// `DiskIndex::stored`.
+pub(crate) struct Stored {
+    pub key: Key,
+    pub offset: u64,
+    pub len: u32,
+    pub checksum: u32,
+    pub deleted: bool,
+}
+
 type KeyParts<'a> = (&'a str, &'a str, &'a str);
 
 impl DiskIndex {
@@ -1920,6 +1929,25 @@ impl DiskIndex {
             .ok_or_else(|| Error::Corrupt("invalid metadata slot".into()))
     }
 
+    /// Payloads are read from the run source, not from a copy in the index.
+    pub(crate) fn references_source(&self) -> bool {
+        self.source_references
+    }
+    /// The records are in a `records04.idx` file.
+    pub(crate) fn has_record_file(&self) -> bool {
+        self.paged.is_some()
+    }
+    /// Where a slot's payload is stored, with its key and CRC.
+    pub(crate) fn stored(&self, id: u32) -> Result<Stored> {
+        let r = self.record(id)?;
+        Ok(Stored {
+            key: r.key,
+            offset: r.offset,
+            len: r.len,
+            checksum: r.checksum,
+            deleted: r.deleted,
+        })
+    }
     pub(crate) fn payload_binding(&self, id: u32) -> Result<(u32, u32, u64, bool)> {
         let row = self.metadata(id)?;
         Ok((row.len, row.checksum, row.version, row.deleted))

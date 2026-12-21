@@ -79,12 +79,16 @@ enum sw_stat_mask {
  *   Results stay correct, but searches of the affected runs scan documents
  *   and may be much slower until tick rebuilds the index.
  * SW_WARNING_INDEX_REPAIRED: every damaged index is rebuilt.
+ * SW_WARNING_CHECK_FOUND_DAMAGE: a check (sw_content_check_start) ended with
+ *   findings, see sw_content_check_status. ABI version 5.
  */
 enum sw_warning {
     SW_WARNING_NONE = 0,
     SW_WARNING_INDEX_DAMAGED = 1,
-    SW_WARNING_INDEX_REPAIRED = 2
+    SW_WARNING_INDEX_REPAIRED = 2,
+    SW_WARNING_CHECK_FOUND_DAMAGE = 3
 };
+enum sw_check_state { SW_CHECK_NONE = 0, SW_CHECK_RUNNING = 1, SW_CHECK_FINISHED = 2 };
 
 typedef uint64_t sw_content_handle;
 
@@ -113,6 +117,24 @@ typedef struct sw_content_stats_v1 {
     /* Runs with a damaged search index awaiting rebuild. ABI version 4. */
     uint32_t damaged_index_runs;
 } sw_content_stats_v1;
+
+/* ABI version 5. */
+typedef struct sw_check_status_v1 {
+    uint32_t struct_size;
+    uint32_t state; /* enum sw_check_state */
+    /* Of the source and index bytes present when the check began. */
+    uint64_t checked_bytes;
+    uint64_t total_bytes;
+    /* Documents whose stored bytes are damaged; upsert them again. */
+    uint64_t damaged_documents;
+    /* Damaged versions already replaced or removed: nothing is lost. */
+    uint64_t damaged_old_versions;
+    /* Files that differ from their checksum. Nonzero without damaged
+       documents: damage between them, the folder may not open again. */
+    uint32_t damaged_sources;
+    /* Damaged indexes, rebuilt by the next open. */
+    uint32_t damaged_indexes;
+} sw_check_status_v1;
 
 /*
  * All callers own their buffers. Pointer ranges must be live, disjoint and
@@ -153,6 +175,23 @@ int32_t SW_CALL sw_content_search(sw_content_handle h, const uint8_t *query, uin
     uint32_t *out_count, uint32_t *out_total, uint32_t *out_total_kind);
 int32_t SW_CALL sw_content_flush(sw_content_handle h);
 int32_t SW_CALL sw_content_tick(sw_content_handle h, uint32_t budget_ms, uint32_t *out_state);
+/*
+ * Full check of every document and index on disk. Start begins (or restarts)
+ * it and returns at once; each tick then reads a few MiB, before it starts new
+ * merges, and reports SW_PROGRESSED or SW_PENDING until done. Searches and
+ * writes go on. Findings never fail the session. ABI version 5.
+ */
+int32_t SW_CALL sw_content_check_start(sw_content_handle h);
+/* Stops a running check and forgets its findings. */
+int32_t SW_CALL sw_content_check_cancel(sw_content_handle h);
+/* Set out->struct_size to sizeof(sw_check_status_v1) before each call. */
+int32_t SW_CALL sw_content_check_status(sw_content_handle h, sw_check_status_v1 *out);
+/*
+ * IDs of the damaged documents found so far, at most 10,000. *out_len is the
+ * number of IDs; SW_BUFFER_TOO_SMALL when it exceeds cap.
+ */
+int32_t SW_CALL sw_content_check_damaged(sw_content_handle h, uint64_t *buf, uint32_t cap,
+    uint32_t *out_len);
 /* Set out->struct_size to sizeof(sw_content_stats_v1) before each call. */
 int32_t SW_CALL sw_content_stats(sw_content_handle h, sw_content_stats_v1 *out);
 int32_t SW_CALL sw_content_stats_detailed(sw_content_handle h, sw_content_stats_v1 *out);

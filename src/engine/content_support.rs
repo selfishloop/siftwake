@@ -100,7 +100,8 @@ impl Database {
             || self.normal_compaction_range(false).is_some()
             || self.gc_pending()?
             || self.derived_pending()
-            || self.scrub_pending())
+            || self.scrub_pending()
+            || self.check_running())
     }
 
     /// Run at most one maintenance step. Zero budget only probes for work.

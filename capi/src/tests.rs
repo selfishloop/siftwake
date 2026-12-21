@@ -178,7 +178,7 @@ fn upsert_batch(h: u64, bytes: &[u8]) -> (i32, u32) {
 
 #[test]
 fn layouts_and_bad_arguments() {
-    assert_eq!(sw_abi_version(), 4);
+    assert_eq!(sw_abi_version(), 5);
     assert_eq!(sw_format_version(), 2);
     assert_eq!(
         (
@@ -1586,4 +1586,93 @@ fn refused_writes_are_io_errors_and_the_session_goes_on() {
         code::OK
     );
     assert_eq!(found(h.0, "gamma"), vec![3]);
+}
+
+fn check_status(h: u64) -> CheckStatusV1 {
+    let mut status = CheckStatusV1 {
+        struct_size: std::mem::size_of::<CheckStatusV1>() as u32,
+        ..Default::default()
+    };
+    assert_eq!(unsafe { sw_content_check_status(h, &mut status) }, code::OK);
+    status
+}
+fn check_ids(h: u64, cap: u32) -> (i32, u32, Vec<u64>) {
+    let (mut ids, mut len) = (vec![0; cap as usize], 9);
+    let status = unsafe { sw_content_check_damaged(h, ids.as_mut_ptr(), cap, &mut len) };
+    ids.truncate(len as usize);
+    (status, len, ids)
+}
+fn check_warning(h: u64) -> u32 {
+    let (mut code, mut len, mut buf) = (9, 9, [0u8; 512]);
+    let status = unsafe {
+        sw_content_next_warning(h, &mut code, buf.as_mut_ptr(), buf.len() as u32, &mut len)
+    };
+    assert_eq!(status, code::OK);
+    code
+}
+
+/// A full check through ticks names the damaged documents, warns once and
+/// leaves the session usable; writing them again mends the index.
+#[test]
+fn a_ticked_check_names_damaged_documents() {
+    assert_eq!(std::mem::size_of::<CheckStatusV1>(), 48);
+    let dir = Temp::new();
+    let h = Handle::open(&dir.0);
+    let text = |id: u64| format!("belge{id} ortak kelimeler burada");
+    for id in 1..=40 {
+        put(h.0, id, &text(id), id as i64);
+    }
+    tick_to_idle(h.0);
+    assert_eq!(check_status(h.0).state, 0);
+    assert_eq!(sw_content_check_start(h.0), code::OK);
+    assert_eq!(check_status(h.0).state, 1);
+    tick_to_idle(h.0);
+    let status = check_status(h.0);
+    assert_eq!((status.state, status.damaged_sources), (2, 0));
+    assert!(status.total_bytes > 0 && status.checked_bytes == status.total_bytes);
+    assert_eq!(check_ids(h.0, 0), (code::OK, 0, vec![]));
+    assert_eq!(check_warning(h.0), session::warning::NONE);
+    drop(h);
+
+    // Damage two documents: short ones are stored as they are.
+    let mut damaged = 0;
+    for entry in fs::read_dir(&dir.0).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "fdb") {
+            continue;
+        }
+        let mut bytes = fs::read(&path).unwrap();
+        for id in [7, 23] {
+            let text = text(id);
+            if let Some(at) = bytes.windows(text.len()).position(|w| w == text.as_bytes()) {
+                bytes[at] ^= 1;
+                damaged += 1;
+            }
+        }
+        fs::write(&path, bytes).unwrap();
+    }
+    assert_eq!(damaged, 2);
+
+    let h = Handle::open(&dir.0);
+    assert_eq!(sw_content_check_start(h.0), code::OK);
+    tick_to_idle(h.0);
+    let status = check_status(h.0);
+    assert_eq!((status.state, status.damaged_documents), (2, 2));
+    assert_eq!(check_ids(h.0, 1), (code::BUFFER_TOO_SMALL, 2, vec![0]));
+    let (code, len, mut ids) = check_ids(h.0, 8);
+    ids.sort_unstable();
+    assert_eq!((code, len, ids), (code::OK, 2, vec![7, 23]));
+    assert_eq!(check_warning(h.0), session::warning::CHECK_FOUND_DAMAGE);
+    assert_eq!(check_warning(h.0), session::warning::NONE);
+    // The session goes on, and the host writes the two again.
+    for id in [7, 23] {
+        put(h.0, id, &text(id), id as i64);
+    }
+    assert_eq!(sw_content_check_start(h.0), code::OK);
+    assert_eq!(sw_content_check_cancel(h.0), code::OK);
+    assert_eq!(check_status(h.0).state, 0);
+    assert_eq!(sw_content_check_start(h.0), code::OK);
+    tick_to_idle(h.0);
+    assert_eq!(check_status(h.0).damaged_documents, 0);
+    assert_eq!(found(h.0, "belge7").len(), 1);
 }

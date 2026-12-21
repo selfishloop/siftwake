@@ -21,6 +21,8 @@ mod test_jobs;
 pub use snapshot::{
     Snapshot, SnapshotAdmission, SnapshotPublication, SnapshotReader, SnapshotRelease,
 };
+mod integrity;
+pub use integrity::{CheckReport, DamagedDocument};
 mod light;
 mod light_flush;
 mod profile;
@@ -362,6 +364,7 @@ pub struct Database {
     light_flush: Option<light_flush::Pending>,
     write_profile: Option<profile::CaptureHandle>,
     derived: derived::State,
+    integrity: integrity::State,
     /// `Options::sorted_fields`, taken out of `options` at open so snapshot
     /// views share it without copying.
     sorted_fields: Arc<[String]>,
@@ -1496,6 +1499,7 @@ impl Database {
                 disabled: derived_disabled,
                 ..Default::default()
             },
+            integrity: Default::default(),
             sorted_fields,
             large_documents,
         };
@@ -2649,13 +2653,18 @@ impl Database {
         }
         if self.poll_compaction()?
             || self.collect_background_revision()?
-            || self.schedule_background_revision()?
+            || (!self.check_running() && self.schedule_background_revision()?)
         {
             return Ok(true);
         }
         // A damaged cache makes every search of its run scan documents: its
         // rebuild goes before new merges and flushes.
         if self.damaged_index_runs() > 0 && self.start_derived()? {
+            return Ok(true);
+        }
+        // A check the host asked for goes before new merges: one that meets a
+        // damaged document fails, and the check is what names it.
+        if self.check_step() {
             return Ok(true);
         }
         if self.job.is_some() || self.background_revision.pending() {
@@ -2774,5 +2783,7 @@ mod commit_words_tests;
 mod compressed_tests;
 #[cfg(test)]
 mod disk_fault_tests;
+#[cfg(test)]
+mod integrity_tests;
 #[cfg(test)]
 mod power_loss_tests;

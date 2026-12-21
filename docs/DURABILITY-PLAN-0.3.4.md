@@ -1,7 +1,8 @@
 # 0.3.4 planı: elektrik kesintisi, veri bütünlüğü, veri bozulması
 
 19 Aralık 2026. İş 1 ve 2 ([rapor](POWER-LOSS-20261219.md)) ile 3
-([rapor](DISK-FAULTS-20261219.md)) yapıldı; 4–6 açık.
+([rapor](DISK-FAULTS-20261219.md)) ve 4 ([rapor](INTEGRITY-CHECK-20261221.md))
+yapıldı; 5 ve 6 açık.
 
 Hedef söz:
 
@@ -22,8 +23,8 @@ Hedef söz:
 | Süreç öldürme | Sınandı | Commit, birleştirme, silme, önbellek kurma testleri |
 | Elektrik kesintisi | Benzetimle sınandı; gerçek kesinti sınanmadı | [Rapor](POWER-LOSS-20261219.md) |
 | Kesintiden sonra sıfırla dolu günlük sonu | Düzeltildi, bulgu 1 | Yalnız hafif WAL katmanında oluşabilir |
-| Belgelerin arka planda taranması | Yok | `tick` yalnız önbellekleri denetler |
-| Host'un isteyebileceği tam denetim | Yok | C ABI'de çağrı yok; Rust'ta `Check::Strict` ile yeniden açma |
+| Belgelerin arka planda taranması | Host isteyince | Kendiliğinden başlamaz; `tick` ilerletir |
+| Host'un isteyebileceği tam denetim | Var (Rust, CLI, C ABI 5) | [Rapor](INTEGRITY-CHECK-20261221.md) |
 | Bozuk veritabanından kurtarma | Yok | |
 | Açıkken yedek alma | Yok | Kapatıp klasörü kopyalamak gerekiyor |
 | Disk dolması, okuma/yazma hatası | Hata verdirilerek sınandı; gerçek dolu disk sınanmadı | [Rapor](DISK-FAULTS-20261219.md) |
@@ -58,7 +59,7 @@ vazgeçildi: kural onaysız yazmayı ayırıyor ve C ABI'de bu durum oluşmuyor.
 
 Varsayılan açılış mühre güvenir; belge okununca denetlenir. Hiç okunmayan
 belgedeki bozulma, okunana, birleştirilene ya da `Check::Strict` ile açılana
-kadar görünmez.
+kadar görünmez. Artık tam denetim de gösterir (iş 4).
 
 ## İşler
 
