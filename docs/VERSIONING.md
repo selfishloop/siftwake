@@ -23,6 +23,7 @@ for selected development checkpoints.
 | `v0.3.1` | Release commit | C ABI 2 search flags; host maintenance waits for derived caches |
 | `v0.3.2` | Release commit | Shared payload dictionary, SWWRD005 word blocks, large documents in pieces, lazy mtime order |
 | `v0.3.3` | Release commit | Faster search while writing, repair of damaged caches, C ABI 4 |
+| `v0.3.4` | Pre-release commit | Safer after power loss and on full disks, backup, recovery and full check, C ABI 5 |
 
 Historical commit contents keep their original package versions. Reports,
 fixture names, source hashes and format markers retain their recorded identity.
@@ -33,7 +34,7 @@ The new tags establish the Siftwake sequence retrospectively.
 | Surface | Name |
 | --- | --- |
 | Product and repository identity | Siftwake |
-| Current version | `0.3.3` |
+| Current version | `0.3.4` (pre-release); latest full release `0.3.3` |
 | Cargo package, crate and CLI | `siftwake` |
 | Local application dependency | `siftwake = { path = "../siftwake" }` |
 | Source and cache format identifiers | Existing FDB/MAN/SEG/MET identifiers |
@@ -52,7 +53,7 @@ Compatibility and migration tests accompany changes to persistent formats.
 historical FDB engineering stages, not Siftwake releases. The Siftwake 0.3.0
 record is `VALIDATION-0.3.0.md` (0.2.0: `VALIDATION-0.2.0.md`). Siftwake 0.3.1 has
 no separate validation file because that name is taken; its checks are in
-`RELEASE-0.3.1.md` and `CAPI-50K-20261205.md`; 0.3.2 and 0.3.3 likewise in their release notes.
+`RELEASE-0.3.1.md` and `CAPI-50K-20261205.md`; 0.3.2 to 0.3.4 likewise in their release notes.
 
 This renumbering applies to local tags. The repository had no configured
 remote when the mapping was prepared.

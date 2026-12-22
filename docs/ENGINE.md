@@ -1,6 +1,6 @@
 # Engine contracts
 
-Siftwake `0.3.3` provides an embedded Rust engine with a single database
+Siftwake `0.3.4` provides an embedded Rust engine with a single database
 owner, versioned documents, consistent snapshots and derived search indexes.
 
 ## Data and ordering
@@ -56,8 +56,10 @@ Commits are staged, validated and durably written before successful return.
 The writer publishes the new snapshot view before acknowledging success.
 After a power loss an acknowledged transaction is there and one in flight is
 there whole or not at all, provided the disk keeps what a completed sync
-wrote. This is checked on a model of the file operations, not with real power
-cuts ([report](POWER-LOSS-20261219.md)).
+wrote. This is checked on a model of the file operations
+([report](POWER-LOSS-20261219.md)) and by resetting virtual machines by force
+while they write ([0.3.4](RELEASE-0.3.4.md#checks)). Neither shows what a
+physical disk does with its own cache.
 A write refused by a full disk or a device error is not applied, its files are
 removed and the handle stays usable; only an error of the publishing rename
 itself closes it until a reopen ([report](DISK-FAULTS-20261219.md)). With the

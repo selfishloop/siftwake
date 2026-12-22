@@ -33,7 +33,8 @@
 > folder first. After maintenance of 0.3.2 or later has run, 0.3.1 can no
 > longer open the database ([details](docs/RELEASE-0.3.2.md#compatibility)).
 >
-> 0.3.3 is a pre-1.0 release: APIs and the on-disk format may still change,
+> This branch is **0.3.4, a pre-release** ([notes](docs/RELEASE-0.3.4.md)); the
+> latest full release is 0.3.3. Both are pre-1.0: APIs and the on-disk format may still change,
 > with version checks and compatibility tests for every format change.
 
 ---
@@ -57,6 +58,25 @@ memory it holds stays small.
 | **Disk after maintenance**, substring index included | `134.0 MB` |
 
 ---
+
+## What's new in 0.3.4 (pre-release)
+
+- **Safer.** Folders left by an interrupted write open again, a full disk
+  refuses a commit instead of closing the database, and a damaged document no
+  longer stops the rest. Checked with 288 killed processes, 270 rounds on a
+  full disk and 30 forced machine resets: no acknowledged document was lost.
+- **Backup and full check** while the database is in use, and **recovery** of
+  a damaged one into a new folder: from Rust, the command line and the C ABI
+  (version 5).
+- **Fast on large, changed databases.** With 1 million documents, a word
+  search after many updates and deletes takes 1.6 ms instead of 10–26 s.
+- **Loading is faster, single commits can pause.** On Linux, commits of 10 to
+  1,000 documents load 25–45% more documents per second than 0.3.3. Commits of one
+  document are about 10% slower and in rare cases take up to a second. That is
+  why this is a pre-release; 0.3.5 works on it.
+
+It was tested on Linux as well as Windows; the numbers further down are from
+0.3.3 on Windows. Full list: [release notes](docs/RELEASE-0.3.4.md).
 
 ## What's new in 0.3.3
 
@@ -132,6 +152,8 @@ Add the dependency (Rust 1.89 or newer):
 [dependencies]
 siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.3.3" }
 ```
+
+For the pre-release use `tag = "v0.3.4"`.
 
 Store a document and search it:
 
@@ -319,8 +341,12 @@ application.
 
 ## Status
 
-Known limits of 0.3.3:
+Known limits of 0.3.3 and 0.3.4:
 
+- 0.3.4: a commit of one document can in rare cases take up to a second, and on
+  Linux with glibc the allocator keeps more memory under steady load
+  ([details](docs/RELEASE-0.3.4.md#known-limits)).
+- There is no relevance ranking yet; it is planned for 0.4.0.
 - Maintenance after very large documents takes ~0.8 s against Tantivy's ~5 ms.
 - The disk footprint is 1.05× Tantivy's word index (134.0 against 127.6 MB),
   with the substring index included.

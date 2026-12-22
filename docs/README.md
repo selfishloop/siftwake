@@ -1,6 +1,6 @@
 # Siftwake documentation
 
-Siftwake `0.3.3` is an embedded document database and content search
+Siftwake `0.3.4` (pre-release; the latest full release is `0.3.3`) is an embedded document database and content search
 engine. The Cargo package, Rust crate and executable are named `siftwake`.
 
 | Start here | Purpose |
@@ -19,6 +19,7 @@ engine. The Cargo package, Rust crate and executable are named `siftwake`.
 | [Brand guide](BRAND.md) | Positioning, logo, colors and typography |
 | [Brand files](../assets/brand/README.md) | SVG, PNG, ICO and size-specific icons |
 | [Versioning](VERSIONING.md) | Public version and historical local tag mapping |
+| [Release notes 0.3.4](RELEASE-0.3.4.md) | Pre-release: safer after power loss and on full disks, backup, recovery, full check, C ABI 5 |
 | [Release notes 0.3.3](RELEASE-0.3.3.md) | Faster search while writing, damaged caches repaired beside searches, C ABI 4 |
 | [Release notes 0.3.2](RELEASE-0.3.2.md) | Smaller disk, less memory for large documents, faster mtime order |
 | [Release notes 0.3.1](RELEASE-0.3.1.md) | C ABI 2 search flags and the host maintenance fix |
