@@ -536,7 +536,7 @@ impl Stream {
             count,
             consumed: 0,
             previous: None,
-            window: vec![0; STREAM_WINDOW],
+            window: vec![0; STREAM_WINDOW.min(len as usize)],
             start: offset,
             filled: 0,
         })

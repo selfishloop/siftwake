@@ -177,16 +177,8 @@ impl<'a> Candidates<'a> {
         if smallest.len().saturating_mul(4096) > *budget {
             // One block per posting is too much, as for a range over many
             // values: read them one after the other.
-            let ids = set.insert(IdSet::new(index.len()));
-            for (n, p) in std::mem::take(&mut smallest).into_iter().enumerate() {
-                if n.is_multiple_of(64) {
-                    crate::cancel::check(cancel)?;
-                }
-                let mut stream = index.posting_stream(p)?;
-                while let Some(id) = stream.next(index)? {
-                    ids.insert(id);
-                }
-            }
+            let bits = index.group_set(&std::mem::take(&mut smallest), cancel)?;
+            set = Some(IdSet { bits, at: 0 });
             *budget = budget.saturating_sub(index.len() / 8);
         }
         *budget -= smallest.len() * 4096;

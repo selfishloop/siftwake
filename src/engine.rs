@@ -351,12 +351,23 @@ mod merge_selection_tests {
     }
 }
 
+/// Which slots of each run a newer run hides. A mask costs at most one bit
+/// per record, so it is always kept: a search that has to find the hidden
+/// slots again looks up every key of every newer run.
 #[derive(Default, Clone)]
 #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 struct MaskCache {
-    entries: Vec<(u64, HiddenMask)>,
-    bytes: usize,
-    shadow_included: bool,
+    entries: Vec<MaskEntry>,
+}
+#[derive(Clone)]
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
+struct MaskEntry {
+    source: u64,
+    /// The newest run looked at. Appended runs come after it.
+    through: u64,
+    /// Keys of the active WAL are hidden too (published snapshots only).
+    shadow: bool,
+    mask: HiddenMask,
 }
 #[derive(Clone)]
 #[cfg_attr(test, derive(Debug, PartialEq, Eq))]
@@ -366,57 +377,63 @@ enum HiddenMask {
 }
 impl MaskCache {
     fn includes_shadow(&self, source: u64) -> bool {
-        self.shadow_included
-            && self
-                .entries
-                .iter()
-                .any(|(id, mask)| *id == source && matches!(mask, HiddenMask::Dense(_)))
+        self.entries.iter().any(|e| e.source == source && e.shadow)
     }
-    fn apply(&self, source: u64, mask: &mut [u64]) -> bool {
-        if let Some((_, entry)) = self.entries.iter().find(|(id, _)| *id == source) {
-            match entry {
-                HiddenMask::Sparse(ids) => {
-                    for &id in ids.iter() {
-                        mask[id as usize / 64] |= 1 << (id % 64);
-                    }
-                }
-                HiddenMask::Dense(bits) => {
-                    for (out, bits) in mask.iter_mut().zip(bits.iter()) {
-                        *out |= bits;
-                    }
+    /// Adds the run's hidden slots to `mask`; the newest run they cover and
+    /// whether they cover the active WAL. None when nothing is known.
+    fn apply(&self, source: u64, mask: &mut [u64]) -> Option<(u64, bool)> {
+        let entry = self.entries.iter().find(|e| e.source == source)?;
+        match &entry.mask {
+            HiddenMask::Sparse(ids) => {
+                for &id in ids.iter() {
+                    mask[id as usize / 64] |= 1 << (id % 64);
                 }
             }
-            true
-        } else {
-            false
+            HiddenMask::Dense(bits) => {
+                for (out, bits) in mask.iter_mut().zip(bits.iter()) {
+                    *out |= bits;
+                }
+            }
         }
+        Some((entry.through, entry.shadow))
     }
-    fn remember(&mut self, source: u64, mask: &[u64]) {
-        if self.entries.len() >= 256 || self.entries.iter().any(|(id, _)| *id == source) {
-            return;
-        }
+    fn remember(&mut self, source: u64, through: u64, shadow: bool, mask: &[u64]) {
         let count: usize = mask.iter().map(|word| word.count_ones() as usize).sum();
-        if count > (64 * 1024 - self.bytes) / 4 {
-            return;
-        }
-        let mut ids = Vec::with_capacity(count);
-        for (word, &bits) in mask.iter().enumerate() {
-            let mut bits = bits;
-            while bits != 0 {
-                ids.push((word * 64 + bits.trailing_zeros() as usize) as u32);
-                bits &= bits - 1;
+        let mask = if count * 4 < mask.len() * 8 {
+            let mut ids = Vec::with_capacity(count);
+            for (word, &bits) in mask.iter().enumerate() {
+                let mut bits = bits;
+                while bits != 0 {
+                    ids.push((word * 64 + bits.trailing_zeros() as usize) as u32);
+                    bits &= bits - 1;
+                }
             }
-        }
-        self.bytes += count * 4;
-        self.entries
-            .push((source, HiddenMask::Sparse(ids.into_boxed_slice())));
+            HiddenMask::Sparse(ids.into())
+        } else {
+            HiddenMask::Dense(mask.into())
+        };
+        self.entries.retain(|e| e.source != source);
+        self.entries.push(MaskEntry {
+            source,
+            through,
+            shadow,
+            mask,
+        });
     }
-    fn remember_dense(&mut self, source: u64, mask: Vec<u64>) {
-        let bytes = mask.len() * 8;
-        if self.entries.len() < 256 && bytes <= 64 * 1024 - self.bytes {
-            self.bytes += bytes;
-            self.entries
-                .push((source, HiddenMask::Dense(mask.into_boxed_slice())));
+    /// A merge replaced `inputs` with `output` (None: nothing was left).
+    /// Older runs stay hidden by the same keys. Their masks cover the output
+    /// only when they covered every input; otherwise they go back to the run
+    /// before the inputs and the next search looks at the output.
+    fn replaced(&mut self, before: Option<u64>, inputs: &[Source], output: Option<u64>) {
+        self.entries
+            .retain(|e| inputs.iter().all(|input| input.id != e.source));
+        for entry in &mut self.entries {
+            let Some(at) = inputs.iter().position(|input| input.id == entry.through) else {
+                continue;
+            };
+            let covered = output.filter(|_| at + 1 == inputs.len());
+            // A run older than the inputs has at least itself before them.
+            entry.through = covered.or(before).unwrap_or(entry.source);
         }
     }
 }
@@ -1937,31 +1954,7 @@ impl Database {
         let mut fallback_positions = Vec::new();
         for (n, run) in self.runs.iter().enumerate() {
             crate::cancel::check(token)?;
-            let mut mask = vec![0u64; run.index.len().div_ceil(64)];
-            let (cached, shadow_included) = {
-                let cache = self
-                    .mask_cache
-                    .lock()
-                    .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))?;
-                (
-                    cache.apply(run.source.id, &mut mask),
-                    cache.includes_shadow(run.source.id),
-                )
-            };
-            if !cached {
-                for later in &self.runs[n + 1..] {
-                    run.index.hide_keys(&later.index, &mut mask)?;
-                }
-                self.mask_cache
-                    .lock()
-                    .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))?
-                    .remember(run.source.id, &mask);
-            }
-            for key in self.shadow.iter().filter(|_| !cached || !shadow_included) {
-                if let Some(id) = run.index.find(key)? {
-                    mask[id as usize / 64] |= 1 << (id % 64);
-                }
-            }
+            let mask = self.first_mask(n)?;
             let hidden = |id: u32| mask[id as usize / 64] & (1u64 << (id % 64)) != 0;
             let ids = if let Some(limit) = prefix_limit {
                 let (count, ids) = if reuse_checked {
@@ -2413,13 +2406,6 @@ impl Database {
         self.log = log;
         self.active = active;
         self.runs.push(run);
-        {
-            *self
-                .mask_cache
-                .get_mut()
-                .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))? =
-                MaskCache::default();
-        }
         self.light.clear();
         self.shadow.clear();
         self.delta_bytes = 0;
@@ -2679,15 +2665,13 @@ impl Database {
                 active: self.active.clone(),
             },
         )?;
+        let before = start.checked_sub(1).map(|n| self.runs[n].source.id);
+        self.mask_cache
+            .get_mut()
+            .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))?
+            .replaced(before, inputs, replacement.first().map(|r| r.source.id));
         for old in self.runs.splice(start..start + inputs.len(), replacement) {
             self.retired.push((old.source, Arc::downgrade(&old.index)));
-        }
-        {
-            *self
-                .mask_cache
-                .get_mut()
-                .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))? =
-                MaskCache::default();
         }
         self.refresh_snapshots()?;
         if collect {

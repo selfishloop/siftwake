@@ -1,13 +1,17 @@
 //! Query-local bounded pages for posting membership. No persisted state.
 use super::{DiskIndex, Posting};
 use crate::{Error, Result};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 
 const IDS: u32 = 1024;
 const BYTES: usize = (IDS as usize + 2) * 4;
 // Includes boundary IDs, page-map and bounded progress-hint bookkeeping.
 const COST: usize = BYTES + 384;
 const LIMIT: usize = 128 * 1024;
+/// A group of more postings than this is read once into one bit per record.
+/// A range over a field has a posting for every different value, and asking
+/// each of them about each candidate takes values x candidates steps.
+const SPLIT: usize = 16;
 struct Page {
     posting: Posting,
     base: u32,
@@ -29,6 +33,8 @@ pub(super) struct Pages {
     slots: BTreeMap<(u64, u32), usize>,
     hints: BTreeMap<u64, Hint>,
     packed: Blocks,
+    /// First and last posting offset and length of a group -> its records.
+    sets: BTreeMap<(u64, u64, usize), Vec<u64>>,
 }
 
 /// SEG06 counterpart of the pages: block tables and decoded 128-id blocks,
@@ -85,6 +91,7 @@ impl Pages {
             slots: BTreeMap::new(),
             hints: BTreeMap::new(),
             packed: Blocks::default(),
+            sets: BTreeMap::new(),
         }
     }
     pub(super) fn new(groups: &[Vec<Posting>], budget: &mut usize, records: usize) -> Self {
@@ -109,6 +116,7 @@ impl Pages {
                 limit: capacity * COST,
                 ..Blocks::default()
             },
+            sets: BTreeMap::new(),
         }
     }
     /// Membership in a SEG06 posting through the cached table and block.
@@ -150,12 +158,17 @@ impl Pages {
         cache.evict();
         Ok(found)
     }
+    /// Asked for every candidate, so the set stays out of the short path.
+    #[inline]
     pub(super) fn contains_group(
         &mut self,
         index: &DiskIndex,
         group: &[Posting],
         id: u32,
     ) -> Result<bool> {
+        if group.len() > SPLIT {
+            return self.in_set(index, group, id);
+        }
         if self.capacity == 0 {
             return index.group_contains(group, id);
         }
@@ -177,6 +190,18 @@ impl Pages {
             }
         }
         Ok(false)
+    }
+    #[inline(never)]
+    fn in_set(&mut self, index: &DiskIndex, group: &[Posting], id: u32) -> Result<bool> {
+        if group.iter().any(|p| p.count as usize == index.live_records) {
+            return Ok(true);
+        }
+        let key = (group[0].offset, group[group.len() - 1].offset, group.len());
+        let set = match self.sets.entry(key) {
+            Entry::Occupied(set) => set.into_mut(),
+            Entry::Vacant(set) => set.insert(index.group_set(group, None)?),
+        };
+        Ok(set[id as usize / 64] & (1 << (id % 64)) != 0)
     }
     fn contains(
         &mut self,

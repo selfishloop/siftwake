@@ -468,3 +468,110 @@ fn sorted_by(q: &siftwake::Query, field: &str, order: siftwake::SortOrder) -> si
     q.sort = siftwake::Sort::field(field, order);
     q
 }
+
+/// Every document has its own `size`, so a range over it is one posting per
+/// document. The set made of them once must answer like the documents do:
+/// first pages, totals and orders, with updates and deletions in newer runs.
+#[test]
+fn ranges_over_many_different_values_match_every_document() {
+    use siftwake::{Match, Options, Range, Sort, SortOrder};
+    let open = |path: &Path| {
+        let options = Options {
+            sorted_fields: vec!["size".into()],
+            ..Options::default()
+        };
+        Database::open_with_options(path, options).unwrap()
+    };
+    const N: i64 = 12_000;
+    let t = Temp::new();
+    let mut db = open(&t.0);
+    let mut model = BTreeMap::<String, (String, i64)>::new();
+    let write = |db: &mut Database, model: &mut BTreeMap<_, _>, ids: Vec<i64>, round: i64| {
+        let mut changes = vec![];
+        for id in ids {
+            let name = format!("{id:06}");
+            if round > 0 && id % 5 == 0 {
+                changes.push(delete(&name));
+                model.remove(&name);
+                continue;
+            }
+            // Spread over the ids, different for each document.
+            let size = (id * 7919 + round * 31) % N * 10 + round;
+            let text = match id % 100 {
+                0..50 => "ortak yarisi",
+                50..53 => "ortak seyrek",
+                _ => "ortak",
+            };
+            changes.push(put(
+                &name,
+                text,
+                &BTreeMap::from([("size".into(), json!(size))]),
+            ));
+            model.insert(name, (text.to_string(), size));
+        }
+        for part in changes.chunks(4000) {
+            db.commit(part.to_vec()).unwrap();
+        }
+    };
+    write(&mut db, &mut model, (0..N).collect(), 0);
+    let check = |db: &Database, model: &BTreeMap<String, (String, i64)>| {
+        for (min, max) in [
+            (0, i64::MAX),
+            (N * 5, i64::MAX),
+            (N, N * 9),
+            (N * 3, N * 3 + 200),
+            (N * 20, N * 30),
+        ] {
+            for (word, matching) in [
+                ("", Match::Word),
+                ("ortak", Match::Word),
+                ("yarisi", Match::Word),
+                ("seyrek", Match::Prefix),
+                ("eyre", Match::Substring),
+            ] {
+                let mut want: Vec<_> = model
+                    .iter()
+                    .filter(|(_, (text, size))| text.contains(word) && (min..=max).contains(size))
+                    .map(|(id, (_, size))| (*size, id.clone()))
+                    .collect();
+                want.sort_by(|a, b| a.1.cmp(&b.1));
+                let mut q = Query::new("shared");
+                q.text = word.into();
+                q.matching = matching;
+                q.limit = 40;
+                q.ranges.push(Range {
+                    field: "size".into(),
+                    min,
+                    max,
+                });
+                let ids = |q: &Query| -> (Vec<String>, usize) {
+                    let page = db.search(q).unwrap();
+                    let ids = page.hits.iter().map(|h| h.key.id.clone()).collect();
+                    (ids, page.total.count())
+                };
+                let first = |w: &[(i64, String)]| -> Vec<String> {
+                    w.iter().take(40).map(|w| w.1.clone()).collect()
+                };
+                let context = format!("{word:?} {matching:?} {min}..{max}");
+                assert_eq!(ids(&q).0, first(&want), "{context}");
+                q.offset = 4100;
+                let far: Vec<_> = want.iter().skip(4100).cloned().collect();
+                assert_eq!(ids(&q).0, first(&far), "{context}");
+                q.offset = 0;
+                q.count = siftwake::Count::Exact;
+                assert_eq!(ids(&q), (first(&want), want.len()), "{context}");
+                q.count = siftwake::Count::Fast;
+                q.sort = Sort::field("size", SortOrder::Desc);
+                want.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+                assert_eq!(ids(&q).0, first(&want), "{context}");
+            }
+        }
+    };
+    check(&db, &model);
+    write(&mut db, &mut model, (0..N).step_by(3).collect(), 1);
+    check(&db, &model);
+    db.maintain_idle().unwrap();
+    check(&db, &model);
+    drop(db);
+    check(&open(&t.0), &model);
+}

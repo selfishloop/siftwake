@@ -208,7 +208,6 @@ fn replacement_masks_fall_back_when_previous_dense_cache_is_incomplete() {
     {
         let mut c = old.view().mask_cache.lock().unwrap();
         c.entries.clear();
-        c.bytes = 0;
     }
     let before = reader.publication_stats();
     install_window(&mut db, 1, 3);

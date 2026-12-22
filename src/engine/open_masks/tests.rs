@@ -49,18 +49,19 @@ fn compare(
     let mut reference_cache = MaskCache::default();
     let mut sweep_cache = MaskCache::default();
     let mut count = 0;
+    let newest = runs.last().unwrap().source.id;
     for (n, (run, mut mask)) in runs.iter().zip(masks.iter().cloned()).enumerate() {
         let context = (seed, runs.len(), n, shadow.len());
         let mut expected = reference[n].clone();
         assert_eq!(mask, expected, "base bitmap {context:?}");
 
-        reference_cache.remember(run.source.id, &expected);
+        reference_cache.remember(run.source.id, newest, false, &expected);
         for key in shadow {
             if let Some(slot) = run.index.find(key).unwrap() {
                 expected[slot as usize / 64] |= 1 << (slot % 64);
             }
         }
-        let visible = finish(run, &mut mask, shadow, &mut sweep_cache).unwrap();
+        let visible = finish(run, newest, &mut mask, shadow, &mut sweep_cache).unwrap();
         assert_eq!(mask, expected, "WAL shadow bitmap {context:?}");
         assert_eq!(
             visible,
@@ -138,5 +139,115 @@ fn sorted_sweep_matches_pairwise_visibility_for_one_to_sixty_runs() {
             let expected = compare(subset, &masks, &reference, &shadow, seed);
             assert_eq!(build(subset, &shadow).unwrap(), expected);
         }
+    }
+}
+
+/// 64 KiB used to be the limit for all masks together. Past it every search
+/// looked up every key of every newer run again.
+#[test]
+fn large_masks_are_kept_at_no_more_than_one_bit_per_record() {
+    let mut cache = MaskCache::default();
+    let mut masks = vec![];
+    for source in 0..300u64 {
+        let every = [1, 3, 100, 5000][source as usize % 4];
+        let mut mask = vec![0u64; 16 * 1024];
+        for slot in (0..mask.len() * 64).step_by(every) {
+            hide(&mut mask, slot as u32);
+        }
+        cache.remember(source, 300, false, &mask);
+        masks.push(mask);
+    }
+    for (source, expected) in masks.iter().enumerate() {
+        let mut mask = vec![0u64; expected.len()];
+        assert_eq!(cache.apply(source as u64, &mut mask), Some((300, false)));
+        assert!(mask == *expected, "mask {source}");
+    }
+    for entry in &cache.entries {
+        let bytes = match &entry.mask {
+            crate::engine::HiddenMask::Sparse(ids) => ids.len() * 4,
+            crate::engine::HiddenMask::Dense(bits) => bits.len() * 8,
+        };
+        assert!(bytes <= 128 * 1024);
+    }
+}
+
+/// Commits, flushes and merges keep the masks of the writer and extend them.
+/// They must equal masks made from nothing after every step.
+#[test]
+fn kept_masks_match_new_ones_through_commits_and_merges() {
+    use crate::{Database, Guard, Mutation};
+    for (seed, light, snapshots) in [
+        (0x51a7_u64, false, false),
+        (0x99d3, false, true),
+        (0x1b0f, true, false),
+        (0x7c21, true, true),
+    ] {
+        let mut state = seed;
+        let temp = Temp::new();
+        let mut db = Database::open(&temp.0).unwrap();
+        db.set_streamed_wal_layer(light).unwrap();
+        let reader = snapshots.then(|| db.snapshot_reader().unwrap());
+        let (mut extended, mut merges, mut before) = (0, 0, vec![]);
+        for step in 0..150 {
+            let ids: BTreeSet<_> = (0..1 + random(&mut state) % 40)
+                .map(|_| random(&mut state) % 400)
+                .collect();
+            let changes: Vec<_> = ids
+                .into_iter()
+                .map(|id| {
+                    let document = doc(&key_id(id));
+                    let guard = Guard::Any;
+                    if random(&mut state).is_multiple_of(4) {
+                        let key = document.key;
+                        Mutation::Delete { key, guard }
+                    } else {
+                        Mutation::Put { document, guard }
+                    }
+                })
+                .collect();
+            db.commit(changes).unwrap();
+            if light && random(&mut state).is_multiple_of(5) {
+                db.flush().unwrap();
+            }
+            match random(&mut state) % 6 {
+                0 => db.maintain_idle().map(|_| ()).unwrap(),
+                1 | 2 => db
+                    .poll_maintenance(std::time::Duration::from_millis(5))
+                    .map(|_| ())
+                    .unwrap(),
+                _ => {}
+            }
+            let now: Vec<_> = db.runs.iter().map(|r| r.source.id).collect();
+            merges += usize::from(!now.starts_with(&before));
+            before = now;
+            // Leave some steps out, so that masks fall several runs behind.
+            if random(&mut state).is_multiple_of(3) {
+                continue;
+            }
+            let views = reader.as_ref().map(|r| r.acquire().unwrap());
+            for db in views.iter().map(|v| v.view()).chain([&db]) {
+                for n in 0..db.runs.len() {
+                    let kept = db.mask_cache.lock().unwrap().entries.clone();
+                    let newest = db.runs.last().unwrap().source.id;
+                    extended += usize::from(
+                        kept.iter()
+                            .any(|e| e.source == db.runs[n].source.id && e.through != newest),
+                    );
+                    let got = db.first_mask(n).unwrap();
+                    let again = db.first_mask(n).unwrap();
+                    *db.mask_cache.lock().unwrap() = MaskCache::default();
+                    let new = db.first_mask(n).unwrap();
+                    assert!(got == new && again == new, "{seed:x} step {step} run {n}");
+                    let mut mask = vec![0; new.len()];
+                    let mut cache = db.mask_cache.lock().unwrap();
+                    let (through, _) = cache.apply(db.runs[n].source.id, &mut mask).unwrap();
+                    assert_eq!(through, newest);
+                    cache.entries = kept;
+                    drop(cache);
+                    db.first_mask(n).unwrap();
+                }
+            }
+        }
+        assert!(extended > 20 && merges > 5, "{seed:x} {extended} {merges}");
     }
 }

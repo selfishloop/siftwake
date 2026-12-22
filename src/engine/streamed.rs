@@ -833,13 +833,6 @@ impl Database {
             self.runs.push(run);
             self.sequence = sequence;
             self.count = count;
-            {
-                *self
-                    .mask_cache
-                    .get_mut()
-                    .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))? =
-                    MaskCache::default();
-            }
             Ok(sequence)
         })();
         // Only `publish` can leave the outcome open, and it poisons the

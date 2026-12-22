@@ -407,7 +407,7 @@ impl Database {
                         .map(|r| vec![0u64; r.index.len().div_ceil(64)])
                         .collect();
                     let complete = view.runs.iter().zip(&mut masks).all(|(r, m)| {
-                        cache.includes_shadow(r.source.id) && cache.apply(r.source.id, m)
+                        cache.includes_shadow(r.source.id) && cache.apply(r.source.id, m).is_some()
                     });
                     drop(cache);
                     if complete {
@@ -478,10 +478,10 @@ impl Database {
         self.full_snapshot_masks()
     }
     /// The writer's visibility cache, used as its own searches use it. Open
-    /// builds it from the runs (disjoint key ranges are not read), and every
-    /// change to the run list clears it, so a cached entry covers the current
-    /// runs. Shadowed keys are hidden afterwards. The first publication after
-    /// open takes this instead of merging every key of every run.
+    /// builds it from the runs (disjoint key ranges are not read). It is used
+    /// only while every entry covers the newest run. Shadowed keys are hidden
+    /// afterwards. The first publication after open takes this instead of
+    /// merging every key of every run.
     fn writer_snapshot_masks(&self) -> Result<Option<Vec<Vec<u64>>>> {
         if REFERENCE_MASKS.with(std::cell::Cell::get) {
             return Ok(None);
@@ -491,6 +491,7 @@ impl Database {
             .iter()
             .map(|r| vec![0u64; r.index.len().div_ceil(64)])
             .collect();
+        let newest = self.runs.last().map_or(0, |r| r.source.id);
         {
             let cache = self
                 .mask_cache
@@ -500,7 +501,7 @@ impl Database {
                 .runs
                 .iter()
                 .zip(&mut masks)
-                .all(|(r, m)| cache.apply(r.source.id, m))
+                .all(|(r, m)| matches!(cache.apply(r.source.id, m), Some((t, _)) if t == newest))
             {
                 return Ok(None);
             }
@@ -544,12 +545,9 @@ impl Database {
             .iter()
             .map(|r| vec![0u64; r.index.len().div_ceil(64)])
             .collect();
-        if !previous
-            .runs
-            .iter()
-            .zip(&mut old)
-            .all(|(r, m)| cache.includes_shadow(r.source.id) && cache.apply(r.source.id, m))
-        {
+        if !previous.runs.iter().zip(&mut old).all(|(r, m)| {
+            cache.includes_shadow(r.source.id) && cache.apply(r.source.id, m).is_some()
+        }) {
             return Ok(None);
         }
         drop(cache);
@@ -683,10 +681,10 @@ impl Database {
         let mask_cache = {
             let masks = self.snapshot_masks()?;
             let mut cache = MaskCache::default();
+            let newest = self.runs.last().map_or(0, |r| r.source.id);
             for (run, mask) in self.runs.iter().zip(masks) {
-                cache.remember_dense(run.source.id, mask);
+                cache.remember(run.source.id, newest, true, &mask);
             }
-            cache.shadow_included = true;
             cache
         };
         let mask_ns = phase.elapsed().as_nanos() as u64;

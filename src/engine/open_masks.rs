@@ -6,19 +6,21 @@ use std::collections::{BTreeSet, BinaryHeap};
 pub(super) fn build(runs: &[Run], shadow: &BTreeSet<DeltaKey>) -> Result<(MaskCache, usize)> {
     let mut cache = MaskCache::default();
     let mut visible = 0;
+    let newest = runs.last().map_or(0, |run| run.source.id);
     for (run, mut mask) in runs.iter().zip(sweep(runs)?) {
-        visible += finish(run, &mut mask, shadow, &mut cache)?;
+        visible += finish(run, newest, &mut mask, shadow, &mut cache)?;
     }
     Ok((cache, visible))
 }
 
 fn finish(
     run: &Run,
+    newest: u64,
     mask: &mut [u64],
     shadow: &BTreeSet<DeltaKey>,
     cache: &mut MaskCache,
 ) -> Result<usize> {
-    cache.remember(run.source.id, mask);
+    cache.remember(run.source.id, newest, false, mask);
     for key in shadow {
         if let Some(slot) = run.index.find(key)? {
             hide(mask, slot);

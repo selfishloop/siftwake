@@ -429,31 +429,41 @@ impl Database {
     ) -> Result<Page> {
         self.search_first_mode(q, e, None, Some(token))
     }
-    fn first_mask(&self, n: usize) -> Result<Vec<u64>> {
+    /// The slots of run `n` that a newer run or the active WAL hides. Only
+    /// runs newer than the remembered mask are looked at.
+    pub(super) fn first_mask(&self, n: usize) -> Result<Vec<u64>> {
+        let poisoned = || Error::Corrupt("visibility cache poisoned".into());
         let run = &self.runs[n];
         let mut mask = vec![0; run.index.len().div_ceil(64)];
-        let (cached, shadow_included) = {
-            let cache = self
-                .mask_cache
-                .lock()
-                .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))?;
-            (
-                cache.apply(run.source.id, &mut mask),
-                cache.includes_shadow(run.source.id),
-            )
-        };
-        if !cached {
-            for later in &self.runs[n + 1..] {
-                run.index.hide_keys(&later.index, &mut mask)?;
-            }
-            self.mask_cache
-                .lock()
-                .map_err(|_| Error::Poisoned)?
-                .remember(run.source.id, &mask);
+        let known = self
+            .mask_cache
+            .lock()
+            .map_err(|_| poisoned())?
+            .apply(run.source.id, &mut mask);
+        let next = known
+            .and_then(|(through, _)| self.runs[n..].iter().position(|r| r.source.id == through))
+            .map(|at| n + at + 1);
+        if next.is_none() {
+            mask.fill(0);
         }
-        for key in self.shadow.iter().filter(|_| !cached || !shadow_included) {
-            if let Some(id) = run.index.find(key)? {
-                mask[id as usize / 64] |= 1u64 << (id % 64);
+        let newer = &self.runs[next.unwrap_or(n + 1)..];
+        for later in newer {
+            run.index.hide_keys(&later.index, &mut mask)?;
+        }
+        if next.is_none() || !newer.is_empty() {
+            let through = self.runs[self.runs.len() - 1].source.id;
+            self.mask_cache.lock().map_err(|_| poisoned())?.remember(
+                run.source.id,
+                through,
+                false,
+                &mask,
+            );
+        }
+        if !known.is_some_and(|(_, shadow)| shadow) {
+            for key in &self.shadow {
+                if let Some(id) = run.index.find(key)? {
+                    mask[id as usize / 64] |= 1u64 << (id % 64);
+                }
             }
         }
         Ok(mask)

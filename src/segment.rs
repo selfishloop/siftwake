@@ -2680,6 +2680,61 @@ impl DiskIndex {
         Ok(false)
     }
 
+    /// One bit per record that is in any posting of `group`. Postings that
+    /// follow each other in the file, as those of a range do, share reads.
+    fn group_set(
+        &self,
+        group: &[Posting],
+        cancel: Option<&crate::CancelToken>,
+    ) -> Result<Vec<u64>> {
+        const WINDOW: u64 = 64 * 1024;
+        let mut set = vec![0u64; self.len().div_ceil(64)];
+        let (mut window, mut start) = (Vec::new(), 0u64);
+        // End of the unbroken stretch of postings holding the current one.
+        let (mut stretch, mut last) = (0u64, 0usize);
+        for (n, &p) in group.iter().enumerate() {
+            if n.is_multiple_of(64) {
+                crate::cancel::check(cancel)?;
+            }
+            if !self.packed {
+                let mut ids = self.posting_stream(p)?;
+                while let Some(id) = ids.next(self)? {
+                    set[id as usize / 64] |= 1 << (id % 64);
+                }
+                continue;
+            }
+            if n >= last {
+                stretch = p.offset + u64::from(p.len);
+                last = n + 1;
+                while let Some(next) = group.get(last).filter(|next| next.offset == stretch) {
+                    stretch += u64::from(next.len);
+                    last += 1;
+                }
+            }
+            let limit = u32::try_from(self.len()).unwrap_or(u32::MAX);
+            let mut ids = packed_postings::Stream::new(p.offset, p.len, p.count)?;
+            while let Some(id) = ids.next(
+                |at, out| {
+                    let end = at + out.len() as u64;
+                    if at < start || end > start + window.len() as u64 {
+                        window.resize((stretch - at).min(WINDOW.max(out.len() as u64)) as usize, 0);
+                        start = at;
+                        if let Err(e) = self.read_at(at, &mut window) {
+                            window.clear();
+                            return Err(e);
+                        }
+                    }
+                    let from = (at - start) as usize;
+                    out.copy_from_slice(&window[from..from + out.len()]);
+                    Ok(())
+                },
+                limit,
+            )? {
+                set[id as usize / 64] |= 1 << (id % 64);
+            }
+        }
+        Ok(set)
+    }
     fn read_small_group(&self, group: &[Posting]) -> Result<Vec<u32>> {
         let mut ids = vec![];
         let mut one = Vec::new();

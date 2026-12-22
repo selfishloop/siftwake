@@ -94,7 +94,6 @@ fn lazy_sparse_mask_after_budget_miss_does_not_claim_wal_shadow_coverage() {
         // Simulate a snapshot run omitted by the bounded dense-mask cache.
         let mut cache = view.view().mask_cache.lock().unwrap();
         cache.entries.clear();
-        cache.bytes = 0;
     }
     assert_eq!(
         view.search(&crate::model::exact_count(&q("old")))
