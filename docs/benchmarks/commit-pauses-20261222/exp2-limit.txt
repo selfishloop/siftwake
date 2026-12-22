@@ -1,0 +1,5 @@
+Longest and median 1-document commit (ms), 7 s runs under strace, same start state, alternating (exp2.sh)
+new      max 3331.5 p50 20.8 n 78
+limit400 max  794.7 p50 20.7 n 244
+new      max 3444.2 p50 20.7 n 68
+limit400 max  740.0 p50 20.5 n 239

@@ -1,0 +1,31 @@
+== 300000 belge, commit 1000
+
+  2002.7 MB toplam
+   467.6 MB  23.3%    8604 run.fdb
+   437.2 MB  21.8%   26935 run.build-N-N-N.spill-N
+   382.0 MB  19.1%   39543 run.build-N-N-N
+   344.5 MB  17.2%   39408 run.build-N-N-N-postings
+   123.1 MB   6.1%    2091 input-N-N.tmp
+   105.4 MB   5.3%    1954 run.words.idx
+   100.9 MB   5.0%   10507 run.build-N-N-N-records
+    41.6 MB   2.1%   34438 run.recordsN.stream-N-N
+     0.2 MB   0.0%     266 generation-N.pending
+     0.0 MB   0.0%     403 generation-N.fdb
+     0.0 MB   0.0%      10 wN.err
+     0.0 MB   0.0%       5 run.vfy-N-N.tmp
+== 100000 belge, commit 100
+
+  1084.0 MB toplam
+   283.1 MB  26.1%    9051 run.fdb
+   234.9 MB  21.7%   23198 run.build-N-N-N
+   222.0 MB  20.5%   14089 run.build-N-N-N.spill-N
+   159.6 MB  14.7%   18427 run.build-N-N-N-postings
+    62.9 MB   5.8%    1954 run.words.idx
+    49.6 MB   4.6%    4574 input-N-N.tmp
+    47.9 MB   4.4%    5454 run.build-N-N-N-records
+    23.3 MB   2.2%   29128 run.recordsN.stream-N-N
+     0.8 MB   0.1%     841 generation-N.pending
+     0.0 MB   0.0%    1316 generation-N.fdb
+     0.0 MB   0.0%      10 wN.err
+     0.0 MB   0.0%       2 run.vfy-N-N.tmp
+DONE

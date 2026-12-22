@@ -19,7 +19,7 @@ Google Cloud VM'inde, Windows Azure VM'inde koşar; PC yalnız yönetir.
 | --- | --- |
 | `safety` | clippy, bütün testler (C ABI dahil), 104'er süreç öldürme, 135'er dolu disk, 10 bin belgede modelle doğruluk. Biri kalırsa koşu durur. |
 | `speed` | Commit (1–10.000 belge), ölçek (10 bin–1 milyon), eşzamanlı okuma/yazma, bellek (7 ayırıcı ayarı), 1 milyonluk ekle/sil, 100 bin belgede doğruluk; SQLite ve Tantivy ile |
-| `soak` | 30 dakika sabit ve 30 dakika büyüyen yük |
+| `soak` | 30 dakika sabit ve 30 dakika büyüyen yük. Durum dosyası takılmaları da yazar: 300 ms'yi aşan commit ve p99'u 150 ms'yi aşan arama görülen 10 saniyelik dilimler |
 | `long` | 2 saat karışık ve 8 saat sabit yük |
 | `resets` | Yazma sürerken VM'i zorla kapatma; PC'den yönetilir |
 | `windows` | fmt, clippy, testler, öldürme, doğruluk, DLL ile önceki sürüm kıyası, 30'ar dakika yük, zorla kapatma; VM'i açar ve kapatır |
@@ -27,6 +27,11 @@ Google Cloud VM'inde, Windows Azure VM'inde koşar; PC yalnız yönetir.
 Hafif WAL katmanı da koşar: öldürme, dolu disk, doğruluk, commit, eşzamanlılık,
 `soak`, 2 saatlik yük ve zorla kapatma. Ölçek, bellek, ekle/sil ve 8 saatlik yük
 yalnız varsayılan moddadır.
+
+Süreyi kısaltmak için `speed` ve `soak` makinelere bölünür: `speed-commit`,
+`speed-scale`, `speed-memory`, `speed-churn`, `soak-default`, `soak-light`.
+Her makinede aynı anda tek ölçüm koşar; her makinenin ayrı `.env` dosyası olur
+(`ENV=.../local-3.env bash tools/validation/run.sh ...`).
 
 ## Kullanım
 
@@ -56,6 +61,8 @@ node tools/validation/compare.cjs docs/benchmarks/suite/ONCEKI docs/benchmarks/s
 - `compare.cjs` %10'dan fazla değişen her sayıyı listeler. `?` işaretli satırda
   tekrarlar arasındaki fark değişimin kendisi kadar büyüktür: yeniden ölçün.
   Kalan her kötüleşme ya düzeltilir ya da raporda gerekçesiyle yazılır.
+- `soak` PASS yalnız sonuçların doğru olduğunu söyler. `pauses` satırları
+  önceki sürümle karşılaştırılır; artan takılma kötüleşmedir.
 - Karşılaştırma aynı VM türünde yapılır (`machine-*.txt`).
 
 ## Sınırlar

@@ -15,6 +15,8 @@ mod open_masks;
 mod payload_dict;
 mod revisions;
 pub use content_support::{ContentStats, MaintenanceStep};
+#[cfg(test)]
+mod small_merge_tests;
 mod snapshot;
 #[cfg(test)]
 mod test_jobs;
@@ -154,30 +156,40 @@ enum JobOutput {
 // Not feature-gated: maintenance workers mark themselves in every build; the
 // lane only selects a slot where maintenance slots exist.
 thread_local! {
-    /// Set on maintenance worker threads (merge, revision, WAL prefix flush).
-    static BACKGROUND_LANE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LANE: std::cell::Cell<Lane> = const { std::cell::Cell::new(Lane::Writer) };
+    /// This thread holds its lane's builder slot.
+    static BUILDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
-/// Mark this worker thread as background maintenance. The writer thread and
-/// background workers each own one source-writer slot and one builder slot,
-/// so a commit never queues behind a merge for either.
-pub(super) fn enter_background_lane() {
-    BACKGROUND_LANE.with(|lane| lane.set(true));
+/// Each lane owns one source-writer slot and one builder slot, so a commit
+/// never queues behind a merge for either, nor short work behind long work.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Lane {
+    /// The writer thread.
+    Writer,
+    /// Merges of any size and revisions.
+    Large,
+    /// Merges of small runs beside those, and WAL prefix flushes.
+    Small,
 }
-fn lane() -> usize {
-    usize::from(in_background_lane())
+/// Mark this worker thread as background maintenance.
+pub(super) fn enter_lane(lane: Lane) {
+    LANE.with(|l| l.set(lane));
+}
+fn lane() -> Lane {
+    LANE.with(std::cell::Cell::get)
 }
 pub(crate) fn in_background_lane() -> bool {
-    BACKGROUND_LANE.with(std::cell::Cell::get)
+    lane() != Lane::Writer
 }
 
-/// Runs at which a large streamed commit waits for the running merge.
+/// Runs a merge can still take (`mergeable`) at which a commit waits for one,
+/// the small one if there is one.
 const PENDING_RUN_LIMIT: usize = 20;
 
 fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
-    // One source-frame staging workspace per lane (writer, maintenance).
-    static WORKSPACES: [std::sync::Mutex<()>; 2] =
-        [std::sync::Mutex::new(()), std::sync::Mutex::new(())];
-    let workspace = &WORKSPACES[lane()];
+    // One source-frame staging workspace per lane.
+    static WORKSPACES: [std::sync::Mutex<()>; 3] = [const { std::sync::Mutex::new(()) }; 3];
+    let workspace = &WORKSPACES[lane() as usize];
     #[cfg(test)]
     if std::env::var_os("FDB_LOCK_TRACE").is_some() {
         eprintln!("source-workspace request {:?}", std::thread::current().id());
@@ -195,31 +207,84 @@ fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
     Ok(guard)
 }
 
-fn builder_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
-    // One builder per lane (writer, maintenance).
-    static WORKSPACES: [std::sync::Mutex<()>; 2] =
-        [std::sync::Mutex::new(()), std::sync::Mutex::new(())];
-    WORKSPACES[lane()]
-        .lock()
-        .map_err(|_| Error::Invalid("builder workspace poisoned".into()))
+/// The one builder slot of this thread's lane with its share of the working
+/// memory. The slot comes first: a worker that waits for it holds no memory,
+/// so each background lane holds at most one share and a commit always finds
+/// its own (see `write_budget`). Nested calls use the slot already held.
+struct BuilderSlot {
+    _working: crate::write_budget::WorkingScope,
+    slot: Option<std::sync::MutexGuard<'static, ()>>,
+}
+impl BuilderSlot {
+    fn enter() -> Result<Self> {
+        static SLOTS: [std::sync::Mutex<()>; 3] = [const { std::sync::Mutex::new(()) }; 3];
+        let slot = (!BUILDING.with(std::cell::Cell::get))
+            .then(|| SLOTS[lane() as usize].lock())
+            .transpose()
+            .map_err(|_| Error::Invalid("builder workspace poisoned".into()))?;
+        let working = crate::write_budget::WorkingScope::builder()?;
+        BUILDING.with(|b| b.set(true));
+        Ok(Self {
+            _working: working,
+            slot,
+        })
+    }
+}
+impl Drop for BuilderSlot {
+    fn drop(&mut self) {
+        if self.slot.is_some() {
+            BUILDING.with(|b| b.set(false));
+        }
+    }
 }
 
 /// Most inputs of one automatic merge.
 const MERGE_INPUTS: usize = 8;
 
+/// Largest output of a merge.
+#[derive(Clone, Copy)]
+struct MergeSize {
+    keys: usize,
+    bytes: u64,
+}
+const LARGE_MERGE: MergeSize = MergeSize {
+    keys: 100_000,
+    bytes: 64 * 1024 * 1024,
+};
+/// Of a merge beside a larger one: over long before new commits pile up again.
+const SMALL_MERGE: MergeSize = MergeSize {
+    keys: 20_000,
+    bytes: 4 * 1024 * 1024,
+};
+
+/// Runs of at most half the size that fit in one merge with a neighbour. The
+/// others stay whatever a commit waits for, and a large database has many.
+fn mergeable(sources: &[Source], blocked: &BTreeSet<u64>, size: MergeSize) -> usize {
+    let fits = |a: &Source, b: &Source| {
+        !blocked.contains(&b.id) && a.keys + b.keys <= size.keys && a.end + b.end <= size.bytes
+    };
+    (sources.iter().enumerate())
+        .filter(|&(n, s)| {
+            s.keys <= size.keys / 2
+                && s.end <= size.bytes / 2
+                && !blocked.contains(&s.id)
+                && (n > 0 && fits(s, &sources[n - 1])
+                    || sources.get(n + 1).is_some_and(|next| fits(s, next)))
+        })
+        .count()
+}
+
 /// Neighbouring runs to merge, the cheapest group per run it saves.
-/// `blocked`: runs with damage a merge would run into.
+/// `blocked`: runs with damage a merge would run into, or in use by another.
 fn select_merge(
     sources: &[Source],
     automatic: bool,
     blocked: &BTreeSet<u64>,
+    size: MergeSize,
 ) -> Option<(usize, usize)> {
     // Runs that would fit in one merge with another of their kind must not
     // pile up, whatever their sizes: each keeps files open and costs searches.
-    let backlog = (sources.iter())
-        .filter(|s| s.keys <= 50_000 && s.end <= 32 * 1024 * 1024 && !blocked.contains(&s.id))
-        .count()
-        >= PENDING_RUN_LIMIT;
+    let backlog = mergeable(sources, blocked, size) >= PENDING_RUN_LIMIT;
     let mut best: Option<(usize, usize, usize)> = None;
     for start in 0..sources.len().saturating_sub(1) {
         let (mut keys, mut bytes, mut min, mut max) = (0usize, 0u64, usize::MAX, 0usize);
@@ -231,7 +296,7 @@ fn select_merge(
             bytes = bytes.checked_add(source.end)?;
             min = min.min(source.keys.max(1));
             max = max.max(source.keys.max(1));
-            if keys > 100_000 || bytes > 64 * 1024 * 1024 {
+            if keys > size.keys || bytes > size.bytes {
                 break;
             }
             let count = local + 1;
@@ -278,35 +343,70 @@ mod merge_selection_tests {
     #[test]
     fn automatic_merge_avoids_rewriting_large_run_and_explicit_merge_drains() {
         let runs = sources(&[40_000, 10_000, 10_000, 10_000]);
-        assert_eq!(select_merge(&runs, true, &BTreeSet::new()), None);
-        assert_eq!(select_merge(&runs, false, &BTreeSet::new()), Some((1, 4)));
+        assert_eq!(
+            select_merge(&runs, true, &BTreeSet::new(), LARGE_MERGE),
+            None
+        );
+        assert_eq!(
+            select_merge(&runs, false, &BTreeSet::new(), LARGE_MERGE),
+            Some((1, 4))
+        );
         assert_eq!(
             select_merge(
                 &sources(&[40_000, 10_000, 10_000, 10_000, 10_000]),
                 true,
-                &BTreeSet::new()
+                &BTreeSet::new(),
+                LARGE_MERGE
             ),
             Some((1, 5))
         );
         assert_eq!(
-            select_merge(&sources(&[40_000, 40_000, 20_000]), false, &BTreeSet::new()),
+            select_merge(
+                &sources(&[40_000, 40_000, 20_000]),
+                false,
+                &BTreeSet::new(),
+                LARGE_MERGE
+            ),
             Some((0, 3))
         );
         assert_eq!(
-            select_merge(&sources(&[70_000, 70_000]), false, &BTreeSet::new()),
+            select_merge(
+                &sources(&[70_000, 70_000]),
+                false,
+                &BTreeSet::new(),
+                LARGE_MERGE
+            ),
             None
         );
-        assert_eq!(select_merge(&[], false, &BTreeSet::new()), None);
+        assert_eq!(
+            select_merge(&[], false, &BTreeSet::new(), LARGE_MERGE),
+            None
+        );
         let mut huge = sources(&[1, 1]);
         huge[0].end = 64 * 1024 * 1024;
-        assert_eq!(select_merge(&huge, false, &BTreeSet::new()), None);
+        assert_eq!(
+            select_merge(&huge, false, &BTreeSet::new(), LARGE_MERGE),
+            None
+        );
+    }
+    /// Runs as large as a merge makes them, and small ones between two of
+    /// them, do not count towards the limit at which commits wait.
+    #[test]
+    fn full_runs_are_not_waited_for() {
+        let count = |sizes: &[usize]| mergeable(&sources(sizes), &BTreeSet::new(), LARGE_MERGE);
+        assert_eq!(count(&[90_000; 40]), 0);
+        assert_eq!(count(&[60_000; 40]), 0);
+        assert_eq!(count(&[90_000, 20_000, 90_000, 1, 1, 1]), 3);
+        assert_eq!(count(&[1; 25]), 25);
+        assert_eq!(count(&[40_000, 40_000, 90_000]), 2);
+        assert_eq!(count(&[1]), 0);
     }
     /// Commits of uneven sizes merge as soon as the largest is no larger than
     /// the others together; past the run limit any do, the cheapest first.
     #[test]
     fn uneven_runs_merge() {
         let none = BTreeSet::new();
-        let group = |sizes: &[usize]| select_merge(&sources(sizes), true, &none);
+        let group = |sizes: &[usize]| select_merge(&sources(sizes), true, &none, LARGE_MERGE);
         assert_eq!(group(&[40_000, 1, 40, 1]), None);
         assert_eq!(group(&[40_000, 1, 40, 1, 40]), Some((1, 5)));
         assert_eq!(group(&[37, 3, 20, 1]), None);
@@ -454,6 +554,11 @@ pub struct Database {
     delta_bytes: usize,
     options: Options,
     job: Option<Job>,
+    /// A merge of small new runs while `job` or a revision is running, so
+    /// that commits need not wait for those.
+    small_job: Option<Job>,
+    /// `LARGE_MERGE`; tests make it small.
+    large_merge: MergeSize,
     background_revision: background_revision::State,
     revision_reclamation: bool,
     revision_responsive: bool,
@@ -468,6 +573,7 @@ pub struct Database {
     streamed_wal_layer: bool,
     light_flush: Option<light_flush::Pending>,
     write_profile: Option<profile::CaptureHandle>,
+    syncers: crate::durable::Syncers,
     derived: derived::State,
     integrity: integrity::State,
     /// Runs a merge or revision found damaged. They stay as they are: their
@@ -1097,11 +1203,12 @@ fn prepare_merged_words_from(
     // The words are written once; their gram lists are collected on a second
     // thread as the words are written.
     let (sender, receiver) = std::sync::mpsc::sync_channel(4);
+    let lane = lane();
     std::thread::scope(|scope| {
         let collector = std::thread::Builder::new()
             .name("fdb-merge-grams".into())
             .spawn_scoped(scope, move || {
-                enter_background_lane();
+                enter_lane(lane);
                 crate::segment::words_build::WordBatches::collect(receiver, &mut grams)?;
                 grams.prepare()
             })?;
@@ -1261,15 +1368,19 @@ fn write_run_recorded<E: Recorded>(
             Ok(())
         },
     )?;
-    let _builder_working = crate::write_budget::WorkingScope::builder()?;
-    let _builder_workspace = builder_workspace()?;
+    let _builder = BuilderSlot::enter()?;
     let path = source.path(dir, "fdb");
     std::thread::scope(|scope| {
         // The first open of a just-written file waits for the on-access scan
         // on Windows (about a millisecond); it runs beside the index build.
+        // The lease denies writers, so a sync still under way ends first.
+        let synced = crate::durable::started();
         let lease = std::thread::Builder::new()
             .name("fdb-source-lease".into())
-            .spawn_scoped(scope, || crate::segment::SourceLease::immutable(&path))?;
+            .spawn_scoped(scope, || {
+                synced.map_or(Ok(()), crate::durable::Syncs::wait)?;
+                crate::segment::SourceLease::immutable(&path)
+            })?;
         let index = (|| {
             let builder = Builder::from_written(
                 &source.path(dir, "idx"),
@@ -1298,8 +1409,7 @@ fn write_run_ready<E: format::SourceEntry>(
     let source = write_source(dir, id, sequence, dict, changes, |_, _, _| Ok(()))?;
     // The large source Batch/encode buffers have been dropped before waiting.
     // Per lane, one source writer and one builder may overlap, never two of either.
-    let _builder_working = crate::write_budget::WorkingScope::builder()?;
-    let _builder_workspace = builder_workspace()?;
+    let _builder = BuilderSlot::enter()?;
     // Authoritative source is complete before its derived index is constructed.
     if let Some(run) = prepare(&source)? {
         return Ok(run);
@@ -1590,6 +1700,8 @@ impl Database {
             delta_bytes,
             options,
             job: None,
+            small_job: None,
+            large_merge: LARGE_MERGE,
             // The measured prototype retains its disk win, but its read-p95
             // acceptance gate is still open. Explicit opt-in until resolved.
             background_revision: background_revision::State::default(),
@@ -1604,6 +1716,7 @@ impl Database {
             streamed_wal_layer,
             light_flush: None,
             write_profile: None,
+            syncers: Default::default(),
             derived: derived::State {
                 disabled: derived_disabled,
                 ..Default::default()
@@ -1654,6 +1767,7 @@ impl Database {
     pub(crate) fn repack_index_cache(self, layout: crate::IndexCacheLayout) -> Result<()> {
         self.healthy()?;
         if self.job.is_some()
+            || self.small_job.is_some()
             || !self.shadow.is_empty()
             || self.runs.iter().any(|r| r.source.kind != Kind::Run)
         {
@@ -2205,7 +2319,7 @@ impl Database {
         self.light_flush_live(&mut live);
         self.retired
             .retain(|(_, reader)| reader.strong_count() != 0);
-        if let Some(job) = &self.job {
+        for job in self.jobs() {
             live.insert((Kind::Run, job.output_id));
             live.extend(job.inputs.iter().map(|source| (source.kind, source.id)));
         }
@@ -2441,19 +2555,61 @@ impl Database {
         }
         self.start_revision_reclamation()
     }
+    /// The running merges, or revisions started as one.
+    fn jobs(&self) -> impl Iterator<Item = &Job> {
+        self.job.iter().chain(&self.small_job)
+    }
+    /// Runs no new merge can take.
+    fn unmergeable(&self) -> BTreeSet<u64> {
+        let mut blocked = self.damaged_runs.clone();
+        blocked.extend(self.jobs().flat_map(|j| &j.inputs).map(|s| s.id));
+        blocked
+    }
     fn normal_compaction_range(&self, automatic: bool) -> Option<(usize, usize)> {
-        select_merge(&self.descriptors(), automatic, &self.damaged_runs)
+        select_merge(
+            &self.descriptors(),
+            automatic,
+            &self.unmergeable(),
+            self.large_merge,
+        )
+    }
+    /// Merge small runs beside a running merge or revision, of runs those do
+    /// not read. Commits would otherwise pile up behind it and wait.
+    fn start_small_merge(&mut self) -> Result<bool> {
+        self.healthy()?;
+        self.ensure_sources()?;
+        if self.small_job.is_some() || (self.job.is_none() && !self.background_revision.pending()) {
+            return Ok(false);
+        }
+        let mut blocked = self.unmergeable();
+        blocked.extend(self.background_revision.base().iter().map(|s| s.id));
+        let size = MergeSize {
+            keys: SMALL_MERGE.keys.min(self.large_merge.keys),
+            bytes: SMALL_MERGE.bytes.min(self.large_merge.bytes),
+        };
+        let Some(range) = select_merge(&self.descriptors(), true, &blocked, size) else {
+            return Ok(false);
+        };
+        self.small_job = Some(self.spawn_merge(range, Lane::Small)?);
+        Ok(true)
     }
 
     fn start_normal_compaction(&mut self, automatic: bool) -> Result<bool> {
         self.healthy()?;
         self.ensure_sources()?;
+        if automatic && self.start_small_merge()? {
+            return Ok(true);
+        }
         if self.job.is_some() {
             return Ok(false);
         }
-        let Some((start, end)) = self.normal_compaction_range(automatic) else {
+        let Some(range) = self.normal_compaction_range(automatic) else {
             return Ok(false);
         };
+        self.job = Some(self.spawn_merge(range, Lane::Large)?);
+        Ok(true)
+    }
+    fn spawn_merge(&mut self, (start, end): (usize, usize), lane: Lane) -> Result<Job> {
         let inputs = self.runs[start..end].to_vec();
         let shared = payload_dict::shared(&self.runs);
         let descriptors = inputs.iter().map(|r| r.source.clone()).collect();
@@ -2462,9 +2618,11 @@ impl Database {
         let dictionary = !self.derived.disabled;
         let mtime_order = dictionary && self.sorted_fields.iter().any(|f| f == "mtime");
         let handle = std::thread::spawn(move || {
-            enter_background_lane();
+            enter_lane(lane);
             #[cfg(test)]
-            test_jobs::wait(&dir);
+            if lane == Lane::Large {
+                test_jobs::wait(&dir);
+            }
             let _writer = crate::access::WriterScope::enter();
             let sequence = inputs.last().unwrap().source.sequence;
             let mut slots = 0u64;
@@ -2505,7 +2663,7 @@ impl Database {
                     std::thread::Builder::new()
                         .name("fdb-merge-words".into())
                         .spawn_scoped(scope, move || {
-                            enter_background_lane();
+                            enter_lane(lane);
                             prepare_merged_words(dir, id, inputs, maps, slots)
                         })
                 });
@@ -2535,8 +2693,7 @@ impl Database {
                         Ok(())
                     },
                 )?;
-                let _builder_working = crate::write_budget::WorkingScope::builder()?;
-                let _builder_workspace = builder_workspace()?;
+                let _builder = BuilderSlot::enter()?;
                 let mut offsets = offsets.into_iter();
                 let written = MergeKeys::new(&inputs)?.map(|item| {
                     let (n, slot) = item?;
@@ -2594,14 +2751,13 @@ impl Database {
                 open_source_built(&dir, source, built).map(JobOutput::Replace)
             })
         });
-        self.job = Some(Job {
+        Ok(Job {
             inputs: descriptors,
             output_id: id,
             handle,
             cancel: None,
             revision: false,
-        });
-        Ok(true)
+        })
     }
     fn install(&mut self, job: Job) -> Result<bool> {
         let _profile = profile::phase(
@@ -2685,11 +2841,11 @@ impl Database {
     fn poll_normal_compaction(&mut self) -> Result<bool> {
         self.healthy()?;
         self.ensure_sources()?;
-        if self.job.as_ref().is_some_and(|j| j.handle.is_finished()) {
-            let job = self.job.take().unwrap();
-            return self.install(job);
+        let finished = |j: &mut Job| j.handle.is_finished();
+        match (self.small_job.take_if(finished)).or_else(|| self.job.take_if(finished)) {
+            Some(job) => self.install(job),
+            None => Ok(false),
         }
-        Ok(false)
     }
     pub(crate) fn wait_for_compaction(&mut self) -> Result<bool> {
         let merged = self.wait_for_merge()?;
@@ -2697,7 +2853,8 @@ impl Database {
     }
     /// Before a large streamed commit writes its run: drain the WAL prefix
     /// worker (ordering), install a finished merge, and wait for a running
-    /// merge only when runs have piled up. Otherwise the merge keeps running
+    /// merge only when runs have piled up, for a merge of small runs if one
+    /// is running or can start. Otherwise the merge keeps running
     /// beside this commit; the single source-writer and single-builder slots
     /// still serialize the heavy phases, and the shared working pool bounds
     /// the overlap.
@@ -2705,8 +2862,8 @@ impl Database {
         self.healthy()?;
         let flushed = self.light_flush_ready(true);
         self.beside_commit(flushed)?;
-        let merged = if self.runs.len() >= PENDING_RUN_LIMIT {
-            self.wait_for_merge()
+        let merged = if self.too_many_runs() {
+            self.relieve_runs()
         } else {
             self.poll_normal_compaction()
         };
@@ -2717,7 +2874,7 @@ impl Database {
     /// merge would collect them without end. From there on a commit first
     /// tries the merge again, and is refused with its error.
     pub(super) fn merge_backlog(&mut self) -> Result<()> {
-        if self.background_error.is_some() && self.runs.len() >= PENDING_RUN_LIMIT {
+        if self.background_error.is_some() && self.too_many_runs() {
             self.start_compaction_mode(true)?;
             self.wait_for_merge()?;
             self.background_error = None;
@@ -2736,14 +2893,29 @@ impl Database {
             other => other.map(drop),
         }
     }
+    fn too_many_runs(&self) -> bool {
+        self.runs.len() >= PENDING_RUN_LIMIT
+            && mergeable(&self.descriptors(), &BTreeSet::new(), self.large_merge)
+                >= PENDING_RUN_LIMIT
+    }
+    fn relieve_runs(&mut self) -> Result<bool> {
+        if self.job.as_ref().is_some_and(|j| j.handle.is_finished()) {
+            return self.poll_normal_compaction();
+        }
+        self.start_small_merge()?;
+        match self.small_job.take() {
+            Some(job) => self.install(job),
+            None => self.wait_for_merge(),
+        }
+    }
     fn wait_for_merge(&mut self) -> Result<bool> {
         self.healthy()?;
         self.light_flush_ready(true)?;
-        if let Some(job) = self.job.take() {
-            self.install(job)
-        } else {
-            Ok(false)
+        let mut merged = false;
+        while let Some(job) = self.small_job.take().or_else(|| self.job.take()) {
+            merged |= self.install(job)?;
         }
+        Ok(merged)
     }
     /// Advance maintenance by one step between writes or while the writer is
     /// idle. Finished work can publish or collect files. An unfinished revision
@@ -2777,6 +2949,9 @@ impl Database {
             return Ok(true);
         }
         if self.job.is_some() || self.background_revision.pending() {
+            if self.start_small_merge()? {
+                return Ok(true);
+            }
             // The merge or revision runs on its own thread. Caches for the
             // runs it does not read are built beside it: under a steady write
             // load a merge is nearly always running, and new runs would
@@ -2849,7 +3024,7 @@ impl Database {
             disk_posting_entries: self.runs.iter().map(|r| r.index.posting_entries).sum(),
             delta_keys: self.shadow.len(),
             segments: self.runs.len(),
-            compaction_running: self.job.is_some() || self.background_revision.pending(),
+            compaction_running: self.jobs().next().is_some() || self.background_revision.pending(),
             source_bytes: self.runs.iter().map(|r| r.source.end).sum::<u64>()
                 + self.log.metadata()?.len(),
             word_index_bytes: self.word_index_bytes(),
@@ -2875,8 +3050,8 @@ impl Drop for Database {
         if let Some(pending) = self.light_flush.take() {
             pending.finish();
         }
-        if let Some(job) = self.job.take() {
-            let _ = job.handle.join();
+        for job in [self.job.take(), self.small_job.take()] {
+            let _ = job.map(|job| job.handle.join());
         }
         self.finish_derived_on_close();
         self.background_revision.finish_on_close();

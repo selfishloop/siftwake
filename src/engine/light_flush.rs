@@ -72,11 +72,11 @@ impl Database {
         let dictionary = !self.derived.disabled;
         let want_order = self.writer_order();
         let handle = std::thread::spawn(move || {
-            super::enter_background_lane();
+            super::enter_lane(super::Lane::Small);
             #[cfg(test)]
             test_jobs::wait(&dir);
             let _writer = crate::access::WriterScope::enter();
-            let _working = crate::write_budget::WorkingScope::builder()?;
+            let _builder = super::BuilderSlot::enter()?;
             // The index and source are generated from the same frozen keys,
             // checked locations and versions, one document at a time.
             let changes = || {

@@ -287,9 +287,7 @@ impl Database {
         // A running merge or revision replaces its inputs; caches built for
         // them would not be installed.
         let replaced = |r: &Run| {
-            self.job
-                .as_ref()
-                .is_some_and(|j| j.inputs.contains(&r.source))
+            (self.job.iter().chain(&self.small_job)).any(|j| j.inputs.contains(&r.source))
                 || self.background_revision.base().contains(&r.source)
         };
         while !self.derived.disabled && self.derived.jobs.len() < limit {

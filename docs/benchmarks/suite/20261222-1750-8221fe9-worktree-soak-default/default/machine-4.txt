@@ -1,0 +1,8 @@
+2026-12-22T18:08:48Z
+7.0.0-1021-gcp
+4
+Model name:                              Intel(R) Xeon(R) CPU @ 2.80GHz
+Mem:           15985         703        9605           0        6015       15282
+{"error":"unknown mode \"x\"","status":"FAIL"}
+f3353b13e42565c5067d1951130ca7b1a287e9ed3bf51234943fd620a9437226  /home/bench/suite/20261222-1803-8221fe9-worktree/new
+0a9e87b73a7d17c117d63502a4a7bda0455b38a7a128887a4464cb1093f79f22  /home/bench/suite/20261222-1803-8221fe9-worktree/old

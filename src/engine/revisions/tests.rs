@@ -424,3 +424,86 @@ fn rewrite_output_keeps_a_word_dictionary() {
         db.check_integrity().unwrap();
     }
 }
+
+/// A revision output also carries the mtime order of its input: an
+/// mtime-ranked query does not open every match until maintenance has built
+/// one. Publishing it reads no key of the runs that did not change.
+#[test]
+fn rewrite_output_keeps_the_mtime_order_and_visibility() {
+    let mtime = |id: usize| ((id * 37) % 80) as i64;
+    for (responsive, background) in [(true, false), (false, false), (true, true)] {
+        let t = Temp::new();
+        let mut db = Database::open(&t.0).unwrap();
+        let dated = |id: usize, text: &str| {
+            let Mutation::Put {
+                mut document,
+                guard,
+            } = put(id, text)
+            else {
+                unreachable!()
+            };
+            (document.fields).insert("mtime".into(), mtime(id).into());
+            Mutation::Put { document, guard }
+        };
+        db.commit(
+            (0..80)
+                .map(|id| dated(id, "oldrevision"))
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        db.flush().unwrap();
+        db.commit(
+            (0..40)
+                .map(|id| {
+                    if id < 20 {
+                        dated(id, "newrevision")
+                    } else {
+                        Mutation::Delete {
+                            key: doc(&format!("{id:04}")).key,
+                            guard: Guard::Any,
+                        }
+                    }
+                })
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        db.flush().unwrap();
+        db.set_revision_maintenance_responsive(responsive);
+        let reader = db.snapshot_reader().unwrap();
+        let before = reader.publication_stats();
+        let old = db.runs[0].source.clone();
+        if background {
+            assert!(db.schedule_background_revision().unwrap());
+            assert!(db.finish_background_revision(true).unwrap());
+        } else {
+            assert!(db.start_revision_reclamation().unwrap());
+            db.wait_for_compaction().unwrap();
+        }
+        let rewritten = (db.runs.iter())
+            .find(|r| r.source.id != old.id && r.source.sequence == old.sequence)
+            .unwrap();
+        assert!(rewritten.index.len() < 80);
+        assert!(rewritten.index.order_bytes().is_some_and(|b| b > 0));
+        // Test builds compare the reused masks with the full ones.
+        let after = reader.publication_stats();
+        assert_eq!(after.mask_full_rebuilds, before.mask_full_rebuilds);
+        let mut query = Query::new("shared");
+        query.text = "payload".into();
+        query.limit = 100;
+        let query = crate::model::sorted_by(&query, "mtime", crate::SortOrder::Desc);
+        let mut wanted: Vec<usize> = (0..20).chain(40..80).collect();
+        wanted.sort_by_key(|&id| std::cmp::Reverse(mtime(id)));
+        let wanted: Vec<_> = (wanted.iter())
+            .map(|id| doc(&format!("{id:04}")).key)
+            .collect();
+        let keys = |page: crate::Page| page.hits.into_iter().map(|h| h.key).collect::<Vec<_>>();
+        assert_eq!(keys(db.search(&query).unwrap()), wanted);
+        let view = reader.acquire().unwrap();
+        assert_eq!(keys(view.search(&query).unwrap()), wanted);
+        drop((view, reader, db));
+        let db = Database::open(&t.0).unwrap();
+        assert!(db.runs.iter().any(|r| r.index.order_bytes().is_some()));
+        assert_eq!(keys(db.search(&query).unwrap()), wanted);
+        db.check_integrity().unwrap();
+    }
+}

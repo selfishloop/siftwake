@@ -777,6 +777,7 @@ impl Database {
         // manifest that publishes them, and that publication is the commit
         // boundary. An unpublished run is collected at the next open.
         let first = self.next_id;
+        let together = crate::durable::Together::begin(&mut self.syncers)?;
         let result = (|| {
             let id = self.allocate()?;
             let run_phase = super::profile::phase(
@@ -835,6 +836,7 @@ impl Database {
             self.count = count;
             Ok(sequence)
         })();
+        drop(together);
         // Only `publish` can leave the outcome open, and it poisons the
         // handle then. After any other I/O error nothing was published and
         // the handle goes on as before the commit. Bytes that read back

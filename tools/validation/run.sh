@@ -13,7 +13,7 @@ export ENV=${ENV:-$here/local.env}; . "$ENV"
 pack() { # REF
   cd "$root"
   if [ "$1" = WORKTREE ]; then
-    { git ls-files -- . ':!docs/benchmarks'; ls tools/validation/*.* tools/validation/src/* | grep -v 'local.*\.env$\|\.lock$'; } | sort -u | tar c -T -
+    { git ls-files -- . ':!docs/benchmarks'; git ls-files -o --exclude-standard -- src tests capi examples; ls tools/validation/*.* tools/validation/src/* | grep -v 'local.*\.env$\|\.lock$'; } | sort -u | tar c -T -
   else git -c core.autocrlf=false archive "$1" -- . ':!docs/benchmarks'; fi
 }
 name() { [ "$1" = WORKTREE ] && echo "$(git -C "$root" rev-parse --short HEAD)-worktree" || git -C "$root" rev-parse --short "$1"; }

@@ -4,6 +4,7 @@
 //! power loss may leave at each of them.
 use crate::Result;
 use std::path::Path;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 #[cfg(test)]
 pub(crate) use fault::{File, OpenOptions};
@@ -20,12 +21,151 @@ pub(crate) fn short_read(e: std::io::Error, corrupt: &str) -> crate::Error {
     }
 }
 
-/// `File::sync_all`.
-pub(crate) fn sync(file: &File) -> Result<()> {
+fn sync_now(file: &File) -> Result<()> {
     file.sync_all()?;
     #[cfg(test)]
     recorder::synced(file);
     Ok(())
+}
+
+thread_local! {
+    /// Syncs under way for the `Together` of this thread, if there is one.
+    static TOGETHER: std::cell::RefCell<Option<Syncs>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `File::sync_all`. Inside a `Together` of this thread it only starts: the
+/// file must not be written again, and `settle` waits for it.
+pub(crate) fn sync(file: &File) -> Result<()> {
+    TOGETHER.with_borrow_mut(|together| {
+        let Some(syncs) = together else {
+            return sync_now(file);
+        };
+        syncs.start(file.try_clone()?)
+    })
+}
+
+/// Threads that wait for the disk, kept while the database is open. Threads
+/// started for each commit would spread the allocations of the other workers
+/// over more heaps (glibc arenas), and the process would hold more memory.
+#[derive(Default)]
+pub(crate) struct Syncers {
+    files: Option<Sender<Started>>,
+    threads: Vec<std::thread::JoinHandle<()>>,
+}
+struct Started {
+    file: File,
+    done: Sender<Result<()>>,
+}
+impl Syncers {
+    const THREADS: usize = 4;
+
+    fn files(&mut self) -> Result<Sender<Started>> {
+        if let Some(files) = &self.files {
+            return Ok(files.clone());
+        }
+        let (files, queue) = channel::<Started>();
+        let queue = std::sync::Arc::new(std::sync::Mutex::new(queue));
+        for _ in 0..Self::THREADS {
+            let queue = queue.clone();
+            let thread = std::thread::Builder::new()
+                .name("fdb-sync".into())
+                .spawn(move || {
+                    loop {
+                        let next = queue.lock().unwrap_or_else(|e| e.into_inner()).recv();
+                        let Ok(Started { file, done }) = next else {
+                            return;
+                        };
+                        let result = sync_now(&file);
+                        // The file is closed before anyone hears it is done.
+                        drop(file);
+                        let _ = done.send(result);
+                    }
+                })?;
+            self.threads.push(thread);
+        }
+        self.files = Some(files.clone());
+        Ok(files)
+    }
+}
+impl Drop for Syncers {
+    fn drop(&mut self) {
+        self.files = None;
+        for thread in self.threads.drain(..) {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Started syncs, waited for at the latest when dropped.
+pub(crate) struct Syncs {
+    files: Sender<Started>,
+    done: (Sender<Result<()>>, Receiver<Result<()>>),
+    left: usize,
+}
+impl Syncs {
+    fn new(files: Sender<Started>) -> Self {
+        Self {
+            files,
+            done: channel(),
+            left: 0,
+        }
+    }
+    fn start(&mut self, file: File) -> Result<()> {
+        let done = self.done.0.clone();
+        self.files
+            .send(Started { file, done })
+            .map_err(|_| crate::Error::Invalid("sync threads ended".into()))?;
+        self.left += 1;
+        Ok(())
+    }
+    /// Waits for all of them; the first error, if any failed.
+    pub(crate) fn wait(mut self) -> Result<()> {
+        self.finish()
+    }
+    fn finish(&mut self) -> Result<()> {
+        let mut result = Ok(());
+        while self.left > 0 {
+            self.left -= 1;
+            let synced = (self.done.1.recv())
+                .unwrap_or_else(|_| Err(crate::Error::Invalid("sync thread ended".into())));
+            result = result.and(synced);
+        }
+        result
+    }
+}
+impl Drop for Syncs {
+    fn drop(&mut self) {
+        let _ = self.finish();
+    }
+}
+
+/// While it lives, the syncs of this thread run beside each other instead of
+/// one after the other. Whatever makes the files visible calls `settle` first:
+/// `manifest::prepare` does, so nothing is published before its files are
+/// durable.
+pub(crate) struct Together(std::marker::PhantomData<std::rc::Rc<()>>);
+impl Together {
+    pub(crate) fn begin(syncers: &mut Syncers) -> Result<Self> {
+        TOGETHER.set(Some(Syncs::new(syncers.files()?)));
+        Ok(Self(std::marker::PhantomData))
+    }
+}
+impl Drop for Together {
+    fn drop(&mut self) {
+        drop(TOGETHER.take());
+    }
+}
+/// The syncs started so far, to be waited for by the caller.
+pub(crate) fn started() -> Option<Syncs> {
+    TOGETHER.with_borrow_mut(|together| {
+        let syncs = together.as_mut()?;
+        let next = Syncs::new(syncs.files.clone());
+        Some(std::mem::replace(syncs, next))
+    })
+}
+/// Waits until every file synced so far on this thread is durable.
+pub(crate) fn settle() -> Result<()> {
+    started().map_or(Ok(()), Syncs::wait)
 }
 
 /// `std::fs::rename`; not durable before `manifest::sync_dir`.

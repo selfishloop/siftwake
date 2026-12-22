@@ -81,14 +81,16 @@ impl Database {
             .then(|| Arc::new(maintenance::Control::new(self.maintenance_activity.clone())));
         let worker_cancel = cancel.clone();
         let dictionary = !self.derived.disabled;
+        let order = self.writer_order();
         let handle = std::thread::spawn(move || {
-            super::enter_background_lane();
+            super::enter_lane(super::Lane::Large);
             #[cfg(test)]
             test_jobs::wait(&dir);
             let output = Output {
                 id,
                 responsive,
                 dictionary,
+                order,
             };
             rewrite(&dir, &inputs, shared, plan, output, worker_cancel)
         });
@@ -257,11 +259,12 @@ pub(super) fn plan(runs: &[Run], responsive: bool) -> Result<Option<RevisionPlan
 }
 
 /// The rewritten run: its ID, whether readers pace the copy, and whether it
-/// gets a word dictionary mapped from its input's.
+/// gets a word dictionary and the mtime order mapped from its input's.
 pub(super) struct Output {
     pub id: u64,
     pub responsive: bool,
     pub dictionary: bool,
+    pub order: bool,
 }
 
 pub(super) fn rewrite(
@@ -276,6 +279,7 @@ pub(super) fn rewrite(
         id,
         responsive,
         dictionary,
+        order,
     } = output;
     let RevisionPlan {
         keep_mask, retire, ..
@@ -317,6 +321,14 @@ pub(super) fn rewrite(
                 }
             }
             map
+        };
+        // Without it, an mtime-ranked query would open every match of this run
+        // until maintenance builds the order from the documents.
+        let set_order = |source: &Source, index: &mut DiskIndex| {
+            let (inputs, maps) = (std::slice::from_ref(input), std::slice::from_ref(&maps));
+            if order && let Some(order) = super::merged_order(dir, source, index, inputs, maps) {
+                index.set_order(order);
+            }
         };
         let began = std::time::Instant::now();
         let mut copied = 0u64;
@@ -397,6 +409,7 @@ pub(super) fn rewrite(
                             )?;
                             attach_words(dir, source, &mut index);
                         }
+                        set_order(source, &mut index);
                         let mut source = source.clone();
                         source.keys = index.len();
                         Ok(Some(Run {
@@ -414,7 +427,7 @@ pub(super) fn rewrite(
                 dict.as_deref(),
                 changes,
                 |source| {
-                    let built =
+                    let mut built =
                         reused_builder(dir, source)?.finish_reused(&[(&input.index, &maps)])?;
                     if dictionary {
                         write_merged_words(
@@ -425,6 +438,7 @@ pub(super) fn rewrite(
                             std::slice::from_ref(&maps),
                         )?;
                     }
+                    set_order(source, &mut built);
                     Ok(built)
                 },
             )

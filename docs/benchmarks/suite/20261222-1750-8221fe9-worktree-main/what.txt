@@ -1,0 +1,4 @@
+engine 8221fe9-worktree
+base 8221fe9
+levels safety speed-commit speed-churn
+smoke 0

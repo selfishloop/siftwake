@@ -1,0 +1,22 @@
+paket durduruldu 15:40:30
+A glibc  "max":145.628261 "load_s":8.545363994000006 "memory_loaded":{"anon":33.8,"fds":47,"file":7.5,"peak":41.3,"private_dirty":33.8,"pss":38.8,"rss":41.3,"threads":2.0} 
+A arena2 "max":167.750495 "load_s":9.317642880000001 "memory_loaded":{"anon":28.7,"fds":105,"file":7.5,"peak":36.2,"private_dirty":28.7,"pss":33.7,"rss":36.2,"threads":4.0} 
+A jemalloc "max":945.049391 "load_s":8.667927871999998 "memory_loaded":{"anon":12.5,"fds":103,"file":9.3,"peak":36.0,"private_dirty":12.5,"pss":18.8,"rss":21.8,"threads":1.0} 
+B glibc  "max":145.583966 "load_s":8.747089823000001 "memory_loaded":{"anon":29.3,"fds":77,"file":6.5,"peak":38.8,"private_dirty":29.3,"pss":33.3,"rss":35.8,"threads":3.0} 
+B arena2 "max":201.45564399999998 "load_s":9.409482764000002 "memory_loaded":{"anon":24.4,"fds":44,"file":6.6,"peak":33.2,"private_dirty":24.4,"pss":28.6,"rss":31.0,"threads":3.0} 
+B jemalloc "max":134.796776 "load_s":7.932628127999999 "memory_loaded":{"anon":19.9,"fds":59,"file":8.5,"peak":40.9,"private_dirty":19.9,"pss":25.4,"rss":28.4,"threads":5.0} 
+C glibc  "max":130.795412 "load_s":7.678044072999997 "memory_loaded":{"anon":39.1,"fds":76,"file":6.6,"peak":45.8,"private_dirty":39.1,"pss":43.3,"rss":45.8,"threads":5.0} 
+C arena2 "max":164.112943 "load_s":8.257660180000002 "memory_loaded":{"anon":24.3,"fds":83,"file":6.5,"peak":34.2,"private_dirty":24.3,"pss":28.4,"rss":30.8,"threads":5.0} 
+C jemalloc "max":116.873702 "load_s":6.7471391579999995 "memory_loaded":{"anon":17.4,"fds":66,"file":8.4,"peak":40.3,"private_dirty":17.5,"pss":22.8,"rss":25.8,"threads":4.0} 
+A glibc  "max":340.82642000000004 "load_s":8.643654674999997 "memory_loaded":{"anon":31.4,"fds":101,"file":6.5,"peak":40.2,"private_dirty":31.4,"pss":35.4,"rss":37.8,"threads":4.0} 
+A arena2 "max":247.30791599999998 "load_s":8.891889539000003 "memory_loaded":{"anon":20.9,"fds":70,"file":6.4,"peak":32.9,"private_dirty":20.9,"pss":24.8,"rss":27.3,"threads":4.0} 
+A jemalloc "max":155.991229 "load_s":7.4953484380000015 "memory_loaded":{"anon":12.9,"fds":58,"file":8.2,"peak":31.5,"private_dirty":12.9,"pss":18.1,"rss":21.1,"threads":2.0} 
+B glibc  "max":133.99282000000002 "load_s":8.496633313 "memory_loaded":{"anon":35.0,"fds":72,"file":6.4,"peak":41.4,"private_dirty":35.0,"pss":39.0,"rss":41.4,"threads":2.0} 
+B arena2 "max":163.05825199999998 "load_s":9.188854428999997 "memory_loaded":{"anon":23.6,"fds":77,"file":6.5,"peak":33.9,"private_dirty":23.6,"pss":27.7,"rss":30.1,"threads":3.0} 
+B jemalloc "max":141.170914 "load_s":8.094234743000001 "memory_loaded":{"anon":19.1,"fds":59,"file":8.3,"peak":41.4,"private_dirty":19.1,"pss":24.4,"rss":27.4,"threads":4.0} 
+C glibc  "max":123.83309700000001 "load_s":7.551630862 "memory_loaded":{"anon":44.2,"fds":59,"file":6.5,"peak":50.7,"private_dirty":44.2,"pss":48.2,"rss":50.7,"threads":4.0} 
+C arena2 "max":148.53306899999998 "load_s":8.011156413000002 "memory_loaded":{"anon":24.2,"fds":65,"file":6.4,"peak":34.3,"private_dirty":24.2,"pss":28.2,"rss":30.6,"threads":4.0} 
+C jemalloc "max":131.561315 "load_s":7.098487433999999 "memory_loaded":{"anon":20.1,"fds":82,"file":8.3,"peak":40.0,"private_dirty":20.1,"pss":25.4,"rss":28.4,"threads":5.0} 
+paket devam ediyor 15:44:49
+
+[exited with code 0]

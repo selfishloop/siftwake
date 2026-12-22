@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The standard validation on the Linux VM; run.sh starts it from the PC.
-# usage: suite.sh RUN_DIR LEVEL...   levels: safety speed soak long
+# usage: suite.sh RUN_DIR LEVEL...   levels: safety speed soak long, or parts
+# of them for several machines: speed-commit speed-scale speed-memory
+# speed-churn (together speed), soak-default soak-light (together soak)
 # RUN_DIR/src is the engine under test, RUN_DIR/base the earlier version (may
 # be missing). Results: RUN_DIR/results; status.txt has one verdict per step.
 set -u
@@ -17,6 +19,11 @@ step() { # NAME harness arguments...
   "$new" "$@" > "$r/$n.jsonl" 2> "$r/$n.err"; verdict "$n" "$r/$n.jsonl"
 }
 stop() { say "FINISHED FAIL ($1)"; exit 1; }
+# A soak passes on correct results alone; its 10-second slices show pauses.
+pauses() { # NAME FILE
+  awk -v n="$1" 'match($0,/"commit_ms":\{"max":[0-9.]+/){c=substr($0,RSTART+19,RLENGTH-19)+0; s=$0; sub(/.*"search_ms":\{/,"",s); match(s,/"p99":[0-9.]+/); p=substr(s,RSTART+6,RLENGTH-6)+0; t++; if(c>300)cs++; if(p>150)ps++; if(c>w)w=c}
+    END{printf "%s pauses: of %d slices, longest commit over 300 ms in %d, search p99 over 150 ms in %d; longest commit %d ms\n",n,t,cs,ps,w}' "$2" | while read -r l; do say "$l"; done
+}
 build() { # SOURCE NAME: the harness of the version under test, on either engine
   [ "$1" = "$run/src" ] || { rm -rf "$1/tools/validation"; cp -r "$run/src/tools/validation" "$1/tools/"; }
   (cd "$1/tools/validation" && cargo build --release) > "$r/build-$2.log" 2>&1 &&
@@ -54,17 +61,25 @@ for level in "$@"; do
     for p in $a $b $c; do wait $p || failed=1; done
     # Hours of measuring say nothing about an engine that fails here.
     [ $failed = 0 ] || stop safety ;;
-  speed|soak|long)
+  speed|speed-*|soak|soak-*|long)
+    phases="" also=""
     case $level in
       speed) phases="commit scale concurrent memory churn"; also="concurrent" ;;
+      speed-commit) phases="commit concurrent"; also="concurrent" ;;
+      speed-scale) phases="scale" ;;
+      speed-memory) phases="memory" ;;
+      speed-churn) phases="churn" ;;
       soak) phases="soak-fixed soak-grow"; also=$phases ;;
+      soak-default) phases="soak-fixed soak-grow" ;;
+      soak-light) also="soak-fixed soak-grow" ;;
+      speed-*|soak-*) stop "unknown level $level" ;;
       long) phases="soak-2h soak-8h"; also="soak-2h" ;;
     esac
-    OUT=$r/default WORK=$run/work bash "$here/bench.sh" "$new" "$old" $phases
-    SIFTWAKE_LIGHT=1 OUT=$r/light WORK=$run/work bash "$here/bench.sh" "$new" - $also
-    for p in $phases; do verdict "$p-default" "$r/default/$p.jsonl" || failed=1; done
-    for p in $also; do verdict "$p-light" "$r/light/$p.jsonl" || failed=1; done
-    if [ $level = speed ]; then
+    [ -z "$phases" ] || OUT=$r/default WORK=$run/work bash "$here/bench.sh" "$new" "$old" $phases
+    [ -z "$also" ] || SIFTWAKE_LIGHT=1 OUT=$r/light WORK=$run/work bash "$here/bench.sh" "$new" - $also
+    for p in $phases; do verdict "$p-default" "$r/default/$p.jsonl" || failed=1; case $p in soak*) pauses "$p-default" "$r/default/$p.jsonl" ;; esac; done
+    for p in $also; do verdict "$p-light" "$r/light/$p.jsonl" || failed=1; case $p in soak*) pauses "$p-light" "$r/light/$p.jsonl" ;; esac; done
+    if [ $level = speed ] || [ $level = speed-churn ]; then
       step correct-large-default correct "$run/work/c2" $large || failed=1
       SIFTWAKE_LIGHT=1 step correct-large-light correct "$run/work/c3" $large || failed=1
     fi ;;

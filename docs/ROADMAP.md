@@ -1,0 +1,104 @@
+# Siftwake yol haritası
+
+22 Aralık 2026. Açık işlerin hepsi tek sırada. Ayrıntı ve ölçümler
+[açık işlerde](OPEN-WORK.md); burada yalnız sıra, neden ve bitiş ölçütü var.
+
+**Durum:** sıra 22 Aralık'ta kullanıcı tarafından onaylandı. 0.4.0'ın biçim
+tasarımı denemeden sonra ayrıca onaylanacak.
+
+## Kurallar
+
+- Her işten önce kısa ölçüm: neden kanıtlanmadan düzeltme yazılmaz.
+- Beklenen kazanç çıkmazsa iş bırakılır, nedeni yazılır, sıradakine geçilir.
+- Veri kaybı veya yanlış sonuç her şeyin önüne geçer. Diğer yeni bulgular
+  listeye yazılır, sırayı değiştirmez.
+- Her iş C ABI'ye de taşınır ve [standart paketin](../tools/validation/README.md)
+  gereken bölümüyle kapanır.
+- Biçim yalnız 0.4.0'da ve bir kez değişir: türetilmiş arama önbellekleri.
+  `.fdb` değişmez; disk küçültme bunu gerektirirse ayrıca sorulur.
+
+## 0.3.5: yazma hızı
+
+| # | İş | Bitti sayılması için |
+| --- | --- | --- |
+| 1 | Uzun commit takılmaları (kod yazıldı, standart paket koşuyor) | En uzun küçük commit ~1 s → ~0,1 s; RAM ve arama ölçülmüş |
+| 2 | Küçük commit'te diske bekleme sayısı (~10). Önce hangi beklemelerin güvenle kalkabileceği kanıtlanır, sonra deneme ölçümü | 1 belge 15–17 ms'den 8–10 ms'ye (tahmin). Kesinti testleri temiz |
+| 3 | 2 ve 8 saatlik yük testleri, sürüm sonunda bir kez | Kullanıcı onayıyla koşulur; koşulmazsa sürüm notunda yazılır |
+
+2. iş için sınır: deneme ölçümü belirgin kazanç göstermezse uzatılmaz. Hafif
+WAL 0.4.0'da varsayılan olunca aynı sorunu daha kökten çözecek.
+
+## 0.3.6: arama kararlılığı ve bellek
+
+BM25'ten önce, çünkü BM25 aynı arama yolunun üstüne kurulacak. Biçim değişmez.
+
+| # | İş | İlk adım | Bitti sayılması için |
+| --- | --- | --- | --- |
+| 1 | Güncelleme/silmeden sonra yavaş alt dize (1 milyonda 80–350 ms, 50 binde 8–12 ms) | İkisi aynı neden mi ayır; şüpheli `fits_first_page` eşiği | Yüklemeden hemen sonraki süreye yakın (2,4 ms) |
+| 2 | Yük altında ara sıra 460–855 ms arama | Yavaş anı birleştirme, bakım ve kilitle eşleştir | Nedeni kanıtlı; o dilimler de 10–50 ms bandında |
+| 3 | Aramaya denk gelen bozuk belge sonucu hataya çeviriyor | Davranışı kararlaştır: sağlamları döndür ve uyar mı, hata mı | Karar uygulanmış, C ABI'de görünür, testli |
+| 4 | Linux'ta sürekli yükte bellek büyümesi (81 → 127 MB) | 30 dakikalık jemalloc koşusu; motorun kısa ömürlü ayırmaları | Motor kaynaklı pay azaltılmış ya da host için README notu |
+| 5 | Başlığı bozuk önbellek uyarısız yeniden kuruluyor | — | `INDEX_DAMAGED`/`REPAIRED` geliyor, testli |
+| 6 | 1 milyon belgede arama 38 MB bellek tutuyor (Tantivy ~1, SQLite ~10) | Belleği parça başına kalemlere ayır | Nedeni kanıtlı, büyüme azaltılmış |
+| 7 | Aralık filtresi (1 milyonda 136–166 ms; Tantivy 5–19). 0.4.0'dan alındı, biçim istemiyor (22 Aralık, kullanıcı kararı) | Neden kodda görüldü: aralıktaki her farklı değer için ayrı liste toplanıyor, hem de kelimeden önce. Deneme: önce kelime, değer sıralama dosyasından ya da adayın belgesinden | Tantivy bandı; sıralama alanı olmayan filtrede de yavaşlama yok; sonuçlar modelle aynı |
+
+En başta, 0.3.5'ten taşınan iş: **birleştirme kuralı**. Üç sorun aynı yere
+bağlanıyor: diske yazılan veri (1 milyonluk yüklemede 12 GB, Tantivy 5),
+1 milyonda ~%8 yavaşlayan arama (16–18 parça) ve sürekli yükte kalan tek tük
+uzun commit (25 dakikada 149 dilimin 11'inde >300 ms, en uzunu 1,6 s; parça
+sayısının ~20'ye çıktığı bölümde).
+
+### Çalışma planı
+
+| Sıra | Adım | Karar |
+| --- | --- | --- |
+| 1 | **Ölçüldü** ([veri](benchmarks/next-0.3.6-20261222/written-by-file.txt)): 300 bin belgelik yüklemede yazılan 2,0 GB'ın yaklaşık yarısı indeks kurulurken yazılıp silinen geçici dosyalar (`spill` %22, `postings` %17, `input` %6, `records` %5, `stream` %2); `.fdb` %23, `.build` (indeks) %19, sözlük %5 | Önce geçici dosyalar: küçük parçada bellekte tutmak ya da ara geçişi kaldırmak. RAM bedeli ölçülür. Birleştirme kuralı ikinci sırada |
+| 2 | **Nedeni kanıtlandı** ([kayıt](benchmarks/next-0.3.6-20261222/recorder-long-commits.txt)): 25 dakikada 12 uzun commit'in hepsinde parça sayısı 20–21, büyük birleştirme sürüyor, küçüğü başlamamış; commit büyüğün bitmesini bekliyor (en çok 2,5 s) | İlk iş. Sınırda küçük birleştirme her koşulda başlayabilmeli (`relieve_runs`); testi, 25 dakikalık yük ve standart paket |
+| 3 | Kuralı dene: 8–16 girdi, tekrar birleşemeyecek kadar büyük ama yarı boş çıktı yok ([model](benchmarks/merge-rule-model/README.md): 16 → 14 parça, yeniden yazma 3,1 → 2,0 kat; ölçülmedi) | Aynı makinede 1 milyonluk yükleme ve 25 dakikalık yük, eski/yeni sırayla. Yazılan veri ve arama iyileşmezse bırakılır |
+| 4 | **Ölçüldü** ([veri](benchmarks/next-0.3.6-20261222/experiments.txt)), 1 milyon belge: açılış 17,5 MB, tarihe göre sıralama +12 MB (belge başına 12 bayt, kapanana kadar kalıyor), aralık filtresi ~10 MB (işi bitince boş, glibc tutuyor); kelime/önek/alt dize < 1 MB | Tarih sütununu parça parça oku; aralık filtresini 7. işle düzelt; açılıştaki 17,5 MB'ı kalemlere ayır |
+| 5 | Alt dize (1. iş). **64 parçacık sınırı neden değil:** 64 ve 4.096 ile fark yok (100 bin, ikişer tur). Silme ve bakım sonrası 0,2–0,7 ms, güncelleme/ekleme sonrası 2–4 ms | Bakımdan önceki parçaların sorgu yolunu profille; yavaşlayan parçaları ayır |
+| 6 | Bozuk belge ve bozuk başlık (3. ve 5. iş) | 3. işte davranışı kullanıcı seçer |
+| 7 | Bellek büyümesi (4. iş), sonra yük altında aramayı yeniden ölç (2. iş) | 2. işin tarihe göre sıralı bölümü 0.3.5'te çözüldü; kalan varsa sürer |
+
+Her ölçüm bir önceki sürümle aynı gün ve aynı makinede yapılır.
+
+## 0.4.0: alaka sıralaması ve yeni varsayılan
+
+Ayrıntı: [BM25 yol haritası](ROADMAP-0.4.0-BM25.md).
+
+1. **Tek biçim tasarımı.** BM25 bilgileri (sıklık, uzunluk, başlık). Aynı anda diskteki payların dökümü çıkarılır:
+   disk küçültme biçim istiyorsa bu değişikliğe girer. Atılacak denemeyle ek
+   disk, RAM ve sorgu süresi ölçülür; kullanıcı onaylar.
+2. **BM25**, C ABI ile; sıra bağımsız modelle doğrulanır.
+3. **Hafif WAL DLL'de seçenek olur** (C ABI 6, BM25 bayrağıyla birlikte);
+   dizinsiz son kısım BM25 puanına girer. Varsayılan değişmez.
+
+## 0.4.1: hafif WAL varsayılan
+
+0.4.0'dan ayrıldı (22 Aralık, kullanıcı kararı): iki büyük değişiklik aynı
+sürümde olursa bir gerilemenin kaynağı zor ayrılır. Sıra: 32 MiB belgede tepe
+RAM (65 MiB; varsayılan modda 18), görünürlük ve eşzamanlı arama kapıları, iki
+modda standart paket. Kapılardan geçmezse seçenek olarak kalır.
+
+## 0.5.0: verim
+
+| # | İş | Bugün (karşılaştırma) |
+| --- | --- | --- |
+| 1 | Disk boyutu | 1 milyonda 1.359 MB (Tantivy 1.035) |
+| 2 | Büyük commit'te CPU ve yükleme hızı | 10.000 belgede 1,75 s CPU (0,82); 1 milyon yükleme 123 s (105) |
+| 3 | Büyük belge sonrası bakım | ~0,8 s (5 ms) |
+| 4 | Sınırsız tek commit | En çok 10.000 belge; hedef 1 milyon, RAM sınırlı, ya hepsi ya hiçbiri |
+| 5 | Neredeyse her kelimesi farklı metinde bakım RAM'i | 32 MiB belgede +17 MiB, geçici |
+
+## Sırada değil
+
+- **Gerçek elektrik kesintisi:** SSD'nin kendi önbelleğini kaybetmesi yalnız
+  ayrı bir makinenin fişi çekilerek denenir. Donanım kararı kullanıcının.
+- **Yeniden ölçülecek eski kayıtlar** (Kasım, eski sürüm): açılıştan ilk sonuç,
+  boşta RAM. 0.3.5 sonunda bir kez ölçülür; hâlâ gerideyse 0.5.0'a girer.
+- **İlk sayfa, yaygın kelime:** 0,84 ms (SQLite 0,008, Tantivy 1,0). Yeterince
+  hızlı.
+- **Tam sayım %7 yavaş, büyük aralıktan sonra kelime araması +0,07 ms:** etkisi
+  küçük; 0.4.0 aynı yolu değiştirirken bakılır.
+- **İlk bakımdan önce gram listesiz alt dize +%11:** bakımla kendiliğinden
+  kapanıyor (17 Aralık kullanıcı kararı).

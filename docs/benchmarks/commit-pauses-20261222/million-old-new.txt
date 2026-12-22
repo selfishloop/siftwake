@@ -1,0 +1,12 @@
+    Finished `release` profile [optimized] target(s) in 2m 26s
+F load "commit_ms":{"max":222.638417,"n":1000,"p50":69.710381,"p95":107.379379,"p99":130.231707,"p999":222.638417} "disk_mb":1367.587407 "documents_per_s":13642.664490788726 "maintenance_s":6.407986306 "memory_loaded":{"anon":90.8,"peak":102.5} "written_mb":12171.313152 
+A load "commit_ms":{"max":1578.898915,"n":1000,"p50":74.27262599999999,"p95":237.368112,"p99":785.760856,"p999":1578.898915} "disk_mb":1356.903313 "documents_per_s":9697.682802638888 "maintenance_s":10.790795558 "memory_loaded":{"anon":81.3,"peak":88.1} "written_mb":13517.344768 
+SEARCH
+15775 s_A1.json
+15586 s_A2.json
+15544 s_A3.json
+15886 s_F1.json
+15814 s_F2.json
+15791 s_F3.json
+
+[exited with code 0]

@@ -56,7 +56,8 @@ fn concurrent_databases_stream_sources_and_release_shared_buffer_reservations() 
         let postings = siftwake::write_budget::posting_snapshot();
         assert_eq!(postings.in_use_bytes, 0);
         assert!(postings.peak_reserved_bytes <= postings.limit_bytes);
-        assert_eq!(postings.limit_bytes, 2 * 1024 * 1024);
+        // One builder in each of the three lanes.
+        assert_eq!(postings.limit_bytes, 3 * 1024 * 1024);
     }
     // Every path is created beneath this unique test directory.
     let resolved = root.canonicalize().unwrap();

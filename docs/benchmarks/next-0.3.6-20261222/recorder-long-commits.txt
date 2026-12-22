@@ -1,0 +1,12 @@
+SLOWC t 624 2280 | runs 21 nogram [1, 25, 5, 48] derivedjobs 1 large true small false rev true | merge.join 2206, merge.install 2209, stream.worker_drain 2209, snapshot.mask 44, snapshot.prepare 44, stream.delta_flush 46
+SLOWC t 759 330 | runs 21 nogram [23, 29, 7, 4] derivedjobs 1 large true small false rev true | merge.join 251, merge.install 258, stream.worker_drain 258, snapshot.mask 47, snapshot.prepare 47, stream.delta_flush 49
+SLOWC t 849 895 | runs 20 nogram [43, 27, 38] derivedjobs 1 large true small false rev false | merge.join 746, snapshot.mask 123, snapshot.prepare 123, merge.install 875, stream.worker_drain 875
+SLOWC t 888 2482 | runs 21 nogram [26, 32, 16, 57] derivedjobs 1 large true small false rev true | merge.join 2398, merge.install 2402, stream.worker_drain 2402, snapshot.mask 58, snapshot.prepare 58, stream.delta_flush 60
+SLOWC t 931 2168 | runs 21 nogram [53, 6, 40, 15] derivedjobs 1 large true small false rev true | merge.join 2091, merge.install 2097, stream.worker_drain 2097, snapshot.mask 60, snapshot.prepare 60, stream.delta_flush 62
+SLOWC t 985 761 | runs 20 nogram [8, 47, 34] derivedjobs 1 large true small false rev false | merge.join 670, snapshot.mask 71, snapshot.prepare 71, merge.install 745, stream.worker_drain 745
+SLOWC t 1135 513 | runs 21 nogram [13, 18, 4, 59, 11] derivedjobs 1 large true small false rev true | merge.join 436, merge.install 443, stream.worker_drain 443, snapshot.mask 53, snapshot.prepare 53, stream.delta_flush 55
+SLOWC t 1159 410 | runs 20 nogram [16, 31, 25, 4, 6] derivedjobs 1 large true small false rev false | merge.join 336, snapshot.mask 51, snapshot.prepare 51, merge.install 391, stream.worker_drain 391
+SLOWC t 1169 462 | runs 20 nogram [45, 28, 9, 54, 2] derivedjobs 1 large true small false rev true | merge.join 389, merge.install 394, stream.worker_drain 394, snapshot.mask 51, snapshot.prepare 51, stream.delta_flush 52
+SLOWC t 1171 279 | runs 20 nogram [22, 56, 19] derivedjobs 1 large true small false rev false | merge.join 157, snapshot.mask 99, snapshot.prepare 99, merge.install 272, stream.worker_drain 272
+SLOWC t 1217 1647 | runs 21 nogram [14, 34, 3, 32, 11] derivedjobs 1 large true small false rev false | merge.join 1495, snapshot.mask 124, snapshot.prepare 124, merge.install 1637, stream.worker_drain 1637
+SLOWC t 1243 539 | runs 21 nogram [58, 22, 1, 3] derivedjobs 1 large true small false rev true | merge.join 471, merge.install 480, stream.worker_drain 480, stream.delta_flush 42

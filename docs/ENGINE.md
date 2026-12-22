@@ -1,6 +1,6 @@
 # Engine contracts
 
-Siftwake `0.3.4` provides an embedded Rust engine with a single database
+Siftwake `0.3.5` provides an embedded Rust engine with a single database
 owner, versioned documents, consistent snapshots and derived search indexes.
 
 ## Data and ordering
@@ -53,6 +53,8 @@ independent of storage format identifiers.
 ## Publication and readers
 
 Commits are staged, validated and durably written before successful return.
+The files of a commit are synced side by side; the publishing rename waits for
+all of them.
 The writer publishes the new snapshot view before acknowledging success.
 After a power loss an acknowledged transaction is there and one in flight is
 there whole or not at all, provided the disk keeps what a completed sync

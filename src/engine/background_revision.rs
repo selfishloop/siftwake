@@ -94,10 +94,11 @@ impl Database {
         let control = Arc::new(maintenance::Control::new(self.maintenance_activity.clone()));
         let worker_control = control.clone();
         let dictionary = !self.derived.disabled;
+        let order = self.writer_order();
         let handle = std::thread::Builder::new()
             .name("fdb-revision".into())
             .spawn(move || {
-                super::enter_background_lane();
+                super::enter_lane(super::Lane::Large);
                 let _scope = maintenance::Scope::enter(Some(worker_control.clone()));
                 #[cfg(test)]
                 test_jobs::wait_revision(&dir);
@@ -114,6 +115,7 @@ impl Database {
                         id,
                         responsive: true,
                         dictionary,
+                        order,
                     },
                     Some(worker_control),
                 )?;
@@ -165,8 +167,9 @@ impl Database {
         let inputs = &job.base[prepared.range];
         let there =
             (self.runs.windows(inputs.len())).any(|runs| runs.iter().map(|r| &r.source).eq(inputs));
-        let merging =
-            (self.job.as_ref()).is_some_and(|m| m.inputs.iter().any(|s| inputs.contains(s)));
+        let merging = self
+            .jobs()
+            .any(|m| m.inputs.iter().any(|s| inputs.contains(s)));
         if !there || merging {
             return Ok(false);
         }

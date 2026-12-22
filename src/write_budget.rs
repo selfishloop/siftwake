@@ -85,9 +85,9 @@ impl Drop for Lease<'_> {
 static POOL: Pool = Pool::new(256 * 1024);
 // One admission pool for streamed input and builder/maintenance workspaces.
 // Reservations are conservative workspace allowances, never process RSS.
-// 16 MiB plus 4 MiB so one maintenance builder can run beside a streamed
-// commit (14 MiB) at its reduced 4 MiB allowance.
-static WORKING_POOL: Pool = Pool::with_baseline(20 * 1024 * 1024, 2 * 1024 * 1024);
+// Room for a streamed commit (14 MiB) beside one builder (4 MiB) in each of
+// the two background lanes: a commit never waits for either of them.
+static WORKING_POOL: Pool = Pool::with_baseline(24 * 1024 * 1024, 2 * 1024 * 1024);
 /// A foreground builder outside a streamed commit prefers 8 MiB and runs
 /// with 4 MiB. A background (merge/revision/prefix) builder takes only 4 MiB,
 /// so a streamed commit arriving later never waits for it to finish.
@@ -161,7 +161,8 @@ pub(crate) fn builder_working() -> Result<Option<Lease<'static>>> {
 pub fn working_snapshot() -> Snapshot {
     pool_snapshot(&WORKING_POOL)
 }
-static POSTING_POOL: Pool = Pool::new(2 * 1024 * 1024);
+// One builder per lane.
+static POSTING_POOL: Pool = Pool::new(3 * 1024 * 1024);
 pub(crate) fn reserve_postings() -> Result<Lease<'static>> {
     POSTING_POOL.reserve(1024 * 1024, 256 * 1024)
 }

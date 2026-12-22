@@ -93,7 +93,7 @@ impl Database {
         if self.light_flush.is_some() || self.light_flush_can_start() {
             return Ok(true);
         }
-        Ok(self.job.is_some()
+        Ok(self.jobs().next().is_some()
             || self.background_revision.pending()
             || self.background_revision.cleanup_pending()
             || self.revision_can_start()

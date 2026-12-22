@@ -60,8 +60,13 @@ fn layout(t: &Temp, base: usize) -> Database {
     }
     db.sequence = 4;
     db.count = latest.values().filter(|&&v| v).count();
+    publish(t, &mut db);
+    db
+}
+/// Publishes runs added by hand.
+fn publish(t: &Temp, db: &mut Database) {
     let id = db.allocate().unwrap();
-    let (log, active) = manifest::new_active(&t.0, id, 4).unwrap();
+    let (log, active) = manifest::new_active(&t.0, id, db.sequence).unwrap();
     db.log = log;
     db.active = active;
     let id = db.allocate().unwrap();
@@ -74,7 +79,6 @@ fn layout(t: &Temp, base: usize) -> Database {
         },
     )
     .unwrap();
-    db
 }
 fn install_window(db: &mut Database, start: usize, end: usize) {
     let inputs = db.runs[start..end].to_vec();
@@ -282,5 +286,55 @@ fn first_publication_after_open_uses_the_writer_visibility_cache() {
                 db.search(&crate::model::exact_count(&query)).unwrap()
             )
         );
+    }
+}
+
+/// A merge of more than four runs, and one that leaves out hidden keys,
+/// reuse the visibility of the runs before it; a left-out key that nothing
+/// newer hides does not.
+#[test]
+fn replacement_masks_cover_wide_merges_and_dropped_hidden_keys() {
+    let t = Temp::new();
+    let mut db = layout(&t, 64);
+    db.set_revision_reclamation(false);
+    for n in 0..4usize {
+        let id = db.allocate().unwrap();
+        let group = vec![change(n, 5, n == 3), change(80 + n, 5, false)];
+        let run = write_run_prepared(
+            &t.0,
+            id,
+            5 + n as u64,
+            group.into_iter().map(Ok),
+            |_| Ok(()),
+        )
+        .unwrap();
+        db.runs.push(run);
+    }
+    db.sequence = 8;
+    db.count += 3; // 80 to 83 are new, 3 is deleted.
+    publish(&t, &mut db);
+    let reader = db.snapshot_reader().unwrap();
+    let before = reader.publication_stats().mask_full_rebuilds;
+    assert_eq!(db.runs.len(), 8);
+    install_window(&mut db, 1, 7);
+    assert_eq!(db.runs.len(), 3);
+    assert_eq!(reader.publication_stats().mask_full_rebuilds, before);
+    // The first run again, without its hidden keys, then without a live one.
+    for (without, full) in [(vec![0, 1, 2, 3, 5], 0), (vec![0, 1, 2, 3, 5, 9], 1)] {
+        let source = db.runs[0].source.clone();
+        let id = db.allocate().unwrap();
+        let kept = (0..64).filter(|n| !without.contains(n));
+        let run = write_run_prepared(
+            &t.0,
+            id,
+            source.sequence,
+            kept.map(|n| Ok(change(n, 1, false))),
+            |_| Ok(()),
+        )
+        .unwrap();
+        let count = reader.publication_stats().mask_full_rebuilds;
+        db.runs[0] = run;
+        let _ = db.snapshot_masks().unwrap();
+        assert_eq!(reader.publication_stats().mask_full_rebuilds, count + full);
     }
 }

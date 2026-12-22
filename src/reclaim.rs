@@ -176,7 +176,11 @@ fn collect_with(
             stats.reclaimed_bytes += metadata.len();
             after(if markers { "marker" } else { "file" }, &stats)?;
         }
-        manifest::sync_dir(&root)?;
+        // Only the markers have to be gone before anything else is removed. A
+        // file that comes back after a power loss is removed by the next pass.
+        if markers {
+            manifest::sync_dir(&root)?;
+        }
         after(
             if markers {
                 "markers_done"

@@ -292,6 +292,8 @@ fn write_pending(dir: &Path, id: u64, manifest: &Manifest) -> Result<()> {
         crate::durable::sync(&f)?;
     }
     drop(f);
+    // This publication and all it refers to, before it gets its name.
+    crate::durable::settle()?;
     // The names of the files this publication refers to must not be lost
     // while its own survives. No-op on Windows, where the write-through
     // rename of a journaled file system covers them.

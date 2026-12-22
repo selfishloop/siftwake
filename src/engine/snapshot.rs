@@ -509,9 +509,11 @@ impl Database {
         self.hide_snapshot_shadow(&mut masks, self.shadow.iter(), 0)?;
         Ok(Some(masks))
     }
-    /// Reuse unchanged sides of one contiguous, union-preserving replacement.
-    /// Keys (including tombstones) and output order are checked, never inferred
-    /// from a record count. Rewrites that discard keys use the full reference.
+    /// Reuse unchanged sides of one contiguous replacement. Keys (including
+    /// tombstones) and output order are checked, never inferred from a record
+    /// count. A key the replacement left out must have been hidden: the newer
+    /// run that hid it hides it in the older runs too, so no other mask
+    /// changes. Anything else uses the full reference.
     fn replaced_snapshot_masks(&self, previous: &Database) -> Result<Option<Vec<Vec<u64>>>> {
         if REFERENCE_MASKS.with(std::cell::Cell::get) {
             return Ok(None);
@@ -533,7 +535,7 @@ impl Database {
             .count();
         let old_end = previous.runs.len() - suffix;
         let new_end = self.runs.len() - suffix;
-        if new_end != prefix + 1 || old_end <= prefix || old_end - prefix > 4 {
+        if new_end > prefix + 1 || old_end <= prefix {
             return Ok(None);
         }
         let cache = previous
@@ -551,24 +553,34 @@ impl Database {
             return Ok(None);
         }
         drop(cache);
-        let output = &self.runs[prefix].index;
-        let mut mask = vec![0u64; output.len().div_ceil(64)];
+        // None: the replacement left nothing.
+        let output = (new_end > prefix).then(|| &self.runs[prefix].index);
+        let len = output.map_or(0, |o| o.len());
+        let mut mask = vec![0u64; len.div_ceil(64)];
         let mut cursor = crate::segment::KeyCursor::default();
         let mut count = 0usize;
         for item in MergeKeys::new(&previous.runs[prefix..old_end])? {
             let (input, slot) = item?;
-            if count == output.len()
-                || output.snapshot_key(count as u32, &mut cursor)?
-                    != previous.runs[prefix + input].index.key(slot)?
-            {
-                return Ok(None);
+            let hidden = old[prefix + input][slot as usize / 64] & (1u64 << (slot % 64)) != 0;
+            let kept = match output {
+                Some(output) if count < len => {
+                    output.snapshot_key(count as u32, &mut cursor)?
+                        == previous.runs[prefix + input].index.key(slot)?
+                }
+                _ => false,
+            };
+            if !kept {
+                if !hidden {
+                    return Ok(None);
+                }
+                continue;
             }
-            if old[prefix + input][slot as usize / 64] & (1u64 << (slot % 64)) != 0 {
+            if hidden {
                 mask[count / 64] |= 1u64 << (count % 64);
             }
             count += 1;
         }
-        if count != output.len() {
+        if count != len {
             return Ok(None);
         }
         let scanned = previous.runs[prefix..old_end]
@@ -578,7 +590,7 @@ impl Database {
             + count as u64;
         let mut masks = Vec::with_capacity(self.runs.len());
         masks.extend(old.drain(..prefix));
-        masks.push(mask);
+        masks.extend(output.map(|_| mask));
         masks.extend(old.drain(old_end - prefix..));
         if let Some(context) = &self.snapshot_context {
             context
@@ -767,6 +779,8 @@ impl Database {
             delta_bytes: self.delta_bytes,
             options: self.options.clone(),
             job: None,
+            small_job: None,
+            large_merge: self.large_merge,
             background_revision: background_revision::State::default(),
             revision_reclamation: false,
             revision_responsive: self.revision_responsive,
@@ -779,6 +793,7 @@ impl Database {
             streamed_wal_layer: self.streamed_wal_layer,
             light_flush: None,
             write_profile: None,
+            syncers: Default::default(),
             derived: super::derived::State {
                 disabled: true,
                 ..Default::default()

@@ -1,0 +1,75 @@
+   Compiling rusqlite v0.40.2
+   Compiling siftwake-validation v0.1.0 (/home/bench/e36/tools/validation)
+    Finished `release` profile [optimized] target(s) in 2m 58s
+== 300000 belge, commit 1000
+
+   206.1 MB    3759 run-N.fdb
+   183.1 MB   11281 run-N.build-N-N-N.spill-N
+   159.6 MB   16519 run-N.build-N-N-N
+   145.7 MB   16636 run-N.build-N-N-N-postings
+   126.0 MB    2142 input-N-N.tmp
+    48.6 MB    2986 run-Ne.build-N-N-N.spill-N
+    44.8 MB     831 run-N.words.idx
+    41.6 MB     721 run-Ne.fdb
+    39.6 MB    4169 run-N.build-N-N-N-records
+    37.2 MB    2292 run-Nd.build-N-N-N.spill-N
+    35.1 MB    3765 run-Ne.build-N-N-N
+    32.2 MB    1977 run-Nda.build-N-N-N.spill-N
+    30.8 MB    3664 run-Ne.build-N-N-N-postings
+    29.0 MB    1782 run-Ncc.build-N-N-N.spill-N
+== 100000 belge, commit 100
+
+    76.0 MB    4716 run-NaN.build-N-N-N.spill-N
+    74.6 MB    1469 run-NaN.fdb
+    71.0 MB    2839 run-N.fdb
+    64.3 MB    5901 run-NaN.build-N-N-N
+    59.8 MB    5851 run-N.build-N-N-N
+    49.6 MB    4574 input-N-N.tmp
+    46.1 MB    5556 run-NaN.build-N-N-N-postings
+    45.0 MB    2931 run-N.build-N-N-N.spill-N
+    37.2 MB    2310 run-Na.build-N-N-N.spill-N
+    34.9 MB    3898 run-N.build-N-N-N-postings
+    28.8 MB    2873 run-Na.build-N-N-N
+    28.3 MB     664 run-Na.fdb
+    22.8 MB    2727 run-Na.build-N-N-N-postings
+    21.0 MB     714 run-N.words.idx
+== alt dize
+sinir 64
+"query_ms":{"prefix":1.531199,"rare_substring":1.816513,"substring":2.226708,"word":0.297205}	"step":"insert"
+"query_ms":{"prefix":2.198822,"rare_substring":1.964662,"substring":2.549477,"word":0.21473299999999998}	"step":"update"
+"query_ms":{"prefix":1.653803,"rare_substring":0.20902,"substring":0.671932,"word":0.129327}	"step":"delete"
+"query_ms":{"prefix":1.96248,"rare_substring":1.871195,"substring":2.37329,"word":0.19702}	"step":"reinsert"
+"query_ms":{"prefix":1.980619,"rare_substring":2.569218,"substring":3.192706,"word":0.215481}	"step":"grow"
+"query_ms":{"prefix":1.671211,"rare_substring":0.1655,"substring":0.6737,"word":0.10833}	"step":"maintained"
+sinir 4096
+"query_ms":{"prefix":1.482615,"rare_substring":1.720015,"substring":2.134379,"word":0.156755}	"step":"insert"
+"query_ms":{"prefix":2.212297,"rare_substring":2.389658,"substring":3.064796,"word":0.21832300000000002}	"step":"update"
+"query_ms":{"prefix":1.664243,"rare_substring":0.194539,"substring":0.6723509999999999,"word":0.130919}	"step":"delete"
+"query_ms":{"prefix":1.943914,"rare_substring":2.1039600000000003,"substring":2.711201,"word":0.19783499999999998}	"step":"reinsert"
+"query_ms":{"prefix":1.9299,"rare_substring":1.920196,"substring":2.475669,"word":0.18931699999999999}	"step":"grow"
+"query_ms":{"prefix":1.642007,"rare_substring":0.16364499999999998,"substring":0.668374,"word":0.108466}	"step":"maintained"
+sinir 64
+"query_ms":{"prefix":1.60992,"rare_substring":1.3775199999999999,"substring":1.880124,"word":0.140929}	"step":"insert"
+"query_ms":{"prefix":2.28943,"rare_substring":1.835299,"substring":3.2044780000000004,"word":0.204613}	"step":"update"
+"query_ms":{"prefix":1.714437,"rare_substring":0.242399,"substring":0.735878,"word":0.16849}	"step":"delete"
+"query_ms":{"prefix":1.802847,"rare_substring":1.727576,"substring":2.2725470000000003,"word":0.207543}	"step":"reinsert"
+"query_ms":{"prefix":1.9630630000000002,"rare_substring":3.301288,"substring":3.8924279999999998,"word":0.21098}	"step":"grow"
+"query_ms":{"prefix":1.655656,"rare_substring":0.161306,"substring":0.672018,"word":0.108907}	"step":"maintained"
+sinir 4096
+"query_ms":{"prefix":2.496623,"rare_substring":1.4346809999999999,"substring":1.820383,"word":0.30656100000000003}	"step":"insert"
+"query_ms":{"prefix":2.213727,"rare_substring":2.594747,"substring":4.1304419999999995,"word":0.214804}	"step":"update"
+"query_ms":{"prefix":1.605155,"rare_substring":0.19894199999999998,"substring":0.675845,"word":0.148565}	"step":"delete"
+"query_ms":{"prefix":1.805248,"rare_substring":1.7176349999999998,"substring":2.233871,"word":0.18055600000000002}	"step":"reinsert"
+"query_ms":{"prefix":1.9747409999999999,"rare_substring":2.571259,"substring":3.172896,"word":0.235919}	"step":"grow"
+"query_ms":{"prefix":1.6115730000000001,"rare_substring":0.17426599999999998,"substring":0.658605,"word":0.111963}	"step":"maintained"
+== RAM
+start: live 0.0 MB, anon 0.4 MB, after trim 0.4 MB
+open: live 17.7 MB, anon 17.5 MB, after trim 17.4 MB
+Ten: live 18.3 MB, anon 18.2 MB, after trim 18.0 MB
+Count: live 18.4 MB, anon 18.3 MB, after trim 18.0 MB
+Prefix: live 18.4 MB, anon 18.4 MB, after trim 18.1 MB
+Substring: live 18.4 MB, anon 18.4 MB, after trim 18.2 MB
+Filter: live 19.6 MB, anon 29.0 MB, after trim 19.3 MB
+Newest: live 31.6 MB, anon 32.2 MB, after trim 30.8 MB
+closed: live 0.2 MB, anon 22.0 MB, after trim 1.5 MB
+EXPDONE

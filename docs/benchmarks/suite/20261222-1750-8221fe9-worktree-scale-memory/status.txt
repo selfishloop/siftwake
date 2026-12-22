@@ -1,0 +1,5 @@
+17:56:55 == speed-scale
+18:26:05 scale-default PASS
+18:26:05 == speed-memory
+18:56:10 memory-default PASS
+18:56:10 FINISHED PASS

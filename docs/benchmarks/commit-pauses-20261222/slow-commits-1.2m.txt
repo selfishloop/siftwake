@@ -1,0 +1,118 @@
+A
+B
+C
+diag
+diagL
+== diag
+"commit_ms":{"max":2339.563097,"n":1200,"p50":66.546851,"p95":217.0823,"p99":723.712316,"p999":1582.0334460000001} "documents_per_s":10324.633516156317 "maintenance_s":6.694707021 "memory_loaded":{"anon":107.8,"fds":139,"file":7.2,"peak":118.6,"private_dirty":107.8,"pss":112.6,"rss":115.0,"threads":2.0} 
+commit 0 runs 0
+commit 50 runs 9
+commit 100 runs 12
+commit 150 runs 16
+commit 200 runs 10
+commit 250 runs 9
+commit 300 runs 13
+commit 350 runs 13
+commit 400 runs 15
+SLOW commit 414 246 ms runs 20 -> 18 | stream.stage_frame 52, merge.join 132, merge.install 173, stream.worker_drain 173
+commit 450 runs 14
+commit 500 runs 15
+commit 550 runs 17
+SLOW commit 593 315 ms runs 20 -> 16 | merge.join 249, merge.install 261, stream.worker_drain 261
+commit 600 runs 19
+commit 650 runs 18
+SLOW commit 652 240 ms runs 20 -> 18 | stream.stage_frame 86, merge.join 87, merge.install 100, stream.worker_drain 100
+SLOW commit 655 478 ms runs 20 -> 16 | merge.join 410, merge.install 413, stream.worker_drain 413
+commit 700 runs 18
+SLOW commit 714 873 ms runs 20 -> 16 | stream.stage_frame 72, merge.join 771, merge.install 775, stream.worker_drain 775
+commit 750 runs 17
+SLOW commit 760 405 ms runs 20 -> 17 | stream.stage_frame 70, merge.join 310, merge.install 315, stream.worker_drain 315
+SLOW commit 770 515 ms runs 20 -> 17 | merge.join 447, merge.install 458, stream.worker_drain 458
+SLOW commit 790 283 ms runs 20 -> 17 | stream.stage_frame 45, merge.join 213, merge.install 218, stream.worker_drain 218
+commit 800 runs 20
+SLOW commit 812 330 ms runs 20 -> 17 | stream.stage_frame 43, merge.join 263, merge.install 269, stream.worker_drain 269
+SLOW commit 816 674 ms runs 20 -> 17 | stream.stage_frame 44, merge.join 603, merge.install 613, stream.worker_drain 613
+SLOW commit 838 346 ms runs 20 -> 17 | stream.stage_frame 44, merge.join 277, merge.install 283, stream.worker_drain 283
+commit 850 runs 19
+SLOW commit 857 240 ms runs 20 -> 18 | stream.stage_frame 75, merge.join 142, merge.install 146, stream.worker_drain 146
+SLOW commit 860 476 ms runs 20 -> 18 | stream.stage_frame 75, merge.join 377, merge.install 382, stream.worker_drain 382
+SLOW commit 863 742 ms runs 20 -> 17 | merge.join 672, merge.install 684, stream.worker_drain 684
+SLOW commit 870 1220 ms runs 20 -> 18 | merge.join 1155, merge.install 1169, stream.worker_drain 1169
+SLOW commit 888 397 ms runs 20 -> 17 | stream.stage_frame 60, merge.join 311, merge.install 315, stream.worker_drain 315
+commit 900 runs 19
+SLOW commit 910 326 ms runs 20 -> 18 | stream.stage_frame 46, merge.join 257, merge.install 262, stream.worker_drain 262
+SLOW commit 913 732 ms runs 20 -> 17 | stream.stage_frame 41, merge.join 664, merge.install 673, stream.worker_drain 674
+SLOW commit 935 316 ms runs 20 -> 18 | stream.stage_frame 44, merge.join 249, merge.install 255, stream.worker_drain 255
+SLOW commit 944 251 ms runs 20 -> 18 | stream.stage_frame 70, merge.join 158, merge.install 162, stream.worker_drain 162
+commit 950 runs 20
+SLOW commit 953 377 ms runs 20 -> 18 | stream.stage_frame 69, merge.join 284, merge.install 288, stream.worker_drain 288
+SLOW commit 956 525 ms runs 20 -> 18 | stream.stage_frame 58, merge.join 439, merge.install 444, stream.worker_drain 444
+SLOW commit 959 724 ms runs 20 -> 18 | merge.join 658, merge.install 671, stream.worker_drain 671
+SLOW commit 962 1582 ms runs 20 -> 17 | merge.join 1515, merge.install 1531, stream.worker_drain 1531
+SLOW commit 981 230 ms runs 20 -> 18 | stream.stage_frame 69, merge.join 137, merge.install 140, stream.worker_drain 140
+SLOW commit 984 366 ms runs 20 -> 18 | stream.stage_frame 52, merge.join 281, merge.install 287, stream.worker_drain 287
+commit 1000 runs 21
+SLOW commit 1002 357 ms runs 20 -> 18 | stream.stage_frame 72, merge.join 253, merge.install 259, stream.worker_drain 259
+SLOW commit 1005 507 ms runs 20 -> 18 | stream.stage_frame 74, merge.join 408, merge.install 413, stream.worker_drain 413
+SLOW commit 1008 688 ms runs 20 -> 18 | stream.stage_frame 42, merge.join 621, merge.install 630, stream.worker_drain 630
+SLOW commit 1017 272 ms runs 20 -> 18 | stream.stage_frame 73, merge.join 176, merge.install 180, stream.worker_drain 180
+SLOW commit 1026 340 ms runs 20 -> 18 | stream.stage_frame 56, merge.join 261, merge.install 264, stream.worker_drain 264
+SLOW commit 1029 499 ms runs 20 -> 18 | stream.stage_frame 61, merge.join 413, merge.install 418, stream.worker_drain 418
+SLOW commit 1038 372 ms runs 20 -> 18 | stream.stage_frame 65, merge.join 284, merge.install 288, stream.worker_drain 288
+SLOW commit 1048 367 ms runs 21 -> 19 | stream.stage_frame 79, merge.join 267, merge.install 270, stream.worker_drain 270
+commit 1050 runs 20
+SLOW commit 1050 678 ms runs 20 -> 18 | stream.stage_frame 64, merge.join 590, merge.install 595, stream.worker_drain 595
+SLOW commit 1053 866 ms runs 20 -> 18 | stream.stage_frame 73, merge.join 762, merge.install 768, stream.worker_drain 768
+SLOW commit 1056 1532 ms runs 20 -> 18 | stream.stage_frame 43, merge.join 1457, merge.install 1471, stream.worker_drain 1471
+SLOW commit 1065 252 ms runs 20 -> 18 | stream.stage_frame 67, merge.join 160, merge.install 165, stream.worker_drain 165
+SLOW commit 1074 311 ms runs 20 -> 18 | stream.stage_frame 71, merge.join 218, merge.install 221, stream.worker_drain 221
+SLOW commit 1077 476 ms runs 20 -> 18 | stream.stage_frame 71, merge.join 381, merge.install 386, stream.worker_drain 386
+SLOW commit 1086 306 ms runs 20 -> 18 | stream.stage_frame 47, merge.join 235, merge.install 239, stream.worker_drain 239
+SLOW commit 1096 380 ms runs 21 -> 19 | stream.stage_frame 58, merge.join 292, merge.install 297, stream.worker_drain 297
+SLOW commit 1098 612 ms runs 20 -> 18 | stream.stage_frame 65, merge.join 522, merge.install 526, stream.worker_drain 526
+commit 1100 runs 19
+SLOW commit 1101 1027 ms runs 20 -> 18 | stream.stage_frame 54, merge.join 951, merge.install 954, stream.worker_drain 954
+SLOW commit 1110 321 ms runs 20 -> 18 | stream.stage_frame 74, merge.join 218, merge.install 221, stream.worker_drain 221
+SLOW commit 1120 340 ms runs 21 -> 19 | stream.stage_frame 78, merge.join 237, merge.install 242, stream.worker_drain 242
+SLOW commit 1122 511 ms runs 20 -> 18 | stream.stage_frame 70, merge.join 415, merge.install 421, stream.worker_drain 421
+SLOW commit 1132 335 ms runs 21 -> 19 | stream.stage_frame 79, merge.join 232, merge.install 237, stream.worker_drain 237
+SLOW commit 1142 384 ms runs 22 -> 20 | stream.stage_frame 55, merge.join 305, merge.install 308, stream.worker_drain 308
+SLOW commit 1144 583 ms runs 21 -> 19 | stream.stage_frame 57, merge.join 501, merge.install 506, stream.worker_drain 506
+SLOW commit 1146 1003 ms runs 20 -> 18 | stream.stage_frame 62, merge.join 910, merge.install 917, stream.worker_drain 917
+SLOW commit 1149 2339 ms runs 20 -> 18 | stream.stage_frame 73, merge.join 2234, merge.install 2238, stream.worker_drain 2238
+commit 1150 runs 18
+SLOW commit 1158 329 ms runs 20 -> 18 | stream.stage_frame 63, merge.join 242, merge.install 247, stream.worker_drain 247
+SLOW commit 1168 359 ms runs 21 -> 19 | stream.stage_frame 44, merge.join 292, merge.install 296, stream.worker_drain 296
+SLOW commit 1170 583 ms runs 20 -> 18 | stream.stage_frame 67, merge.join 485, merge.install 490, stream.worker_drain 490
+SLOW commit 1180 322 ms runs 21 -> 19 | stream.stage_frame 78, merge.join 220, merge.install 224, stream.worker_drain 224
+SLOW commit 1190 361 ms runs 22 -> 20 | stream.stage_frame 72, merge.join 264, merge.install 269, stream.worker_drain 269
+SLOW commit 1192 598 ms runs 21 -> 19 | stream.stage_frame 71, merge.join 498, merge.install 501, stream.worker_drain 501
+SLOW commit 1194 1134 ms runs 20 -> 18 | stream.stage_frame 58, merge.join 1050, merge.install 1056, stream.worker_drain 1056
+== diagL
+"commit_ms":{"max":188.405599,"n":1200,"p50":76.35919,"p95":123.104624,"p99":151.965893,"p999":178.20597099999998} "documents_per_s":12508.98788409328 "maintenance_s":7.705612477 "memory_loaded":{"anon":109.5,"fds":187,"file":6.5,"peak":116.2,"private_dirty":109.5,"pss":113.7,"rss":116.1,"threads":5.0} 
+commit 0 runs 0
+commit 50 runs 9
+commit 100 runs 9
+commit 150 runs 11
+commit 200 runs 13
+commit 250 runs 11
+commit 300 runs 10
+commit 350 runs 12
+commit 400 runs 13
+commit 450 runs 18
+commit 500 runs 18
+commit 550 runs 19
+commit 600 runs 19
+commit 650 runs 21
+commit 700 runs 23
+commit 750 runs 17
+commit 800 runs 20
+commit 850 runs 24
+commit 900 runs 25
+commit 950 runs 24
+commit 1000 runs 24
+commit 1050 runs 26
+commit 1100 runs 24
+commit 1150 runs 28
+
+[exited with code 0]

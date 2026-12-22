@@ -2,7 +2,7 @@
   <img src="assets/readme/hero.svg" alt="Siftwake: an embedded document database with full-text search, written in Rust. The query kitap finds kitaplarımızdan; first page 1.87× faster than Tantivy; 14× less memory on a 32 MiB commit; about 1 MiB idle." width="100%" />
 
   <p>
-    <a href="https://github.com/selfishloop/siftwake/releases/tag/v0.3.3"><img src="https://img.shields.io/badge/version-0.3.3-1d6ff2?style=flat-square" alt="Version 0.3.3" /></a>
+    <a href="https://github.com/selfishloop/siftwake/releases/tag/v0.3.5"><img src="https://img.shields.io/badge/version-0.3.5-1d6ff2?style=flat-square" alt="Version 0.3.5" /></a>
     <img src="https://img.shields.io/badge/rust-1.89%2B-f97316?style=flat-square&logo=rust&logoColor=white" alt="Rust 1.89+" />
     <a href="capi/README.md"><img src="https://img.shields.io/badge/C%20ABI-Windows%20x64-0b1f44?style=flat-square" alt="C ABI for Windows x64" /></a>
     <img src="https://img.shields.io/badge/dependencies-no%20DB%20or%20search%20engine-10b981?style=flat-square" alt="No embedded database or search engine" />
@@ -15,7 +15,7 @@
     <a href="docs/API.md">Rust API</a> ·
     <a href="capi/README.md">C ABI</a> ·
     <a href="docs/README.md">Docs</a> ·
-    <a href="docs/RELEASE-0.3.3.md">Release notes</a>
+    <a href="docs/RELEASE-0.3.5.md">Release notes</a>
   </p>
 </div>
 
@@ -33,9 +33,8 @@
 > folder first. After maintenance of 0.3.2 or later has run, 0.3.1 can no
 > longer open the database ([details](docs/RELEASE-0.3.2.md#compatibility)).
 >
-> This branch is **0.3.4, a pre-release** ([notes](docs/RELEASE-0.3.4.md)); the
-> latest full release is 0.3.3. Both are pre-1.0: APIs and the on-disk format may still change,
-> with version checks and compatibility tests for every format change.
+> The current release is **0.3.5** ([notes](docs/RELEASE-0.3.5.md)). It is
+> pre-1.0: APIs and the on-disk format may still change, with version checks and compatibility tests for every format change.
 
 ---
 
@@ -59,7 +58,20 @@ memory it holds stays small.
 
 ---
 
-## What's new in 0.3.4 (pre-release)
+## What's new in 0.3.5
+
+- **Far fewer long pauses while writing.** Loading 1 million documents, the
+  longest commit takes about 0.2 s instead of 1.6 s, and the load is a third
+  faster.
+- **Small commits are faster**: a commit of 1 to 10 documents takes about
+  11 ms instead of 17–19 ms.
+- **The cost:** about 15 MB more memory during such a load, and searches at
+  1 million documents take about 8% longer.
+
+Measured on Linux in the cloud; the numbers further down are from 0.3.3 on
+Windows. Full list: [release notes](docs/RELEASE-0.3.5.md).
+
+## What's new in 0.3.4
 
 - **Safer.** Folders left by an interrupted write open again, a full disk
   refuses a commit instead of closing the database, and a damaged document no
@@ -70,13 +82,8 @@ memory it holds stays small.
   (version 5).
 - **Fast on large, changed databases.** With 1 million documents, a word
   search after many updates and deletes takes 1.6 ms instead of 10–26 s.
-- **Loading is faster, single commits can pause.** On Linux, commits of 10 to
-  1,000 documents load 25–45% more documents per second than 0.3.3. Commits of one
-  document are about 10% slower and in rare cases take up to a second. That is
-  why this is a pre-release; 0.3.5 works on it.
 
-It was tested on Linux as well as Windows; the numbers further down are from
-0.3.3 on Windows. Full list: [release notes](docs/RELEASE-0.3.4.md).
+Published as a pre-release because of the pauses that 0.3.5 removes. Full list: [release notes](docs/RELEASE-0.3.4.md).
 
 ## What's new in 0.3.3
 
@@ -150,10 +157,8 @@ Add the dependency (Rust 1.89 or newer):
 
 ```toml
 [dependencies]
-siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.3.3" }
+siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.3.5" }
 ```
-
-For the pre-release use `tag = "v0.3.4"`.
 
 Store a document and search it:
 
@@ -341,11 +346,11 @@ application.
 
 ## Status
 
-Known limits of 0.3.3 and 0.3.4:
+Known limits of 0.3.5:
 
-- 0.3.4: a commit of one document can in rare cases take up to a second, and on
-  Linux with glibc the allocator keeps more memory under steady load
-  ([details](docs/RELEASE-0.3.4.md#known-limits)).
+- Under steady updates a single commit can still take up to 2.9 s
+  ([details](docs/RELEASE-0.3.5.md#known-limits)). On Linux with glibc the
+  allocator also keeps more memory under such a load.
 - There is no relevance ranking yet; it is planned for 0.4.0.
 - Maintenance after very large documents takes ~0.8 s against Tantivy's ~5 ms.
 - The disk footprint is 1.05× Tantivy's word index (134.0 against 127.6 MB),
@@ -364,7 +369,7 @@ Known limits of 0.3.3 and 0.3.4:
 - [Getting started](docs/GETTING-STARTED.md): build, test and first use
 - [Rust API](docs/API.md) and [CLI](docs/CLI.md)
 - [Engine contracts](docs/ENGINE.md) and [limits](docs/ENGINE.md#limits)
-- [Performance](docs/PERFORMANCE.md) and [release notes](docs/RELEASE-0.3.3.md)
+- [Performance](docs/PERFORMANCE.md) and [release notes](docs/RELEASE-0.3.5.md)
 - [Documentation index](docs/README.md) · [Brand guide](docs/BRAND.md)
 
 Contributors: run `cargo fmt --check`, `cargo clippy --all-targets -- -D

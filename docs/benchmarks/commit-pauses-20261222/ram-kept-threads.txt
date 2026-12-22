@@ -1,0 +1,21 @@
+    Finished `release` profile [optimized] target(s) in 1m 34s
+A "load_s":8.324932421999998 "memory_loaded":{"anon":31.5,"peak":38.0} "memory_maintained":{"anon":38.8,"peak":45.3} 
+C "load_s":7.564794676000001 "memory_loaded":{"anon":38.0,"peak":46.7} "memory_maintained":{"anon":46.9,"peak":53.4} 
+P "load_s":7.298495388000002 "memory_loaded":{"anon":36.7,"peak":45.4} "memory_maintained":{"anon":43.2,"peak":49.8} 
+A "load_s":8.445804116 "memory_loaded":{"anon":30.5,"peak":43.1} "memory_maintained":{"anon":37.3,"peak":43.9} 
+C "load_s":7.4577924499999995 "memory_loaded":{"anon":35.9,"peak":44.0} "memory_maintained":{"anon":38.5,"peak":50.9} 
+P "load_s":7.798510885000002 "memory_loaded":{"anon":30.4,"peak":41.7} "memory_maintained":{"anon":35.4,"peak":47.1} 
+A "load_s":8.47495587 "memory_loaded":{"anon":35.3,"peak":41.9} "memory_maintained":{"anon":39.9,"peak":46.5} 
+C "load_s":7.686847437999999 "memory_loaded":{"anon":44.1,"peak":50.6} "memory_maintained":{"anon":45.0,"peak":56.3} 
+P "load_s":7.567654728000003 "memory_loaded":{"anon":40.9,"peak":47.4} "memory_maintained":{"anon":40.7,"peak":52.8} 
+A b1 "p50":15.203472000000001 "p95":19.335139 
+C b1 "p50":9.096877 "p95":12.151353 
+P b1 "p50":9.251452 "p95":12.34317 
+A b1 "p50":16.288794 "p95":20.824687 
+C b1 "p50":9.561599000000001 "p95":12.502130000000001 
+P b1 "p50":9.065755999999999 "p95":12.585972000000002 
+A b1 "p50":15.697125 "p95":19.582784 
+C b1 "p50":10.0234 "p95":13.167554999999998 
+P b1 "p50":9.687005000000001 "p95":13.145074 
+
+[exited with code 0]
