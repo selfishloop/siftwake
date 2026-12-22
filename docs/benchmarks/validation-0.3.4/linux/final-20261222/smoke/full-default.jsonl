@@ -1,0 +1,1 @@
+{"disk_bytes":10447220736,"handles_closed":0,"light_wal":false,"messages":{},"mode":"full","refused_and_done":{"backup":[0,1],"commit":[0,3],"derived":[0,1],"maintain":[0,1],"open":[0,1],"rebuild":[0,1],"recover":[0,1],"tick":[0,1]},"rounds":10,"slowest_operation_s":1.286698721,"status":"PASS"}

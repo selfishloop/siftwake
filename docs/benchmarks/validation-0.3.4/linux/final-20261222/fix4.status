@@ -1,0 +1,13 @@
+05:32:32 quiet done
+05:40:33 correct-light-10000 "status":"PASS"
+05:49:21 tests exit 0 411 passed 0 failed
+05:51:44 capi exit 0 23 passed 0 failed
+05:51:59 clippy exit 0
+06:12:18 correct-100k "status":"PASS"
+06:18:29 correct-light-100000 "status":"PASS"
+07:19:09 soak-fixed "status":"PASS"
+07:19:09 soak-grow "status":"PASS"
+08:22:27 light soak-fixed "status":"PASS"
+08:22:27 light soak-grow "status":"PASS"
+08:47:40 smoke exit 0
+08:47:40 ALL done

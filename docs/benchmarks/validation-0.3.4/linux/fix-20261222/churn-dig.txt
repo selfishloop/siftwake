@@ -1,0 +1,86 @@
+Tue Dec 22 04:19:27 UTC 2026
+    23.06%  v11      v11                [.] siftwake::segment::paged::compare_leaf_parts
+    14.98%  v11      v11                [.] <siftwake::segment::DiskIndex>::find
+    12.46%  v11      v11                [.] siftwake::segment::paged::decode_leaf
+     6.57%  v11      v11                [.] <siftwake::segment::paged::PagedRecords>::record
+     4.04%  v11      v11                [.] <siftwake::access::TrackedMutex<siftwake::segment::paged::Cache>>::lock
+     4.04%  v11      v11                [.] siftwake::validate_key_parts
+     3.37%  v11      v11                [.] core::str::converts::from_utf8
+     3.03%  v11      libc.so.6          [.] malloc
+     2.69%  v11      libc.so.6          [.] cfree
+     2.19%  v11      v11                [.] <alloc::raw_vec::RawVecInner>::try_allocate_in
+     2.19%  v11      v11                [.] <alloc::vec::Vec<u8>>::append_elements
+     1.68%  v11      v11                [.] <siftwake::segment::paged::Cursor>::u16
+     1.68%  v11      v11                [.] <siftwake::segment::paged::PagedRecords>::page::<alloc::vec::Vec<u8>, <siftwake::segment::paged::PagedRecords>::cursor_key::{closure#1}>::{closure#0}
+     1.35%  v11      libc.so.6          [.] 0x00000000001988fb
+--- children
+    23.06%    23.06%  v11      v11                [.] siftwake::segment::paged::compare_leaf_parts
+    15.15%    14.98%  v11      v11                [.] <siftwake::segment::DiskIndex>::find
+    12.63%    12.46%  v11      v11                [.] siftwake::segment::paged::decode_leaf
+     6.73%     6.57%  v11      v11                [.] <siftwake::segment::paged::PagedRecords>::record
+     5.56%     2.69%  v11      libc.so.6          [.] cfree
+     4.04%     4.04%  v11      v11                [.] <siftwake::access::TrackedMutex<siftwake::segment::paged::Cache>>::lock
+     4.04%     4.04%  v11      v11                [.] siftwake::validate_key_parts
+     3.37%     3.37%  v11      v11                [.] core::str::converts::from_utf8
+     3.03%     3.03%  v11      libc.so.6          [.] malloc
+     2.36%     2.19%  v11      v11                [.] <alloc::vec::Vec<u8>>::append_elements
+     2.19%     2.19%  v11      v11                [.] <alloc::raw_vec::RawVecInner>::try_allocate_in
+     1.68%     1.68%  v11      v11                [.] <siftwake::segment::paged::Cursor>::u16
+     1.68%     1.68%  v11      v11                [.] <siftwake::segment::paged::PagedRecords>::page::<alloc::vec::Vec<u8>, <siftwake::segment::paged::PagedRecords>::cursor_key::{closure#1}>::{closure#0}
+     1.35%     1.35%  v11      libc.so.6          [.] 0x00000000001988fb
+     1.35%     0.17%  v11      libc.so.6          [.] __libc_pread
+     1.35%     0.00%  v11      libc.so.6          [.] 0x00007336c63988fb
+     1.18%     1.18%  v11      v11                [.] <alloc::collections::vec_deque::iter::Iter<siftwake::segment::paged::CacheEntry> as core::iter::traits::iterator::Iterator>::try_fold::<(), core::iter::traits::iterator::Iterator::any::check<&siftwake::segment::paged::CacheEntry, <siftwake::segment::paged::PagedRecords>::page<core::option::Option<u32>, <siftwake::segment::paged::PagedRecords>::find::{closure#4}>::{closure#1}>::{closure#0}, core::ops::control_flow::ControlFlow<()>>
+     1.18%     1.18%  v11      v11                [.] <alloc::string::String>::from_utf8
+     1.01%     1.01%  v11      libc.so.6          [.] 0x000000000019831e
+     1.01%     1.01%  v11      v11                [.] <alloc::collections::vec_deque::VecDeque<siftwake::segment::paged::CacheEntry>>::wrap_copy
+     1.01%     1.01%  v11      v11                [.] <siftwake::segment::paged::Cursor>::u32
+     1.01%     0.34%  v11      [kernel.kallsyms]  [.] do_syscall_64
+     1.01%     0.00%  v11      [kernel.kallsyms]  [.] entry_SYSCALL_64_after_hwframe
+     1.01%     0.00%  v11      libc.so.6          [.] 0x00007336c639831e
+     0.67%     0.67%  v11      v11                [.] <siftwake::segment::paged::Cursor>::take
+     0.67%     0.67%  v11      v11                [.] <siftwake::segment::paged::Cursor>::u64
+     0.67%     0.00%  v11      [kernel.kallsyms]  [.] __x64_sys_pread64
+     0.67%     0.00%  v11      [kernel.kallsyms]  [.] ext4_file_read_iter
+     0.67%     0.00%  v11      [kernel.kallsyms]  [.] filemap_read
+     0.67%     0.00%  v11      [kernel.kallsyms]  [.] generic_file_read_iter
+     0.67%     0.00%  v11      [kernel.kallsyms]  [.] vfs_read
+     0.67%     0.00%  v11      [kernel.kallsyms]  [.] x64_sys_call
+     0.51%     0.51%  v11      [kernel.kallsyms]  [k] rep_movs_alternative
+     0.51%     0.51%  v11      libc.so.6          [.] 0x0000000000198325
+     0.51%     0.51%  v11      libc.so.6          [.] 0x00000000001988fe
+     0.51%     0.51%  v11      v11                [.] crc32fast::specialized::pclmulqdq::calculate
+     0.51%     0.34%  v11      v11                [.] <siftwake::segment::DiskIndex>::hide_keys
+     0.51%     0.17%  v11      libc.so.6          [.] __libc_calloc
+     0.51%     0.00%  v11      [kernel.kallsyms]  [.] copy_page_to_iter
+     0.51%     0.00%  v11      libc.so.6          [.] 0x00007336c6398325
+--- shells
+    PID    PPID     ELAPSED CMD
+ 533152  533106       00:09 sshd: bench@notty
+ 533153  533152       00:09  \_ bash /home/bench/dig.sh
+ 533180  533153       00:00      \_ ps -o pid,ppid,etime,cmd -u bench --forest
+ 533181  533153       00:00      \_ cut -c1-150
+ 297316       1    07:48:13 bash after.sh
+ 533164  297316       00:03  \_ sleep 30
+ 295093       1    07:52:26 bash night3.sh
+ 533056  295093       00:11  \_ sleep 20
+ 232186       1    08:25:22 bash bench.sh /home/bench/v11 /home/bench/vold commit scale concurrent memory churn
+ 498896  232186    06:55:59  \_ bash bench.sh /home/bench/v11 /home/bench/vold commit scale concurrent memory churn
+ 498897  498896    06:55:59      \_ /home/bench/v11 churn /home/bench/work/bench/ch 1000000 3
+ 498898  498896    06:55:59      \_ bash bench.sh /home/bench/v11 /home/bench/vold commit scale concurrent memory churn
+   8352       1    09:02:02 /usr/lib/systemd/systemd --user
+   8353    8352    09:02:02  \_ (sd-pam)
+--- captured
+{"label":"churn","data":{"dictionaries_mb":325.319093,"disk_mb":1356.344062,"memory":{"anon":76.8,"fds":145,"file":6.7,"peak":116.7,"private_dirty":76.8,"pss":81.1,"rss":83.4,"threads":1.0},"mode":"churn","query_ms":{"prefix":9576.616707,"rare_substring":9879.207877,"substring":9569.345477,"word":9558.018449000001},"round":0,"seconds":38.857959309,"source_files":18,"space_amplification":1.7061751570241817,"step":"maintained","text_mb":794.961793,"write_amplification":20.393489117435248,"wrong_documents":0}}
+{"label":"churn","data":{"dictionaries_mb":355.174553,"disk_mb":1429.908469,"memory":{"anon":73.8,"fds":151,"file":6.7,"peak":125.5,"private_dirty":73.8,"pss":78.2,"rss":80.5,"threads":1.0},"mode":"churn","query_ms":{"prefix":9947.036513000001,"rare_substring":10257.248001,"substring":9943.104603,"word":9942.198106},"round":1,"seconds":51.270496709,"source_files":20,"space_amplification":1.6121426712401175,"step":"maintained","text_mb":886.961492,"write_amplification":25.68471543274552,"wrong_documents":0}}
+{"label":"churn","data":{"disk_mb":1061.381645,"memory":{"anon":75.4,"fds":174,"file":6.5,"peak":82.8,"private_dirty":75.4,"pss":79.6,"rss":81.9,"threads":1.0},"mode":"churn","operations":1000000,"query_ms":{"prefix":13.347861,"rare_substring":1.616697,"substring":6.1216029999999995,"word":0.5124650000000001},"round":0,"seconds":118.11368522699999,"step":"insert"}}
+{"label":"churn","data":{"disk_mb":1190.653622,"memory":{"anon":81.5,"fds":180,"file":6.6,"peak":106.9,"private_dirty":81.5,"pss":85.8,"rss":88.1,"threads":1.0},"mode":"churn","operations":300000,"query_ms":{"prefix":15345.757394,"rare_substring":15482.694687000001,"substring":15330.414059,"word":15310.402325000001},"round":0,"seconds":43.492949764999985,"step":"delete"}}
+{"label":"churn","data":{"disk_mb":1291.551928,"memory":{"anon":97.7,"fds":181,"file":6.6,"peak":106.9,"private_dirty":97.7,"pss":102.0,"rss":104.4,"threads":1.0},"mode":"churn","operations":500000,"query_ms":{"prefix":11955.168099,"rare_substring":12056.650842,"substring":11949.43293,"word":11940.265825999999},"round":0,"seconds":119.12173050100004,"step":"update"}}
+{"label":"churn","data":{"disk_mb":1305.940519,"memory":{"anon":106.6,"fds":216,"file":6.6,"peak":113.3,"private_dirty":106.6,"pss":110.9,"rss":113.3,"threads":1.0},"mode":"churn","operations":300000,"query_ms":{"prefix":12019.212634000001,"rare_substring":12211.730588,"substring":11990.183707,"word":12000.291091},"round":0,"seconds":72.65148174799994,"step":"reinsert"}}
+{"label":"churn","data":{"disk_mb":1313.8022,"memory":{"anon":108.1,"fds":196,"file":6.7,"peak":116.7,"private_dirty":108.1,"pss":112.5,"rss":114.8,"threads":1.0},"mode":"churn","operations":300000,"query_ms":{"prefix":21633.380704,"rare_substring":21862.380387,"substring":21599.226348,"word":21613.05105},"round":1,"seconds":51.146145219000026,"step":"delete"}}
+{"label":"churn","data":{"disk_mb":1382.572636,"memory":{"anon":105.3,"fds":184,"file":6.7,"peak":116.7,"private_dirty":105.3,"pss":109.6,"rss":112.0,"threads":1.0},"mode":"churn","operations":500000,"query_ms":{"prefix":15062.527702000001,"rare_substring":15294.487319,"substring":15082.638202,"word":15027.094889},"round":1,"seconds":144.36579296800025,"step":"update"}}
+{"label":"churn","data":{"disk_mb":1407.50042,"memory":{"anon":107.8,"fds":263,"file":6.7,"peak":125.5,"private_dirty":107.8,"pss":112.2,"rss":114.5,"threads":1.0},"mode":"churn","operations":300000,"query_ms":{"prefix":16242.020622999999,"rare_substring":16419.795909,"substring":16233.575047999999,"word":16212.220437999998},"round":1,"seconds":116.99664720199999,"step":"reinsert"}}
+{"label":"churn","data":{"disk_mb":1450.15837,"memory":{"anon":97.7,"fds":198,"file":6.7,"peak":125.5,"private_dirty":97.7,"pss":102.0,"rss":104.4,"threads":1.0},"mode":"churn","operations":300000,"query_ms":{"prefix":26079.426539,"rare_substring":26378.769788999998,"substring":26056.160157000002,"word":26041.629932},"round":2,"seconds":46.98993400999998,"step":"delete"}}
+{"label":"churn","data":{"disk_mb":1527.870029,"memory":{"anon":112.3,"fds":198,"file":6.7,"peak":125.5,"private_dirty":112.3,"pss":116.6,"rss":119.0,"threads":1.0},"mode":"churn","operations":500000,"query_ms":{"prefix":14502.769690000001,"rare_substring":14806.375743,"substring":14496.99516,"word":14468.638188},"round":2,"seconds":148.8952368120001,"step":"update"}}
+{"label":"churn","data":{"disk_mb":1581.318474,"memory":{"anon":117.4,"fds":283,"file":6.7,"peak":125.5,"private_dirty":117.4,"pss":121.7,"rss":124.1,"threads":1.0},"mode":"churn","operations":200000,"query_ms":{"prefix":21388.001819999998,"rare_substring":21664.092623999997,"substring":21373.245535,"word":21388.000148},"round":1,"seconds":104.11186965100006,"step":"grow"}}
+{"label":"churn","data":{"disk_mb":1599.451612,"memory":{"anon":96.4,"fds":258,"file":6.6,"peak":116.7,"private_dirty":96.4,"pss":100.7,"rss":103.0,"threads":1.0},"mode":"churn","operations":200000,"query_ms":{"prefix":18217.989826,"rare_substring":18440.358220000002,"substring":18221.712273,"word":18162.298836},"round":0,"seconds":69.87034980799997,"step":"grow"}}

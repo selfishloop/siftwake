@@ -1,0 +1,29 @@
+08:28:30 SMOKE: sizes too small to measure or to accept a change
+08:28:30 == safety
+08:28:44 clippy PASS
+08:39:13 tests PASS 434 passed 0 failed
+08:39:20 kill-default PASS
+08:39:25 kill-light PASS
+08:39:28 full-default PASS
+08:39:37 full-light PASS
+08:39:43 correct-default PASS
+08:40:07 correct-light PASS
+08:40:07 == speed
+08:43:56 commit-default PASS
+08:43:56 scale-default PASS
+08:43:56 concurrent-default PASS
+08:43:56 memory-default PASS
+08:43:56 churn-default PASS
+08:43:56 concurrent-light PASS
+08:44:36 correct-large-default PASS
+08:45:17 correct-large-light PASS
+08:45:17 == soak
+08:46:39 soak-fixed-default PASS
+08:46:39 soak-grow-default PASS
+08:46:39 soak-fixed-light PASS
+08:46:39 soak-grow-light PASS
+08:46:39 == long
+08:47:40 soak-2h-default PASS
+08:47:40 soak-8h-default PASS
+08:47:40 soak-2h-light PASS
+08:47:40 FINISHED PASS

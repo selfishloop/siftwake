@@ -14,6 +14,11 @@ pub fn arg<T: std::str::FromStr>(n: usize, default: T) -> T {
     (std::env::args().nth(n)).map_or(default, |s| s.parse().ok().expect("argument"))
 }
 
+/// `SIFTWAKE_LIGHT=1` runs every mode with the light WAL layer on.
+pub fn light() -> bool {
+    std::env::var("SIFTWAKE_LIGHT").is_ok_and(|v| v == "1")
+}
+
 fn main() {
     let dir = arg(2, String::from("data"));
     let name = || arg(3, String::new());

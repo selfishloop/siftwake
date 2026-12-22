@@ -118,7 +118,7 @@ impl How {
 
 fn open(dir: &Path, light: bool) -> Result<Database> {
     let options = Options {
-        streamed_wal_layer: light,
+        streamed_wal_layer: light || crate::light(),
         ..Options::default()
     };
     Ok(Database::open_with_options(dir, options)?)
@@ -364,6 +364,17 @@ pub fn load(dir: &str, name: &str, n: usize, bytes: usize, batch: usize) -> Resu
     Ok(())
 }
 
+/// Counted this far: one more than a page tells that the page is full.
+const FILTERED_MOST: usize = 50;
+/// Documents with the term that also pass the filter of `How::Filter`.
+fn filtered(term: &str, n: usize) -> usize {
+    (0..n)
+        .filter(|&id| markers(id, n).split(' ').any(|word| word == term))
+        .filter(|&id| document(id, 1, 0).fields["size"].as_i64() >= Some(1 << 29))
+        .take(FILTERED_MOST + 1)
+        .count()
+}
+
 /// Every query cold and warm on a database written by `load`.
 pub fn search(dir: &str, name: &str, n: usize, repeats: usize) -> Result<()> {
     let dir = Path::new(dir);
@@ -379,13 +390,14 @@ pub fn search(dir: &str, name: &str, n: usize, repeats: usize) -> Result<()> {
             let t = Instant::now();
             let (hits, total) = db.query(&term, how)?;
             let cold = ms(t);
-            let page = count.min(how.limit());
-            let right = total.is_none_or(|t| t == count)
-                && if how == How::Filter {
-                    hits <= page
-                } else {
-                    hits == page
-                };
+            let count = if how == How::Filter {
+                filtered(&term, n)
+            } else {
+                count
+            };
+            let right = hits == count.min(how.limit())
+                && (total.is_none_or(|t| t == count)
+                    || how == How::Filter && count > FILTERED_MOST);
             let mut warm = vec![];
             let (c, start) = (cpu(), Instant::now());
             for _ in 0..repeats {
@@ -540,7 +552,7 @@ pub fn concurrent(dir: &str, n: usize, readers: usize, seconds: u64, writes: boo
     let wrong = wrong.into_inner();
     println!(
         "{}",
-        json!({"mode": "concurrent", "documents": n, "readers": readers, "writer": writes,
+        json!({"mode": "concurrent", "light_wal": crate::light(), "documents": n, "readers": readers, "writer": writes,
             "cpus": std::thread::available_parallelism()?.get(),
             "queries_per_s": total as f64 / seconds as f64,
             "slowest_thread": per.iter().min(), "fastest_thread": per.iter().max(),
@@ -850,7 +862,7 @@ pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool) -> Resu
     let pass = sound && wrong == 0 && errors == 0 && mismatches == 0;
     println!(
         "{}",
-        json!({"mode": "soak", "documents": n, "seconds": seconds, "growing": grow,
+        json!({"mode": "soak", "light_wal": crate::light(), "documents": n, "seconds": seconds, "growing": grow,
             "writes": writes, "wrong_after_reopen": wrong, "errors": errors,
             "mismatches": mismatches, "full_check_sound": sound,
             "status": if pass { "PASS" } else { "FAIL" }})

@@ -52,3 +52,13 @@ eklenir ve koşulur. Performansı etkileyen değişikliklerde DLL üzerinden
 `tools/native_capi` ile yeniden ölçülür. Raporda C ABI durumu ayrıca yazılır.
 Yalnız `maintain_idle` ile test etmek yetmez: 0.3.0'da C ABI'nin `tick` yolu
 türetilmiş önbellekleri hiç kurmuyordu.
+
+## Standart doğrulama paketi — 2026-12-21 kullanıcı kararı
+
+Ciddi motor değişikliklerinden (commit, diske yazma sırası, birleştirme,
+kurtarma, dosya biçimi, arama yolu) sonra ve her sürümden önce
+`tools/validation/README.md` içindeki standart paket koşulur; hangi
+değişiklikte hangi bölümün gerektiği oradaki tablodadır. Testler bulut
+makinelerinde koşar (Linux: Google Cloud, Windows: Azure), kullanıcının
+PC'sinde değil. Sentetik veri yalnız bu makinelerde üretilir. Saatler süren
+`long` bölümü ve bulut maliyeti için önce kullanıcıya sorulur.

@@ -233,6 +233,7 @@ impl Tally {
 pub fn options() -> Options {
     Options {
         sorted_fields: vec!["mtime".into(), "size".into()],
+        streamed_wal_layer: crate::light(),
         ..Options::default()
     }
 }
@@ -248,8 +249,11 @@ pub fn run(dir: &str, n: usize) -> Result<()> {
     let mut model = Model::default();
     let mut db = Database::open_with_options(dir, options())?;
     let random = 600;
+    // The light WAL layer takes commits of at most 128 changes; "changed" is
+    // then queried with its delta still in memory.
+    let size = if crate::light() { 40 } else { 500 };
     let put = |db: &mut Database, model: &mut Model, ids: Vec<usize>| -> Result<()> {
-        for ids in ids.chunks(500) {
+        for ids in ids.chunks(size) {
             let ver = db.stats()?.sequence + 1;
             let docs: Vec<_> = ids
                 .iter()
@@ -278,7 +282,7 @@ pub fn run(dir: &str, n: usize) -> Result<()> {
         .filter(|_| r.below(10) == 0)
         .cloned()
         .collect();
-    for part in gone.chunks(500) {
+    for part in gone.chunks(size) {
         db.commit(part.iter().map(|k| Mutation::Delete {
             key: k.clone(),
             guard: Guard::Any,
@@ -297,7 +301,7 @@ pub fn run(dir: &str, n: usize) -> Result<()> {
     tally.examples.truncate(20);
     println!(
         "{}",
-        json!({"mode": "correct", "documents": n, "seed": SEED, "checked": tally.checked,
+        json!({"mode": "correct", "light_wal": crate::light(), "documents": n, "seed": SEED, "checked": tally.checked,
             "columns": ["queries", "with_hits", "wrong"], "refused": tally.refused,
             "examples": tally.examples, "wrong": wrong, "full_check_sound": sound,
             "status": if wrong == 0 && sound { "PASS" } else { "FAIL" }})

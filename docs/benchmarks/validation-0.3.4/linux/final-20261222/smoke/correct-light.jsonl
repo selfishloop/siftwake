@@ -1,0 +1,6 @@
+{"documents":1000,"seconds":5.407270722,"segments":2,"stage":"loaded","wrong_so_far":0}
+{"documents":1000,"seconds":4.590636939,"segments":1,"stage":"maintained","wrong_so_far":0}
+{"documents":920,"seconds":4.679424763,"segments":1,"stage":"changed","wrong_so_far":0}
+{"documents":920,"seconds":4.6168343,"segments":1,"stage":"reopened","wrong_so_far":0}
+{"documents":920,"seconds":3.9833131440000002,"segments":1,"stage":"changed-maintained","wrong_so_far":0}
+{"checked":{"changed-maintained/Prefix":[413,258,0],"changed-maintained/Substring":[468,327,0],"changed-maintained/Word":[424,209,0],"changed/Prefix":[429,270,0],"changed/Substring":[455,298,0],"changed/Word":[421,224,0],"loaded/Prefix":[432,276,0],"loaded/Substring":[443,316,0],"loaded/Word":[430,215,0],"maintained/Prefix":[418,264,0],"maintained/Substring":[485,340,0],"maintained/Word":[402,222,0],"reopened/Prefix":[422,273,0],"reopened/Substring":[462,329,0],"reopened/Word":[421,210,0]},"columns":["queries","with_hits","wrong"],"documents":1000,"examples":[],"full_check_sound":true,"light_wal":true,"mode":"correct","refused":{},"seed":20261221,"status":"PASS","wrong":0}

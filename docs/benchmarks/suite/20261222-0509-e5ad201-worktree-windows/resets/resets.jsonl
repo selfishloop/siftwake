@@ -1,0 +1,10 @@
+{"round":0,"light":0,"last_line":"m 136","result":{"acknowledged":136,"open_ms":155.9831,"recovered":136,"status":"PASS"}}
+{"round":1,"light":0,"last_line":"m 357","result":{"acknowledged":357,"open_ms":101.2293,"recovered":357,"status":"PASS"}}
+{"round":2,"light":0,"last_line":"c 641","result":{"acknowledged":640,"open_ms":320.6408,"recovered":640,"status":"PASS"}}
+{"round":3,"light":0,"last_line":"c 981","result":{"acknowledged":980,"open_ms":182.78910000000002,"recovered":980,"status":"PASS"}}
+{"round":4,"light":0,"last_line":"c 1168","result":{"acknowledged":1167,"open_ms":280.7015,"recovered":1167,"status":"PASS"}}
+{"round":0,"light":1,"last_line":"m 323","result":{"acknowledged":323,"open_ms":208.3315,"recovered":323,"status":"PASS"}}
+{"round":1,"light":1,"last_line":"m 833","result":{"acknowledged":833,"open_ms":114.35770000000001,"recovered":833,"status":"PASS"}}
+{"round":2,"light":1,"last_line":"c 1522","result":{"acknowledged":1521,"open_ms":239.7156,"recovered":1521,"status":"PASS"}}
+{"round":3,"light":1,"last_line":"m 2380","result":{"acknowledged":2380,"open_ms":153.8699,"recovered":2380,"status":"PASS"}}
+{"round":4,"light":1,"last_line":"c 2819","result":{"acknowledged":2818,"open_ms":191.7128,"recovered":2819,"status":"PASS"}}

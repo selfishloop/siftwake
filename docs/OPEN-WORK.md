@@ -1,11 +1,48 @@
 # Siftwake açık işler
 
-## Sıradaki sürümler (19 Aralık kararı)
+## Sıradaki sürümler (19 Aralık; yol haritası 21 Aralık kullanıcı kararı)
 
-- **0.3.4: elektrik kesintisi, veri bütünlüğü, bozulma** ([plan](DURABILITY-PLAN-0.3.4.md)). Kesinti benzetimi yapıldı, dört açılmama durumu düzeltildi, onaylı belge kaybı bulunmadı ([rapor](POWER-LOSS-20261219.md)). Disk dolması ve okuma/yazma hatası sınandı, beş sorun düzeltildi ([rapor](DISK-FAULTS-20261219.md)). Açıkken tam denetim yapıldı, C ABI 5 ([rapor](INTEGRITY-CHECK-20261221.md)). Açıkken yedek ve kurtarma yapıldı; bozuk belge artık oturumu kapatmıyor ([rapor](BACKUP-RECOVERY-20261221.md)). Açık: bozuk belgeye denk gelen aramanın hata dönmesi, gerçek kesinti, gerçek dolu disk, Linux'ta koşu. Commit ve açılış hızı 0.3.3 ile kıyaslandı, gerileme yok ([rapor](VERSUS-0.3.3-20261221.md)).
-- **0.4.0: alaka sıralaması, BM25** ([yol haritası](ROADMAP-0.4.0-BM25.md)). 0.3.4'ten sonra; tasarım onayı bekliyor.
+- **0.3.4: elektrik kesintisi, veri bütünlüğü, bozulma** ([plan](DURABILITY-PLAN-0.3.4.md)). Kesinti benzetimi yapıldı, dört açılmama durumu düzeltildi, onaylı belge kaybı bulunmadı ([rapor](POWER-LOSS-20261219.md)). Disk dolması ve okuma/yazma hatası sınandı, beş sorun düzeltildi ([rapor](DISK-FAULTS-20261219.md)). Açıkken tam denetim yapıldı, C ABI 5 ([rapor](INTEGRITY-CHECK-20261221.md)). Açıkken yedek ve kurtarma yapıldı; bozuk belge artık oturumu kapatmıyor ([rapor](BACKUP-RECOVERY-20261221.md)). Açık: bozuk belgeye denk gelen aramanın hata dönmesi, gerçek kesinti, gerçek dolu disk, Linux'ta koşu. Commit ve açılış hızı 0.3.3 ile kıyaslandı, gerileme yok ([rapor](VERSUS-0.3.3-20261221.md)). 22 Aralık: son motor koduyla güvenlik bölümü Linux'ta geçti (434 test, 208 süreç öldürme, 270 dolu disk, 20 zorla kapatma; onaylı belge kaybı yok), Windows paketi de geçti (444 test, 80 öldürme, 10 zorla kapatma). Kullanıcı kararı: GitHub'da ön sürüm olarak çıkacak, yayın onayı bekliyor.
+- **0.3.5: yalnız yazma hızı.** Küçük commit, sonra birleştirmenin yazdığı veri ve en yavaş commit'ler (aşağıda). BM25 her commit'e veri ekleyeceği için ondan önce. Beklenen kazanç çıkmazsa olduğu yerde bırakılıp 0.4.0'a geçilir; bu sürüme başka iş girmez.
+- **0.4.0: alaka sıralaması, BM25** ([yol haritası](ROADMAP-0.4.0-BM25.md)). 0.3.5'ten sonra; tasarım onayı bekliyor.
+- **0.4.0'ın ikinci hedefi: hafif WAL katmanı varsayılan olsun** (kullanıcı kararı). Önce: DLL'e açma seçeneği (C ABI'de bugün yok; ABI sürümü artar); açık kalan görünürlük ve eşzamanlı arama kapıları; büyük belgede tepe RAM (32 MiB belgede 65 MiB, varsayılan modda 18); dizinsiz son kısım BM25 puanına da girmeli. Standart paket iki modda geçmeden varsayılan değişmez.
+- **0.4.0'a eklendi: aralık filtresi** (22 Aralık, kullanıcı kararı). 1 milyon belgede 136–166 ms; kalıcı çözüm belge başına sayı sütunu. Dosya biçimini değiştirdiği için BM25'in biçim değişikliğiyle tek seferde yapılır.
+- **0.4.0'dan sonra:** disk boyutu, büyük commit'te CPU, büyük belge sonrası bakım, sınırsız toplu yükleme. Yeni bulunan işler listeye yazılır; veri kaybı veya yanlış sonuç değilse sırayı değiştirmez.
+
+## 0.3.4'ten sonraki ilk iş: varsayılan modda küçük commit (21 Aralık, kullanıcı kararı)
+
+- [ ] **Commit başına beklenen diske işletmeyi azalt.** Taban: Google VM, 1 belge p50 17,1 ms, 10 belge 18,3 ms (SQLite 2,1 / 5,4). Koddan sayım: ön planda sırayla ~10 işletme (kaynak, dizin, kelime dosyası + klasör, sıra dosyası + klasör, yeni WAL, yayın dosyası, klasör iki kez).
+  1. Türetilmiş kelime ve sıra dosyalarının 4 işletmesini beklememek. Önce kanıtla: kesintide yarım kalan dosya açılışta yakalanıp yeniden kuruluyor, yanlış sonuç vermiyor.
+  2. Kalanlardan birbirinden bağımsız olanları aynı anda yapmak. Yayın adı (`.ready`) yine hepsinden sonra.
+  - Kaba tahmin 8–10 ms; ölçülmedi. SQLite'ı geçmesi beklenmiyor, onun yolu hafif WAL.
+  - Kabul: [standart paket](../tools/validation/README.md) (`safety speed soak`, `resets`, `windows`) önceki sürümle; 100–10.000'lik commit'ler ve arama gerilemesin.
+  - 2 ve 8 saatlik yük testleri 0.3.4'te koşulmadı (kullanıcı kararı, 21 Aralık); bu iş ve birleştirme işi bitince bir kez (`long`).
+- [ ] **Ardından: birleştirmenin yazdığı veri ve en yavaş commit'ler.** Daha seyrek birleştirme; arama hızı ve disk aynı koşuda ölçülür.
+
+## Rakiplerin önde olduğu yerler (21 Aralık, 0.3.4 adayı)
+
+Google VM (4 vCPU, pd-ssd), 1 KB belge, 10 bin belgelik taban, 4 tekrarın
+medyanı; Siftwake varsayılan mod. Arama satırları 22 Aralık: 1 milyon belge,
+sıcak, tek iş parçacığı, tek koşu.
+
+- [ ] **Küçük commit, varsayılan mod (SQLite önde).** 1 belge 17,1 ms (SQLite 2,1), 10 belge 18,3 (5,4). PC'de de böyleydi (17,4–18,7 / 1,6–2,0, [rapor](THREE-ENGINE-50K-20261218.md)). Neden: varsayılan commit birkaç dosya yazıp eşitliyor, SQLite tek günlüğe ekliyor. Hafif WAL katmanı 1,8 ve 2,7 ms ile önde ama kapalı geliyor. Karar: varsayılan olsun mu; engeli 32 MiB belgede ~65 MiB tepe RAM.
+- [ ] **Diske yazılan toplam veri (Tantivy önde).** Commit başına 1.000 belgede 10,6 MB (Tantivy 3,4; 0.3.3 6,7), 10.000 belgede 80 MB (13). Yeni birleştirme kuralı 0.3.3'e göre artırdı; SSD ömrü ve commit uçları için bakılacak.
+- [ ] **En yavaş commit'ler (Tantivy önde).** 1 belgede dört turun ikisinde p99 ~450 ms ve en uzun commit ~1 s (Tantivy p99 ~50; 0.3.3 p99 21–73, en uzun 143 ms). 10 ve 100 belgede p95 ve p99 0.3.3'ten iyi: p95 ~22 ve ~33 ms (0.3.3 ~40 ve ~76). 1.000 belgede tur başına ~50 commit var, p99 güvenilir değil; 10.000 belgede p95 1.154 ms (667). Google VM, 4 tur, `perf-final/commit.jsonl`.
+- [ ] **Büyük commit'te CPU (Tantivy önde).** 10.000 belgede 1,75 s (0,82).
+- [ ] **Disk (Tantivy önde).** 100 bin adet 1 KB belgede 134 MB (106); 1 milyonda 1.359 (1.035; SQLite 1.979); 50k wiki'de 134 (128).
+- [ ] **Aralık filtresi, çok farklı değerli alan (ikisi de önde).** 1 milyon belgede `size >= X` 136–166 ms (Tantivy 5–19, SQLite <0,1); 100 binde 14–19 ms. 22 Aralık düzeltmesinden önce 20–35 saniyeydi. Kalan sürenin çoğu (136 ms) aralıktaki bütün değerlerin listesini çıkarmak; belge başına sayı sütunu bunu kaldırabilir, format değişikliği ister.
+- [ ] **İlk sayfa (SQLite önde).** 1 milyonda, belgelerin yarısında geçen kelime, ilk 10: 0,84 ms (Tantivy 1,0; SQLite 0,008). Olmayan kelime 0,07 (0,001 / 0,006).
+- [ ] **1 milyon belge yükleme (Tantivy önde).** 123 s (105; SQLite 193); bakım dahil 132 (139; 205).
+- [ ] **Büyük belge sonrası bakım (Tantivy önde).** ~0,8 s (5 ms), PC, 0.3.3.
+- [ ] **Yükleme tepesi ve boşta RAM (SQLite önde).** PC, 0.3.3: 25,5–27,8 MiB (17,9) ve 1,3–1,4 MiB (0,8).
 
 ## Bilinen sorunlar (sonraya bırakıldı)
+
+- **Linux, glibc: sürekli yük altında özel bellek büyüyor** (22 Aralık). 30 dakika sabit yükte 81 → 127 MB, gittikçe yavaşlayarak; belge sayısı sabit. Sızıntı belirtisi yok: 4 dakikalık koşuda jemalloc 17–19 MB ve mimalloc 34–39 MB düz, `MALLOC_ARENA_MAX=2` ~37 MB; Windows 30 dakikada 18–21 MB. Kütüphane ayırıcıyı değiştirmiyor; host için öneri README notu. 30 dakikalık jemalloc koşusu yapılmadı.
+- **Yük altında ara sıra yavaş arama** (22 Aralık, Linux, 30 dakikalık yük). 10 saniyelik dilimlerde arama p99 genelde 10–50 ms, bazı dilimlerde varsayılan modda 460, hafif modda 855 ms. Nedeni ayrılmadı.
+- **Nadir alt dize, 1 milyon belgede güncelleme/silmeden sonra 80–350 ms** (22 Aralık; yüklemeden hemen sonra 2,4 ms). Bakım bitince de 208 ms; sonuçlar doğru. 100 bin belgede bakımdan sonra 0,17 ms. Muhtemel neden, kanıtlanmadı: aday sayısı eşiği (`fits_first_page`) aşılan parçada sözlük bırakılıp belgeler tek tek okunuyor. Aşağıdaki "dağınık silme" maddesiyle birlikte bakılacak.
+- **Büyük aralık filtresinden sonra aynı süreçte kelime araması ~0,07 ms uzuyor** (22 Aralık, 100 bin, 50 bin sonuç: 0,07 → 0,15). Filtresiz koşuda fark yok; ayırıcının (glibc) bellek durumundan olduğu tahmin, kanıtlanmadı.
+- **Tam sayım ~%7 yavaş** (22 Aralık, 100 bin, 50 bin sonuç: 0,776 → 0,830 ms; dört tekrar). Aynı koşuda önek ve alt dize %11 hızlı.
 
 - **Başlığı bozuk önbellek uyarısız yeniden kuruluyor** (21 Aralık). Türetilmiş önbelleğin (`words`/`grams`/`order`) verisi bozulunca host `INDEX_DAMAGED`/`INDEX_REPAIRED` uyarısı alıyor; 96–128 baytlık başlığı bozulunca açılış onu eksik sayıp sessizce yeniden kuruyor. Sonuçlar doğru, yalnız uyarı eksik. 0.3.3'te de aynı.
 

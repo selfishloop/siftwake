@@ -4,7 +4,7 @@
 # Needs: GROUP VM VM_ID W WIP, function wssh (from the sourced ENV file).
 set -u
 . "$ENV"
-out=$1; rounds=$2; first=$3; light=$4; exe='C:\work\siftwake-validation.exe'
+out=$1; rounds=$2; first=$3; light=$4; exe=${EXE:-'C:\work\siftwake-validation.exe'}
 mkdir -p "$out"; dir="C:\\work\\reset\\db$light"
 boot() { timeout 25 ssh $W "bench@$WIP" 'powershell -NoProfile -Command "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.Ticks"' 2> /dev/null | tr -d '\r\n '; }
 for ((i = first; i < first + rounds; i++)); do

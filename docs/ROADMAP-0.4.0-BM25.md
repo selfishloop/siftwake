@@ -4,6 +4,10 @@
 kaydedilsin, önce 0.3.4 ([dayanıklılık](DURABILITY-PLAN-0.3.4.md)) çıksın.
 Kod yazılmadı, hiçbir maliyet ölçülmedi. Ayrıntılı tasarım ayrıca onaylanacak.
 
+21 Aralık güncellemesi (kullanıcı kararı): araya yazma hızı için 0.3.5 girdi.
+0.4.0'ın ikinci hedefi hafif WAL katmanını varsayılan yapmak; ön koşulları
+[açık işlerde](OPEN-WORK.md).
+
 ## Amaç
 
 Çok sonuç dönen aramada en ilgili belgeyi ilk sayfada göstermek. Bugün

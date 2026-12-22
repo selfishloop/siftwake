@@ -1,0 +1,1 @@
+{"batch":10,"commits_per_s":64.99806781275522,"cpu_ms_per_commit":5.809523809523808,"documents_per_s":649.9806781275522,"engine":"sqlite","light_wal":false,"mode":"commit","ms":{"max":85.234596,"n":315,"p50":10.84801,"p95":49.064115,"p99":70.249289,"p999":85.234596},"status":"PASS","written_kb_per_commit":672.8102603174602}

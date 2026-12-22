@@ -1,0 +1,1 @@
+{"batch":10,"commits_per_s":18.740023095071454,"cpu_ms_per_commit":33.97849462365591,"documents_per_s":187.40023095071456,"engine":"tantivy","light_wal":false,"mode":"commit","ms":{"max":82.838796,"n":93,"p50":52.428275000000006,"p95":62.042646,"p99":82.838796,"p999":82.838796},"status":"PASS","written_kb_per_commit":379.38649462365595}

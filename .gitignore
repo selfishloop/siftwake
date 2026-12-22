@@ -6,3 +6,6 @@
 *.tmp
 __pycache__/
 *.pyc
+/tools/validation/target/
+/tools/validation/Cargo.lock
+/tools/validation/local*.env
