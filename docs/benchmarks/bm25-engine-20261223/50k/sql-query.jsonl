@@ -1,0 +1,50 @@
+{"after_open":{"fds":67,"peak":6.7,"peak_private":1.8,"private":1.8,"rss":6.7}}
+{"k":10,"mode":"word","ms":47.0712,"n":10,"q":"ve"}
+{"k":10,"mode":"start","ms":86.8531,"n":10,"q":"ve"}
+{"k":10,"mode":"word","ms":36.8766,"n":10,"q":"bir"}
+{"k":10,"mode":"start","ms":81.46979999999999,"n":10,"q":"bir"}
+{"k":10,"mode":"word","ms":10.793099999999999,"n":10,"q":"olduğu"}
+{"k":10,"mode":"start","ms":17.525,"n":10,"q":"olduğu"}
+{"k":10,"mode":"word","ms":12.5243,"n":10,"q":"büyük"}
+{"k":10,"mode":"start","ms":18.0639,"n":10,"q":"büyük"}
+{"k":10,"mode":"word","ms":13.100000000000001,"n":10,"q":"arasında"}
+{"k":10,"mode":"start","ms":23.5006,"n":10,"q":"arasında"}
+{"k":10,"mode":"word","ms":12.1915,"n":10,"q":"ikinci"}
+{"k":10,"mode":"start","ms":15.122200000000001,"n":10,"q":"ikinci"}
+{"k":10,"mode":"word","ms":3.9233999999999996,"n":10,"q":"sanat"}
+{"k":10,"mode":"start","ms":12.734,"n":10,"q":"sanat"}
+{"k":10,"mode":"word","ms":4.3075,"n":10,"q":"tarih"}
+{"k":10,"mode":"start","ms":28.2485,"n":10,"q":"tarih"}
+{"k":10,"mode":"word","ms":0.12530000000000002,"n":10,"q":"ka"}
+{"k":10,"mode":"start","ms":187.5478,"n":10,"q":"ka"}
+{"k":10,"mode":"word","ms":0.1967,"n":10,"q":"ol"}
+{"k":10,"mode":"start","ms":125.43740000000001,"n":10,"q":"ol"}
+{"k":10,"mode":"word","ms":3.0387,"n":10,"q":"b"}
+{"k":10,"mode":"start","ms":408.7219,"n":10,"q":"b"}
+{"k":10,"mode":"word","ms":0.0943,"n":7,"q":"olm"}
+{"k":10,"mode":"start","ms":31.8625,"n":10,"q":"olm"}
+{"k":10,"mode":"word","ms":0.012700000000000001,"n":0,"q":"fatur"}
+{"k":10,"mode":"start","ms":0.0898,"n":10,"q":"fatur"}
+{"k":10,"mode":"word","ms":0.0502,"n":10,"q":"timmy"}
+{"k":10,"mode":"start","ms":0.0479,"n":10,"q":"timmy"}
+{"k":10,"mode":"word","ms":0.056,"n":2,"q":"korkaklığa"}
+{"k":10,"mode":"start","ms":0.0588,"n":2,"q":"korkaklığa"}
+{"k":10,"mode":"word","ms":0.0124,"n":0,"q":"qzxkvwnever"}
+{"k":10,"mode":"start","ms":0.0133,"n":0,"q":"qzxkvwnever"}
+{"k":10,"mode":"word","ms":47.029799999999994,"n":10,"q":"ve bir"}
+{"k":10,"mode":"start","ms":130.4314,"n":10,"q":"ve bir"}
+{"k":10,"mode":"word","ms":9.717099999999999,"n":10,"q":"olduğu için"}
+{"k":10,"mode":"start","ms":22.7561,"n":10,"q":"olduğu için"}
+{"k":10,"mode":"word","ms":1.9934000000000003,"n":10,"q":"türkiye cumhuriyeti"}
+{"k":10,"mode":"start","ms":3.915,"n":10,"q":"türkiye cumhuriyeti"}
+{"k":10,"mode":"word","ms":3.2444,"n":10,"q":"büyük istanbul"}
+{"k":10,"mode":"start","ms":8.2559,"n":10,"q":"büyük istanbul"}
+{"k":10,"mode":"word","ms":2.21,"n":10,"q":"bir futbolcu"}
+{"k":10,"mode":"start","ms":44.9392,"n":10,"q":"bir futbolcu"}
+{"k":10,"mode":"word","ms":0.1351,"n":10,"q":"chicago studio"}
+{"k":10,"mode":"start","ms":0.28640000000000004,"n":10,"q":"chicago studio"}
+{"k":10,"mode":"word","ms":0.0475,"n":2,"q":"ol ka"}
+{"k":10,"mode":"start","ms":270.6693,"n":10,"q":"ol ka"}
+{"k":10,"mode":"word","ms":1.1321,"n":10,"q":"bir ka"}
+{"k":10,"mode":"start","ms":227.8423,"n":10,"q":"bir ka"}
+{"commit_max":null,"commit_p50":null,"cpu":11.109375,"disk_mb":265.609216,"documents":50000,"engine":"sql","kinds":{"":265.609216},"maintenance_s":0.0,"memory":{"fds":62,"peak":32.7,"peak_private":34.1,"private":3.4,"rss":8.7},"seconds":11.1547834,"what":"query","written_mb":0.002966}

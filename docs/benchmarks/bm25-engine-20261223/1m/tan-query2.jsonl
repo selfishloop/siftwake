@@ -1,0 +1,42 @@
+{"after_open":{"anon":0.4,"fds":5,"file":5.3,"peak":5.7,"private_dirty":0.4,"pss":3.7,"rss":5.7,"threads":2.0}}
+{"ids_ms":5.493971999999999,"k":10,"ms":5.479607,"n":10,"q":"ve","text_only_ids_ms":3.021724}
+{"ids_ms":5.517664,"k":50,"ms":5.61034,"n":50,"q":"ve","text_only_ids_ms":3.039395}
+{"ids_ms":5.08315,"k":10,"ms":5.087144,"n":10,"q":"bir","text_only_ids_ms":3.0030289999999997}
+{"ids_ms":5.071875,"k":50,"ms":5.225895,"n":50,"q":"bir","text_only_ids_ms":3.040983}
+{"ids_ms":2.704115,"k":10,"ms":2.724242,"n":10,"q":"rapor","text_only_ids_ms":1.648399}
+{"ids_ms":2.7332419999999997,"k":50,"ms":2.784299,"n":50,"q":"rapor","text_only_ids_ms":1.674002}
+{"ids_ms":2.039991,"k":10,"ms":2.028214,"n":10,"q":"fatura","text_only_ids_ms":1.214785}
+{"ids_ms":2.023381,"k":50,"ms":2.1302790000000003,"n":50,"q":"fatura","text_only_ids_ms":1.226124}
+{"ids_ms":4.918562,"k":10,"ms":4.924933,"n":10,"q":"istanbul","text_only_ids_ms":3.058711}
+{"ids_ms":4.8903289999999995,"k":50,"ms":5.045737,"n":50,"q":"istanbul","text_only_ids_ms":3.090468}
+{"ids_ms":0.099398,"k":10,"ms":0.109659,"n":10,"q":"k1at","text_only_ids_ms":0.09695}
+{"ids_ms":0.10659400000000001,"k":50,"ms":0.160045,"n":50,"q":"k1at","text_only_ids_ms":0.10403799999999999}
+{"ids_ms":0.031384999999999996,"k":10,"ms":0.041727,"n":10,"q":"t2f","text_only_ids_ms":0.030205999999999997}
+{"ids_ms":0.035348000000000004,"k":50,"ms":0.087408,"n":50,"q":"t2f","text_only_ids_ms":0.034109}
+{"ids_ms":0.001553,"k":10,"ms":0.001542,"n":0,"q":"kisi","text_only_ids_ms":0.000793}
+{"ids_ms":0.001615,"k":50,"ms":0.00162,"n":0,"q":"kisi","text_only_ids_ms":0.0008449999999999999}
+{"ids_ms":0.001673,"k":10,"ms":0.0016619999999999998,"n":0,"q":"uret","text_only_ids_ms":0.0008719999999999999}
+{"ids_ms":0.001759,"k":50,"ms":0.001737,"n":0,"q":"uret","text_only_ids_ms":0.000932}
+{"ids_ms":0.001621,"k":10,"ms":0.001614,"n":0,"q":"fat","text_only_ids_ms":0.00086}
+{"ids_ms":0.001697,"k":50,"ms":0.0016899999999999999,"n":0,"q":"fat","text_only_ids_ms":0.00092}
+{"ids_ms":0.0015680000000000002,"k":10,"ms":0.001564,"n":0,"q":"ka","text_only_ids_ms":0.000803}
+{"ids_ms":0.0016309999999999999,"k":50,"ms":0.0016300000000000002,"n":0,"q":"ka","text_only_ids_ms":0.000859}
+{"ids_ms":0.0014860000000000001,"k":10,"ms":0.001458,"n":0,"q":"b","text_only_ids_ms":0.000745}
+{"ids_ms":0.001525,"k":50,"ms":0.001526,"n":0,"q":"b","text_only_ids_ms":0.000797}
+{"ids_ms":1.3601670000000001,"k":10,"ms":1.387601,"n":10,"q":"2026","text_only_ids_ms":0.823959}
+{"ids_ms":1.370061,"k":50,"ms":1.4338359999999999,"n":50,"q":"2026","text_only_ids_ms":0.826859}
+{"ids_ms":16.202320999999998,"k":10,"ms":16.306524999999997,"n":10,"q":"ve bir","text_only_ids_ms":1.03718}
+{"ids_ms":16.348228,"k":50,"ms":16.412139,"n":50,"q":"ve bir","text_only_ids_ms":1.9493239999999998}
+{"ids_ms":7.874323,"k":10,"ms":7.932155,"n":10,"q":"fatura rapor","text_only_ids_ms":0.68668}
+{"ids_ms":7.895497,"k":50,"ms":8.064841,"n":50,"q":"fatura rapor","text_only_ids_ms":1.153644}
+{"ids_ms":10.779307,"k":10,"ms":10.823605,"n":10,"q":"istanbul fatura","text_only_ids_ms":0.351737}
+{"ids_ms":10.803772,"k":50,"ms":10.964651,"n":50,"q":"istanbul fatura","text_only_ids_ms":0.635193}
+{"ids_ms":3.889955,"k":10,"ms":3.9500150000000005,"n":10,"q":"ve k1at","text_only_ids_ms":0.13006700000000002}
+{"ids_ms":3.896802,"k":50,"ms":3.973522,"n":50,"q":"ve k1at","text_only_ids_ms":0.254185}
+{"ids_ms":0.003437,"k":10,"ms":0.003435,"n":0,"q":"yazici fat","text_only_ids_ms":0.001578}
+{"ids_ms":0.00352,"k":50,"ms":0.003476,"n":0,"q":"yazici fat","text_only_ids_ms":0.001655}
+{"ids_ms":0.003275,"k":10,"ms":0.003248,"n":0,"q":"ol ka","text_only_ids_ms":0.001483}
+{"ids_ms":0.003325,"k":50,"ms":0.003304,"n":0,"q":"ol ka","text_only_ids_ms":0.001547}
+{"ids_ms":0.003039,"k":10,"ms":0.0030199999999999997,"n":0,"q":"k t","text_only_ids_ms":0.00138}
+{"ids_ms":0.003132,"k":50,"ms":0.0031030000000000003,"n":0,"q":"k t","text_only_ids_ms":0.001485}
+{"commit_max":null,"commit_p50":null,"cpu":4.16,"disk_mb":793.753328,"documents":1000000,"engine":"tan","kinds":{"fast":0.000146,"fieldnorm":2.000113,"idx":107.318044,"json":0.000781,"managed.json":0.000258,"pos":0.000111,"store":590.033121,"tantivy-meta.lock":0.0,"tantivy-writer.lock":0.0,"term":94.400754},"maintenance_s":0.0,"memory":{"anon":2.2,"fds":4,"file":5.7,"peak":80.6,"private_dirty":2.2,"pss":5.7,"rss":7.9,"threads":2.0},"seconds":4.168224918,"what":"query","written_mb":0.004096}

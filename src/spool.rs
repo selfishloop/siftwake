@@ -162,8 +162,9 @@ impl Spool {
 
 impl Drop for Spool {
     fn drop(&mut self) {
-        self.state = State::Drained;
-        if self.spilled {
+        // Removed before it is closed, as a stage file.
+        if self.spilled && std::fs::remove_file(&self.path).is_err() {
+            self.state = State::Drained;
             let _ = std::fs::remove_file(&self.path);
         }
     }

@@ -47,6 +47,9 @@ const TERMS: &[&str] = &[
     "olduğu büyük",
     "deniz kartal",
     "zzz",
+    // Too short for the gram lists: from the documents to the dictionary.
+    "zz",
+    "ış",
 ];
 
 fn options() -> Options {

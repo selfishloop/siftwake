@@ -491,43 +491,174 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// A term inside many words is rare when few documents hold them: the
-    /// first page comes from the dictionary. A broad one keeps early exit.
+    /// A word in many documents, in date order: the page is found near the
+    /// start of the order, or, when the matches are far down, from their list.
+    /// Both give what sorting every match gives.
     #[test]
-    fn a_term_in_many_words_of_few_documents_uses_the_dictionary() {
-        let dir = std::env::temp_dir().join(format!("fdb-few-slots-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let mut db = Database::open(&dir).unwrap();
-        let text = |n: u32| format!("ortak{} kimlik{n:05}x", n % 300);
-        db.commit((0..6000).map(|n| put(&format!("d{n:05}"), &text(n), 1)))
+    fn a_frequent_word_in_date_order_walks_the_order() {
+        let dir = temp("dense-order");
+        let mut db = Database::open_with_options(
+            &dir,
+            crate::Options {
+                sorted_fields: vec!["mtime".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        // Dates repeat; "eski" is only in old documents, "yeni" only in new.
+        let mtime = |n: i64| (n * 7919) % 1000;
+        let text = |n: i64, version: i64| {
+            let age = if mtime(n) < 300 { "eski" } else { "yeni" };
+            let even = if (n + version) % 2 == 0 {
+                "cift"
+            } else {
+                "tek"
+            };
+            format!("hepsi {age} {even}")
+        };
+        db.commit((0..6000).map(|n| put(&format!("d{n:05}"), &text(n, 0), mtime(n))))
             .unwrap();
         db.maintain_idle().unwrap();
         db.wait_for_derived_indexes().unwrap();
-        assert_eq!(db.runs.len(), 1);
-        let words = db.runs[0].index.word_index().unwrap();
-        let mode = crate::Match::Substring;
-        for (term, few) in [
-            ("imlik001", true),
-            ("imlik00", false),
-            ("rtak1", false),
-            ("rtak", false),
+        // Hides every seventh slot of the first run.
+        let updated = (0..6000).step_by(7);
+        db.commit(updated.map(|n| put(&format!("d{n:05}"), &text(n, 1), mtime(n))))
+            .unwrap();
+        let now = |n: i64| text(n, i64::from(n % 7 == 0));
+        for mode in [
+            crate::Match::Word,
+            crate::Match::Prefix,
+            crate::Match::Substring,
         ] {
-            let plan = words.plan_for(term, mode).unwrap().unwrap();
-            assert!(!plan.fits_first_page(), "{term}");
-            let found = words.few_slots(term, &plan, None, mode, 50).unwrap();
-            assert_eq!(found.is_some(), few, "{term}");
-            let mut q = Query::new("shared");
-            q.text = term.into();
-            q.matching = mode;
-            q.limit = 50;
-            let hits = db.search(&q).unwrap().hits;
-            let want: Vec<String> = (0..6000)
-                .filter(|n| text(*n).contains(term))
-                .map(|n| format!("d{n:05}"))
-                .take(50)
-                .collect();
-            let got: Vec<&str> = hits.iter().map(|h| h.key.id.as_str()).collect();
-            assert_eq!(got, want, "{term}");
+            for term in [
+                "hepsi",
+                "eski",
+                "yeni",
+                "cift",
+                "tek",
+                "eski cift",
+                "yeni tek",
+            ] {
+                for order in [crate::SortOrder::Desc, crate::SortOrder::Asc] {
+                    for limit in [1, 50, 200] {
+                        let mut q = Query::new("shared");
+                        q.text = term.into();
+                        q.matching = mode;
+                        q.limit = limit;
+                        let q = crate::model::sorted_by(&q, "mtime", order);
+                        let mut want: Vec<(i64, i64)> = (0..6000)
+                            .filter(|&n| term.split(' ').all(|t| now(n).contains(t)))
+                            .map(|n| match order {
+                                crate::SortOrder::Desc => (-mtime(n), n),
+                                crate::SortOrder::Asc => (mtime(n), n),
+                            })
+                            .collect();
+                        want.sort_unstable();
+                        let want: Vec<String> = (want.iter().take(limit))
+                            .map(|(_, n)| format!("d{n:05}"))
+                            .collect();
+                        let hits = db.search(&q).unwrap().hits;
+                        let got: Vec<String> = hits.into_iter().map(|h| h.key.id).collect();
+                        assert_eq!(got, want, "{term} {mode:?} {order:?} {limit}");
+                    }
+                }
+            }
+        }
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    /// A substring search reads documents only until it knows better: a rare
+    /// one goes on from the dictionary, with and without gram lists, in key
+    /// and in mtime order. Every page is the one a scan of the texts gives.
+    #[test]
+    fn a_rare_substring_leaves_the_documents_for_the_dictionary() {
+        let dir = temp("late-dictionary");
+        let mut db = Database::open_with_options(
+            &dir,
+            crate::Options {
+                sorted_fields: vec!["mtime".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        db.set_derived_indexes(false);
+        // Updated once, in two commits: hidden slots and several runs.
+        let text = |n: i64| format!("ortak{} kimlik{n:05}x sayı{}q7", n % 300, n % 9);
+        let mtime = |n: i64| (n * 7919) % 1000;
+        for part in 0..3 {
+            let ids = (0..6000).filter(|n| n % 3 == part);
+            db.commit(ids.map(|n| put(&format!("d{n:05}"), &text(n), mtime(n))))
+                .unwrap();
+        }
+        db.commit((0..6000).step_by(5).map(|n| {
+            let n = n + 100_000;
+            put(&format!("d{:05}", n - 100_000), &text(n), mtime(n))
+        }))
+        .unwrap();
+        let now = |n: i64| if n % 5 == 0 { n + 100_000 } else { n };
+        for built in [false, true] {
+            if built {
+                db.set_derived_indexes(true);
+                db.maintain_idle().unwrap();
+                db.wait_for_derived_indexes().unwrap();
+            }
+            for term in [
+                "imlik001",
+                "imlik00",
+                "imlik1000",
+                "599",
+                "k05",
+                "zz",
+                "9x",
+                "8q",
+                "q7",
+                "rtak1",
+                "rtak",
+                "a",
+                "yok",
+                "ı3",
+                "5999 q7",
+                "9x 8q",
+            ] {
+                for sort in [
+                    None,
+                    Some(crate::SortOrder::Desc),
+                    Some(crate::SortOrder::Asc),
+                ] {
+                    for limit in [1, 50, 200] {
+                        let mut q = Query::new("shared");
+                        q.text = term.into();
+                        q.matching = crate::Match::Substring;
+                        q.limit = limit;
+                        let mut want: Vec<(i64, i64)> = (0..6000)
+                            .filter(|n| {
+                                term.split(' ').all(|t| {
+                                    crate::index::fold(&text(now(*n)))
+                                        .contains(&crate::index::fold(t))
+                                })
+                            })
+                            .map(|n| {
+                                let m = mtime(now(n));
+                                match sort {
+                                    None => (0, n),
+                                    Some(crate::SortOrder::Desc) => (-m, n),
+                                    Some(crate::SortOrder::Asc) => (m, n),
+                                }
+                            })
+                            .collect();
+                        want.sort_unstable();
+                        let want: Vec<String> = (want.iter().take(limit))
+                            .map(|(_, n)| format!("d{n:05}"))
+                            .collect();
+                        if let Some(order) = sort {
+                            q = crate::model::sorted_by(&q, "mtime", order);
+                        }
+                        let hits = db.search(&q).unwrap().hits;
+                        let got: Vec<String> = hits.into_iter().map(|h| h.key.id).collect();
+                        assert_eq!(got, want, "{term} {sort:?} {limit} {built}");
+                    }
+                }
+            }
         }
         drop(db);
         std::fs::remove_dir_all(&dir).unwrap();

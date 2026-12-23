@@ -11,3 +11,19 @@ Windows nedeni: yeni yazilan .fdb dosyasinin yeniden acilmasi (SourceLease::immu
   0,8 s bekliyor; gecici izleme kaydinda 845 ms'lik commit'in 811 ms'si. Isletim sisteminin erisim
   taramasi olmasi tahmin; taramanin kendisi izlenmedi. Diskin yazma gecikmesi en cok 3,9 ms/yazma.
 Olculmeyen: tekrar kosular, soguk onbellek, Defender kapaliyken Windows.
+
+Windows ek (ayni gun, 100 bin belge, 3 okuyucu, 240 s, surum basina iki kosu; Q = eski, R = dosya kapatma arka planda)
+Evre basina is parcacigi CPU'su: uzun commit'lerin cogunda 5-15 ms; gerisi bekleme. Okuyucuyu 1'e indirmek ve yazara
+oncelik vermek degistirmedi. Disk yazma sayisi yariya inince (489 -> 205/s) uzun commit orani 13/3229 -> 4/1283.
+Defender kaydi (140 s): ~20 bin tarama, ortanca 6 ms, olcumde en uzun 292 ms, cogu dosya kapanirken.
+  uzun commit (>150 ms)  Q 20 ve 25, R 7 ve 20;  en uzun  Q 405 / 278, R 295 / 278 ms;  ortanca Q 52,6 / 53,3, R 55,1 / 53,4 ms
+  arama p99  Q 8,8 / 8,7, R 6,8 / 6,4 ms;  birlestirme kurulumundaki uzun beklemeler R'de gorulmedi
+Kalan beklemelerin nedeni kesin degil. Makinenin diski 500 yazma/s ile sinirli (P10) ve yuk bu sinirda; daha hizli diskte olculmedi.
+
+0.3.4 ile kiyas, son kod (Linux VM, 4 vCPU, 100 bin belge, sicak, surekli yazan 1 yazar, 3 kosu ortalamasi, 15 s; ham: vs-0.3.4.txt)
+  okuyucu  arama/s 0.3.4 -> yeni   commit sayisi   commit p99 ms   en uzun commit ms   arama p99 ms
+  1        1798 -> 1606 (-%11)     483 -> 815      112 -> 32       166 -> 45           5,6 -> 4,9
+  4        4628 -> 4411 (-%5)      298 -> 549      191 -> 44       319 -> 54           6,4 -> 6,0
+  8        5481 -> 5454 (~ayni)    215 -> 414      278 -> 60       367 -> 71           10,5 -> 9,8
+  yazar yok, tek kosu: 1 okuyucu 5623 -> 6490, 8 okuyucu 9551 -> 10047
+Yazar beklemeden yazdigi icin yeni surum ayni surede ~1,7-1,9 kat commit yapiyor; 1 ve 4 okuyucudaki fark bu ek yazmayla birlikte olculdu.

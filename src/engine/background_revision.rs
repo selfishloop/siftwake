@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 pub(super) struct State {
     job: Option<Pending>,
     examined: Option<Vec<Source>>,
-    collect: bool,
+    pub(super) collect: bool,
 }
 
 struct Pending {
@@ -201,6 +201,7 @@ impl Database {
         if !self.background_revision.collect {
             return Ok(false);
         }
+        self.syncers.closed();
         self.collect_obsolete()?;
         self.background_revision.collect = false;
         Ok(true)

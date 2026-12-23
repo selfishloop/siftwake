@@ -141,16 +141,13 @@ impl DiskIndex {
     /// Counting every match (`limit: None`) and AND queries with two or more
     /// eligible terms always use it: trigram false positives multiply there.
     /// A first page for one eligible term uses it only when few candidate
-    /// tokens remain or few documents hold them; a broad term keeps the
-    /// trigram path's early exit. Slots read to tell are returned with the
-    /// plans.
+    /// tokens remain; a broad term keeps the trigram path's early exit.
     fn word_plans(
         &self,
         terms: &[String],
         limit: Option<usize>,
-        cancel: Option<&crate::CancelToken>,
         mode: crate::Match,
-    ) -> Result<Option<(WordPlans, Option<Vec<u32>>)>> {
+    ) -> Result<Option<WordPlans>> {
         let Some(w) = self.word_index() else {
             return Ok(None);
         };
@@ -161,28 +158,15 @@ impl DiskIndex {
                 .map(|t| w.plan_for(t, mode))
                 .collect::<Result<WordPlans>>(),
         )?;
-        let eligible: Vec<(&String, &words::Plan)> = (terms.iter().zip(&plans))
-            .filter_map(|(t, p)| Some((t, p.as_ref()?)))
-            .collect();
-        let mut found = None;
+        let eligible: Vec<&words::Plan> = plans.iter().flatten().collect();
         let use_words = match eligible.as_slice() {
             [] => false,
             // An absent gram proves an empty result without reading any list.
-            many if many.iter().any(|(_, p)| p.is_empty()) => true,
-            [(term, single)] => match limit {
-                Some(limit) if !single.fits_first_page() && !single.tokens.is_empty() => {
-                    found = self.cache_result(
-                        DAMAGED_WORDS,
-                        w.few_slots(term, single, cancel, mode, limit),
-                    )?;
-                    found.is_some()
-                }
-                Some(_) => single.fits_first_page(),
-                None => true,
-            },
+            many if many.iter().any(|p| p.is_empty()) => true,
+            [single] if limit.is_some() => single.fits_first_page(),
             _ => true,
         };
-        Ok(use_words.then_some((plans, found)))
+        Ok(use_words.then_some(plans))
     }
     /// Folded query terms the dictionary answers for this query and limit.
     pub(crate) fn word_covered_terms(
@@ -215,8 +199,8 @@ impl DiskIndex {
         limit: Option<usize>,
         mode: crate::Match,
     ) -> Result<Vec<bool>> {
-        Ok(match self.word_plans(terms, limit, None, mode)? {
-            Some((plans, _)) => plans.iter().map(Option::is_some).collect(),
+        Ok(match self.word_plans(terms, limit, mode)? {
+            Some(plans) => plans.iter().map(Option::is_some).collect(),
             None => vec![false; terms.len()],
         })
     }
@@ -230,7 +214,7 @@ impl DiskIndex {
         let Some(w) = self.word_index() else {
             return Ok(None);
         };
-        let Some((plans, mut read)) = self.word_plans(terms, limit, cancel, mode)? else {
+        let Some(plans) = self.word_plans(terms, limit, mode)? else {
             w.remember_decision(terms, limit, mode, &vec![false; terms.len()]);
             return Ok(None);
         };
@@ -249,13 +233,10 @@ impl DiskIndex {
             if slots.as_ref().is_some_and(Vec::is_empty) {
                 break;
             }
-            let found = match read.take() {
-                Some(found) => found,
-                None => self.cache_result(
-                    DAMAGED_WORDS,
-                    w.term_slots(&terms[n], plans[n].as_ref().unwrap(), cancel, mode),
-                )?,
-            };
+            let found = self.cache_result(
+                DAMAGED_WORDS,
+                w.term_slots(&terms[n], plans[n].as_ref().unwrap(), cancel, mode),
+            )?;
             slots = Some(match slots {
                 None => found,
                 Some(previous) => {

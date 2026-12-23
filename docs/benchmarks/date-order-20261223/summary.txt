@@ -1,0 +1,20 @@
+Newest-first search, 0.3.6 date-order fix. Warm, median ms, first 50.
+base = 0.3.6 before the fix, now = values of small runs held in memory (at most
+1 MiB for the process), nearby pages read together, longer walk in date order.
+
+50,000 real documents, Windows PC: 50k-windows.txt.
+1,000,000 synthetic documents, Linux VM: variants-1m-linux.txt has every run
+(hold = now; nogap, nowalk, nohold = the fix without one of its parts).
+
+Word at 1,000,000     base    now
+k1at                  3.59   1.02
+k20t                  3.55   1.01
+t10                   3.56   1.00
+k80t                  2.96   2.38
+ve (half of all)      2.50   3.43   slower
+fatura                1.41   1.69   slower
+k1t                   1.27   1.43   slower
+
+The slowdown on very common words is not explained: the profile of "ve" shows
+the walk itself is short (92 steps per run).
+Not measured: cold searches; the DLL with this code (Windows suite running).

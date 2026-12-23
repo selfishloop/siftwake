@@ -1,0 +1,42 @@
+{"after_open":{"anon":0.5,"fds":7,"file":5.2,"peak":5.7,"private_dirty":0.5,"pss":3.7,"rss":5.5,"threads":1.0}}
+{"k":10,"mode":"word","ms":1033.770915,"n":10,"q":"ve"}
+{"k":10,"mode":"start","ms":1969.504747,"n":10,"q":"ve"}
+{"k":10,"mode":"word","ms":831.890017,"n":10,"q":"bir"}
+{"k":10,"mode":"start","ms":1146.089268,"n":10,"q":"bir"}
+{"k":10,"mode":"word","ms":361.98146799999995,"n":10,"q":"rapor"}
+{"k":10,"mode":"start","ms":456.323554,"n":10,"q":"rapor"}
+{"k":10,"mode":"word","ms":256.202549,"n":10,"q":"fatura"}
+{"k":10,"mode":"start","ms":315.598125,"n":10,"q":"fatura"}
+{"k":10,"mode":"word","ms":886.553307,"n":10,"q":"istanbul"}
+{"k":10,"mode":"start","ms":1014.8022500000001,"n":10,"q":"istanbul"}
+{"k":10,"mode":"word","ms":19.619536,"n":10,"q":"k1at"}
+{"k":10,"mode":"start","ms":20.619947,"n":10,"q":"k1at"}
+{"k":10,"mode":"word","ms":6.987452,"n":10,"q":"t2f"}
+{"k":10,"mode":"start","ms":25.906966999999998,"n":10,"q":"t2f"}
+{"k":10,"mode":"word","ms":0.013505,"n":0,"q":"kisi"}
+{"k":10,"mode":"start","ms":0.014626,"n":0,"q":"kisi"}
+{"k":10,"mode":"word","ms":0.013279,"n":0,"q":"uret"}
+{"k":10,"mode":"start","ms":277.12557599999997,"n":10,"q":"uret"}
+{"k":10,"mode":"word","ms":0.013946,"n":0,"q":"fat"}
+{"k":10,"mode":"start","ms":326.286621,"n":10,"q":"fat"}
+{"k":10,"mode":"word","ms":0.013398,"n":0,"q":"ka"}
+{"k":10,"mode":"start","ms":1422.583432,"n":10,"q":"ka"}
+{"k":10,"mode":"word","ms":0.013696999999999999,"n":0,"q":"b"}
+{"k":10,"mode":"start","ms":3205.727317,"n":10,"q":"b"}
+{"k":10,"mode":"word","ms":163.394542,"n":10,"q":"2026"}
+{"k":10,"mode":"start","ms":176.255361,"n":10,"q":"2026"}
+{"k":10,"mode":"word","ms":971.088308,"n":10,"q":"ve bir"}
+{"k":10,"mode":"start","ms":1994.220092,"n":10,"q":"ve bir"}
+{"k":10,"mode":"word","ms":157.40458500000003,"n":10,"q":"fatura rapor"}
+{"k":10,"mode":"start","ms":265.20550199999997,"n":10,"q":"fatura rapor"}
+{"k":10,"mode":"word","ms":302.07568499999996,"n":10,"q":"istanbul fatura"}
+{"k":10,"mode":"start","ms":497.58522300000004,"n":10,"q":"istanbul fatura"}
+{"k":10,"mode":"word","ms":50.448793,"n":10,"q":"ve k1at"}
+{"k":10,"mode":"start","ms":692.7911300000001,"n":10,"q":"ve k1at"}
+{"k":10,"mode":"word","ms":0.016218,"n":0,"q":"yazici fat"}
+{"k":10,"mode":"start","ms":13.34607,"n":0,"q":"yazici fat"}
+{"k":10,"mode":"word","ms":0.015777000000000003,"n":0,"q":"ol ka"}
+{"k":10,"mode":"start","ms":1734.939934,"n":10,"q":"ol ka"}
+{"k":10,"mode":"word","ms":0.015614999999999999,"n":0,"q":"k t"}
+{"k":10,"mode":"start","ms":6407.613837,"n":10,"q":"k t"}
+{"commit_max":null,"commit_p50":null,"cpu":29.06,"disk_mb":1693.691904,"documents":1000000,"engine":"sql","kinds":{"":1693.691904},"maintenance_s":0.0,"memory":{"anon":91.1,"fds":4,"file":5.8,"peak":142.1,"private_dirty":91.1,"pss":94.7,"rss":96.9,"threads":1.0},"seconds":29.080596309,"what":"query","written_mb":77.979648}

@@ -1406,7 +1406,7 @@ fn write_run_recorded<E: Recorded>(
         },
         |path| {
             read = Some(File::open(path)?);
-            Ok(())
+            Ok(true)
         },
     )?;
     drop(step);
@@ -1457,9 +1457,10 @@ fn write_source<E: format::SourceEntry>(
     changes: impl Iterator<Item = Result<E>>,
     written: impl FnMut(u64, &E, &[u8]) -> Result<()>,
 ) -> Result<Source> {
-    write_source_with(dir, id, sequence, dict, changes, written, |_| Ok(()))
+    write_source_with(dir, id, sequence, dict, changes, written, |_| Ok(false))
 }
 /// `write_source` that passes the file's path to `created` while it is empty.
+/// It tells whether the source is used before its writer is closed.
 fn write_source_with<E: format::SourceEntry>(
     dir: &Path,
     id: u64,
@@ -1467,7 +1468,7 @@ fn write_source_with<E: format::SourceEntry>(
     dict: Option<&crate::payload::Dict>,
     changes: impl Iterator<Item = Result<E>>,
     written: impl FnMut(u64, &E, &[u8]) -> Result<()>,
-    created: impl FnOnce(&Path) -> Result<()>,
+    created: impl FnOnce(&Path) -> Result<bool>,
 ) -> Result<Source> {
     let _workspace = maintenance_workspace()?;
     let mut source = Source {
@@ -1483,7 +1484,7 @@ fn write_source_with<E: format::SourceEntry>(
         .write(true)
         .create_new(true)
         .open(source.path(dir, "fdb"))?;
-    created(&source.path(dir, "fdb"))?;
+    let open = created(&source.path(dir, "fdb"))?;
     file.write_all(&format::source_head(dict))?;
     #[cfg(test)]
     if dict.is_some()
@@ -1500,7 +1501,11 @@ fn write_source_with<E: format::SourceEntry>(
     source.end = file.metadata()?.len();
     source.checksum = format::prefix_crc(&mut file, source.end)?;
     // Finish the writer lifetime before binding the immutable source fingerprint.
-    drop(file);
+    if open {
+        crate::durable::close(file);
+    } else {
+        drop(file);
+    }
     Ok(source)
 }
 
@@ -2342,6 +2347,7 @@ impl Database {
     /// An I/O error can leave a partially completed, safely retryable cleanup.
     pub(crate) fn reclaim_obsolete(&mut self) -> Result<crate::ReclaimStats> {
         self.check_integrity()?;
+        self.syncers.closed();
         self.collect_obsolete()
     }
 
@@ -2901,11 +2907,19 @@ impl Database {
             .get_mut()
             .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))?
             .replaced(before, inputs, replacement.first().map(|r| r.source.id));
-        for old in self.runs.splice(start..start + inputs.len(), replacement) {
-            self.retired.push((old.source, Arc::downgrade(&old.index)));
+        let old: Vec<Run> = (self.runs)
+            .splice(start..start + inputs.len(), replacement)
+            .collect();
+        for old in &old {
+            self.retired
+                .push((old.source.clone(), Arc::downgrade(&old.index)));
         }
         self.refresh_snapshots_replaced(origins.as_ref().map(|o| (inputs, o)))?;
+        // Their files are removed once these are closed.
+        self.syncers.close(old);
         if collect {
+            // What is still being closed, at the next poll.
+            self.background_revision.collect |= cfg!(windows);
             self.try_reclaim();
         }
         Ok(true)
@@ -3080,6 +3094,7 @@ impl Database {
             self.check_integrity_sealing(true)?;
         }
         crate::reclaim::collect_open_temporaries(&self.dir)?;
+        self.syncers.closed();
         self.collect_obsolete()?;
         self.remove_unlisted_order_caches()?;
         self.save_masks(true);

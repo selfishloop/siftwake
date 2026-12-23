@@ -11,3 +11,10 @@ Yeni kural: eslesen belge listesi limit * belge / kelime / 4 bayti gecmiyorsa so
 100 bin belge, bakimdan once (gram listesi olmayan 6 parca, scan_containing): apor 3,04 -> 2,65, k1f3 2,43 -> 2,34,
   yokk 2,10 -> 1,71 ms; kelime ve onek ayni.
 Olculmeyen: soguk onbellek, gercek metin, Windows.
+
+Ek (ayni gun): arama belgelerden baslar, karsiligini almadan yeterince belge okuyunca sozluge gecer.
+Ayni 1 milyonluk veritabani, ilk 50, sicak, ms; eski = bu isten once (0efe539), yeni = iki kosu:
+  k1f3 216 -> 1,3   k1f 50 -> 11   k1a2 406 -> 2,0   a1b 143 -> 20   1f3 115 -> 20   k12 31 -> 13
+  2k (hic yok) 2397 -> 123   zq (hic yok) 1382 -> 117
+  ayni: ka, ara, tir, 99, ist, por, ler, nda, belge   yavaslayan: e1 8,3 -> 11,6   lar 0,9 -> 1,3   eri 14,9 -> 15,5
+Olculmeyen: soguk onbellek, yazarken arama, tarih sirasi (yalniz dogrulugu test edildi).

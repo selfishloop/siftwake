@@ -1,0 +1,42 @@
+== x1
+documents 50000 | gaps 16.6 MB, counts 3.51, block table 0.74 (11 B each), one bound per word 0.74
+two words, first 10, idf weights: query | records | documents | every record: us | whole words first: us, records read, enough alone | tiers from the rarer side: us, records read, tiers
+geldiği buldu | 4427 | 363 | 154 | 169, 6624, false  | 83, 6624, 3 
+chicago studio | 1187 | 33 | 110 | 111, 2035, false  | 56, 2033, 3 
+ilçesine köyleri | 4489 | 1313 | 166 | 31, 3608, true  | 41, 3608, 1 
+türkiye cumhuriyeti | 14512 | 1645 | 349 | 124, 13753, true  | 118, 13625, 1 
+ve bir | 238958 | 39568 | 2819 | 622, 62718, true  | 621, 69118, 1 
+olduğu için | 53261 | 10656 | 823 | 377, 31081, true  | 323, 30569, 1 
+büyük istanbul | 25477 | 2789 | 553 | 227, 20125, true  | 192, 20125, 1 
+ve istanbul | 121751 | 6565 | 1449 | 1791, 160335, false  | 374, 28245, 2 
+bir futbolcu | 137153 | 2067 | 1524 | 1854, 175130, false  | 676, 61174, 2 
+osmanlı devleti | 8428 | 1229 | 224 | 43, 5331, true  | 50, 5203, 1 
+ol ka | 625553 | 42571 | 7698 | 10144, 625880, false  | 7082, 448958, 3 
+fatur öde | 2464 | 33 | 124 | 114, 2464, false  | 63, 2493, 2 
+bir ka | 502200 | 40144 | 6608 | 8952, 538754, false  | 599, 49993, 2 
+ve protest | 116156 | 905 | 1337 | 1682, 160767, false  | 778, 47780, 2 
+olduğu fatur | 21019 | 39 | 461 | 434, 21019, false  | 101, 11778, 2 
+a b | 1729736 | 49563 | 34109 | 137, 18875, true  | 88, 15675, 1 
+kull olm | 87445 | 8587 | 1304 | 1300, 87456, false  | 1676, 125032, 4 
+ve furlong | 114829 | 4 | 1293 | 1740, 159404, false  | 756, 42702, 2 
+== x4
+documents 200000 | gaps 67.0 MB, counts 11.85, block table 3.42 (11 B each), one bound per word 0.74
+two words, first 10, idf weights: query | records | documents | every record: us | whole words first: us, records read, enough alone | tiers from the rarer side: us, records read, tiers
+geldiği buldu | 17708 | 1452 | 353 | 512, 26496, false  | 190, 17988, 3 
+chicago studio | 4748 | 132 | 242 | 258, 8148, false  | 150, 7884, 3 
+ilçesine köyleri | 17956 | 5252 | 405 | 64, 14432, true  | 117, 14176, 1 
+türkiye cumhuriyeti | 58048 | 6580 | 1004 | 330, 55012, true  | 278, 54244, 1 
+ve bir | 955832 | 158272 | 6155 | 1019, 156280, true  | 1335, 223736, 1 
+olduğu için | 213044 | 42624 | 2266 | 830, 99748, true  | 636, 97572, 1 
+büyük istanbul | 101908 | 11156 | 1510 | 578, 80116, true  | 295, 79348, 1 
+ve istanbul | 487004 | 26260 | 3433 | 647, 106464, true  | 278, 54880, 1 
+bir futbolcu | 548612 | 8268 | 3674 | 4577, 686952, false  | 374, 57148, 2 
+osmanlı devleti | 33712 | 4916 | 480 | 107, 20940, true  | 112, 18764, 1 
+ol ka | 2502212 | 170284 | 22201 | 21335, 2503520, false  | 9408, 1277696, 3 
+fatur öde | 9856 | 132 | 251 | 244, 9856, false  | 128, 8500, 2 
+bir ka | 2008800 | 160576 | 17224 | 18336, 2155004, false  | 943, 132908, 2 
+ve protest | 464624 | 3620 | 2886 | 3882, 643068, false  | 1164, 134828, 2 
+olduğu fatur | 84076 | 156 | 1106 | 1161, 84076, false  | 236, 32716, 2 
+a b | 6918944 | 198252 | 65694 | 377, 59756, true  | 215, 37740, 1 
+kull olm | 349780 | 34348 | 3356 | 3410, 349824, false  | 3005, 442016, 4 
+ve furlong | 459316 | 16 | 2948 | 3783, 637616, false  | 1176, 148616, 2 

@@ -200,12 +200,14 @@ impl Database {
                 let mut accepted = Vec::new();
                 while let Some(current) = id {
                     crate::cancel::check(token)?;
-                    if verify.one(current)? {
+                    let matched = verify.one(current)?;
+                    if matched {
                         accepted.push(current);
                         if accepted.len() == local_limit {
                             break;
                         }
                     }
+                    task.cursor.verified(matched)?;
                     id = task.cursor.next()?;
                 }
                 result.push((task.n, accepted));
@@ -629,6 +631,7 @@ impl Database {
                 }
                 verified += 1;
                 let matched = verifier.as_mut().unwrap().one(id as u32)?;
+                cursors[n].verified(matched)?;
                 #[cfg(test)]
                 if fell_back {
                     FALLBACK_STEP.with(|s| {
@@ -891,6 +894,22 @@ impl<'a> Cursor<'a> {
         }
         Ok(equal)
     }
+    /// The records of `probe` that `left` keeps, by rank.
+    fn rest(
+        &mut self,
+        probe: &mut Candidates<'_>,
+        sort: crate::SortOrder,
+        left: impl Fn((u64, u32)) -> bool,
+    ) -> Result<BinaryHeap<Reverse<(u64, u32)>>> {
+        let mut items = Vec::new();
+        while let Some(id) = probe.next()? {
+            let item = (rank(self.columns.value(id)?, sort), id);
+            if left(item) {
+                items.push(Reverse(item));
+            }
+        }
+        Ok(BinaryHeap::from(items))
+    }
     fn next(&mut self) -> Result<Option<u32>> {
         if !self.ascending {
             if self.at == self.columns.len() {
@@ -931,14 +950,17 @@ struct Walker<'a> {
     cursor: Cursor<'a>,
     sort: crate::SortOrder,
     steps: usize,
+    /// Steps after which the rest is ranked from `probe`'s own list.
+    most: usize,
     probe: Candidates<'a>,
     verifier: Verifier<'a>,
 }
 
 impl RankStream<'_> {
     fn next(&mut self, token: Option<&CancelToken>) -> Result<Option<Ranked>> {
+        let mut rest = None;
         match self {
-            Self::Sorted(items) => Ok(items.next()),
+            Self::Sorted(items) => return Ok(items.next()),
             Self::Slots(slots) => {
                 let Slots {
                     source,
@@ -952,7 +974,7 @@ impl RankStream<'_> {
                     }
                     return Ok(Some((rank, cursor.key(id)?, *source, id)));
                 }
-                Ok(None)
+                return Ok(None);
             }
             Self::Walk(walker) => {
                 let Walker {
@@ -960,6 +982,7 @@ impl RankStream<'_> {
                     cursor,
                     sort,
                     steps,
+                    most,
                     probe,
                     verifier,
                 } = walker.as_mut();
@@ -968,16 +991,44 @@ impl RankStream<'_> {
                     if (*steps).is_multiple_of(64) {
                         crate::cancel::check(token)?;
                     }
-                    if !probe.included(id)? || !verifier.one(id)? {
+                    if *steps > *most {
+                        // The matches are far down the order.
+                        let from = (rank(cursor.columns.value(id)?, *sort), id);
+                        rest = Some(cursor.rest(probe, *sort, |item| item >= from)?);
+                        break;
+                    }
+                    if !probe.included(id)? {
+                        continue;
+                    }
+                    if !verifier.one(id)? {
+                        if probe.verified(false)? {
+                            // The rest of the walk, from the dictionary.
+                            let at = (rank(cursor.columns.value(id)?, *sort), id);
+                            rest = Some(cursor.rest(probe, *sort, |item| item > at)?);
+                            break;
+                        }
                         continue;
                     }
                     let key = probe.key(id)?;
                     let value = cursor.columns.value(id)?;
                     return Ok(Some((rank(value, *sort), key, *source, id)));
                 }
-                Ok(None)
             }
         }
+        let Some(heap) = rest else {
+            return Ok(None);
+        };
+        let Self::Walk(walker) = std::mem::replace(self, Self::Sorted(Vec::new().into_iter()))
+        else {
+            return Ok(None);
+        };
+        *self = Self::Slots(Box::new(Slots {
+            source: walker.source,
+            heap,
+            cursor: walker.probe,
+            verifier: walker.verifier,
+        }));
+        self.next(token)
     }
 }
 
@@ -1030,19 +1081,26 @@ impl Database {
             let mut probe = Candidates::new_probe(index, q, &masks[n], &mut budget, token)?;
             let mut verifier =
                 Verifier::new_cancellable(index, q, SearchExecution::default(), token)?;
-            match columns {
-                Some(c) if !probe.word_mode() => {
+            // A dictionary answer with many records fills the page near the
+            // start of the order: walk it instead of ranking every record.
+            let most = match (&columns, probe.word_mode()) {
+                (Some(_), true) => probe.dense(q.limit, &mut budget),
+                _ => Some(usize::MAX),
+            };
+            match (columns, most) {
+                (Some(c), Some(most)) => {
                     probe.prepare_pages(&mut budget);
                     streams.push(RankStream::Walk(Box::new(Walker {
                         source: n,
                         cursor: Cursor::new(c, sort),
                         sort,
                         steps: 0,
+                        most,
                         probe,
                         verifier,
                     })));
                 }
-                columns => {
+                (columns, _) => {
                     // Exact dictionary set, or no order cache: rank every hit.
                     let mut cursor = if probe.word_mode() {
                         probe
@@ -1074,6 +1132,7 @@ impl Database {
                     while let Some(id) = cursor.next()? {
                         crate::cancel::check(token)?;
                         if !verifier.one(id)? {
+                            cursor.verified(false)?;
                             continue;
                         }
                         let value = crate::segment::order::field_value(
@@ -1811,6 +1870,8 @@ mod tests {
             (9_002, 1 << 40, 3, 1 << 60),
             (5_000, 5, 1, 9),
             (5_000, 5, 5, 1),
+            // Too many slots to keep the values in memory.
+            (70_001, 1 << 40, 9, 50),
         ]
         .iter()
         .enumerate()
@@ -1857,43 +1918,126 @@ mod tests {
         }
     }
 
-    /// The columns are not kept in memory, so a file changed after its check
-    /// is read again: that is an error, never another order.
+    /// The order is not kept in memory, nor are the values of a large file, so
+    /// a file changed after its check is read again: that is an error, never
+    /// another order.
     #[test]
     fn an_order_file_changed_after_its_check_is_never_used() {
         use crate::segment::order::OrderIndex;
         let t = Temp::new();
-        let (slots, path) = (6_000usize, t.0.join("run-1.order.idx"));
+        for (slots, step) in [(6_000usize, 3_001), (70_000, 90_001)] {
+            let path = t.0.join("run-1.order.idx");
+            let values: Vec<i64> = (0..slots as i64).map(|n| n * 7919 % 1000).collect();
+            let binding = order_binding(slots);
+            let live = (0..slots as u32).collect();
+            crate::segment::order::write(&path, binding, values.clone(), live).unwrap();
+            let good = fs::read(&path).unwrap();
+            let sort = crate::SortOrder::Asc;
+            let want = walk(&OrderIndex::load(&path, binding).unwrap(), sort).unwrap();
+            for at in (96..good.len()).step_by(step).chain([good.len() - 1]) {
+                let order = OrderIndex::load(&path, binding).unwrap();
+                order.check().unwrap();
+                let mut bad = good.clone();
+                bad[at] ^= 1;
+                fs::write(&path, &bad).unwrap();
+                for sort in [sort, crate::SortOrder::Desc] {
+                    let got = walk(&order, sort);
+                    assert!(matches!(got, Err(Error::Corrupt(_))), "byte {at} {sort:?}");
+                }
+                // Slot after slot, where several pages are read at once.
+                let got: Result<Vec<i64>> = (order.reader())
+                    .and_then(|mut reader| (0..slots as u32).map(|s| reader.value(s)).collect());
+                // Damage just behind the values may be read along with them.
+                if let Ok(got) = got {
+                    assert!(at >= 96 + slots * 8, "byte {at} in order");
+                    assert_eq!(got, values);
+                }
+                assert!(order.is_damaged(), "byte {at}");
+                assert!(matches!(order.verify(), Err(Error::Corrupt(_))));
+                fs::write(&path, &good).unwrap();
+                let order = OrderIndex::load(&path, binding).unwrap();
+                assert_eq!(walk(&order, sort).unwrap(), want);
+            }
+        }
+    }
+
+    /// Values once kept in memory stay right when the file changes under them.
+    #[test]
+    fn values_kept_in_memory_do_not_follow_a_changed_file() {
+        use crate::segment::order::OrderIndex;
+        let t = Temp::new();
+        let (slots, path) = (5_000usize, t.0.join("run-1.order.idx"));
         let values: Vec<i64> = (0..slots as i64).map(|n| n * 7919 % 1000).collect();
-        let binding = order_binding(slots);
-        let live = (0..slots as u32).collect();
+        let (binding, live) = (order_binding(slots), (0..slots as u32).collect());
         crate::segment::order::write(&path, binding, values.clone(), live).unwrap();
-        let good = fs::read(&path).unwrap();
-        let sort = crate::SortOrder::Asc;
-        let want = walk(&OrderIndex::load(&path, binding).unwrap(), sort).unwrap();
-        for at in (96..good.len()).step_by(3_001).chain([good.len() - 1]) {
-            let order = OrderIndex::load(&path, binding).unwrap();
-            order.check().unwrap();
-            let mut bad = good.clone();
-            bad[at] ^= 1;
-            fs::write(&path, &bad).unwrap();
-            for sort in [sort, crate::SortOrder::Desc] {
-                let got = walk(&order, sort);
-                assert!(matches!(got, Err(Error::Corrupt(_))), "byte {at} {sort:?}");
+        let order = OrderIndex::load(&path, binding).unwrap();
+        order.reader().unwrap();
+        let mut bad = fs::read(&path).unwrap();
+        bad[96 + 8 * 1_234] ^= 1;
+        fs::write(&path, &bad).unwrap();
+        // Parallel tests may have used up the room; then the page is refused.
+        match order.reader().unwrap().value(1_234) {
+            Ok(value) => assert_eq!(value, values[1_234]),
+            Err(e) => assert!(matches!(e, Error::Corrupt(_)) && order.is_damaged()),
+        }
+    }
+
+    /// A word's hits by date equal a plain sort where they are spread over the
+    /// order, and where all are at its far end, so that a walk gives up.
+    #[test]
+    fn a_word_by_date_equals_a_plain_sort_wherever_its_hits_are() {
+        let t = Temp::new();
+        let mut db = Database::open(&t.0).unwrap();
+        let mut dates = std::collections::BTreeMap::new();
+        for part in 0..2u64 {
+            db.commit((0..3_000).map(|n| {
+                let id = part * 3_000 + n;
+                let date = (id * 7919 % 6_007) as i64;
+                let mut words = String::from("hepsi");
+                if id % 5 == 0 {
+                    words += " yaygin";
+                }
+                if date < 1_200 {
+                    words += " eski";
+                }
+                if date >= 4_800 {
+                    words += " yeni";
+                }
+                let Mutation::Put {
+                    mut document,
+                    guard,
+                } = put(id as usize, &words)
+                else {
+                    unreachable!()
+                };
+                document.fields.insert("mtime".into(), date.into());
+                dates.insert(document.key.clone(), (date, words));
+                Ok(Mutation::Put { document, guard })
+            }))
+            .unwrap();
+            db.flush().unwrap();
+        }
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        for word in ["hepsi", "yaygin", "eski", "yeni"] {
+            for order in [crate::SortOrder::Desc, crate::SortOrder::Asc] {
+                for limit in [1, 10, 200] {
+                    let mut q = Query::new("shared");
+                    q.text = word.into();
+                    q.limit = limit;
+                    q.sort = Sort::field("mtime", order);
+                    let mut want: Vec<_> = (dates.iter())
+                        .filter(|(_, (_, words))| words.contains(word))
+                        .map(|(key, (date, _))| (rank(*date, order), key.clone()))
+                        .collect();
+                    want.sort();
+                    want.truncate(limit);
+                    let got = db.search(&q).unwrap().hits;
+                    let got: Vec<_> = got.into_iter().map(|h| h.key).collect();
+                    let want: Vec<_> = want.into_iter().map(|w| w.1).collect();
+                    assert_eq!(got, want, "{word} {order:?} {limit}");
+                }
             }
-            // Slot after slot, where several pages are read at once.
-            let mut reader = order.reader().unwrap();
-            let got: Result<Vec<i64>> = (0..slots as u32).map(|s| reader.value(s)).collect();
-            // Damage just behind the values may be read along with them.
-            if let Ok(got) = got {
-                assert!(at >= 96 + slots * 8, "byte {at} in order");
-                assert_eq!(got, values);
-            }
-            assert!(order.is_damaged(), "byte {at}");
-            assert!(matches!(order.verify(), Err(Error::Corrupt(_))));
-            fs::write(&path, &good).unwrap();
-            let order = OrderIndex::load(&path, binding).unwrap();
-            assert_eq!(walk(&order, sort).unwrap(), want);
         }
     }
 

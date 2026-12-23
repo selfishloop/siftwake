@@ -291,7 +291,7 @@ fn write_pending(dir: &Path, id: u64, manifest: &Manifest) -> Result<()> {
     {
         crate::durable::sync(&f)?;
     }
-    drop(f);
+    crate::durable::close(f);
     // This publication and all it refers to, before it gets its name.
     crate::durable::settle()?;
     // The names of the files this publication refers to must not be lost

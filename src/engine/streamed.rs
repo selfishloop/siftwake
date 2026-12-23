@@ -470,8 +470,11 @@ impl Stage {
 }
 impl Drop for Stage {
     fn drop(&mut self) {
-        self.file.take();
-        let _ = std::fs::remove_file(&self.path);
+        // A removed file is not scanned when it is closed (`durable::close`).
+        if std::fs::remove_file(&self.path).is_err() {
+            self.file.take();
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
 }
 
@@ -831,7 +834,7 @@ impl Database {
                     active: active.clone(),
                 },
             )?;
-            self.log = log;
+            crate::durable::close(std::mem::replace(&mut self.log, log));
             self.active = active;
             self.runs.push(run);
             self.sequence = sequence;

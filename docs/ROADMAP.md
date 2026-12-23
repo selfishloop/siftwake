@@ -28,7 +28,7 @@ tasarımı denemeden sonra ayrıca onaylanacak.
 2. iş için sınır: deneme ölçümü belirgin kazanç göstermezse uzatılmaz. Hafif
 WAL 0.4.0'da varsayılan olunca aynı sorunu daha kökten çözecek.
 
-## 0.3.6: arama kararlılığı ve bellek
+## 0.3.6: arama kararlılığı ve bellek (yayınlandı, 23 Aralık)
 
 BM25'ten önce, çünkü BM25 aynı arama yolunun üstüne kurulacak. Biçim değişmez.
 
@@ -69,10 +69,10 @@ Ayrı bir ara sürüm yok; bunlar bitmeden 0.3.6 yayınlanmaz.
 
 | # | İş | İlk adım | Bitti sayılması için |
 | --- | --- | --- | --- |
-| 1 | İki harfli, hiç geçmeyen alt dize (1 milyonda 2,4 s) | Belge yerine kelime sözlüğünü taramayı dene (`scan_containing` hazır) | Onlarca ms; yaygın iki harfte yavaşlama yok |
-| 2 | Üç harfli kimlik parçaları (47–137 ms) | Çok parçada sayfayı kimin doldurduğunu tahmine kat | Yaygın hecede kayıp olmadan kazanç |
-| 3 | Windows'ta 150–380 ms'lik commit beklemeleri | Evreleri CPU, dosya açma/silme ve diske ayır | 150 ms üstü dilim Linux'takine yakın ya da neden Windows'un kendisi |
-| 4 | Yazar çalışırken arama sayısı %13–28 az (0.3.4'e göre) | 0.3.4 ve 0.3.6'yı aynı gün, aynı makinede kıyasla | Gerçek pay belli; motordan geliyorsa düzeltilmiş |
+| 1 | İki harfli, hiç geçmeyen alt dize (1 milyonda 2,4 s) | Yazıldı: 123 ms (hedef onlarca ms'ydi); tam test bekliyor | Onlarca ms; yaygın iki harfte yavaşlama yok |
+| 2 | Üç harfli kimlik parçaları (47–137 ms) | Yazıldı: 11–20 ms; tam test bekliyor | Yaygın hecede kayıp olmadan kazanç |
+| 3 | Windows'ta 150–380 ms'lik commit beklemeleri. **Kısmen** ([özet](benchmarks/load-stalls-20261223/summary.txt)): Defender kapanan her dosyayı tarıyor; kapatma arka plana alındı, arama p99 8,8 → 6,6 ms, 150 ms üstü commit 20–25 → 7–20. Kalanın nedeni kesin değil | Aynı yükü hızlı diskte koş (P10 diski 500 yazma/s sınırında) | 150 ms üstü dilim Linux'takine yakın ya da neden Windows'un/diskin kendisi |
+| 4 | Yazar çalışırken arama sayısı %13–28 az (0.3.4'e göre). **Ölçüldü** ([özet](benchmarks/load-stalls-20261223/summary.txt)): aynı makinede 1/4/8 okuyucuda fark %11/%5/~0; yeni sürüm aynı sürede ~1,8 kat commit yapıyor. Yazarsız yeni sürüm hızlı. **Kalan fark kabul edildi** (23 Aralık, kullanıcı kararı) | Standart paket | Gerçek pay belli; motordan geliyorsa düzeltilmiş |
 
 ## 0.4.0: alaka sıralaması ve yeni varsayılan
 

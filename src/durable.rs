@@ -46,6 +46,17 @@ pub(crate) fn after(work: impl FnOnce() + Send + 'static) {
     }
 }
 
+/// Drops `item`, which holds open files, without waiting for it inside a
+/// `Together` of this thread. Closing a file that was written makes Windows
+/// scan it first: 6 ms at the median and up to 0.3 s in a trace, for every
+/// file. Elsewhere closing is cheap. The item must not own a name that is
+/// used again before the `Together` has ended.
+pub(crate) fn close(item: impl Send + 'static) {
+    if cfg!(windows) {
+        after(move || drop(item));
+    }
+}
+
 /// `File::sync_all`. Inside a `Together` of this thread it only starts: the
 /// file must not be written again, and `settle` waits for it.
 pub(crate) fn sync(file: &File) -> Result<()> {
@@ -85,6 +96,25 @@ impl Syncers {
         self.threads.push(thread);
         self.after = Some(after.clone());
         Ok(after)
+    }
+    /// `close` outside a `Together`.
+    pub(crate) fn close(&mut self, item: impl Send + 'static) {
+        if cfg!(windows)
+            && let Ok(after) = self.after()
+        {
+            // When the thread is gone the item is dropped here.
+            let _ = after.send(Box::new(move || drop(item)));
+        }
+    }
+    /// Waits until everything given to `close` is closed.
+    pub(crate) fn closed(&self) {
+        let Some(after) = &self.after else {
+            return;
+        };
+        let (done, wait) = channel::<()>();
+        if after.send(Box::new(move || drop(done))).is_ok() {
+            let _ = wait.recv();
+        }
     }
     fn files(&mut self) -> Result<Sender<Started>> {
         if let Some(files) = &self.files {

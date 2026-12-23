@@ -69,8 +69,42 @@ fn u64_at(b: &[u8], at: usize) -> u64 {
 const PAGE: usize = 1024;
 /// Pages read at once where a reader goes through the file in order.
 const AHEAD: usize = 16;
+/// Pages a reader may pass over and still count as going in order: the values
+/// of a word in some hundred documents are on most pages, not on each.
+const GAP: u64 = 4;
 /// Places of the file one reader keeps.
 const WINDOWS: usize = 8;
+/// Files of at most this many slots keep their values in memory once sorted
+/// by: a read per hit would cost more than the rest of a small search.
+const HELD_SLOTS: u64 = 64 * 1024;
+/// Bytes of such values in the whole process; past it, pages are read.
+const HELD_BYTES: usize = 1 << 20;
+static HELD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Values kept in memory, counted in `HELD` until dropped.
+struct Held(Vec<i64>);
+impl Held {
+    /// None when `HELD_BYTES` has no room for `slots` more.
+    fn reserve(slots: usize) -> Option<Self> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let bytes = slots * size_of::<i64>();
+        let mut held = HELD.load(Relaxed);
+        // Asked again by every search that found no room: no memory before it.
+        while held + bytes <= HELD_BYTES {
+            match HELD.compare_exchange_weak(held, held + bytes, Relaxed, Relaxed) {
+                Ok(_) => return Some(Self(vec![i64::MIN; slots])),
+                Err(now) => held = now,
+            }
+        }
+        None
+    }
+}
+impl Drop for Held {
+    fn drop(&mut self) {
+        let bytes = self.0.len() * size_of::<i64>();
+        HELD.fetch_sub(bytes, std::sync::atomic::Ordering::Relaxed);
+    }
+}
 
 /// Columns their writer holds in memory.
 pub(crate) struct Columns {
@@ -90,6 +124,7 @@ pub(crate) struct OrderIndex {
     data_crc: u32,
     columns: Option<Columns>,
     checked: std::sync::OnceLock<Checked>,
+    held: std::sync::OnceLock<Held>,
     /// A page read after the check no longer matched it.
     damaged: std::sync::atomic::AtomicBool,
     pub(crate) bytes: u64,
@@ -147,6 +182,9 @@ impl Reader<'_> {
         if let Some(c) = &self.order.columns {
             return Ok(c.values[slot as usize]);
         }
+        if let Some(held) = self.order.held.get() {
+            return Ok(held.0[slot as usize]);
+        }
         Ok(i64::from_le_bytes(self.at(u64::from(slot) * 8)?))
     }
     /// The slot at a position of `value DESC, slot ASC`.
@@ -180,10 +218,13 @@ impl Reader<'_> {
             .get(at)
             .ok_or_else(|| Error::Corrupt("order cache position".into()))
     }
-    /// Reads `page`, and more after it when a window ends just before it.
+    /// Reads `page`, and more after it when a window ends shortly before it.
     fn load(&mut self, page: u64) -> Result<usize> {
         let from = page * PAGE as u64;
-        let ends = |w: &Window| w.from + w.bytes.len() as u64 == from;
+        let ends = |w: &Window| {
+            let end = w.from + w.bytes.len() as u64;
+            (end..=end + GAP * PAGE as u64).contains(&from)
+        };
         let (n, pages) = if let Some(n) = self.windows.iter().position(ends) {
             let pages = self.windows[n].bytes.len().div_ceil(PAGE) * 2;
             (n, pages.clamp(1, AHEAD))
@@ -291,6 +332,7 @@ impl OrderIndex {
             data_crc: u32_at(&h, 64),
             columns: None,
             checked: std::sync::OnceLock::new(),
+            held: std::sync::OnceLock::new(),
             damaged: false.into(),
             bytes: size,
         })
@@ -315,6 +357,7 @@ impl OrderIndex {
                 order: live,
             }),
             checked: std::sync::OnceLock::new(),
+            held: std::sync::OnceLock::new(),
             damaged: false.into(),
         }
     }
@@ -421,9 +464,31 @@ impl OrderIndex {
         self.damaged.load(std::sync::atomic::Ordering::Acquire)
     }
 
+    /// Keeps the values of a small file, checked like every other read.
+    fn hold(&self) -> Result<()> {
+        if self.columns.is_some() || self.slots > HELD_SLOTS || self.held.get().is_some() {
+            return Ok(());
+        }
+        let Some(mut held) = Held::reserve(self.slots as usize) else {
+            return Ok(());
+        };
+        let mut bytes = Vec::new();
+        let pages = (self.slots * 8).div_ceil(PAGE as u64);
+        for page in (0..pages).step_by(AHEAD) {
+            self.read_pages(page, AHEAD, &mut bytes)?;
+            let values = held.0[page as usize * PAGE / 8..].iter_mut();
+            for (value, b) in values.zip(bytes.as_chunks::<8>().0) {
+                *value = i64::from_le_bytes(*b);
+            }
+        }
+        let _ = self.held.set(held);
+        Ok(())
+    }
+
     /// The columns, after the whole file was checked once.
     pub(crate) fn reader(&self) -> Result<Reader<'_>> {
         self.check()?;
+        self.hold()?;
         Ok(Reader {
             order: self,
             windows: Vec::new(),

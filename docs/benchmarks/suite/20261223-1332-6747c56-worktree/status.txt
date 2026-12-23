@@ -1,0 +1,10 @@
+13:38:25 == soak
+15:39:46 soak-fixed-default PASS
+15:39:46 soak-fixed-default pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 106 ms
+15:39:46 soak-grow-default PASS
+15:39:46 soak-grow-default pauses: of 179 slices, longest commit over 300 ms in 1, search p99 over 150 ms in 0; longest commit 483 ms
+15:39:46 soak-fixed-light PASS
+15:39:46 soak-fixed-light pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 88 ms
+15:39:46 soak-grow-light PASS
+15:39:46 soak-grow-light pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 184 ms
+15:39:46 FINISHED PASS

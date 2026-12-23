@@ -1,0 +1,482 @@
+B {"after_open":{"fds":82,"peak":6.7,"peak_private":2.3,"private":2.1,"rss":6.6}}
+B {"find_us":1381,"ids_ms":0.3876,"k":10,"lists":37,"ms":0.6534000000000001,"n":10,"q":"türkiye cumhuriyeti","records":15311}
+B {"find_us":91,"ids_ms":0.3941,"k":50,"lists":37,"ms":1.0312999999999999,"n":50,"q":"türkiye cumhuriyeti","records":16862}
+B {"find_us":607,"ids_ms":0.3392,"k":10,"lists":58,"ms":0.40640000000000004,"n":10,"q":"büyük istanbul","records":23224}
+B {"find_us":96,"ids_ms":0.5400999999999999,"k":50,"lists":512,"ms":1.0034,"n":50,"q":"büyük istanbul","records":31942}
+B {"find_us":407,"ids_ms":1.7949000000000002,"k":10,"lists":2517,"ms":1.7778,"n":10,"q":"bir futbolcu","records":75931}
+B {"find_us":92,"ids_ms":1.9872,"k":50,"lists":2517,"ms":2.3504,"n":50,"q":"bir futbolcu","records":120062}
+B {"find_us":254,"ids_ms":0.619,"k":10,"lists":206,"ms":0.6875,"n":10,"q":"ve bir","records":48304}
+B {"find_us":41,"ids_ms":2.6324,"k":50,"lists":3792,"ms":3.0745999999999998,"n":50,"q":"ve bir","records":129449}
+B {"find_us":526,"ids_ms":19.657799999999998,"k":10,"lists":36923,"ms":20.7017,"n":10,"q":"ol ka","records":604051}
+B {"find_us":137,"ids_ms":22.8857,"k":50,"lists":39306,"ms":23.3282,"n":50,"q":"ol ka","records":829728}
+B {"find_us":273,"ids_ms":2.6036,"k":10,"lists":3925,"ms":2.7282,"n":10,"q":"kull olm","records":117969}
+B {"find_us":187,"ids_ms":2.7496,"k":50,"lists":3925,"ms":3.1887,"n":50,"q":"kull olm","records":126262}
+B {"find_us":336,"ids_ms":28.0595,"k":10,"lists":49934,"ms":28.0779,"n":10,"q":"k t","records":634373}
+B {"find_us":129,"ids_ms":65.6567,"k":50,"lists":139006,"ms":64.6906,"n":50,"q":"k t","records":1386858}
+B {"find_us":114,"ids_ms":0.8312,"k":10,"lists":1318,"ms":0.8999,"n":10,"q":"bir ka","records":39691}
+B {"find_us":38,"ids_ms":2.7794,"k":50,"lists":2961,"ms":3.3051,"n":50,"q":"bir ka","records":149206}
+B {"find_us":38,"ids_ms":0.0268,"k":10,"lists":2,"ms":0.07490000000000001,"n":10,"q":"tarih","records":1739}
+B {"find_us":16,"ids_ms":0.0465,"k":50,"lists":2,"ms":0.34249999999999997,"n":50,"q":"tarih","records":2763}
+B {"find_us":22,"ids_ms":0.0547,"k":10,"lists":13,"ms":0.09469999999999999,"n":10,"q":"olm","records":1321}
+B {"find_us":29,"ids_ms":0.136,"k":50,"lists":34,"ms":0.3297,"n":50,"q":"olm","records":9786}
+B {"find_us":33,"ids_ms":0.027299999999999998,"k":10,"lists":2,"ms":0.0602,"n":10,"q":"k","records":1433}
+B {"find_us":19,"ids_ms":0.0419,"k":50,"lists":2,"ms":0.2264,"n":50,"q":"k","records":1490}
+B {"n":50,"q":"türkiye cumhuriyeti","today_first50_ms":0.7738}
+B {"n":50,"q":"büyük istanbul","today_first50_ms":1.0286}
+B {"n":50,"q":"bir futbolcu","today_first50_ms":3.0443}
+B {"n":50,"q":"ve bir","today_first50_ms":5.5779000000000005}
+B {"n":50,"q":"ol ka","today_first50_ms":14.356}
+B {"n":50,"q":"kull olm","today_first50_ms":2.9440999999999997}
+B {"n":50,"q":"k t","today_first50_ms":1.0679999999999998}
+B {"n":50,"q":"bir ka","today_first50_ms":11.8242}
+B {"n":50,"q":"tarih","today_first50_ms":1.1387}
+B {"n":50,"q":"olm","today_first50_ms":1.3267000000000002}
+B {"n":50,"q":"k","today_first50_ms":0.7846}
+B {"commit_max":null,"commit_p50":null,"cpu":5.59375,"disk_mb":134.360599,"documents":50000,"engine":"sift","kinds":{"":0.0,"fdb":87.13765000000001,"grams.idx":11.914031999999999,"idx":2.457576,"masks.idx":0.000104,"order.idx":0.6001920000000001,"ready":0.000267,"records04.idx":2.219234,"seal.idx":0.137716,"vfy":0.000112,"words.idx":29.893716},"maintenance_s":0.0,"memory":{"fds":64,"peak":28.7,"peak_private":8.4,"private":4.5,"rss":9.5},"seconds":5.6220773,"what":"query","written_mb":0.003032}
+N {"after_open":{"fds":82,"peak":6.7,"peak_private":2.3,"private":2.1,"rss":6.6}}
+N {"find_us":1468,"ids_ms":0.3139,"k":10,"lists":37,"ms":0.6235,"n":10,"q":"türkiye cumhuriyeti","records":21893}
+N {"find_us":51,"ids_ms":0.3054,"k":50,"lists":37,"ms":0.9848999999999999,"n":50,"q":"türkiye cumhuriyeti","records":22661}
+N {"find_us":561,"ids_ms":0.37879999999999997,"k":10,"lists":58,"ms":0.4125,"n":10,"q":"büyük istanbul","records":23602}
+N {"find_us":73,"ids_ms":0.885,"k":50,"lists":511,"ms":1.3407,"n":50,"q":"büyük istanbul","records":41001}
+N {"find_us":409,"ids_ms":0.3595,"k":10,"lists":6,"ms":0.4931,"n":10,"q":"bir futbolcu","records":20727}
+N {"find_us":76,"ids_ms":1.9339,"k":50,"lists":2517,"ms":3.312,"n":50,"q":"bir futbolcu","records":126648}
+N {"find_us":462,"ids_ms":1.0736,"k":10,"lists":6,"ms":0.9954000000000001,"n":10,"q":"ve bir","records":44286}
+N {"find_us":62,"ids_ms":1.1149,"k":50,"lists":6,"ms":1.8383,"n":50,"q":"ve bir","records":61104}
+N {"find_us":621,"ids_ms":9.4745,"k":10,"lists":1931,"ms":9.176200000000001,"n":10,"q":"ol ka","records":102243}
+N {"find_us":94,"ids_ms":20.397100000000002,"k":50,"lists":8655,"ms":19.1739,"n":50,"q":"ol ka","records":515681}
+N {"find_us":373,"ids_ms":3.6499,"k":10,"lists":3779,"ms":3.7664999999999997,"n":10,"q":"kull olm","records":107484}
+N {"find_us":55,"ids_ms":4.0539,"k":50,"lists":3925,"ms":4.1005,"n":50,"q":"kull olm","records":119756}
+N {"find_us":513,"ids_ms":1.3466,"k":10,"lists":8,"ms":1.3918,"n":10,"q":"k t","records":10573}
+N {"find_us":52,"ids_ms":4.6526,"k":50,"lists":535,"ms":4.8298000000000005,"n":50,"q":"k t","records":26923}
+N {"find_us":84,"ids_ms":0.1114,"k":10,"lists":6,"ms":0.1706,"n":10,"q":"bir ka","records":10702}
+N {"find_us":33,"ids_ms":6.3356,"k":50,"lists":433,"ms":6.7926,"n":50,"q":"bir ka","records":100913}
+N {"find_us":101,"ids_ms":0.0416,"k":10,"lists":2,"ms":0.1078,"n":10,"q":"tarih","records":1739}
+N {"find_us":13,"ids_ms":0.0603,"k":50,"lists":2,"ms":0.47169999999999995,"n":50,"q":"tarih","records":2763}
+N {"find_us":38,"ids_ms":0.0807,"k":10,"lists":13,"ms":0.135,"n":10,"q":"olm","records":1382}
+N {"find_us":15,"ids_ms":0.24669999999999997,"k":50,"lists":34,"ms":0.4856,"n":50,"q":"olm","records":10065}
+N {"find_us":35,"ids_ms":0.0401,"k":10,"lists":2,"ms":0.0745,"n":10,"q":"k","records":1433}
+N {"find_us":16,"ids_ms":0.0564,"k":50,"lists":2,"ms":0.30469999999999997,"n":50,"q":"k","records":1490}
+N {"find_us":313,"ids_ms":1.0422,"k":10,"lists":682,"ms":1.1822,"n":10,"q":"türkiye büyük millet","records":67763}
+N {"find_us":46,"ids_ms":1.4729999999999999,"k":50,"lists":1277,"ms":2.2903,"n":50,"q":"türkiye büyük millet","records":94971}
+N {"find_us":262,"ids_ms":1.1118000000000001,"k":10,"lists":52,"ms":1.3806999999999998,"n":10,"q":"bir futbol takımı","records":49088}
+N {"find_us":105,"ids_ms":2.2967999999999997,"k":50,"lists":2521,"ms":2.7775,"n":50,"q":"bir futbol takımı","records":142544}
+N {"find_us":86,"ids_ms":0.4483,"k":10,"lists":13,"ms":0.5086,"n":10,"q":"ve bir ka","records":28106}
+N {"find_us":67,"ids_ms":18.1418,"k":50,"lists":5778,"ms":18.8997,"n":50,"q":"ve bir ka","records":428062}
+N {"find_us":185,"ids_ms":30.9609,"k":10,"lists":32908,"ms":26.6882,"n":10,"q":"ol ka mi","records":494512}
+N {"find_us":93,"ids_ms":56.114900000000006,"k":50,"lists":116732,"ms":59.0405,"n":50,"q":"ol ka mi","records":1742341}
+N {"n":50,"q":"türkiye cumhuriyeti","today_first50_ms":1.1007}
+N {"n":50,"q":"büyük istanbul","today_first50_ms":1.4719}
+N {"n":50,"q":"bir futbolcu","today_first50_ms":4.2360999999999995}
+N {"n":50,"q":"ve bir","today_first50_ms":7.7165}
+N {"n":50,"q":"ol ka","today_first50_ms":18.6656}
+N {"n":50,"q":"kull olm","today_first50_ms":3.0090999999999997}
+N {"n":50,"q":"k t","today_first50_ms":1.0702}
+N {"n":50,"q":"bir ka","today_first50_ms":15.1266}
+N {"n":50,"q":"tarih","today_first50_ms":1.3089}
+N {"n":50,"q":"olm","today_first50_ms":1.996}
+N {"n":50,"q":"k","today_first50_ms":1.0443}
+N {"n":50,"q":"türkiye büyük millet","today_first50_ms":1.8667}
+N {"n":50,"q":"bir futbol takımı","today_first50_ms":4.1221}
+N {"n":50,"q":"ve bir ka","today_first50_ms":18.9971}
+N {"n":50,"q":"ol ka mi","today_first50_ms":21.5747}
+N {"commit_max":null,"commit_p50":null,"cpu":6.53125,"disk_mb":134.360599,"documents":50000,"engine":"sift","kinds":{"":0.0,"fdb":87.13765000000001,"grams.idx":11.914031999999999,"idx":2.457576,"masks.idx":0.000104,"order.idx":0.6001920000000001,"ready":0.000267,"records04.idx":2.219234,"seal.idx":0.137716,"vfy":0.000112,"words.idx":29.893716},"maintenance_s":0.0,"memory":{"fds":64,"peak":33.2,"peak_private":8.4,"private":5.2,"rss":10.1},"seconds":6.9092565,"what":"query","written_mb":0.004122}
+B {"after_open":{"fds":82,"peak":6.7,"peak_private":2.3,"private":2.3,"rss":6.7}}
+B {"find_us":2441,"ids_ms":0.5189,"k":10,"lists":37,"ms":0.8482000000000001,"n":10,"q":"türkiye cumhuriyeti","records":15311}
+B {"find_us":99,"ids_ms":0.4158,"k":50,"lists":37,"ms":1.4463,"n":50,"q":"türkiye cumhuriyeti","records":16862}
+B {"find_us":696,"ids_ms":0.3416,"k":10,"lists":58,"ms":0.4178,"n":10,"q":"büyük istanbul","records":23224}
+B {"find_us":71,"ids_ms":0.6891,"k":50,"lists":512,"ms":1.3307,"n":50,"q":"büyük istanbul","records":31942}
+B {"find_us":581,"ids_ms":2.3989,"k":10,"lists":2517,"ms":2.4913000000000003,"n":10,"q":"bir futbolcu","records":75931}
+B {"find_us":143,"ids_ms":2.4759,"k":50,"lists":2517,"ms":3.1187,"n":50,"q":"bir futbolcu","records":120062}
+B {"find_us":352,"ids_ms":0.896,"k":10,"lists":206,"ms":0.9218,"n":10,"q":"ve bir","records":48304}
+B {"find_us":87,"ids_ms":3.5987,"k":50,"lists":3792,"ms":4.001799999999999,"n":50,"q":"ve bir","records":129449}
+B {"find_us":608,"ids_ms":27.5429,"k":10,"lists":36923,"ms":29.9381,"n":10,"q":"ol ka","records":604051}
+B {"find_us":133,"ids_ms":30.321,"k":50,"lists":39306,"ms":29.2326,"n":50,"q":"ol ka","records":829728}
+B {"find_us":265,"ids_ms":3.5263,"k":10,"lists":3925,"ms":3.4124,"n":10,"q":"kull olm","records":117969}
+B {"find_us":109,"ids_ms":3.6989,"k":50,"lists":3925,"ms":4.7848999999999995,"n":50,"q":"kull olm","records":126262}
+B {"find_us":536,"ids_ms":38.1784,"k":10,"lists":49934,"ms":36.414,"n":10,"q":"k t","records":634373}
+B {"find_us":111,"ids_ms":93.8671,"k":50,"lists":139006,"ms":106.8396,"n":50,"q":"k t","records":1386858}
+B {"find_us":77,"ids_ms":1.4924000000000002,"k":10,"lists":1318,"ms":1.4683000000000002,"n":10,"q":"bir ka","records":39691}
+B {"find_us":59,"ids_ms":4.7334,"k":50,"lists":2961,"ms":5.2524,"n":50,"q":"bir ka","records":149206}
+B {"find_us":62,"ids_ms":0.0634,"k":10,"lists":2,"ms":0.154,"n":10,"q":"tarih","records":1739}
+B {"find_us":26,"ids_ms":0.0759,"k":50,"lists":2,"ms":0.6615,"n":50,"q":"tarih","records":2763}
+B {"find_us":50,"ids_ms":0.0958,"k":10,"lists":13,"ms":0.18159999999999998,"n":10,"q":"olm","records":1321}
+B {"find_us":42,"ids_ms":0.252,"k":50,"lists":34,"ms":0.7024,"n":50,"q":"olm","records":9786}
+B {"find_us":61,"ids_ms":0.0356,"k":10,"lists":2,"ms":0.1067,"n":10,"q":"k","records":1433}
+B {"find_us":35,"ids_ms":0.07289999999999999,"k":50,"lists":2,"ms":0.48000000000000004,"n":50,"q":"k","records":1490}
+B {"n":50,"q":"türkiye cumhuriyeti","today_first50_ms":1.1703}
+B {"n":50,"q":"büyük istanbul","today_first50_ms":1.3974}
+B {"n":50,"q":"bir futbolcu","today_first50_ms":4.8487}
+B {"n":50,"q":"ve bir","today_first50_ms":8.3395}
+B {"n":50,"q":"ol ka","today_first50_ms":21.9152}
+B {"n":50,"q":"kull olm","today_first50_ms":4.0172}
+B {"n":50,"q":"k t","today_first50_ms":1.7297}
+B {"n":50,"q":"bir ka","today_first50_ms":18.3447}
+B {"n":50,"q":"tarih","today_first50_ms":2.1209000000000002}
+B {"n":50,"q":"olm","today_first50_ms":2.1393}
+B {"n":50,"q":"k","today_first50_ms":1.1826}
+B {"commit_max":null,"commit_p50":null,"cpu":7.421875,"disk_mb":134.360599,"documents":50000,"engine":"sift","kinds":{"":0.0,"fdb":87.13765000000001,"grams.idx":11.914031999999999,"idx":2.457576,"masks.idx":0.000104,"order.idx":0.6001920000000001,"ready":0.000267,"records04.idx":2.219234,"seal.idx":0.137716,"vfy":0.000112,"words.idx":29.893716},"maintenance_s":0.0,"memory":{"fds":64,"peak":28.3,"peak_private":8.2,"private":4.8,"rss":9.6},"seconds":7.9581722,"what":"query","written_mb":0.002968}
+N {"after_open":{"fds":82,"peak":6.7,"peak_private":2.3,"private":2.1,"rss":6.6}}
+N {"find_us":2690,"ids_ms":0.6003999999999999,"k":10,"lists":37,"ms":1.2175,"n":10,"q":"türkiye cumhuriyeti","records":21893}
+N {"find_us":90,"ids_ms":0.621,"k":50,"lists":37,"ms":1.5222,"n":50,"q":"türkiye cumhuriyeti","records":22661}
+N {"find_us":987,"ids_ms":0.7259,"k":10,"lists":58,"ms":0.6279,"n":10,"q":"büyük istanbul","records":23602}
+N {"find_us":94,"ids_ms":0.9062,"k":50,"lists":511,"ms":1.6489,"n":50,"q":"büyük istanbul","records":41001}
+N {"find_us":497,"ids_ms":0.5303,"k":10,"lists":6,"ms":0.6797,"n":10,"q":"bir futbolcu","records":20727}
+N {"find_us":80,"ids_ms":2.4034,"k":50,"lists":2517,"ms":2.7858,"n":50,"q":"bir futbolcu","records":126648}
+N {"find_us":410,"ids_ms":0.939,"k":10,"lists":6,"ms":1.0032999999999999,"n":10,"q":"ve bir","records":44286}
+N {"find_us":47,"ids_ms":1.2427,"k":50,"lists":6,"ms":1.8205,"n":50,"q":"ve bir","records":61104}
+N {"find_us":593,"ids_ms":9.4566,"k":10,"lists":1931,"ms":9.027099999999999,"n":10,"q":"ol ka","records":102243}
+N {"find_us":105,"ids_ms":21.860999999999997,"k":50,"lists":8655,"ms":22.7354,"n":50,"q":"ol ka","records":515681}
+N {"find_us":477,"ids_ms":4.0442,"k":10,"lists":3779,"ms":4.6377,"n":10,"q":"kull olm","records":107484}
+N {"find_us":66,"ids_ms":4.5103,"k":50,"lists":3925,"ms":5.42,"n":50,"q":"kull olm","records":119756}
+N {"find_us":521,"ids_ms":1.7975,"k":10,"lists":8,"ms":1.8745999999999998,"n":10,"q":"k t","records":10573}
+N {"find_us":99,"ids_ms":5.9822,"k":50,"lists":535,"ms":6.475,"n":50,"q":"k t","records":26923}
+N {"find_us":132,"ids_ms":0.15669999999999998,"k":10,"lists":6,"ms":0.2779,"n":10,"q":"bir ka","records":10702}
+N {"find_us":49,"ids_ms":7.5987,"k":50,"lists":433,"ms":8.1405,"n":50,"q":"bir ka","records":100913}
+N {"find_us":150,"ids_ms":0.0549,"k":10,"lists":2,"ms":0.1639,"n":10,"q":"tarih","records":1739}
+N {"find_us":21,"ids_ms":0.0576,"k":50,"lists":2,"ms":0.639,"n":50,"q":"tarih","records":2763}
+N {"find_us":52,"ids_ms":0.12789999999999999,"k":10,"lists":13,"ms":0.20980000000000001,"n":10,"q":"olm","records":1382}
+N {"find_us":23,"ids_ms":0.3504,"k":50,"lists":34,"ms":0.8034,"n":50,"q":"olm","records":10065}
+N {"find_us":36,"ids_ms":0.062299999999999994,"k":10,"lists":2,"ms":0.1297,"n":10,"q":"k","records":1433}
+N {"find_us":23,"ids_ms":0.0563,"k":50,"lists":2,"ms":0.376,"n":50,"q":"k","records":1490}
+N {"find_us":370,"ids_ms":1.3780999999999999,"k":10,"lists":682,"ms":1.4630999999999998,"n":10,"q":"türkiye büyük millet","records":67763}
+N {"find_us":80,"ids_ms":1.9282,"k":50,"lists":1277,"ms":3.0122,"n":50,"q":"türkiye büyük millet","records":94971}
+N {"find_us":161,"ids_ms":1.088,"k":10,"lists":52,"ms":1.2401,"n":10,"q":"bir futbol takımı","records":49088}
+N {"find_us":86,"ids_ms":2.5539,"k":50,"lists":2521,"ms":3.1374,"n":50,"q":"bir futbol takımı","records":142544}
+N {"find_us":76,"ids_ms":0.3626,"k":10,"lists":13,"ms":0.5704,"n":10,"q":"ve bir ka","records":28106}
+N {"find_us":71,"ids_ms":17.1735,"k":50,"lists":5778,"ms":18.5657,"n":50,"q":"ve bir ka","records":428062}
+N {"find_us":246,"ids_ms":27.796999999999997,"k":10,"lists":32908,"ms":28.3717,"n":10,"q":"ol ka mi","records":494512}
+N {"find_us":135,"ids_ms":58.9221,"k":50,"lists":116732,"ms":56.4606,"n":50,"q":"ol ka mi","records":1742341}
+N {"n":50,"q":"türkiye cumhuriyeti","today_first50_ms":0.8647}
+N {"n":50,"q":"büyük istanbul","today_first50_ms":1.279}
+N {"n":50,"q":"bir futbolcu","today_first50_ms":4.001399999999999}
+N {"n":50,"q":"ve bir","today_first50_ms":7.2446}
+N {"n":50,"q":"ol ka","today_first50_ms":18.9958}
+N {"n":50,"q":"kull olm","today_first50_ms":3.2321}
+N {"n":50,"q":"k t","today_first50_ms":1.2989}
+N {"n":50,"q":"bir ka","today_first50_ms":15.914399999999999}
+N {"n":50,"q":"tarih","today_first50_ms":1.4595}
+N {"n":50,"q":"olm","today_first50_ms":1.9093}
+N {"n":50,"q":"k","today_first50_ms":1.0395}
+N {"n":50,"q":"türkiye büyük millet","today_first50_ms":1.8178}
+N {"n":50,"q":"bir futbol takımı","today_first50_ms":4.1799}
+N {"n":50,"q":"ve bir ka","today_first50_ms":18.8339}
+N {"n":50,"q":"ol ka mi","today_first50_ms":21.205000000000002}
+N {"commit_max":null,"commit_p50":null,"cpu":6.71875,"disk_mb":134.360599,"documents":50000,"engine":"sift","kinds":{"":0.0,"fdb":87.13765000000001,"grams.idx":11.914031999999999,"idx":2.457576,"masks.idx":0.000104,"order.idx":0.6001920000000001,"ready":0.000267,"records04.idx":2.219234,"seal.idx":0.137716,"vfy":0.000112,"words.idx":29.893716},"maintenance_s":0.0,"memory":{"fds":64,"peak":33.2,"peak_private":8.4,"private":5.2,"rss":10.1},"seconds":7.2610785,"what":"query","written_mb":0.004093}
+B {"after_open":{"fds":82,"peak":6.7,"peak_private":2.3,"private":2.3,"rss":6.7}}
+B {"find_us":2237,"ids_ms":0.5837,"k":10,"lists":37,"ms":1.0234,"n":10,"q":"türkiye cumhuriyeti","records":15311}
+B {"find_us":96,"ids_ms":0.4505,"k":50,"lists":37,"ms":1.4588999999999999,"n":50,"q":"türkiye cumhuriyeti","records":16862}
+B {"find_us":721,"ids_ms":0.3479,"k":10,"lists":58,"ms":0.5197999999999999,"n":10,"q":"büyük istanbul","records":23224}
+B {"find_us":75,"ids_ms":0.6719,"k":50,"lists":512,"ms":1.3735,"n":50,"q":"büyük istanbul","records":31942}
+B {"find_us":732,"ids_ms":2.3481,"k":10,"lists":2517,"ms":2.6498,"n":10,"q":"bir futbolcu","records":75931}
+B {"find_us":142,"ids_ms":2.8698,"k":50,"lists":2517,"ms":4.1208,"n":50,"q":"bir futbolcu","records":120062}
+B {"find_us":616,"ids_ms":1.2401,"k":10,"lists":206,"ms":1.2767,"n":10,"q":"ve bir","records":48304}
+B {"find_us":129,"ids_ms":3.7235,"k":50,"lists":3792,"ms":4.0455,"n":50,"q":"ve bir","records":129449}
+B {"find_us":616,"ids_ms":25.9997,"k":10,"lists":36923,"ms":26.9189,"n":10,"q":"ol ka","records":604051}
+B {"find_us":133,"ids_ms":31.227999999999998,"k":50,"lists":39306,"ms":29.7806,"n":50,"q":"ol ka","records":829728}
+B {"find_us":609,"ids_ms":3.4952,"k":10,"lists":3925,"ms":3.8368,"n":10,"q":"kull olm","records":117969}
+B {"find_us":122,"ids_ms":3.702,"k":50,"lists":3925,"ms":4.0359,"n":50,"q":"kull olm","records":126262}
+B {"find_us":435,"ids_ms":36.3532,"k":10,"lists":49934,"ms":36.4652,"n":10,"q":"k t","records":634373}
+B {"find_us":180,"ids_ms":96.1264,"k":50,"lists":139006,"ms":94.0728,"n":50,"q":"k t","records":1386858}
+B {"find_us":78,"ids_ms":1.0468000000000002,"k":10,"lists":1318,"ms":1.1277,"n":10,"q":"bir ka","records":39691}
+B {"find_us":46,"ids_ms":3.6487,"k":50,"lists":2961,"ms":4.3098,"n":50,"q":"bir ka","records":149206}
+B {"find_us":36,"ids_ms":0.0332,"k":10,"lists":2,"ms":0.1288,"n":10,"q":"tarih","records":1739}
+B {"find_us":20,"ids_ms":0.06820000000000001,"k":50,"lists":2,"ms":0.41619999999999996,"n":50,"q":"tarih","records":2763}
+B {"find_us":25,"ids_ms":0.0708,"k":10,"lists":13,"ms":0.1305,"n":10,"q":"olm","records":1321}
+B {"find_us":20,"ids_ms":0.1726,"k":50,"lists":34,"ms":0.4763,"n":50,"q":"olm","records":9786}
+B {"find_us":51,"ids_ms":0.0346,"k":10,"lists":2,"ms":0.0697,"n":10,"q":"k","records":1433}
+B {"find_us":22,"ids_ms":0.0498,"k":50,"lists":2,"ms":0.29460000000000003,"n":50,"q":"k","records":1490}
+B {"n":50,"q":"türkiye cumhuriyeti","today_first50_ms":0.9782000000000001}
+B {"n":50,"q":"büyük istanbul","today_first50_ms":1.1817}
+B {"n":50,"q":"bir futbolcu","today_first50_ms":3.9794}
+B {"n":50,"q":"ve bir","today_first50_ms":6.9889}
+B {"n":50,"q":"ol ka","today_first50_ms":18.2104}
+B {"n":50,"q":"kull olm","today_first50_ms":3.3916}
+B {"n":50,"q":"k t","today_first50_ms":1.2470999999999999}
+B {"n":50,"q":"bir ka","today_first50_ms":15.3297}
+B {"n":50,"q":"tarih","today_first50_ms":1.5778}
+B {"n":50,"q":"olm","today_first50_ms":1.9055}
+B {"n":50,"q":"k","today_first50_ms":1.0721}
+B {"commit_max":null,"commit_p50":null,"cpu":7.3125,"disk_mb":134.360599,"documents":50000,"engine":"sift","kinds":{"":0.0,"fdb":87.13765000000001,"grams.idx":11.914031999999999,"idx":2.457576,"masks.idx":0.000104,"order.idx":0.6001920000000001,"ready":0.000267,"records04.idx":2.219234,"seal.idx":0.137716,"vfy":0.000112,"words.idx":29.893716},"maintenance_s":0.0,"memory":{"fds":64,"peak":28.3,"peak_private":8.2,"private":4.8,"rss":9.6},"seconds":7.6047157,"what":"query","written_mb":0.00296}
+N {"after_open":{"fds":82,"peak":6.7,"peak_private":2.3,"private":2.3,"rss":6.7}}
+N {"find_us":2533,"ids_ms":0.5683,"k":10,"lists":37,"ms":1.035,"n":10,"q":"türkiye cumhuriyeti","records":21893}
+N {"find_us":75,"ids_ms":0.3866,"k":50,"lists":37,"ms":1.4796,"n":50,"q":"türkiye cumhuriyeti","records":22661}
+N {"find_us":804,"ids_ms":0.5466,"k":10,"lists":58,"ms":0.5513,"n":10,"q":"büyük istanbul","records":23602}
+N {"find_us":62,"ids_ms":0.7944,"k":50,"lists":511,"ms":1.3369,"n":50,"q":"büyük istanbul","records":41001}
+N {"find_us":490,"ids_ms":0.5176000000000001,"k":10,"lists":6,"ms":0.6453,"n":10,"q":"bir futbolcu","records":20727}
+N {"find_us":106,"ids_ms":1.9941,"k":50,"lists":2517,"ms":2.5603000000000002,"n":50,"q":"bir futbolcu","records":126648}
+N {"find_us":465,"ids_ms":0.7736999999999999,"k":10,"lists":6,"ms":0.8505,"n":10,"q":"ve bir","records":44286}
+N {"find_us":39,"ids_ms":1.0709,"k":50,"lists":6,"ms":1.6374,"n":50,"q":"ve bir","records":61104}
+N {"find_us":624,"ids_ms":8.0705,"k":10,"lists":1931,"ms":7.8072,"n":10,"q":"ol ka","records":102243}
+N {"find_us":159,"ids_ms":17.8217,"k":50,"lists":8655,"ms":18.417099999999998,"n":50,"q":"ol ka","records":515681}
+N {"find_us":744,"ids_ms":3.4694000000000003,"k":10,"lists":3779,"ms":3.4442,"n":10,"q":"kull olm","records":107484}
+N {"find_us":82,"ids_ms":3.5865,"k":50,"lists":3925,"ms":4.2927,"n":50,"q":"kull olm","records":119756}
+N {"find_us":522,"ids_ms":1.4897,"k":10,"lists":8,"ms":1.4413,"n":10,"q":"k t","records":10573}
+N {"find_us":143,"ids_ms":4.3924,"k":50,"lists":535,"ms":4.7863999999999995,"n":50,"q":"k t","records":26923}
+N {"find_us":53,"ids_ms":0.1157,"k":10,"lists":6,"ms":0.1753,"n":10,"q":"bir ka","records":10702}
+N {"find_us":38,"ids_ms":6.3518,"k":50,"lists":433,"ms":6.4256,"n":50,"q":"bir ka","records":100913}
+N {"find_us":101,"ids_ms":0.0376,"k":10,"lists":2,"ms":0.1153,"n":10,"q":"tarih","records":1739}
+N {"find_us":19,"ids_ms":0.0821,"k":50,"lists":2,"ms":0.42569999999999997,"n":50,"q":"tarih","records":2763}
+N {"find_us":59,"ids_ms":0.07959999999999999,"k":10,"lists":13,"ms":0.15009999999999998,"n":10,"q":"olm","records":1382}
+N {"find_us":15,"ids_ms":0.26239999999999997,"k":50,"lists":34,"ms":0.54,"n":50,"q":"olm","records":10065}
+N {"find_us":38,"ids_ms":0.0467,"k":10,"lists":2,"ms":0.0785,"n":10,"q":"k","records":1433}
+N {"find_us":17,"ids_ms":0.0582,"k":50,"lists":2,"ms":0.2945,"n":50,"q":"k","records":1490}
+N {"find_us":181,"ids_ms":1.0908,"k":10,"lists":682,"ms":1.0492,"n":10,"q":"türkiye büyük millet","records":67763}
+N {"find_us":49,"ids_ms":1.5561,"k":50,"lists":1277,"ms":2.0637,"n":50,"q":"türkiye büyük millet","records":94971}
+N {"find_us":66,"ids_ms":0.8746999999999999,"k":10,"lists":52,"ms":0.9974999999999999,"n":10,"q":"bir futbol takımı","records":49088}
+N {"find_us":50,"ids_ms":2.0484,"k":50,"lists":2521,"ms":2.6326,"n":50,"q":"bir futbol takımı","records":142544}
+N {"find_us":70,"ids_ms":0.35159999999999997,"k":10,"lists":13,"ms":0.3722,"n":10,"q":"ve bir ka","records":28106}
+N {"find_us":57,"ids_ms":16.5336,"k":50,"lists":5778,"ms":20.459600000000002,"n":50,"q":"ve bir ka","records":428062}
+N {"find_us":145,"ids_ms":32.1098,"k":10,"lists":32908,"ms":30.236099999999997,"n":10,"q":"ol ka mi","records":494512}
+N {"find_us":163,"ids_ms":64.8009,"k":50,"lists":116732,"ms":65.5463,"n":50,"q":"ol ka mi","records":1742341}
+N {"n":50,"q":"türkiye cumhuriyeti","today_first50_ms":1.2529}
+N {"n":50,"q":"büyük istanbul","today_first50_ms":1.6063}
+N {"n":50,"q":"bir futbolcu","today_first50_ms":4.7066}
+N {"n":50,"q":"ve bir","today_first50_ms":8.0506}
+N {"n":50,"q":"ol ka","today_first50_ms":22.0397}
+N {"n":50,"q":"kull olm","today_first50_ms":3.2924}
+N {"n":50,"q":"k t","today_first50_ms":1.1776}
+N {"n":50,"q":"bir ka","today_first50_ms":15.866700000000002}
+N {"n":50,"q":"tarih","today_first50_ms":1.3537}
+N {"n":50,"q":"olm","today_first50_ms":1.7002}
+N {"n":50,"q":"k","today_first50_ms":1.3759}
+N {"n":50,"q":"türkiye büyük millet","today_first50_ms":1.8586}
+N {"n":50,"q":"bir futbol takımı","today_first50_ms":4.1842}
+N {"n":50,"q":"ve bir ka","today_first50_ms":18.6157}
+N {"n":50,"q":"ol ka mi","today_first50_ms":24.7649}
+N {"commit_max":null,"commit_p50":null,"cpu":6.984375,"disk_mb":134.360599,"documents":50000,"engine":"sift","kinds":{"":0.0,"fdb":87.13765000000001,"grams.idx":11.914031999999999,"idx":2.457576,"masks.idx":0.000104,"order.idx":0.6001920000000001,"ready":0.000267,"records04.idx":2.219234,"seal.idx":0.137716,"vfy":0.000112,"words.idx":29.893716},"maintenance_s":0.0,"memory":{"fds":64,"peak":33.4,"peak_private":8.7,"private":4.6,"rss":9.7},"seconds":7.1817114,"what":"query","written_mb":0.004113}
+B {"after_open":{"fds":82,"peak":6.7,"peak_private":2.3,"private":2.3,"rss":6.7}}
+B {"find_us":2157,"ids_ms":0.5925,"k":10,"lists":37,"ms":1.1918,"n":10,"q":"türkiye cumhuriyeti","records":15311}
+B {"find_us":185,"ids_ms":0.531,"k":50,"lists":37,"ms":1.536,"n":50,"q":"türkiye cumhuriyeti","records":16862}
+B {"find_us":973,"ids_ms":0.4868,"k":10,"lists":58,"ms":0.5684,"n":10,"q":"büyük istanbul","records":23224}
+B {"find_us":75,"ids_ms":0.9589000000000001,"k":50,"lists":512,"ms":1.8963999999999999,"n":50,"q":"büyük istanbul","records":31942}
+B {"find_us":653,"ids_ms":3.0751,"k":10,"lists":2517,"ms":2.7436000000000003,"n":10,"q":"bir futbolcu","records":75931}
+B {"find_us":206,"ids_ms":3.7028999999999996,"k":50,"lists":2517,"ms":4.1586,"n":50,"q":"bir futbolcu","records":120062}
+B {"find_us":285,"ids_ms":1.1863,"k":10,"lists":206,"ms":1.2654,"n":10,"q":"ve bir","records":48304}
+B {"find_us":126,"ids_ms":3.9103999999999997,"k":50,"lists":3792,"ms":4.8307,"n":50,"q":"ve bir","records":129449}
+B {"find_us":839,"ids_ms":31.425500000000003,"k":10,"lists":36923,"ms":29.026799999999998,"n":10,"q":"ol ka","records":604051}
+B {"find_us":143,"ids_ms":29.696299999999997,"k":50,"lists":39306,"ms":30.317,"n":50,"q":"ol ka","records":829728}
+B {"find_us":324,"ids_ms":3.4943999999999997,"k":10,"lists":3925,"ms":4.7242,"n":10,"q":"kull olm","records":117969}
+B {"find_us":176,"ids_ms":4.343,"k":50,"lists":3925,"ms":5.1293,"n":50,"q":"kull olm","records":126262}
+B {"find_us":556,"ids_ms":42.431200000000004,"k":10,"lists":49934,"ms":36.4191,"n":10,"q":"k t","records":634373}
+B {"find_us":115,"ids_ms":101.1241,"k":50,"lists":139006,"ms":93.3344,"n":50,"q":"k t","records":1386858}
+B {"find_us":83,"ids_ms":1.0243,"k":10,"lists":1318,"ms":1.1599,"n":10,"q":"bir ka","records":39691}
+B {"find_us":46,"ids_ms":3.4743,"k":50,"lists":2961,"ms":5.3434,"n":50,"q":"bir ka","records":149206}
+B {"find_us":50,"ids_ms":0.032,"k":10,"lists":2,"ms":0.0929,"n":10,"q":"tarih","records":1739}
+B {"find_us":21,"ids_ms":0.0564,"k":50,"lists":2,"ms":0.3796,"n":50,"q":"tarih","records":2763}
+B {"find_us":26,"ids_ms":0.06219999999999999,"k":10,"lists":13,"ms":0.12000000000000001,"n":10,"q":"olm","records":1321}
+B {"find_us":23,"ids_ms":0.17149999999999999,"k":50,"lists":34,"ms":0.49,"n":50,"q":"olm","records":9786}
+B {"find_us":51,"ids_ms":0.0336,"k":10,"lists":2,"ms":0.0698,"n":10,"q":"k","records":1433}
+B {"find_us":23,"ids_ms":0.0492,"k":50,"lists":2,"ms":0.29329999999999995,"n":50,"q":"k","records":1490}
+B {"n":50,"q":"türkiye cumhuriyeti","today_first50_ms":1.0174999999999998}
+B {"n":50,"q":"büyük istanbul","today_first50_ms":1.1686}
+B {"n":50,"q":"bir futbolcu","today_first50_ms":4.0178}
+B {"n":50,"q":"ve bir","today_first50_ms":7.1637}
+B {"n":50,"q":"ol ka","today_first50_ms":17.7649}
+B {"n":50,"q":"kull olm","today_first50_ms":3.0949}
+B {"n":50,"q":"k t","today_first50_ms":1.1987}
+B {"n":50,"q":"bir ka","today_first50_ms":15.2257}
+B {"n":50,"q":"tarih","today_first50_ms":1.4043}
+B {"n":50,"q":"olm","today_first50_ms":1.8269}
+B {"n":50,"q":"k","today_first50_ms":1.1417000000000002}
+B {"commit_max":null,"commit_p50":null,"cpu":7.765625,"disk_mb":134.360599,"documents":50000,"engine":"sift","kinds":{"":0.0,"fdb":87.13765000000001,"grams.idx":11.914031999999999,"idx":2.457576,"masks.idx":0.000104,"order.idx":0.6001920000000001,"ready":0.000267,"records04.idx":2.219234,"seal.idx":0.137716,"vfy":0.000112,"words.idx":29.893716},"maintenance_s":0.0,"memory":{"fds":64,"peak":28.3,"peak_private":8.2,"private":4.8,"rss":9.6},"seconds":7.9782304,"what":"query","written_mb":0.003038}
+N {"after_open":{"fds":82,"peak":6.7,"peak_private":2.3,"private":2.1,"rss":6.6}}
+N {"find_us":2376,"ids_ms":0.5565,"k":10,"lists":37,"ms":0.8862,"n":10,"q":"türkiye cumhuriyeti","records":21893}
+N {"find_us":73,"ids_ms":0.4446,"k":50,"lists":37,"ms":1.3583,"n":50,"q":"türkiye cumhuriyeti","records":22661}
+N {"find_us":874,"ids_ms":0.5297000000000001,"k":10,"lists":58,"ms":0.5923999999999999,"n":10,"q":"büyük istanbul","records":23602}
+N {"find_us":92,"ids_ms":0.8944,"k":50,"lists":511,"ms":1.4293,"n":50,"q":"büyük istanbul","records":41001}
+N {"find_us":502,"ids_ms":0.42569999999999997,"k":10,"lists":6,"ms":0.48119999999999996,"n":10,"q":"bir futbolcu","records":20727}
+N {"find_us":61,"ids_ms":2.0176,"k":50,"lists":2517,"ms":2.5866000000000002,"n":50,"q":"bir futbolcu","records":126648}
+N {"find_us":343,"ids_ms":0.787,"k":10,"lists":6,"ms":0.8986000000000001,"n":10,"q":"ve bir","records":44286}
+N {"find_us":41,"ids_ms":1.0729,"k":50,"lists":6,"ms":1.4496,"n":50,"q":"ve bir","records":61104}
+N {"find_us":649,"ids_ms":9.6393,"k":10,"lists":1931,"ms":8.301,"n":10,"q":"ol ka","records":102243}
+N {"find_us":98,"ids_ms":18.1844,"k":50,"lists":8655,"ms":18.5357,"n":50,"q":"ol ka","records":515681}
+N {"find_us":409,"ids_ms":3.613,"k":10,"lists":3779,"ms":3.7777000000000003,"n":10,"q":"kull olm","records":107484}
+N {"find_us":39,"ids_ms":3.9019,"k":50,"lists":3925,"ms":4.0805,"n":50,"q":"kull olm","records":119756}
+N {"find_us":380,"ids_ms":1.4433,"k":10,"lists":8,"ms":1.415,"n":10,"q":"k t","records":10573}
+N {"find_us":41,"ids_ms":4.8082,"k":50,"lists":535,"ms":5.0258,"n":50,"q":"k t","records":26923}
+N {"find_us":124,"ids_ms":0.1865,"k":10,"lists":6,"ms":0.2524,"n":10,"q":"bir ka","records":10702}
+N {"find_us":34,"ids_ms":6.3538,"k":50,"lists":433,"ms":7.4351,"n":50,"q":"bir ka","records":100913}
+N {"find_us":116,"ids_ms":0.0366,"k":10,"lists":2,"ms":0.0925,"n":10,"q":"tarih","records":1739}
+N {"find_us":13,"ids_ms":0.0559,"k":50,"lists":2,"ms":0.4082,"n":50,"q":"tarih","records":2763}
+N {"find_us":34,"ids_ms":0.0765,"k":10,"lists":13,"ms":0.1313,"n":10,"q":"olm","records":1382}
+N {"find_us":14,"ids_ms":0.29910000000000003,"k":50,"lists":34,"ms":0.7969999999999999,"n":50,"q":"olm","records":10065}
+N {"find_us":47,"ids_ms":0.062299999999999994,"k":10,"lists":2,"ms":0.1283,"n":10,"q":"k","records":1433}
+N {"find_us":28,"ids_ms":0.08449999999999999,"k":50,"lists":2,"ms":0.49089999999999995,"n":50,"q":"k","records":1490}
+N {"find_us":432,"ids_ms":1.4383,"k":10,"lists":682,"ms":1.5526,"n":10,"q":"türkiye büyük millet","records":67763}
+N {"find_us":48,"ids_ms":1.627,"k":50,"lists":1277,"ms":2.1967000000000003,"n":50,"q":"türkiye büyük millet","records":94971}
+N {"find_us":141,"ids_ms":0.8313,"k":10,"lists":52,"ms":1.1146,"n":10,"q":"bir futbol takımı","records":49088}
+N {"find_us":60,"ids_ms":2.0725000000000002,"k":50,"lists":2521,"ms":2.6378999999999997,"n":50,"q":"bir futbol takımı","records":142544}
+N {"find_us":70,"ids_ms":0.37120000000000003,"k":10,"lists":13,"ms":0.4042,"n":10,"q":"ve bir ka","records":28106}
+N {"find_us":53,"ids_ms":17.6417,"k":50,"lists":5778,"ms":18.018900000000002,"n":50,"q":"ve bir ka","records":428062}
+N {"find_us":192,"ids_ms":27.1816,"k":10,"lists":32908,"ms":30.351300000000002,"n":10,"q":"ol ka mi","records":494512}
+N {"find_us":94,"ids_ms":58.8575,"k":50,"lists":116732,"ms":68.40820000000001,"n":50,"q":"ol ka mi","records":1742341}
+N {"n":50,"q":"türkiye cumhuriyeti","today_first50_ms":1.2078}
+N {"n":50,"q":"büyük istanbul","today_first50_ms":1.7046}
+N {"n":50,"q":"bir futbolcu","today_first50_ms":4.998}
+N {"n":50,"q":"ve bir","today_first50_ms":8.5047}
+N {"n":50,"q":"ol ka","today_first50_ms":22.1202}
+N {"n":50,"q":"kull olm","today_first50_ms":3.8099000000000003}
+N {"n":50,"q":"k t","today_first50_ms":1.6692}
+N {"n":50,"q":"bir ka","today_first50_ms":18.9593}
+N {"n":50,"q":"tarih","today_first50_ms":1.6775}
+N {"n":50,"q":"olm","today_first50_ms":2.5795000000000003}
+N {"n":50,"q":"k","today_first50_ms":1.4619}
+N {"n":50,"q":"türkiye büyük millet","today_first50_ms":2.1713999999999998}
+N {"n":50,"q":"bir futbol takımı","today_first50_ms":5.9251}
+N {"n":50,"q":"ve bir ka","today_first50_ms":23.065700000000003}
+N {"n":50,"q":"ol ka mi","today_first50_ms":24.8256}
+N {"commit_max":null,"commit_p50":null,"cpu":7.046875,"disk_mb":134.360599,"documents":50000,"engine":"sift","kinds":{"":0.0,"fdb":87.13765000000001,"grams.idx":11.914031999999999,"idx":2.457576,"masks.idx":0.000104,"order.idx":0.6001920000000001,"ready":0.000267,"records04.idx":2.219234,"seal.idx":0.137716,"vfy":0.000112,"words.idx":29.893716},"maintenance_s":0.0,"memory":{"fds":64,"peak":33.2,"peak_private":8.4,"private":5.2,"rss":10.1},"seconds":7.3978678,"what":"query","written_mb":0.004194}
+B {"after_open":{"fds":82,"peak":6.7,"peak_private":2.3,"private":2.1,"rss":6.7}}
+B {"find_us":1964,"ids_ms":0.7023,"k":10,"lists":37,"ms":1.1071,"n":10,"q":"türkiye cumhuriyeti","records":15311}
+B {"find_us":130,"ids_ms":0.637,"k":50,"lists":37,"ms":1.9178000000000002,"n":50,"q":"türkiye cumhuriyeti","records":16862}
+B {"find_us":801,"ids_ms":0.5912,"k":10,"lists":58,"ms":0.6919,"n":10,"q":"büyük istanbul","records":23224}
+B {"find_us":103,"ids_ms":0.875,"k":50,"lists":512,"ms":1.5962999999999998,"n":50,"q":"büyük istanbul","records":31942}
+B {"find_us":705,"ids_ms":2.8830999999999998,"k":10,"lists":2517,"ms":2.533,"n":10,"q":"bir futbolcu","records":75931}
+B {"find_us":156,"ids_ms":3.4255,"k":50,"lists":2517,"ms":3.5766999999999998,"n":50,"q":"bir futbolcu","records":120062}
+B {"find_us":392,"ids_ms":1.2187999999999999,"k":10,"lists":206,"ms":1.2963,"n":10,"q":"ve bir","records":48304}
+B {"find_us":146,"ids_ms":4.0839,"k":50,"lists":3792,"ms":4.5557,"n":50,"q":"ve bir","records":129449}
+B {"find_us":987,"ids_ms":31.355300000000003,"k":10,"lists":36923,"ms":33.783,"n":10,"q":"ol ka","records":604051}
+B {"find_us":124,"ids_ms":35.9712,"k":50,"lists":39306,"ms":38.0906,"n":50,"q":"ol ka","records":829728}
+B {"find_us":423,"ids_ms":4.4405,"k":10,"lists":3925,"ms":4.6084000000000005,"n":10,"q":"kull olm","records":117969}
+B {"find_us":79,"ids_ms":4.7513,"k":50,"lists":3925,"ms":5.3157,"n":50,"q":"kull olm","records":126262}
+B {"find_us":488,"ids_ms":45.6448,"k":10,"lists":49934,"ms":42.9305,"n":10,"q":"k t","records":634373}
+B {"find_us":259,"ids_ms":102.7154,"k":50,"lists":139006,"ms":104.49719999999999,"n":50,"q":"k t","records":1386858}
+B {"find_us":137,"ids_ms":1.5107,"k":10,"lists":1318,"ms":1.1148,"n":10,"q":"bir ka","records":39691}
+B {"find_us":46,"ids_ms":4.959899999999999,"k":50,"lists":2961,"ms":5.4962,"n":50,"q":"bir ka","records":149206}
+B {"find_us":41,"ids_ms":0.032499999999999994,"k":10,"lists":2,"ms":0.1512,"n":10,"q":"tarih","records":1739}
+B {"find_us":31,"ids_ms":0.0818,"k":50,"lists":2,"ms":0.5672,"n":50,"q":"tarih","records":2763}
+B {"find_us":39,"ids_ms":0.1054,"k":10,"lists":13,"ms":0.163,"n":10,"q":"olm","records":1321}
+B {"find_us":31,"ids_ms":0.2647,"k":50,"lists":34,"ms":0.6547000000000001,"n":50,"q":"olm","records":9786}
+B {"find_us":66,"ids_ms":0.050899999999999994,"k":10,"lists":2,"ms":0.1033,"n":10,"q":"k","records":1433}
+B {"find_us":32,"ids_ms":0.07229999999999999,"k":50,"lists":2,"ms":0.43810000000000004,"n":50,"q":"k","records":1490}
+B {"n":50,"q":"türkiye cumhuriyeti","today_first50_ms":1.2203}
+B {"n":50,"q":"büyük istanbul","today_first50_ms":1.5112}
+B {"n":50,"q":"bir futbolcu","today_first50_ms":4.988099999999999}
+B {"n":50,"q":"ve bir","today_first50_ms":8.8391}
+B {"n":50,"q":"ol ka","today_first50_ms":22.9252}
+B {"n":50,"q":"kull olm","today_first50_ms":4.0808}
+B {"n":50,"q":"k t","today_first50_ms":1.4388}
+B {"n":50,"q":"bir ka","today_first50_ms":18.7675}
+B {"n":50,"q":"tarih","today_first50_ms":1.5925}
+B {"n":50,"q":"olm","today_first50_ms":2.3611999999999997}
+B {"n":50,"q":"k","today_first50_ms":1.042}
+B {"commit_max":null,"commit_p50":null,"cpu":8.515625,"disk_mb":134.360599,"documents":50000,"engine":"sift","kinds":{"":0.0,"fdb":87.13765000000001,"grams.idx":11.914031999999999,"idx":2.457576,"masks.idx":0.000104,"order.idx":0.6001920000000001,"ready":0.000267,"records04.idx":2.219234,"seal.idx":0.137716,"vfy":0.000112,"words.idx":29.893716},"maintenance_s":0.0,"memory":{"fds":64,"peak":28.6,"peak_private":8.3,"private":4.6,"rss":9.5},"seconds":8.8037231,"what":"query","written_mb":0.003042}
+N {"after_open":{"fds":82,"peak":6.7,"peak_private":2.3,"private":2.1,"rss":6.6}}
+N {"find_us":2460,"ids_ms":0.527,"k":10,"lists":37,"ms":1.1353,"n":10,"q":"türkiye cumhuriyeti","records":21893}
+N {"find_us":94,"ids_ms":0.5876,"k":50,"lists":37,"ms":1.7063,"n":50,"q":"türkiye cumhuriyeti","records":22661}
+N {"find_us":956,"ids_ms":0.7105,"k":10,"lists":58,"ms":0.7847999999999999,"n":10,"q":"büyük istanbul","records":23602}
+N {"find_us":121,"ids_ms":1.109,"k":50,"lists":511,"ms":1.8225,"n":50,"q":"büyük istanbul","records":41001}
+N {"find_us":491,"ids_ms":0.6631,"k":10,"lists":6,"ms":0.5553999999999999,"n":10,"q":"bir futbolcu","records":20727}
+N {"find_us":87,"ids_ms":2.5441000000000003,"k":50,"lists":2517,"ms":3.1500999999999997,"n":50,"q":"bir futbolcu","records":126648}
+N {"find_us":445,"ids_ms":1.0505,"k":10,"lists":6,"ms":1.0410000000000001,"n":10,"q":"ve bir","records":44286}
+N {"find_us":63,"ids_ms":1.3520999999999999,"k":50,"lists":6,"ms":2.125,"n":50,"q":"ve bir","records":61104}
+N {"find_us":690,"ids_ms":9.5227,"k":10,"lists":1931,"ms":9.5125,"n":10,"q":"ol ka","records":102243}
+N {"find_us":131,"ids_ms":20.7197,"k":50,"lists":8655,"ms":22.0621,"n":50,"q":"ol ka","records":515681}
+N {"find_us":389,"ids_ms":4.5336,"k":10,"lists":3779,"ms":4.891,"n":10,"q":"kull olm","records":107484}
+N {"find_us":61,"ids_ms":4.9072,"k":50,"lists":3925,"ms":4.496,"n":50,"q":"kull olm","records":119756}
+N {"find_us":565,"ids_ms":1.4888,"k":10,"lists":8,"ms":1.6124,"n":10,"q":"k t","records":10573}
+N {"find_us":64,"ids_ms":5.2107,"k":50,"lists":535,"ms":5.5959,"n":50,"q":"k t","records":26923}
+N {"find_us":162,"ids_ms":0.19,"k":10,"lists":6,"ms":0.2564,"n":10,"q":"bir ka","records":10702}
+N {"find_us":46,"ids_ms":6.8782000000000005,"k":50,"lists":433,"ms":8.235100000000001,"n":50,"q":"bir ka","records":100913}
+N {"find_us":137,"ids_ms":0.0583,"k":10,"lists":2,"ms":0.14559999999999998,"n":10,"q":"tarih","records":1739}
+N {"find_us":16,"ids_ms":0.07619999999999999,"k":50,"lists":2,"ms":0.5468,"n":50,"q":"tarih","records":2763}
+N {"find_us":45,"ids_ms":0.12459999999999999,"k":10,"lists":13,"ms":0.20249999999999999,"n":10,"q":"olm","records":1382}
+N {"find_us":22,"ids_ms":0.3814,"k":50,"lists":34,"ms":0.5683,"n":50,"q":"olm","records":10065}
+N {"find_us":43,"ids_ms":0.061099999999999995,"k":10,"lists":2,"ms":0.1254,"n":10,"q":"k","records":1433}
+N {"find_us":26,"ids_ms":0.0829,"k":50,"lists":2,"ms":0.4556,"n":50,"q":"k","records":1490}
+N {"find_us":312,"ids_ms":1.2506,"k":10,"lists":682,"ms":1.5162,"n":10,"q":"türkiye büyük millet","records":67763}
+N {"find_us":68,"ids_ms":1.6615,"k":50,"lists":1277,"ms":2.8755,"n":50,"q":"türkiye büyük millet","records":94971}
+N {"find_us":186,"ids_ms":1.1642,"k":10,"lists":52,"ms":0.988,"n":10,"q":"bir futbol takımı","records":49088}
+N {"find_us":60,"ids_ms":2.6755,"k":50,"lists":2521,"ms":2.8773,"n":50,"q":"bir futbol takımı","records":142544}
+N {"find_us":77,"ids_ms":0.31270000000000003,"k":10,"lists":13,"ms":0.5795,"n":10,"q":"ve bir ka","records":28106}
+N {"find_us":53,"ids_ms":20.2073,"k":50,"lists":5778,"ms":20.5076,"n":50,"q":"ve bir ka","records":428062}
+N {"find_us":200,"ids_ms":32.902300000000004,"k":10,"lists":32908,"ms":31.1611,"n":10,"q":"ol ka mi","records":494512}
+N {"find_us":123,"ids_ms":67.4445,"k":50,"lists":116732,"ms":64.9015,"n":50,"q":"ol ka mi","records":1742341}
+N {"n":50,"q":"türkiye cumhuriyeti","today_first50_ms":1.1482}
+N {"n":50,"q":"büyük istanbul","today_first50_ms":1.4354}
+N {"n":50,"q":"bir futbolcu","today_first50_ms":4.2585}
+N {"n":50,"q":"ve bir","today_first50_ms":7.1243}
+N {"n":50,"q":"ol ka","today_first50_ms":22.9608}
+N {"n":50,"q":"kull olm","today_first50_ms":3.9221999999999997}
+N {"n":50,"q":"k t","today_first50_ms":1.6055}
+N {"n":50,"q":"bir ka","today_first50_ms":18.6955}
+N {"n":50,"q":"tarih","today_first50_ms":1.8611}
+N {"n":50,"q":"olm","today_first50_ms":2.7070000000000003}
+N {"n":50,"q":"k","today_first50_ms":1.5348}
+N {"n":50,"q":"türkiye büyük millet","today_first50_ms":2.1584}
+N {"n":50,"q":"bir futbol takımı","today_first50_ms":4.8645}
+N {"n":50,"q":"ve bir ka","today_first50_ms":23.326}
+N {"n":50,"q":"ol ka mi","today_first50_ms":25.8632}
+N {"commit_max":null,"commit_p50":null,"cpu":7.734375,"disk_mb":134.360599,"documents":50000,"engine":"sift","kinds":{"":0.0,"fdb":87.13765000000001,"grams.idx":11.914031999999999,"idx":2.457576,"masks.idx":0.000104,"order.idx":0.6001920000000001,"ready":0.000267,"records04.idx":2.219234,"seal.idx":0.137716,"vfy":0.000112,"words.idx":29.893716},"maintenance_s":0.0,"memory":{"fds":64,"peak":33.2,"peak_private":8.4,"private":5.2,"rss":10.1},"seconds":7.8581871,"what":"query","written_mb":0.004124}
+T {"after_open":{"fds":71,"peak":6.5,"peak_private":2.0,"private":2.0,"rss":6.5}}
+T {"ids_ms":0.24810000000000001,"k":10,"ms":0.6494,"n":10,"q":"türkiye cumhuriyeti","text_only_ids_ms":0.0515}
+T {"ids_ms":0.3072,"k":50,"ms":0.6367,"n":50,"q":"türkiye cumhuriyeti","text_only_ids_ms":0.0707}
+T {"ids_ms":0.3617,"k":10,"ms":0.4237,"n":10,"q":"büyük istanbul","text_only_ids_ms":0.0992}
+T {"ids_ms":0.4097,"k":50,"ms":0.6522,"n":50,"q":"büyük istanbul","text_only_ids_ms":0.1172}
+T {"ids_ms":0.34850000000000003,"k":10,"ms":0.36479999999999996,"n":10,"q":"bir futbolcu","text_only_ids_ms":0.039799999999999995}
+T {"ids_ms":0.3595,"k":50,"ms":0.6093000000000001,"n":50,"q":"bir futbolcu","text_only_ids_ms":0.0713}
+T {"ids_ms":1.6949,"k":10,"ms":1.6981,"n":10,"q":"ve bir","text_only_ids_ms":0.1996}
+T {"ids_ms":1.7564,"k":50,"ms":1.8779000000000001,"n":50,"q":"ve bir","text_only_ids_ms":0.2983}
+T {"ids_ms":0.033800000000000004,"k":10,"ms":0.0434,"n":2,"q":"ol ka","text_only_ids_ms":0.0098}
+T {"ids_ms":0.0334,"k":50,"ms":0.0463,"n":2,"q":"ol ka","text_only_ids_ms":0.0104}
+T {"ids_ms":0.0108,"k":10,"ms":0.0106,"n":0,"q":"kull olm","text_only_ids_ms":0.0052}
+T {"ids_ms":0.0101,"k":50,"ms":0.0104,"n":0,"q":"kull olm","text_only_ids_ms":0.0069}
+T {"ids_ms":0.09380000000000001,"k":10,"ms":0.1642,"n":10,"q":"k t","text_only_ids_ms":0.0275}
+T {"ids_ms":0.0968,"k":50,"ms":0.316,"n":50,"q":"k t","text_only_ids_ms":0.0346}
+T {"ids_ms":0.204,"k":10,"ms":0.2424,"n":10,"q":"bir ka","text_only_ids_ms":0.0322}
+T {"ids_ms":0.2061,"k":50,"ms":0.4031,"n":50,"q":"bir ka","text_only_ids_ms":0.0401}
+T {"ids_ms":0.046,"k":10,"ms":0.0859,"n":10,"q":"tarih","text_only_ids_ms":0.032}
+T {"ids_ms":0.055600000000000004,"k":50,"ms":0.2528,"n":50,"q":"tarih","text_only_ids_ms":0.0326}
+T {"ids_ms":0.0048,"k":10,"ms":0.0717,"n":7,"q":"olm","text_only_ids_ms":0.0035}
+T {"ids_ms":0.0063,"k":50,"ms":0.0668,"n":7,"q":"olm","text_only_ids_ms":0.0025}
+T {"ids_ms":0.031,"k":10,"ms":0.0575,"n":10,"q":"k","text_only_ids_ms":0.018600000000000002}
+T {"ids_ms":0.0371,"k":50,"ms":0.1916,"n":50,"q":"k","text_only_ids_ms":0.0192}
+T {"commit_max":null,"commit_p50":null,"cpu":0.296875,"disk_mb":123.295371,"documents":50000,"engine":"tan","kinds":{"fast":0.000145,"fieldnorm":0.100112,"idx":23.893281,"json":0.000777,"managed.json":0.000258,"pos":0.000111,"store":92.027152,"tantivy-meta.lock":0.0,"tantivy-writer.lock":0.0,"term":7.273535},"maintenance_s":0.0,"memory":{"fds":66,"peak":16.5,"peak_private":5.0,"private":3.1,"rss":7.6},"seconds":0.274362,"what":"query","written_mb":0.002065}
+T {"after_open":{"fds":71,"peak":6.5,"peak_private":2.0,"private":2.0,"rss":6.5}}
+T {"ids_ms":0.2714,"k":10,"ms":0.9448,"n":10,"q":"türkiye cumhuriyeti","text_only_ids_ms":0.0478}
+T {"ids_ms":0.3104,"k":50,"ms":0.6135999999999999,"n":50,"q":"türkiye cumhuriyeti","text_only_ids_ms":0.0881}
+T {"ids_ms":0.3483,"k":10,"ms":0.494,"n":10,"q":"büyük istanbul","text_only_ids_ms":0.1066}
+T {"ids_ms":0.435,"k":50,"ms":0.7012,"n":50,"q":"büyük istanbul","text_only_ids_ms":0.1113}
+T {"ids_ms":0.3702,"k":10,"ms":0.41859999999999997,"n":10,"q":"bir futbolcu","text_only_ids_ms":0.0458}
+T {"ids_ms":0.3805,"k":50,"ms":0.6138,"n":50,"q":"bir futbolcu","text_only_ids_ms":0.06559999999999999}
+T {"ids_ms":1.5891,"k":10,"ms":1.7743,"n":10,"q":"ve bir","text_only_ids_ms":0.1991}
+T {"ids_ms":1.7769000000000001,"k":50,"ms":1.8265,"n":50,"q":"ve bir","text_only_ids_ms":0.2979}
+T {"ids_ms":0.0303,"k":10,"ms":0.0396,"n":2,"q":"ol ka","text_only_ids_ms":0.0099}
+T {"ids_ms":0.0304,"k":50,"ms":0.041999999999999996,"n":2,"q":"ol ka","text_only_ids_ms":0.0107}
+T {"ids_ms":0.0115,"k":10,"ms":0.011600000000000001,"n":0,"q":"kull olm","text_only_ids_ms":0.0059}
+T {"ids_ms":0.011,"k":50,"ms":0.0102,"n":0,"q":"kull olm","text_only_ids_ms":0.0059}
+T {"ids_ms":0.0875,"k":10,"ms":0.1449,"n":10,"q":"k t","text_only_ids_ms":0.0277}
+T {"ids_ms":0.1111,"k":50,"ms":0.3217,"n":50,"q":"k t","text_only_ids_ms":0.033800000000000004}
+T {"ids_ms":0.1981,"k":10,"ms":0.2764,"n":10,"q":"bir ka","text_only_ids_ms":0.034499999999999996}
+T {"ids_ms":0.2187,"k":50,"ms":0.4093,"n":50,"q":"bir ka","text_only_ids_ms":0.0401}
+T {"ids_ms":0.047599999999999996,"k":10,"ms":0.0781,"n":10,"q":"tarih","text_only_ids_ms":0.031099999999999996}
+T {"ids_ms":0.037,"k":50,"ms":0.2612,"n":50,"q":"tarih","text_only_ids_ms":0.039799999999999995}
+T {"ids_ms":0.005699999999999999,"k":10,"ms":0.0564,"n":7,"q":"olm","text_only_ids_ms":0.0037}
+T {"ids_ms":0.0059,"k":50,"ms":0.0694,"n":7,"q":"olm","text_only_ids_ms":0.0039}
+T {"ids_ms":0.0286,"k":10,"ms":0.059,"n":10,"q":"k","text_only_ids_ms":0.0178}
+T {"ids_ms":0.0332,"k":50,"ms":0.19190000000000002,"n":50,"q":"k","text_only_ids_ms":0.0188}
+T {"commit_max":null,"commit_p50":null,"cpu":0.28125,"disk_mb":123.295371,"documents":50000,"engine":"tan","kinds":{"fast":0.000145,"fieldnorm":0.100112,"idx":23.893281,"json":0.000777,"managed.json":0.000258,"pos":0.000111,"store":92.027152,"tantivy-meta.lock":0.0,"tantivy-writer.lock":0.0,"term":7.273535},"maintenance_s":0.0,"memory":{"fds":66,"peak":16.5,"peak_private":4.9,"private":3.2,"rss":7.5},"seconds":0.291113,"what":"query","written_mb":0.002108}
+T {"after_open":{"fds":71,"peak":6.5,"peak_private":2.0,"private":2.0,"rss":6.5}}
+T {"ids_ms":0.2536,"k":10,"ms":0.9068,"n":10,"q":"türkiye cumhuriyeti","text_only_ids_ms":0.0485}
+T {"ids_ms":0.2791,"k":50,"ms":0.5945,"n":50,"q":"türkiye cumhuriyeti","text_only_ids_ms":0.0757}
+T {"ids_ms":0.3787,"k":10,"ms":0.374,"n":10,"q":"büyük istanbul","text_only_ids_ms":0.1005}
+T {"ids_ms":0.3535,"k":50,"ms":0.6668000000000001,"n":50,"q":"büyük istanbul","text_only_ids_ms":0.13640000000000002}
+T {"ids_ms":0.40650000000000003,"k":10,"ms":0.4097,"n":10,"q":"bir futbolcu","text_only_ids_ms":0.0517}
+T {"ids_ms":0.371,"k":50,"ms":0.6032000000000001,"n":50,"q":"bir futbolcu","text_only_ids_ms":0.0714}
+T {"ids_ms":1.7435,"k":10,"ms":1.764,"n":10,"q":"ve bir","text_only_ids_ms":0.18939999999999999}
+T {"ids_ms":1.794,"k":50,"ms":1.8564,"n":50,"q":"ve bir","text_only_ids_ms":0.28350000000000003}
+T {"ids_ms":0.0285,"k":10,"ms":0.035500000000000004,"n":2,"q":"ol ka","text_only_ids_ms":0.009300000000000001}
+T {"ids_ms":0.0297,"k":50,"ms":0.0336,"n":2,"q":"ol ka","text_only_ids_ms":0.007500000000000001}
+T {"ids_ms":0.0094,"k":10,"ms":0.0096,"n":0,"q":"kull olm","text_only_ids_ms":0.0061}
+T {"ids_ms":0.0126,"k":50,"ms":0.0125,"n":0,"q":"kull olm","text_only_ids_ms":0.0063999999999999994}
+T {"ids_ms":0.0836,"k":10,"ms":0.125,"n":10,"q":"k t","text_only_ids_ms":0.025599999999999998}
+T {"ids_ms":0.0886,"k":50,"ms":0.3142,"n":50,"q":"k t","text_only_ids_ms":0.0332}
+T {"ids_ms":0.2016,"k":10,"ms":0.2516,"n":10,"q":"bir ka","text_only_ids_ms":0.0342}
+T {"ids_ms":0.14550000000000002,"k":50,"ms":0.39490000000000003,"n":50,"q":"bir ka","text_only_ids_ms":0.0406}
+T {"ids_ms":0.046900000000000004,"k":10,"ms":0.0773,"n":10,"q":"tarih","text_only_ids_ms":0.0229}
+T {"ids_ms":0.0336,"k":50,"ms":0.2321,"n":50,"q":"tarih","text_only_ids_ms":0.0361}
+T {"ids_ms":0.006,"k":10,"ms":0.0654,"n":7,"q":"olm","text_only_ids_ms":0.0028}
+T {"ids_ms":0.0062,"k":50,"ms":0.0659,"n":7,"q":"olm","text_only_ids_ms":0.004}
+T {"ids_ms":0.030000000000000002,"k":10,"ms":0.06160000000000001,"n":10,"q":"k","text_only_ids_ms":0.018600000000000002}
+T {"ids_ms":0.0374,"k":50,"ms":0.2129,"n":50,"q":"k","text_only_ids_ms":0.022799999999999997}
+T {"commit_max":null,"commit_p50":null,"cpu":0.296875,"disk_mb":123.295371,"documents":50000,"engine":"tan","kinds":{"fast":0.000145,"fieldnorm":0.100112,"idx":23.893281,"json":0.000777,"managed.json":0.000258,"pos":0.000111,"store":92.027152,"tantivy-meta.lock":0.0,"tantivy-writer.lock":0.0,"term":7.273535},"maintenance_s":0.0,"memory":{"fds":66,"peak":16.4,"peak_private":4.8,"private":3.0,"rss":7.5},"seconds":0.2767617,"what":"query","written_mb":0.002173}

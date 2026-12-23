@@ -2,7 +2,7 @@
   <img src="assets/readme/hero.svg" alt="Siftwake: an embedded document database with full-text search, written in Rust. The query kitap finds kitaplarımızdan; first page 1.87× faster than Tantivy; 14× less memory on a 32 MiB commit; about 1 MiB idle." width="100%" />
 
   <p>
-    <a href="https://github.com/selfishloop/siftwake/releases/tag/v0.3.5"><img src="https://img.shields.io/badge/version-0.3.5-1d6ff2?style=flat-square" alt="Version 0.3.5" /></a>
+    <a href="https://github.com/selfishloop/siftwake/releases/tag/v0.3.6"><img src="https://img.shields.io/badge/version-0.3.6-1d6ff2?style=flat-square" alt="Version 0.3.6" /></a>
     <img src="https://img.shields.io/badge/rust-1.89%2B-f97316?style=flat-square&logo=rust&logoColor=white" alt="Rust 1.89+" />
     <a href="capi/README.md"><img src="https://img.shields.io/badge/C%20ABI-Windows%20x64-0b1f44?style=flat-square" alt="C ABI for Windows x64" /></a>
     <img src="https://img.shields.io/badge/dependencies-no%20DB%20or%20search%20engine-10b981?style=flat-square" alt="No embedded database or search engine" />
@@ -15,7 +15,7 @@
     <a href="docs/API.md">Rust API</a> ·
     <a href="capi/README.md">C ABI</a> ·
     <a href="docs/README.md">Docs</a> ·
-    <a href="docs/RELEASE-0.3.5.md">Release notes</a>
+    <a href="docs/RELEASE-0.3.6.md">Release notes</a>
   </p>
 </div>
 
@@ -33,7 +33,7 @@
 > folder first. After maintenance of 0.3.2 or later has run, 0.3.1 can no
 > longer open the database ([details](docs/RELEASE-0.3.2.md#compatibility)).
 >
-> The current release is **0.3.5** ([notes](docs/RELEASE-0.3.5.md)). It is
+> The current release is **0.3.6** ([notes](docs/RELEASE-0.3.6.md)). It is
 > pre-1.0: APIs and the on-disk format may still change, with version checks and compatibility tests for every format change.
 
 ---
@@ -57,6 +57,22 @@ memory it holds stays small.
 | **Disk after maintenance**, substring index included | `134.0 MB` |
 
 ---
+
+## What's new in 0.3.6
+
+- **Steadier writes.** Under half an hour of steady load on Linux the longest
+  commit takes about 0.1 s; it was up to 2.9 s.
+- **Fast range filters.** A word with a range over a number field: 0.1–1.6 ms
+  instead of 105–175 ms at 1 million documents. Parts of an id and very short
+  substrings are 6 to 170 times faster.
+- **Less memory while open**: 7 MB instead of 17 MB at 1 million documents,
+  and opening takes 12 ms instead of 655 ms.
+- **A damaged document no longer stops a search**: it is left out and
+  reported (C ABI version 6).
+- **The cost:** newest-first searches for words with 100 to 1,000 results are
+  slower (0.4 → 1.5 ms at 1 million documents).
+
+Measured on Linux in the cloud. Full list: [release notes](docs/RELEASE-0.3.6.md).
 
 ## What's new in 0.3.5
 
@@ -157,7 +173,7 @@ Add the dependency (Rust 1.89 or newer):
 
 ```toml
 [dependencies]
-siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.3.5" }
+siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.3.6" }
 ```
 
 Store a document and search it:
@@ -346,10 +362,10 @@ application.
 
 ## Status
 
-Known limits of 0.3.5:
+Known limits of 0.3.6:
 
-- Under steady updates a single commit can still take up to 2.9 s
-  ([details](docs/RELEASE-0.3.5.md#known-limits)). On Linux with glibc the
+- On Windows a single commit can still take 150–300 ms under steady updates
+  ([details](docs/RELEASE-0.3.6.md#known-limits)). On Linux with glibc the
   allocator also keeps more memory under such a load.
 - There is no relevance ranking yet; it is planned for 0.4.0.
 - Maintenance after very large documents takes ~0.8 s against Tantivy's ~5 ms.
@@ -369,7 +385,7 @@ Known limits of 0.3.5:
 - [Getting started](docs/GETTING-STARTED.md): build, test and first use
 - [Rust API](docs/API.md) and [CLI](docs/CLI.md)
 - [Engine contracts](docs/ENGINE.md) and [limits](docs/ENGINE.md#limits)
-- [Performance](docs/PERFORMANCE.md) and [release notes](docs/RELEASE-0.3.5.md)
+- [Performance](docs/PERFORMANCE.md) and [release notes](docs/RELEASE-0.3.6.md)
 - [Documentation index](docs/README.md) · [Brand guide](docs/BRAND.md)
 
 Contributors: run `cargo fmt --check`, `cargo clippy --all-targets -- -D

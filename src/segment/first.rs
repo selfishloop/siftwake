@@ -29,7 +29,31 @@ pub(crate) struct Candidates<'a> {
     word_mode: bool,
     bits: Option<Vec<u64>>,
     wide: ranges::Wide,
+    late: Option<Late>,
+    /// The posting group `seeds` iterate: `included` does not check it.
+    seed_group: Vec<Posting>,
+    /// The last record `next` returned.
+    last: Option<u32>,
 }
+/// A substring term that is checked on each document. A broad one fills the
+/// page after a few documents; a rare one would read nearly all of them. The
+/// number of its words does not tell: an id-like term is inside hundreds of
+/// words of one document each. So the search starts on the documents, and asks
+/// the dictionary once it has read, for nothing, about as many as asking costs.
+struct Late {
+    term: String,
+    plan: Option<words::Plan>,
+    /// Documents read that did not match, and the number to act at.
+    misses: u64,
+    at: u64,
+}
+/// Steps of a walk that cost less than ranking one record: a step tests a bit,
+/// ranking reads a value from its own place in the file.
+const WALK_STEPS: usize = 32;
+/// Misses before anything is asked.
+const LATE_MISSES: u64 = 16;
+/// Reading the documents list of this many words costs about one document.
+const LATE_WORDS: u64 = 8;
 /// Record numbers in ascending order from a bitset.
 struct IdSet {
     bits: Vec<u64>,
@@ -81,6 +105,38 @@ impl<'a> Candidates<'a> {
     }
     pub(crate) fn word_mode(&self) -> bool {
         self.word_mode
+    }
+    /// The steps after which to give up, when a walk in another order likely
+    /// fills `limit` hits sooner than ranking every record of the dictionary
+    /// answer takes. `included` then tells the answer's records from others.
+    pub(crate) fn dense(&mut self, limit: usize, budget: &mut usize) -> Option<usize> {
+        let count = match (&self.word, &self.set) {
+            (Some((slots, 0)), _) => slots.len(),
+            (None, Some(set)) => set.bits.iter().map(|b| b.count_ones() as usize).sum(),
+            _ => return None,
+        };
+        let steps = limit.saturating_mul(self.index.len()) / count.max(1);
+        let bytes = self.index.len() / 8;
+        if !self.word_mode
+            || self.bits.is_some()
+            || steps > count.saturating_mul(WALK_STEPS)
+            || bytes > *budget
+        {
+            return None;
+        }
+        *budget -= bytes;
+        self.bits = Some(match (&self.word, &self.set) {
+            (Some((slots, _)), _) => {
+                let mut bits = vec![0u64; self.index.len().div_ceil(64)];
+                for &id in slots {
+                    bits[id as usize / 64] |= 1 << (id % 64);
+                }
+                bits
+            }
+            (None, Some(set)) => set.bits.clone(),
+            (None, None) => return None,
+        });
+        Some(steps.saturating_mul(2).saturating_add(count))
     }
     fn build(
         index: &'a DiskIndex,
@@ -150,6 +206,20 @@ impl<'a> Candidates<'a> {
             }
             None => None,
         };
+        let late = if word_mode || q.matching != crate::Match::Substring {
+            None
+        } else {
+            (terms.iter())
+                .filter(|t| !t.is_empty() && t.chars().all(char::is_alphanumeric))
+                .max_by_key(|t| t.len())
+                .zip(index.word_index())
+                .map(|(term, words)| Late {
+                    term: term.clone(),
+                    plan: None,
+                    misses: 0,
+                    at: LATE_MISSES.max(words.late_plan_cost(term)),
+                })
+        };
         let mut smallest = if word_mode || probe {
             Vec::new()
         } else {
@@ -172,6 +242,11 @@ impl<'a> Candidates<'a> {
             }
         } else {
             None
+        };
+        let seed_group = if late.is_some() {
+            smallest.clone()
+        } else {
+            Vec::new()
         };
         if smallest.len().saturating_mul(4096) > *budget {
             // One block per posting is too much, as for a range over many
@@ -218,7 +293,71 @@ impl<'a> Candidates<'a> {
             word_mode,
             bits,
             wide,
+            late,
+            seed_group,
+            last: None,
         })
+    }
+    /// Whether `id`, which the caller read last, matched. True when the rest
+    /// now comes from the dictionary: `next` returns only records that hold
+    /// the term, still after the last one it returned.
+    pub(crate) fn verified(&mut self, matched: bool) -> Result<bool> {
+        if matched {
+            return Ok(false);
+        }
+        let Some(late) = &mut self.late else {
+            return Ok(false);
+        };
+        late.misses += 1;
+        if late.misses < late.at {
+            return Ok(false);
+        }
+        let Some(words) = self.index.word_index() else {
+            self.late = None;
+            return Ok(false);
+        };
+        let mode = crate::Match::Substring;
+        if late.plan.is_none() {
+            let plan = (self.index).cache_result(DAMAGED_WORDS, words.late_plan(&late.term))?;
+            let Some(plan) = plan else {
+                self.late = None;
+                return Ok(false);
+            };
+            late.at = plan.tokens.len() as u64 / LATE_WORDS;
+            late.plan = Some(plan);
+            if late.misses < late.at {
+                return Ok(false);
+            }
+        }
+        // More than one match in eight documents: the page fills without.
+        let most = words::FIRST_PAGE_RANGE_BYTES.max(self.index.len() as u64 / 8);
+        let slots = match &late.plan {
+            Some(plan) => self.index.cache_result(
+                DAMAGED_WORDS,
+                words.slots_within(&late.term, plan, self.cancel, mode, most),
+            )?,
+            None => None,
+        };
+        self.late = None;
+        let Some(slots) = slots else {
+            return Ok(false);
+        };
+        if slots
+            .last()
+            .is_some_and(|&s| s as usize >= self.index.len())
+        {
+            self.index.mark_damaged(DAMAGED_WORDS);
+            return Err(Error::Corrupt("word dictionary slot bounds".into()));
+        }
+        let at = (self.last).map_or(0, |last| slots.partition_point(|&s| s <= last));
+        self.word = Some((slots, at));
+        self.heap.clear();
+        self.set = None;
+        if !self.seed_group.is_empty() {
+            self.groups.push(std::mem::take(&mut self.seed_group));
+            self.cached.push(None);
+        }
+        Ok(true)
     }
     pub(crate) fn included(&mut self, id: u32) -> Result<bool> {
         if self.index.deleted(id) || self.mask[id as usize / 64] & (1u64 << (id % 64)) != 0 {
@@ -248,6 +387,12 @@ impl<'a> Candidates<'a> {
             posting_pages::Pages::new(&self.groups, budget, self.index.live_records);
     }
     pub(crate) fn next(&mut self) -> Result<Option<u32>> {
+        let next = self.advance()?;
+        self.last = next.or(self.last);
+        Ok(next)
+    }
+    #[inline(always)]
+    fn advance(&mut self) -> Result<Option<u32>> {
         crate::cancel::check(self.cancel)?;
         let mut scanned = 0usize;
         if self.word.is_some() {

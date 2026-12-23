@@ -53,11 +53,13 @@ pub(super) const GRAMS_VERSION: u32 = 1;
 /// A term whose rarest trigram names more dictionary tokens stays on the
 /// existing trigram/early-exit path.
 pub(crate) const MAX_TERM_TOKENS: u32 = 4096;
+/// The same for a search that has read documents for little (`late_plan`).
+const LATE_TOKENS: u32 = 65536;
 /// The rarest trigram list is decoded for planning only up to this length.
 const MAX_RAREST_GRAM_TOKENS: u32 = 65536;
-/// A first page for a single dictionary term uses the dictionary when at most
-/// this many candidate tokens remain; with more, when few documents hold them
-/// (`WordIndex::few_slots`). Broader terms keep early exit.
+/// A first page for a single dictionary term uses the dictionary only when at
+/// most this many candidate tokens remain; broader terms keep early exit, and
+/// go to the dictionary once that reads many documents for little (`Late`).
 pub(crate) const FIRST_PAGE_SINGLE_TOKENS: u32 = 64;
 /// Word and prefix plans read the words that start with the term in one
 /// pass; a first page uses the dictionary while their records stay below
@@ -698,13 +700,15 @@ impl WordIndex {
             // No gram lists: the words that contain the term, by a scan of
             // the word texts. A term of letters and digits occurs in a text
             // exactly when it occurs inside one of its words.
-            return Ok(self.scan_containing(term)?.map(|tokens| Plan {
-                tokens,
-                ..Plan::default()
-            }));
+            return Ok(self
+                .scan_containing(term, MAX_TERM_TOKENS)?
+                .map(|tokens| Plan {
+                    tokens,
+                    ..Plan::default()
+                }));
         }
         if self.has_grams() && (mode == crate::Match::Substring || term.chars().nth(1).is_none()) {
-            return Ok(self.plan(term)?.map(|tokens| Plan {
+            return Ok(self.plan(term, MAX_TERM_TOKENS)?.map(|tokens| Plan {
                 tokens,
                 ..Plan::default()
             }));
@@ -735,14 +739,14 @@ impl WordIndex {
     }
 
     /// Ids of the words that contain `term`; `None` when more than
-    /// `MAX_TERM_TOKENS` do (the term is then verified on the documents).
+    /// `most` do (the term is then verified on the documents).
     ///
     /// Words are rebuilt in one buffer straight from the loaded blocks. A
     /// word shares its first `shared` bytes with the previous one, so an
     /// occurrence there carries over and only those that end in its own bytes
     /// are looked for. Candidates are checked again on decoded blocks.
     #[inline(never)]
-    fn scan_containing(&self, term: &str) -> Result<Option<Vec<u32>>> {
+    fn scan_containing(&self, term: &str, most: u32) -> Result<Option<Vec<u32>>> {
         let needle = term.as_bytes();
         let n = needle.len();
         let Some(&last) = needle.last() else {
@@ -802,7 +806,7 @@ impl WordIndex {
                         }
                     }
                     if found != usize::MAX {
-                        if tokens.len() as u32 == MAX_TERM_TOKENS {
+                        if tokens.len() as u32 == most {
                             return Ok(None);
                         }
                         tokens.push(id);
@@ -1238,7 +1242,7 @@ impl WordIndex {
     /// `None`: the term stays on the trigram path because too many tokens
     /// remain. `Some(empty)`: no token, so no document in this run, contains it.
     /// Candidates are a superset; `term_slots` checks each token string exactly.
-    fn plan(&self, term: &str) -> Result<Option<Vec<u32>>> {
+    fn plan(&self, term: &str, most: u32) -> Result<Option<Vec<u32>>> {
         let Some(grams) = term_grams(term) else {
             return Ok(None);
         };
@@ -1280,7 +1284,7 @@ impl WordIndex {
             self.gram_bytes(*e, &mut bytes)?;
             retain_sorted(&bytes, u64::from(e.count), self.header.tokens, &mut tokens)?;
         }
-        Ok((tokens.len() as u32 <= MAX_TERM_TOKENS).then_some(tokens))
+        Ok((tokens.len() as u32 <= most).then_some(tokens))
     }
 
     /// The encoded list of gram `e`, into `bytes`.
@@ -1304,37 +1308,33 @@ impl WordIndex {
             .slots_within(term, plan, cancel, mode, u64::MAX)?
             .unwrap_or_default())
     }
-    /// `term_slots` for a first page of `limit` hits of a plan with too many
-    /// words to call it rare by their number; `None` when reading documents
-    /// until the page is full is likely cheaper.
-    ///
-    /// The number of words alone does not say: an id-like term is inside
-    /// hundreds of words of one document each, and without the dictionary its
-    /// search reads nearly every document of the run. That reads about
-    /// `limit * slots / matches` documents, or fewer when other runs fill the
-    /// page too, so the dictionary is used below `limit * slots / words / 4`
-    /// matches. A quarter: on a million documents in 19 runs a common syllable
-    /// then loses about half a millisecond, while with twice the value instead
-    /// it lost four. A list takes at least a byte per match.
-    pub(crate) fn few_slots(
-        &self,
-        term: &str,
-        plan: &Plan,
-        cancel: Option<&crate::CancelToken>,
-        mode: crate::Match,
-        limit: usize,
-    ) -> Result<Option<Vec<u32>>> {
-        let words = plan.tokens.len() as u64;
-        let most = (limit as u64).saturating_mul(self.header.binding.slots) / words.max(1) / 4;
-        let most = most.min(FIRST_PAGE_RANGE_BYTES);
-        if words > most {
+    /// Documents worth reading before `late_plan`: it costs about as much.
+    pub(crate) fn late_plan_cost(&self, term: &str) -> u64 {
+        if self.has_grams() && term_grams(term).is_some() {
+            return 0;
+        }
+        (self.header.off_blocks - self.header.off_text) / 16384
+    }
+    /// Candidate words of a substring term whose search already read documents
+    /// for little: also for a term with too few characters for the gram lists,
+    /// and with more words than a search plans for ahead.
+    pub(crate) fn late_plan(&self, term: &str) -> Result<Option<Plan>> {
+        if term.is_empty() || !term.chars().all(char::is_alphanumeric) {
             return Ok(None);
         }
-        self.slots_within(term, plan, cancel, mode, most)
+        let tokens = if self.has_grams() && term_grams(term).is_some() {
+            self.plan(term, LATE_TOKENS)?
+        } else {
+            self.scan_containing(term, LATE_TOKENS)?
+        };
+        Ok(tokens.map(|tokens| Plan {
+            tokens,
+            ..Plan::default()
+        }))
     }
     /// `term_slots`, or `None` once the lists of scattered words take more
     /// than `most` bytes.
-    fn slots_within(
+    pub(crate) fn slots_within(
         &self,
         term: &str,
         plan: &Plan,
@@ -2461,12 +2461,13 @@ mod format_tests {
                     .term_slots(term, &plan, None, crate::Match::Substring)
                     .unwrap();
                 assert_eq!(got, want, "{term}");
-                // For a first page: the same slots, or none of them.
-                for limit in [0, 1, 50, 1 << 40] {
-                    let few = w
-                        .few_slots(term, &plan, None, crate::Match::Substring, limit)
-                        .unwrap();
-                    assert!(few.is_none_or(|few| few == want), "{term} {limit}");
+                let late = w.late_plan(term).unwrap().unwrap();
+                let mode = crate::Match::Substring;
+                assert_eq!(w.term_slots(term, &late, None, mode).unwrap(), want);
+                // Bounded: the same slots, or none of them.
+                for most in [0, 1, 50, 1 << 40] {
+                    let few = w.slots_within(term, &late, None, mode, most).unwrap();
+                    assert!(few.is_none_or(|few| few == want), "{term} {most}");
                 }
             }
 
