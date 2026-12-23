@@ -1,10 +1,16 @@
-//! Checked temporary dictionary entries; drains to JSON or SEG05.
-use super::spool_buffer::Spool;
+//! Checked temporary dictionary entries; drains to JSON or SEG05. An entry is
+//! its front-coded term, then the offset after the end of the posting before
+//! it, the count and the encoded length as varints.
 use super::*;
-use std::io::Read;
+use crate::spool::{Front, Spool, put_varint};
 pub(super) struct Postings {
     spool: Spool,
     count: usize,
+    front: Front,
+    /// End of the last posting.
+    end: u64,
+    term: Vec<u8>,
+    entry: Vec<u8>,
 }
 impl Postings {
     pub fn new(stem: &Path) -> Result<Self> {
@@ -15,29 +21,35 @@ impl Postings {
         Ok(Self {
             spool: Spool::new(path),
             count: 0,
+            front: Front::default(),
+            end: 0,
+            term: Vec::new(),
+            entry: Vec::new(),
         })
     }
     pub fn push(&mut self, term: Term, posting: Posting) -> Result<()> {
-        // JSON keeps the unchanged {offset, count} form; the encoded byte
-        // length follows it and is covered by the entry checksum.
-        let mut bytes = serde_json::to_vec(&(term, posting))?;
-        bytes.extend_from_slice(&posting.len.to_le_bytes());
-        if bytes.len() > MAX_DIRECTORY as usize {
+        encode_term(&term, &mut self.term)?;
+        if self.term.len() > MAX_DIRECTORY as usize {
             return Err(Error::Invalid("posting directory entry limit".into()));
         }
-        self.spool.write_all(&(bytes.len() as u32).to_le_bytes())?;
-        self.spool.write_all(&crc(&bytes).to_le_bytes())?;
-        self.spool.write_all(&bytes)?;
+        self.entry.clear();
+        self.front.encode(&self.term, &mut self.entry);
+        put_varint(&mut self.entry, posting.offset.wrapping_sub(self.end));
+        put_varint(&mut self.entry, posting.count.into());
+        put_varint(&mut self.entry, posting.len.into());
+        self.end = posting.offset.wrapping_add(posting.len.into());
+        self.spool.write_all(&self.entry)?;
         self.count += 1;
         Ok(())
     }
     pub fn write_json(&mut self, output: &mut impl Write) -> Result<()> {
         output.write_all(b"[")?;
-        self.drain(|n, bytes| {
+        self.drain(|n, bytes, posting| {
             if n != 0 {
                 output.write_all(b",")?;
             }
-            output.write_all(json(bytes)?)?;
+            // The unchanged {offset, count} form.
+            serde_json::to_writer(&mut *output, &(decode_term(bytes)?, posting))?;
             Ok(())
         })?;
         output.write_all(b"]")?;
@@ -55,49 +67,37 @@ impl Postings {
         mut each: impl FnMut(&Term, &Posting, &[u8]) -> Result<()>,
     ) -> Result<()> {
         let mut encoded = Vec::new();
-        self.drain(|_, bytes| {
-            let (term, mut posting): (Term, Posting) = serde_json::from_slice(json(bytes)?)?;
-            posting.len = u32::from_le_bytes(bytes[bytes.len() - 4..].try_into().unwrap());
+        self.drain(|_, bytes, posting| {
             if !packed && posting.len != posting.count.wrapping_mul(4) {
                 return Err(Error::Corrupt("posting spool length".into()));
             }
             encoded.clear();
-            super::compact::write_posting(&mut encoded, &term, posting, packed)?;
-            each(&term, &posting, &encoded)?;
+            encoded.extend_from_slice(bytes);
+            super::compact::write_place(&mut encoded, posting, packed)?;
+            each(&decode_term(bytes)?, &posting, &encoded)?;
             output.write_all(&encoded)?;
             Ok(())
         })
     }
-    fn drain(&mut self, mut accept: impl FnMut(usize, &[u8]) -> Result<()>) -> Result<()> {
-        let mut reader = self.spool.reader()?;
-        let mut bytes = Vec::new();
+    fn drain(&mut self, mut accept: impl FnMut(usize, &[u8], Posting) -> Result<()>) -> Result<()> {
+        let mut reader = self.spool.reader(8 * 1024)?;
+        let mut term = Vec::new();
+        let mut end = 0u64;
         for n in 0..self.count {
-            let mut header = [0; 8];
-            reader.read_exact(&mut header)?;
-            let len = u32::from_le_bytes(header[..4].try_into().unwrap()) as usize;
-            if len == 0 || len > MAX_DIRECTORY as usize {
-                return Err(Error::Corrupt("posting spool bounds".into()));
-            }
-            bytes.resize(len, 0);
-            reader.read_exact(&mut bytes)?;
-            if crc(&bytes) != u32::from_le_bytes(header[4..].try_into().unwrap()) {
-                return Err(Error::Corrupt("posting spool checksum".into()));
-            }
-            accept(n, &bytes)?;
+            Front::decode(&mut reader, &mut term, MAX_DIRECTORY as usize)?;
+            let posting = Posting {
+                offset: end.wrapping_add(reader.varint()?),
+                count: reader.varint32()?,
+                len: reader.varint32()?,
+            };
+            end = posting.offset.wrapping_add(posting.len.into());
+            accept(n, &term, posting)?;
         }
-        if reader.read(&mut [0])? != 0 {
+        if !reader.is_empty() {
             return Err(Error::Corrupt("posting spool trailing data".into()));
         }
         Ok(())
     }
-}
-/// The JSON part of a spooled entry (its last four bytes are the length).
-fn json(bytes: &[u8]) -> Result<&[u8]> {
-    bytes
-        .len()
-        .checked_sub(4)
-        .map(|n| &bytes[..n])
-        .ok_or_else(|| Error::Corrupt("posting spool entry".into()))
 }
 
 #[cfg(test)]

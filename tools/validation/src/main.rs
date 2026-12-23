@@ -30,6 +30,7 @@ fn main() {
         "full" => faults::full(&dir, arg(3, 60), arg(4, 0) == 1),
         "load" => perf::load(&dir, &name(), arg(4, 10_000), arg(5, 0), arg(6, 1000)),
         "search" => perf::search(&dir, &name(), arg(4, 10_000), arg(5, 200)),
+        "range" => perf::range(&dir, arg(3, 10_000), arg(4, 30)),
         "ram" => perf::ram(&dir, &name(), arg(4, 10_000)),
         "commit" => perf::commit(
             &dir,

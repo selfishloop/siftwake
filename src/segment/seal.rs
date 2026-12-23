@@ -12,6 +12,7 @@
 //! root directory against the sealed root checksum, and each document payload
 //! against its record checksum and identity. A missing, stale or damaged seal
 //! only means the run is opened strictly.
+use super::fences::{Fences, Page};
 use super::*;
 
 const SEAL_MAGIC: &[u8; 8] = b"SWSEAL01";
@@ -35,7 +36,7 @@ pub(crate) struct Binding {
 }
 
 struct Body {
-    fences: Vec<(Term, Term, u64, usize, usize, u32, u32)>,
+    fences: Fences,
     collections: Vec<(String, String)>,
     /// Term, raw form {offset, count}, encoded byte length.
     postings: Vec<(Term, Posting, u32)>,
@@ -57,14 +58,16 @@ impl Body {
         };
         let mut out = Vec::new();
         out.extend_from_slice(&count(self.fences.len())?);
-        for (first, last, offset, len, entries, max_count, checksum) in &self.fences {
-            compact::write_term(&mut out, first)?;
-            compact::write_term(&mut out, last)?;
-            out.extend_from_slice(&offset.to_le_bytes());
-            out.extend_from_slice(&(*len as u64).to_le_bytes());
-            out.extend_from_slice(&(*entries as u64).to_le_bytes());
-            out.extend_from_slice(&max_count.to_le_bytes());
-            out.extend_from_slice(&checksum.to_le_bytes());
+        for (n, page) in self.fences.pages().enumerate() {
+            // Kept in the encoding written here.
+            let (first, last) = self.fences.terms(n);
+            out.extend_from_slice(first);
+            out.extend_from_slice(last);
+            out.extend_from_slice(&page.offset.to_le_bytes());
+            out.extend_from_slice(&(page.len as u64).to_le_bytes());
+            out.extend_from_slice(&(page.count as u64).to_le_bytes());
+            out.extend_from_slice(&page.max_count.to_le_bytes());
+            out.extend_from_slice(&page.checksum.to_le_bytes());
         }
         out.extend_from_slice(&count(self.collections.len())?);
         for (scope, collection) in &self.collections {
@@ -103,17 +106,17 @@ impl Body {
         let decoded = (|| -> Result<Self> {
             let n = input.u32()?;
             let n = count(&input, n)?;
-            let mut fences = Vec::with_capacity(n);
+            let mut fences = Fences::default();
             for _ in 0..n {
-                fences.push((
-                    input.term()?,
-                    input.term()?,
-                    input.u64()?,
-                    usize_of(input.u64()?)?,
-                    usize_of(input.u64()?)?,
-                    input.u32()?,
-                    input.u32()?,
-                ));
+                let (first, last) = (input.term()?, input.term()?);
+                let page = Page {
+                    offset: input.u64()?,
+                    len: usize_of(input.u64()?)?,
+                    count: usize_of(input.u64()?)?,
+                    max_count: input.u32()?,
+                    checksum: input.u32()?,
+                };
+                fences.push(&first, &last, page)?;
             }
             let n = input.u32()?;
             let n = count(&input, n)?;
@@ -220,13 +223,7 @@ impl DiskIndex {
         let (fences, collections, bloom) = pages.seal_parts();
         let (deleted, last) = paged.seal_parts();
         let body = Body {
-            fences: fences
-                .iter()
-                .map(|f| {
-                    let (a, b, o, l, c, m, k) = f.seal_parts();
-                    (a.clone(), b.clone(), o, l, c, m, k)
-                })
-                .collect(),
+            fences: fences.clone(),
             collections: collections.to_vec(),
             postings: self
                 .postings
@@ -396,15 +393,9 @@ impl DiskIndex {
         let bytes = size
             .checked_add(paged.bytes)
             .ok_or_else(|| Error::Corrupt("index byte count overflow".into()))?;
-        let fences = sealed
-            .body
-            .fences
-            .into_iter()
-            .map(term_pages::Fence::from_seal)
-            .collect();
         let term_pages = Some(term_pages::Pages::from_seal(
             &file,
-            fences,
+            sealed.body.fences,
             sealed.body.collections,
             term_pages::Bloom::from_words(sealed.bloom),
         )?);
@@ -461,15 +452,19 @@ mod tests {
             Term::Gram("s".into(), "ka".into()),
             Term::Link(Key::new("s", "c", "x")),
         ];
+        let mut fences = Fences::default();
+        for (n, pair) in terms.windows(2).enumerate() {
+            let page = Page {
+                offset: u64::MAX - 3,
+                len: 7,
+                count: 9,
+                max_count: n as u32,
+                checksum: !(n as u32),
+            };
+            fences.push(&pair[0], &pair[1], page).unwrap();
+        }
         Body {
-            fences: terms
-                .windows(2)
-                .enumerate()
-                .map(|(n, pair)| {
-                    let n = n as u32;
-                    (pair[0].clone(), pair[1].clone(), u64::MAX - 3, 7, 9, n, !n)
-                })
-                .collect(),
+            fences,
             collections: vec![("s".into(), "c".into()), ("s".into(), "ç".into())],
             postings: terms
                 .iter()

@@ -107,7 +107,7 @@ fn build(
         .filter(|(f, path)| {
             // Fully checked, as queries use it: a damaged cache is rebuilt.
             crate::segment::order::OrderIndex::load_field(path, binding, f)
-                .and_then(|o| o.columns().map(|_| ()))
+                .and_then(|o| o.check())
                 .is_err()
         })
         .collect();

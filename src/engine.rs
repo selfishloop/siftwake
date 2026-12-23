@@ -896,23 +896,20 @@ fn merged_order(
     let mut values = vec![i64::MIN; built.len()];
     let mut live = Vec::new();
     for (run, map) in inputs.iter().zip(maps) {
-        let columns = run.index.order_columns().ok()??;
+        let mut columns = run.index.order_columns().ok()??;
         for (slot, &output) in map.iter().enumerate() {
             if output == u32::MAX {
                 continue;
             }
-            *values.get_mut(output as usize)? = *columns.values.get(slot)?;
+            *values.get_mut(output as usize)? = columns.value(slot as u32).ok()?;
             live.push(output);
         }
     }
-    let bytes = crate::segment::order::write(
-        &source.path(dir, crate::segment::order::SUFFIX),
-        word_binding(source, built),
-        values.clone(),
-        live.clone(),
-    )
-    .ok()?;
-    Some(crate::segment::order::OrderIndex::from_columns(values, live).written(bytes))
+    let path = source.path(dir, crate::segment::order::SUFFIX);
+    let binding = word_binding(source, built);
+    crate::segment::order::write(&path, binding, values, live).ok()?;
+    // Read from its file: the columns of a large run are not kept in memory.
+    crate::segment::order::OrderIndex::load(&path, binding).ok()
 }
 
 /// Derived cache: a missing, stale or unreadable order leaves the run on the

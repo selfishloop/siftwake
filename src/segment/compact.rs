@@ -76,6 +76,10 @@ pub(super) fn write_posting(
     packed: bool,
 ) -> Result<()> {
     write_term(output, term)?;
+    write_place(output, p, packed)
+}
+/// What follows the term in a directory entry.
+pub(super) fn write_place(output: &mut impl Write, p: Posting, packed: bool) -> Result<()> {
     output.write_all(&p.offset.to_le_bytes())?;
     output.write_all(&p.count.to_le_bytes())?;
     if packed {
@@ -102,6 +106,38 @@ pub(super) fn write_term(output: &mut impl Write, term: &Term) -> Result<()> {
         output.write_all(&value.to_le_bytes())?;
     }
     Ok(())
+}
+
+/// How an encoded term compares with `term`: as the two terms do. The bytes
+/// are ones `write_term` wrote.
+pub(super) fn compare(bytes: &[u8], term: &Term) -> std::cmp::Ordering {
+    fn part<'a>(bytes: &mut &'a [u8]) -> &'a [u8] {
+        let (len, rest) = bytes.split_first_chunk().expect("an encoded term");
+        let (part, rest) = rest.split_at(u32::from_le_bytes(*len) as usize);
+        *bytes = rest;
+        part
+    }
+    let (tag, parts): (u8, [&str; 4]) = match term {
+        Term::Scope(s) => (0, [s, "", "", ""]),
+        Term::Collection(s, c) => (1, [s, c, "", ""]),
+        Term::Exact(s, c, f, v) => (2, [s, c, f, v]),
+        Term::Numeric(s, c, f, _) => (3, [s, c, f, ""]),
+        Term::Gram(s, g) => (4, [s, g, "", ""]),
+        Term::Link(k) => (5, [&k.scope, &k.collection, &k.id, ""]),
+    };
+    let mut order = bytes[0].cmp(&tag);
+    let mut rest = &bytes[1..];
+    for text in &parts[..[1, 2, 4, 3, 2, 3][tag as usize]] {
+        if order.is_ne() {
+            return order;
+        }
+        order = part(&mut rest).cmp(text.as_bytes());
+    }
+    if let (true, Term::Numeric(_, _, _, value)) = (order.is_eq(), term) {
+        let bytes = rest.try_into().expect("an encoded number");
+        return i64::from_le_bytes(bytes).cmp(value);
+    }
+    order
 }
 
 impl Builder {
@@ -286,6 +322,16 @@ impl<R: Read> Input<R> {
             collection: self.string(1024)?,
             id: self.string(1024)?,
         })
+    }
+    /// The key of a record, alone in these bytes.
+    pub(super) fn whole_key(mut self) -> Result<Key> {
+        let key = self.key()?;
+        (self.position == self.end).then_some(key).ok_or_else(bad)
+    }
+    /// A term, alone in these bytes.
+    pub(super) fn whole_term(mut self) -> Result<Term> {
+        let term = self.term()?;
+        (self.position == self.end).then_some(term).ok_or_else(bad)
     }
     fn record(&mut self) -> Result<Record> {
         let key = self.key()?;

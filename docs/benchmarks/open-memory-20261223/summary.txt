@@ -1,0 +1,92 @@
+== private memory MB (runs 3/3), and peak RSS
+start          0.40 ->   0.40   peak 3.80 -> 3.70
+open             17 ->   6.90   peak 22 -> 12
+One              18 ->   7.50   peak 25 -> 15
+Ten              18 ->   7.60   peak 25 -> 15
+Hundred          18 ->   7.80   peak 25 -> 15
+Count            18 ->   7.90   peak 25 -> 15
+Newest           31 ->   7.80   peak 45 -> 23
+Filter           32 ->   8.00   peak 45 -> 23
+Prefix           32 ->   9.80   peak 45 -> 23
+Substring        32 ->   9.90   peak 45 -> 23
+closed           16 ->   9.90   peak 45 -> 23
+== search ms, warm p50 and cold
+zero One                   0.06 ->   0.06   cold     43 ->     42
+zero Ten                   0.06 ->   0.06   cold     47 ->     42
+zero Hundred               0.06 ->   0.06   cold     43 ->     42
+zero Count                 0.07 ->   0.07   cold     43 ->     41
+zero Newest                0.07 ->   0.07   cold     85 ->     69
+zero Filter                0.09 ->   0.09   cold     41 ->     40
+zero Prefix                0.08 ->   0.09   cold     42 ->     42
+zero Substring             0.05 ->   0.05   cold     16 ->     15
+1 hits One                 0.06 ->   0.06   cold     46 ->     42
+1 hits Ten                 0.06 ->   0.06   cold     43 ->     40
+1 hits Hundred             0.06 ->   0.06   cold     43 ->     42
+1 hits Count               0.07 ->   0.07   cold     42 ->     42
+1 hits Newest              0.07 ->   0.07   cold     82 ->     69
+1 hits Filter              0.10 ->   0.10   cold     41 ->     42
+1 hits Prefix              0.09 ->   0.09   cold     43 ->     41
+1 hits Substring           0.05 ->   0.05   cold     17 ->     16
+10 hits One                0.08 ->   0.07   cold     51 ->     48
+10 hits Ten                0.08 ->   0.08   cold     49 ->     51
+10 hits Hundred            0.08 ->   0.08   cold     49 ->     49
+10 hits Count              0.08 ->   0.08   cold     49 ->     47
+10 hits Newest             0.09 ->   0.09   cold     87 ->     76
+10 hits Filter             0.21 ->   0.19   cold     52 ->     50
+10 hits Prefix             0.13 ->   0.13   cold     48 ->     48
+10 hits Substring          0.20 ->   0.20   cold     59 ->     59
+100 hits One               0.08 ->   0.08   cold     50 ->     52
+100 hits Ten               0.10 ->   0.10   cold     53 ->     53
+100 hits Hundred           0.45 ->   0.46   cold     88 ->     81
+100 hits Count             0.16 ->   0.15   cold     66 ->     69
+100 hits Newest            0.28 ->   0.34   cold    113 ->     95
+100 hits Filter            0.93 ->   0.93   cold    113 ->    102
+100 hits Prefix            0.22 ->   0.22   cold     70 ->     66
+100 hits Substring         0.28 ->   0.29   cold     70 ->     64
+1000 hits One              0.08 ->   0.08   cold     50 ->     49
+1000 hits Ten              0.10 ->   0.10   cold     56 ->     50
+1000 hits Hundred          0.43 ->   0.44   cold     79 ->     74
+1000 hits Count            0.18 ->   0.18   cold     66 ->     62
+1000 hits Newest           0.31 ->   0.78   cold    113 ->    100
+1000 hits Filter           0.91 ->   0.91   cold    102 ->     98
+1000 hits Prefix           0.22 ->   0.22   cold     65 ->     60
+1000 hits Substring        0.30 ->   0.29   cold     61 ->     57
+10000 hits One             0.09 ->   0.09   cold     49 ->     47
+10000 hits Ten             0.11 ->   0.11   cold     52 ->     48
+10000 hits Hundred         0.40 ->   0.40   cold     50 ->     49
+10000 hits Count           0.29 ->   0.27   cold     52 ->     50
+10000 hits Newest          0.58 ->   1.29   cold    117 ->    101
+10000 hits Filter          0.98 ->   0.96   cold     65 ->     64
+10000 hits Prefix          0.23 ->   0.23   cold     51 ->     52
+10000 hits Substring       0.31 ->   0.31   cold     46 ->     48
+1% One                     0.10 ->   0.10   cold     50 ->     51
+1% Ten                     0.11 ->   0.11   cold     50 ->     50
+1% Hundred                 0.40 ->   0.40   cold     52 ->     53
+1% Count                   0.29 ->   0.27   cold     50 ->     51
+1% Newest                  0.57 ->   1.29   cold    111 ->     99
+1% Filter                  0.99 ->   0.97   cold     63 ->     62
+1% Prefix                  0.23 ->   0.23   cold     52 ->     51
+1% Substring               0.27 ->   0.28   cold     47 ->     46
+10% One                    0.21 ->   0.22   cold     50 ->     48
+10% Ten                    0.22 ->   0.22   cold     50 ->     48
+10% Hundred                0.31 ->   0.32   cold     52 ->     52
+10% Count                  1.41 ->   1.19   cold     49 ->     50
+10% Newest                 2.76 ->   3.85   cold    115 ->    104
+10% Filter                 0.82 ->   0.81   cold     51 ->     51
+10% Prefix                 0.39 ->   0.40   cold     48 ->     51
+10% Substring              0.44 ->   0.45   cold     47 ->     51
+50% One                    0.75 ->   0.98   cold     54 ->     58
+50% Ten                    0.75 ->   1.00   cold     53 ->     59
+50% Hundred                0.83 ->   1.07   cold     54 ->     58
+50% Count                  6.39 ->   5.32   cold     62 ->     61
+50% Newest                   15 ->     17   cold    139 ->    129
+50% Filter                 1.35 ->   1.34   cold     61 ->     58
+50% Prefix                 1.21 ->   1.21   cold     56 ->     56
+50% Substring              1.23 ->   1.23   cold     55 ->     56
+== load 300,000, raw
+{"batch":1000,"bytes_per_document":1000,"commit_ms":{"max":102.680701,"n":300,"p50":40.13001,"p95":59.123152,"p99":78.961606,"p999":102.680701},"cpu_ms_per_document":0.14253333333333326,"disk_mb":410.7217,"documents":300000,"documents_per_s":23747.097862717623,"engine":"siftwake","largest_disk_seen_mb":421.549926,"load_s":12.633122654999996,"maintenance_s":2.616286775,"mb_per_s":24.93337851630319,"memory_before":{"an
+{"batch":1000,"bytes_per_document":1000,"commit_ms":{"max":92.35894,"n":300,"p50":40.413334,"p95":60.23941,"p99":71.627121,"p999":92.35894},"cpu_ms_per_document":0.1395333333333333,"disk_mb":411.167661,"documents":300000,"documents_per_s":23795.741129295166,"engine":"siftwake","largest_disk_seen_mb":426.333144,"load_s":12.60729801900001,"maintenance_s":2.610754218,"mb_per_s":24.98445174575037,"memory_before":{"anon":
+{"batch":1000,"bytes_per_document":1000,"commit_ms":{"max":126.60527899999998,"n":300,"p50":39.635996999999996,"p95":59.629598,"p99":80.532828,"p999":126.60527899999998},"cpu_ms_per_document":0.13873333333333304,"disk_mb":410.149766,"documents":300000,"documents_per_s":24024.85189108054,"engine":"siftwake","largest_disk_seen_mb":443.079866,"load_s":12.487069695999995,"maintenance_s":2.419103185,"mb_per_s":25.22500768
+{"batch":1000,"bytes_per_document":1000,"commit_ms":{"max":75.991084,"n":300,"p50":39.287674,"p95":56.401557999999994,"p99":73.554035,"p999":75.991084},"cpu_ms_per_document":0.1372666666666668,"disk_mb":411.733226,"documents":300000,"documents_per_s":24331.424168136,"engine":"siftwake","largest_disk_seen_mb":440.481765,"load_s":12.32973449999999,"maintenance_s":2.277182685,"mb_per_s":25.54689470401818,"memory_before"
+{"batch":1000,"bytes_per_document":1000,"commit_ms":{"max":110.88383999999999,"n":300,"p50":40.697955,"p95":59.3461,"p99":82.57542099999999,"p999":110.88383999999999},"cpu_ms_per_document":0.14303333333333335,"disk_mb":411.096306,"documents":300000,"documents_per_s":23373.019884082685,"engine":"siftwake","largest_disk_seen_mb":427.481183,"load_s":12.835311889000005,"maintenance_s":2.584826228,"mb_per_s":24.5406135607
+{"batch":1000,"bytes_per_document":1000,"commit_ms":{"max":84.928843,"n":300,"p50":40.684827,"p95":58.854381,"p99":75.361828,"p999":84.928843},"cpu_ms_per_document":0.14116666666666666,"disk_mb":410.052602,"documents":300000,"documents_per_s":23799.7579377393,"engine":"siftwake","largest_disk_seen_mb":428.218116,"load_s":12.605170219999998,"maintenance_s":2.40797962,"mb_per_s":24.988669212909688,"memory_before":{"ano

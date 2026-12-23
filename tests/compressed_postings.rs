@@ -233,7 +233,11 @@ fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
         let magics: BTreeSet<_> = run_indexes(&t.0).iter().map(|p| magic(p)).collect();
         assert!(magics.contains(b"FDBSEG05") && magics.contains(b"FDBSEG06"));
         assert_model(&db, &model);
-        let source = sources(&t.0);
+        let mut source = sources(&t.0);
+        // A run a background merge is still writing: its header after the
+        // magic is filled in last. It is no source yet.
+        source.retain(|(_, b)| b.len() < 32 || b[8..32] != [0; 24]);
+        assert!(source.len() >= 2);
         // Merge mixed inputs.
         db.compact().unwrap();
         db.wait_for_compaction().unwrap();

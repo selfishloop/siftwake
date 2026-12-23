@@ -1,0 +1,48 @@
+== old: 300000 belge, commit 1000
+  2031.2 MB toplam
+   457.2 MB  22.5%   28212 run.build-N-N-N.spill-N
+   455.6 MB  22.4%    8395 run.fdb
+   380.3 MB  18.7%   39619 run.build-N-N-N
+   349.1 MB  17.2%   39858 run.build-N-N-N-postings
+   129.3 MB   6.4%    2202 input-N-N.tmp
+   115.5 MB   5.7%    2127 run.words.idx
+   102.2 MB   5.0%   10627 run.build-N-N-N-records
+    41.8 MB   2.1%   34347 run.recordsN.stream-N-N
+     0.2 MB   0.0%     262 generation-N.pending
+     0.0 MB   0.0%     420 generation-N.fdb
+== new: 300000 belge, commit 1000
+  1602.2 MB toplam
+   560.9 MB  35.0%   10203 run.fdb
+   449.6 MB  28.1%   45444 run.build-N-N-N
+   178.3 MB  11.1%   20155 run.build-N-N-N.spill-N
+   168.0 MB  10.5%    2657 input-N-N.tmp
+   152.7 MB   9.5%    2774 run.words.idx
+    49.0 MB   3.1%   39501 run.recordsN.stream-N-N
+    38.0 MB   2.4%    3707 run.build-N-N-N-postings
+     5.5 MB   0.3%     469 run.build-N-N-N-records
+     0.3 MB   0.0%     307 generation-N.pending
+     0.0 MB   0.0%     466 generation-N.fdb
+== old: 100000 belge, commit 100
+  1063.2 MB toplam
+   268.5 MB  25.3%    8902 run.fdb
+   233.9 MB  22.0%   23226 run.build-N-N-N
+   224.9 MB  21.2%   14317 run.build-N-N-N.spill-N
+   152.9 MB  14.4%   17691 run.build-N-N-N-postings
+    66.2 MB   6.2%    2045 run.words.idx
+    51.0 MB   4.8%    4758 input-N-N.tmp
+    42.4 MB   4.0%    4900 run.build-N-N-N-records
+    22.6 MB   2.1%   28239 run.recordsN.stream-N-N
+     0.8 MB   0.1%     857 generation-N.pending
+     0.0 MB   0.0%    1325 generation-N.fdb
+== new: 100000 belge, commit 100
+   911.3 MB toplam
+   340.9 MB  37.4%   10630 run.fdb
+   277.7 MB  30.5%   27715 run.build-N-N-N
+   104.1 MB  11.4%   10042 run.build-N-N-N.spill-N
+    79.7 MB   8.7%    2377 run.words.idx
+    62.5 MB   6.9%    5427 input-N-N.tmp
+    27.1 MB   3.0%   32653 run.recordsN.stream-N-N
+    15.6 MB   1.7%    1505 run.build-N-N-N-postings
+     2.8 MB   0.3%     242 run.build-N-N-N-records
+     0.8 MB   0.1%     963 generation-N.pending
+     0.0 MB   0.0%    1463 generation-N.fdb

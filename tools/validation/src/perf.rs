@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use siftwake::*;
 use std::{
     collections::{BTreeMap, BTreeSet},
+    hash::{Hash, Hasher},
     path::Path,
     sync::{
         Mutex,
@@ -449,6 +450,52 @@ pub fn search(dir: &str, name: &str, n: usize, repeats: usize) -> Result<()> {
         "{}",
         json!({"mode": "search", "engine": name, "documents": n, "memory": memory(), "rows": rows,
             "status": if wrong == 0 { "PASS" } else { "FAIL" }})
+    );
+    Ok(())
+}
+
+/// Range filters of several widths over a field with a different value in
+/// almost every document. `found` identifies the keys and totals, to compare
+/// two versions on one database.
+pub fn range(dir: &str, n: usize, repeats: usize) -> Result<()> {
+    let db = open(Path::new(dir), false)?;
+    let (before, mut rows) = (memory(), vec![]);
+    for term in ["", "qadet1000zor", "qoran100zor", "qoran2zor"] {
+        for per_mille in [1i64, 10, 100, 500] {
+            for how in [How::Hundred, How::Count, How::Newest] {
+                let mut q = query_of(term, how);
+                q.ranges.push(Range {
+                    field: "size".into(),
+                    min: 1 << 29,
+                    max: (1 << 29) + (1 << 30) / 1000 * per_mille,
+                });
+                let mut times = vec![];
+                let mut found = 0u64;
+                let start = Instant::now();
+                for _ in 0..repeats {
+                    let t = Instant::now();
+                    let page = db.search(&q)?;
+                    times.push(ms(t));
+                    let keys: Vec<_> = page.hits.iter().map(|h| h.key.id.as_str()).collect();
+                    let exact = page.total.is_exact().then(|| page.total.count());
+                    let mut hash = std::hash::DefaultHasher::new();
+                    (keys, exact).hash(&mut hash);
+                    found = hash.finish();
+                    if start.elapsed() > Duration::from_secs(2) {
+                        break;
+                    }
+                }
+                rows.push(
+                    json!({"term": term, "per_mille": per_mille, "how": format!("{how:?}"),
+                    "ms": quantiles(times), "found": found}),
+                );
+            }
+        }
+    }
+    println!(
+        "{}",
+        json!({"mode": "range", "documents": n, "before": before, "memory": memory(),
+            "rows": rows, "status": "PASS"})
     );
     Ok(())
 }

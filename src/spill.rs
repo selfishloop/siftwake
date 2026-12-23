@@ -1,12 +1,12 @@
-//! External posting sort: bounded batches, checksummed spill runs, streaming merge.
-use crate::durable::{File, OpenOptions};
-use crate::format::{crc, crc_extend};
-use crate::segment::Term;
+//! External posting sort: bounded batches, checked spills, streaming merge.
+//! A spill is a list of front-coded terms, each with its id count and its ids
+//! as varints: the first id, then the gaps.
+use crate::segment::{Term, decode_term, encode_term};
+use crate::spool::{Front, Reader, Spool, put_varint};
 use crate::{Error, Result};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
-use std::io::Seek;
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::Write;
 use std::path::PathBuf;
 mod bounded;
 
@@ -14,31 +14,37 @@ mod bounded;
 /// spills more files than a process may have open (1,024 by default on Linux);
 /// the others are opened again when they are merged, 32 at a time.
 const KEPT_FILES: usize = 64;
+/// Spilled bytes one sort keeps in memory before it writes files.
+const MEMORY: usize = 256 * 1024;
+/// Longest encoded term.
+const TERM: usize = 8 * 1024 * 1024;
+/// Bytes read from a spill file at a time.
+const BUFFER: usize = 8 * 1024;
+const IDS: usize = 1024;
 
 pub(crate) struct Spills {
     stem: PathBuf,
     buffered: BTreeMap<Term, Vec<u32>>,
-    paths: Vec<PathBuf>,
-    all_paths: Vec<PathBuf>,
-    lengths: BTreeMap<PathBuf, u64>,
-    /// Handles of written spill files, read back through the same handle.
-    /// Reopening a file just written and closed can stall: on Windows a
-    /// rebuild of a 200-document index spent ~130 ms of ~150 ms in that open.
-    files: BTreeMap<PathBuf, File>,
+    spools: Vec<Spool>,
+    /// Spill files named so far.
+    named: usize,
+    /// Spill bytes that may still stay in memory.
+    memory: usize,
     estimated: usize,
     budget: usize,
+    term: Vec<u8>,
 }
 impl Spills {
     pub fn new(stem: PathBuf, budget: usize) -> Self {
         Self {
             stem,
             buffered: BTreeMap::new(),
-            paths: vec![],
-            all_paths: vec![],
-            lengths: BTreeMap::new(),
-            files: BTreeMap::new(),
+            spools: vec![],
+            named: 0,
+            memory: MEMORY,
             estimated: 0,
             budget,
+            term: Vec::new(),
         }
     }
     pub fn add(&mut self, term: Term, id: u32) -> Result<()> {
@@ -46,7 +52,8 @@ impl Spills {
         match self.buffered.entry(term) {
             Entry::Occupied(mut entry) => entry.get_mut().push(id),
             Entry::Vacant(entry) => {
-                self.estimated += serde_json::to_vec(entry.key())?.len() + 128;
+                encode_term(entry.key(), &mut self.term)?;
+                self.estimated += self.term.len() + 128;
                 entry.insert(vec![id]);
             }
         }
@@ -56,54 +63,35 @@ impl Spills {
         }
         Ok(())
     }
+    fn spool(&mut self, kind: &str, limit: usize) -> Spool {
+        let mut name = self.stem.file_name().unwrap().to_os_string();
+        name.push(format!(".{kind}-{}", self.named));
+        self.named += 1;
+        Spool::with_limit(self.stem.with_file_name(name), limit)
+    }
     fn flush(&mut self) -> Result<()> {
         if self.buffered.is_empty() {
             return Ok(());
         }
-        let mut name = self.stem.file_name().unwrap().to_os_string();
-        name.push(format!(".spill-{}", self.paths.len()));
-        let path = self.stem.with_file_name(name);
-        let mut f = BufWriter::new(
-            OpenOptions::new()
-                .read(true)
-                .write(true)
-                .create_new(true)
-                .open(&path)?,
-        );
-        self.all_paths.push(path.clone());
-        self.paths.push(path);
+        let mut out = Output::new(self.spool("spill", self.memory));
         for (term, ids) in std::mem::take(&mut self.buffered) {
-            let key = serde_json::to_vec(&term)?;
+            encode_term(&term, &mut self.term)?;
             let count = u32::try_from(ids.len())
                 .map_err(|_| Error::Invalid("spill count overflow".into()))?;
-            let mut state = !0;
-            let mut block = [0; 4096];
-            for chunk in ids.chunks(1024) {
-                state = crc_extend(state, encode_ids(chunk, &mut block));
-            }
-            let mut header = (key.len() as u32).to_le_bytes().to_vec();
-            header.extend_from_slice(&count.to_le_bytes());
-            header.extend_from_slice(&crc(&key).to_le_bytes());
-            header.extend_from_slice(&(!state).to_le_bytes());
-            header.extend_from_slice(&crc(&header).to_le_bytes());
-            f.write_all(&header)?;
-            f.write_all(&key)?;
-            for chunk in ids.chunks(1024) {
-                f.write_all(encode_ids(chunk, &mut block))?;
+            out.start(&self.term, count)?;
+            for chunk in ids.chunks(IDS) {
+                out.ids(chunk)?;
             }
         }
-        f.flush()?;
-        let file = f.into_inner().map_err(|e| Error::Io(e.into_error()))?;
-        let path = self.paths.last().unwrap().clone();
-        self.lengths.insert(path.clone(), file.metadata()?.len());
-        self.keep(path, file);
+        let spool = out.finish(self.files() < KEPT_FILES)?;
+        self.memory -= spool.in_memory();
+        self.spools.push(spool);
         self.estimated = 0;
         Ok(())
     }
-    fn keep(&mut self, path: PathBuf, file: File) {
-        if self.files.len() < KEPT_FILES {
-            self.files.insert(path, file);
-        }
+    /// Spills with an open file at most.
+    fn files(&self) -> usize {
+        self.spools.iter().filter(|s| s.in_memory() == 0).count()
     }
     #[cfg(test)]
     pub fn merge(
@@ -129,174 +117,190 @@ impl Spills {
     ) -> Result<()> {
         self.flush()?;
         bounded::collapse(self)?;
-        let paths = self.paths.clone();
-        let mut readers: Vec<_> = paths
-            .iter()
-            .map(|p| self.cursor(p))
-            .collect::<Result<_>>()?;
-        let mut heap = BinaryHeap::new();
-        for (n, reader) in readers.iter_mut().enumerate() {
-            if let Some(term) = reader.advance()? {
-                heap.push(Reverse((term, n)));
-            }
-        }
-        while let Some(Reverse((term, n))) = heap.pop() {
-            let mut same = vec![n];
-            while heap.peek().is_some_and(|Reverse((next, _))| next == &term) {
-                let Reverse((_, n)) = heap.pop().unwrap();
-                same.push(n);
-            }
-            same.sort_unstable();
+        let mut merge = Merge::new(&mut self.spools)?;
+        while let Some((term, count)) = merge.next()? {
             let start = *offset;
-            let mut count = 0u32;
-            let mut previous = None;
             let mut encoder = crate::segment::packed_postings::Encoder::default();
-            for n in same {
-                let reader = &mut readers[n];
-                count = count
-                    .checked_add(reader.remaining)
-                    .ok_or_else(|| Error::Invalid("posting count overflow".into()))?;
-                copy_ids(reader, &mut previous, |bytes| {
+            merge.ids(|ids| {
+                for id in ids {
                     if packed {
-                        for id in bytes.as_chunks::<4>().0 {
-                            encoder.push(u32::from_le_bytes(*id), writer)?;
-                        }
-                        return Ok(());
+                        encoder.push(*id, writer)?;
+                    } else {
+                        writer.write_all(&id.to_le_bytes())?;
                     }
-                    writer.write_all(bytes)?;
-                    *offset += bytes.len() as u64;
-                    Ok(())
-                })?;
-                if let Some(next) = reader.advance()? {
-                    heap.push(Reverse((next, n)));
                 }
-            }
-            if packed {
+                Ok(())
+            })?;
+            let len = if packed {
                 let (written, len) = encoder.finish(writer)?;
                 if written != count {
                     return Err(Error::Corrupt("spill packed posting count".into()));
                 }
-                *offset += u64::from(len);
-                emit(term, start, count, len)?;
-                continue;
-            }
-            emit(term, start, count, count * 4)?;
+                len
+            } else {
+                count * 4
+            };
+            *offset += u64::from(len);
+            emit(term, start, count, len)?;
         }
         Ok(())
     }
-    /// Each spill is read once; its written handle is reused when present.
-    fn cursor(&mut self, path: &PathBuf) -> Result<Cursor> {
-        let expected = *self
-            .lengths
-            .get(path)
-            .ok_or_else(|| Error::Corrupt("unregistered spill length".into()))?;
-        let file = match self.files.remove(path) {
-            Some(mut file) => {
-                file.seek(std::io::SeekFrom::Start(0))?;
-                file
-            }
-            None => File::open(path)?,
-        };
-        Cursor::new(file, expected)
-    }
 }
 
-fn encode_ids<'a>(ids: &[u32], block: &'a mut [u8; 4096]) -> &'a [u8] {
-    for (id, destination) in ids.iter().zip(block.as_chunks_mut::<4>().0) {
-        destination.copy_from_slice(&id.to_le_bytes());
-    }
-    &block[..ids.len() * 4]
+/// Writes one spill.
+struct Output {
+    spool: Spool,
+    front: Front,
+    previous: Option<u32>,
+    bytes: Vec<u8>,
 }
-
-fn copy_ids(
-    reader: &mut Cursor,
-    previous: &mut Option<u32>,
-    mut write: impl FnMut(&[u8]) -> Result<()>,
-) -> Result<()> {
-    let mut block = [0; 4096];
-    while reader.remaining != 0 {
-        let count = reader.remaining.min(1024);
-        let bytes = &mut block[..count as usize * 4];
-        reader.input.read_exact(bytes)?;
-        reader.state = crc_extend(reader.state, bytes);
-        for encoded in bytes.as_chunks::<4>().0 {
-            let id = u32::from_le_bytes(*encoded);
-            if previous.is_some_and(|old| old >= id) {
-                return Err(Error::Corrupt("unordered spill IDs".into()));
-            }
-            *previous = Some(id);
-        }
-        write(bytes)?;
-        reader.remaining -= count;
-    }
-    if !reader.state != reader.expected {
-        return Err(Error::Corrupt("spill posting checksum mismatch".into()));
-    }
-    Ok(())
-}
-impl Drop for Spills {
-    fn drop(&mut self) {
-        // Close kept handles first so the files can be removed.
-        self.files.clear();
-        let paths = &self.all_paths;
-        for path in paths {
-            let _ = std::fs::remove_file(path);
-        }
-    }
-}
-struct Cursor {
-    input: BufReader<File>,
-    remaining: u32,
-    expected: u32,
-    state: u32,
-    previous: Option<Term>,
-    end: u64,
-}
-
-impl Cursor {
-    fn new(file: File, expected: u64) -> Result<Self> {
-        let end = file.metadata()?.len();
-        if end == 0 || expected != end {
-            return Err(Error::Corrupt("empty or truncated spill".into()));
-        }
-        Ok(Self {
-            input: BufReader::new(file),
-            remaining: 0,
-            expected: 0,
-            state: !0,
+impl Output {
+    fn new(spool: Spool) -> Self {
+        Self {
+            spool,
+            front: Front::default(),
             previous: None,
-            end,
-        })
+            bytes: Vec::new(),
+        }
     }
-    fn advance(&mut self) -> Result<Option<Term>> {
-        let mut h = [0; 20];
-        if self.input.read(&mut h[..1])? == 0 {
-            if self.input.stream_position()? != self.end {
-                return Err(Error::Corrupt("spill shortened while reading".into()));
+    fn start(&mut self, term: &[u8], count: u32) -> Result<()> {
+        if term.len() > TERM {
+            return Err(Error::Invalid("spill term too long".into()));
+        }
+        self.bytes.clear();
+        self.front.encode(term, &mut self.bytes);
+        put_varint(&mut self.bytes, count.into());
+        self.previous = None;
+        self.spool.write_all(&self.bytes)
+    }
+    /// The next ids of the term, ascending.
+    fn ids(&mut self, ids: &[u32]) -> Result<()> {
+        self.bytes.clear();
+        for &id in ids {
+            let gap = match self.previous {
+                None => id,
+                Some(old) if old < id => id - old,
+                Some(_) => return Err(unordered()),
+            };
+            put_varint(&mut self.bytes, gap.into());
+            self.previous = Some(id);
+        }
+        self.spool.write_all(&self.bytes)
+    }
+    fn finish(mut self, keep: bool) -> Result<Spool> {
+        if !keep {
+            self.spool.close()?;
+        }
+        Ok(self.spool)
+    }
+}
+fn unordered() -> Error {
+    Error::Corrupt("unordered spill IDs".into())
+}
+
+/// Terms of several spills in order, the ids of one term in spill order.
+struct Merge {
+    readers: Vec<Cursor>,
+    heap: BinaryHeap<Reverse<(Term, usize)>>,
+    /// Spills that hold the current term, in order.
+    same: Vec<usize>,
+}
+impl Merge {
+    fn new(spools: &mut [Spool]) -> Result<Self> {
+        let mut merge = Self {
+            readers: Vec::with_capacity(spools.len()),
+            heap: BinaryHeap::new(),
+            same: Vec::new(),
+        };
+        for (n, spool) in spools.iter_mut().enumerate() {
+            merge.readers.push(Cursor {
+                input: spool.reader(BUFFER)?,
+                bytes: Vec::new(),
+                term: None,
+                remaining: 0,
+            });
+            merge.advance(n)?;
+        }
+        Ok(merge)
+    }
+    fn advance(&mut self, n: usize) -> Result<()> {
+        if let Some(term) = self.readers[n].advance()? {
+            self.heap.push(Reverse((term, n)));
+        }
+        Ok(())
+    }
+    /// The next term and its id count; `ids` must follow.
+    fn next(&mut self) -> Result<Option<(Term, u32)>> {
+        self.same.clear();
+        let Some(Reverse((term, n))) = self.heap.pop() else {
+            return Ok(None);
+        };
+        self.same.push(n);
+        while (self.heap.peek()).is_some_and(|Reverse((next, _))| next == &term) {
+            self.same.push(self.heap.pop().unwrap().0.1);
+        }
+        self.same.sort_unstable();
+        let mut count = 0u32;
+        for &n in &self.same {
+            count = count
+                .checked_add(self.readers[n].remaining)
+                .filter(|n| *n <= u32::MAX / 4)
+                .ok_or_else(|| Error::Invalid("posting count overflow".into()))?;
+        }
+        Ok(Some((term, count)))
+    }
+    fn ids(&mut self, mut each: impl FnMut(&[u32]) -> Result<()>) -> Result<()> {
+        let mut ids = [0; IDS];
+        let mut last = None;
+        for n in std::mem::take(&mut self.same) {
+            let reader = &mut self.readers[n];
+            // The first id of a spill is whole, the others are gaps.
+            let mut previous = None;
+            while reader.remaining != 0 {
+                let part = &mut ids[..reader.remaining.min(IDS as u32) as usize];
+                for id in part.iter_mut() {
+                    let value = reader.input.varint32()?;
+                    *id = match previous {
+                        None => value,
+                        Some(old) if value != 0 => {
+                            u32::checked_add(old, value).ok_or_else(unordered)?
+                        }
+                        Some(_) => return Err(unordered()),
+                    };
+                    if last.is_some_and(|last| last >= *id) {
+                        return Err(unordered());
+                    }
+                    previous = Some(*id);
+                    last = previous;
+                }
+                reader.remaining -= part.len() as u32;
+                each(part)?;
             }
+            self.advance(n)?;
+        }
+        Ok(())
+    }
+}
+
+struct Cursor {
+    input: Reader,
+    bytes: Vec<u8>,
+    term: Option<Term>,
+    /// Ids of the current term not read yet.
+    remaining: u32,
+}
+impl Cursor {
+    fn advance(&mut self) -> Result<Option<Term>> {
+        if self.input.is_empty() {
             return Ok(None);
         }
-        self.input.read_exact(&mut h[1..])?;
-        if crc(&h[..16]) != u32::from_le_bytes(h[16..].try_into().unwrap()) {
-            return Err(Error::Corrupt("spill header checksum mismatch".into()));
-        }
-        let len = u32::from_le_bytes(h[..4].try_into().unwrap()) as usize;
-        self.remaining = u32::from_le_bytes(h[4..8].try_into().unwrap());
-        if len > 8 * 1024 * 1024 || self.remaining == 0 {
-            return Err(Error::Corrupt("invalid spill header".into()));
-        }
-        let mut key = vec![0; len];
-        self.input.read_exact(&mut key)?;
-        if crc(&key) != u32::from_le_bytes(h[8..12].try_into().unwrap()) {
-            return Err(Error::Corrupt("spill term checksum mismatch".into()));
-        }
-        let term: Term = serde_json::from_slice(&key).map_err(|e| Error::Corrupt(e.to_string()))?;
-        if self.previous.as_ref().is_some_and(|old| old >= &term) {
+        Front::decode(&mut self.input, &mut self.bytes, TERM)?;
+        self.remaining = self.input.varint32()?;
+        let term = decode_term(&self.bytes)?;
+        if self.remaining == 0 || self.term.as_ref().is_some_and(|old| old >= &term) {
             return Err(Error::Corrupt("unordered spill terms".into()));
         }
-        self.previous = Some(term.clone());
-        self.expected = u32::from_le_bytes(h[12..16].try_into().unwrap());
-        self.state = !0;
+        self.term = Some(term.clone());
         Ok(Some(term))
     }
 }
@@ -304,98 +308,115 @@ impl Cursor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn spills() -> Spills {
+    /// Spills on every added id; `memory` bytes of them stay in memory.
+    fn spills(memory: usize) -> Spills {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        Spills::new(
+        let mut spills = Spills::new(
             std::env::temp_dir().join(format!(
                 "fdb-spill-test-{}-{}",
                 std::process::id(),
                 NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
             )),
             1,
-        )
+        );
+        spills.memory = memory;
+        spills
+    }
+    /// Files this sort has on disk.
+    fn on_disk(s: &Spills) -> usize {
+        let name = format!("{}.", s.stem.file_name().unwrap().to_string_lossy());
+        std::fs::read_dir(s.stem.parent().unwrap())
+            .unwrap()
+            .filter(|e| {
+                let e = e.as_ref().unwrap().file_name();
+                e.to_string_lossy().starts_with(&name)
+            })
+            .count()
+    }
+    fn ids(bytes: &[u8]) -> Vec<u32> {
+        let chunks = bytes.as_chunks::<4>().0.iter();
+        chunks.map(|b| u32::from_le_bytes(*b)).collect()
     }
     #[test]
     fn spilled_groups_merge_in_term_and_id_order_and_are_removed() {
-        let mut s = spills();
-        for id in 0..20 {
-            s.add(Term::Scope("b".into()), id).unwrap();
-            s.add(Term::Scope("a".into()), id).unwrap();
-        }
-        assert_eq!(s.paths.len(), 40);
-        let paths = s.paths.clone();
-        let mut bytes = vec![];
-        let mut offset = 0;
-        let terms = s.merge(&mut bytes, &mut offset).unwrap();
-        assert_eq!(
-            terms,
-            vec![
-                (Term::Scope("a".into()), 0, 20),
-                (Term::Scope("b".into()), 80, 20)
-            ]
-        );
-        assert_eq!(offset, 160);
-        for group in bytes.as_chunks::<80>().0 {
-            let ids: Vec<_> = group
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| u32::from_le_bytes(*b))
-                .collect();
-            assert_eq!(ids, (0..20).collect::<Vec<_>>());
-        }
-        drop(s);
-        assert!(paths.iter().all(|p| !p.exists()));
-    }
-    #[test]
-    fn corrupt_spill_header_term_and_postings_fail_closed() {
-        for position in [0, 20, 30] {
-            let mut s = spills();
-            s.add(Term::Scope("shared".into()), 7).unwrap();
-            let path = &s.paths[0];
-            let mut bytes = std::fs::read(path).unwrap();
-            let position = if position == 30 {
-                bytes.len() - 1
-            } else {
-                position
-            };
-            bytes[position] ^= 1;
-            std::fs::write(path, bytes).unwrap();
-            assert!(matches!(
-                s.merge(&mut vec![], &mut 0),
-                Err(Error::Corrupt(_))
-            ));
+        // All files, some of each, all in memory.
+        for (memory, files) in [(0, 40..41), (200, 1..40), (MEMORY, 0..1)] {
+            let mut s = spills(memory);
+            for id in 0..20 {
+                s.add(Term::Scope("b".into()), id).unwrap();
+                s.add(Term::Scope("a".into()), id).unwrap();
+            }
+            assert_eq!(s.spools.len(), 40);
+            assert!(files.contains(&on_disk(&s)), "{}", on_disk(&s));
+            let mut bytes = vec![];
+            let mut offset = 0;
+            let terms = s.merge(&mut bytes, &mut offset).unwrap();
+            assert_eq!(
+                terms,
+                vec![
+                    (Term::Scope("a".into()), 0, 20),
+                    (Term::Scope("b".into()), 80, 20)
+                ]
+            );
+            assert_eq!(offset, 160);
+            assert_eq!(ids(&bytes), (0..20).chain(0..20).collect::<Vec<_>>());
+            let stem = s.stem.clone();
+            drop(s);
+            assert_eq!(on_disk(&Spills::new(stem, 1)), 0);
         }
     }
-
     #[test]
-    fn empty_and_complete_term_boundary_truncation_are_rejected() {
-        let mut s = spills();
-        s.budget = 1024;
-        s.add(Term::Scope("a".into()), 0).unwrap();
-        s.add(Term::Scope("b".into()), 0).unwrap();
-        s.flush().unwrap();
-        let path = s.paths[0].clone();
-        let original = std::fs::read(&path).unwrap();
-        let boundary = 20 + serde_json::to_vec(&Term::Scope("a".into())).unwrap().len() + 4;
-        for cut in [0, boundary] {
-            std::fs::write(&path, &original[..cut]).unwrap();
-            assert!(matches!(
-                s.merge(&mut vec![], &mut 0),
-                Err(Error::Corrupt(_))
-            ));
+    fn every_cut_and_changed_byte_of_a_spill_fails_closed() {
+        let build = |memory| {
+            let mut s = spills(memory);
+            s.budget = 1 << 20;
+            for id in 0..3 {
+                s.add(Term::Scope("a".into()), id * 300).unwrap();
+                s.add(Term::Gram("a".into(), "bcd".into()), id).unwrap();
+            }
+            s.flush().unwrap();
+            s
+        };
+        let len = build(MEMORY).spools[0].memory().unwrap().len();
+        for at in 0..len {
+            for cut in [false, true] {
+                let change = |bytes: &mut Vec<u8>| {
+                    if cut {
+                        bytes.truncate(at);
+                    } else {
+                        bytes[at] ^= 1;
+                    }
+                };
+                let mut memory = build(MEMORY);
+                change(memory.spools[0].memory().unwrap());
+                let mut file = build(0);
+                let path = file.spools[0].file_path();
+                let mut bytes = std::fs::read(&path).unwrap();
+                change(&mut bytes);
+                std::fs::write(&path, bytes).unwrap();
+                for s in [&mut memory, &mut file] {
+                    assert!(
+                        matches!(s.merge(&mut vec![], &mut 0), Err(Error::Corrupt(_))),
+                        "at {at} cut {cut}"
+                    );
+                }
+                drop(file);
+                assert!(!path.exists());
+            }
         }
     }
 
     #[test]
     fn chunk_boundaries_preserve_bytes_and_reject_duplicate_ids() {
         for duplicate in [false, true] {
-            let mut s = spills();
+            let mut s = spills(0);
             s.budget = 1024 * 1024;
             for id in 0..2051 {
                 s.add(Term::Scope("blocks".into()), id).unwrap();
             }
             if duplicate {
+                // In the next spill, so only the merge can see it.
+                s.flush().unwrap();
                 s.add(Term::Scope("blocks".into()), 2050).unwrap();
             }
             let mut bytes = vec![];
@@ -408,60 +429,62 @@ mod tests {
                     result.unwrap(),
                     vec![(Term::Scope("blocks".into()), 0, 2051)]
                 );
-                assert_eq!(
-                    bytes,
-                    (0..2051u32).flat_map(u32::to_le_bytes).collect::<Vec<_>>()
-                );
+                assert_eq!(ids(&bytes), (0..2051).collect::<Vec<_>>());
                 assert_eq!(offset, 2051 * 4);
             }
         }
+        let mut s = spills(0);
+        s.budget = 1024;
+        s.add(Term::Scope("same".into()), 7).unwrap();
+        s.add(Term::Scope("same".into()), 7).unwrap();
+        assert!(matches!(s.flush(), Err(Error::Corrupt(_))));
     }
 
     #[test]
     fn multiple_stages_preserve_all_ids_and_release_every_owned_file() {
-        let mut s = spills();
-        for id in 0..1057 {
-            s.add(Term::Scope("same".into()), id).unwrap();
+        for memory in [0, 1000, MEMORY] {
+            let mut s = spills(memory);
+            for id in 0..1057 {
+                s.add(Term::Scope("same".into()), id).unwrap();
+            }
+            let mut bytes = vec![];
+            let mut offset = 0;
+            assert_eq!(
+                s.merge(&mut bytes, &mut offset).unwrap(),
+                vec![(Term::Scope("same".into()), 0, 1057)]
+            );
+            assert_eq!(ids(&bytes), (0..1057).collect::<Vec<_>>());
+            // The inputs of a finished stage are gone already.
+            assert!(s.spools.len() <= 32 && on_disk(&s) == s.spools.len());
+            assert!(s.named > 1057 + 32);
+            let stem = s.stem.clone();
+            drop(s);
+            assert_eq!(on_disk(&Spills::new(stem, 1)), 0);
         }
-        assert!(s.files.len() <= KEPT_FILES);
-        let mut bytes = vec![];
-        let mut offset = 0;
-        assert_eq!(
-            s.merge(&mut bytes, &mut offset).unwrap(),
-            vec![(Term::Scope("same".into()), 0, 1057)]
-        );
-        assert_eq!(
-            bytes,
-            (0..1057u32).flat_map(u32::to_le_bytes).collect::<Vec<_>>()
-        );
-        assert!(s.paths.len() <= 32 && s.all_paths.len() > 1057 + 32);
-        let paths = s.all_paths.clone();
-        drop(s);
-        assert!(paths.iter().all(|p| !p.exists()));
     }
 
     #[test]
-    fn every_staged_cut_and_crc_corruption_fail_closed_and_cleanup() {
-        let mut s = spills();
-        for id in 0..40 {
-            s.add(Term::Scope("same".into()), id).unwrap();
+    fn a_damaged_stage_fails_closed_and_is_removed() {
+        for change in 0..3 {
+            let mut s = spills(0);
+            for id in 0..40 {
+                s.add(Term::Scope("same".into()), id).unwrap();
+            }
+            bounded::collapse(&mut s).unwrap();
+            let path = s.spools[0].file_path();
+            let mut bytes = std::fs::read(&path).unwrap();
+            match change {
+                0 => bytes.clear(),
+                1 => bytes.truncate(bytes.len() - 1),
+                _ => *bytes.last_mut().unwrap() ^= 1,
+            }
+            std::fs::write(&path, bytes).unwrap();
+            assert!(matches!(
+                s.merge(&mut vec![], &mut 0),
+                Err(Error::Corrupt(_))
+            ));
+            drop(s);
+            assert!(!path.exists());
         }
-        bounded::collapse(&mut s).unwrap();
-        let path = s.paths[0].clone();
-        let original = std::fs::read(&path).unwrap();
-        for cut in 0..original.len() {
-            std::fs::write(&path, &original[..cut]).unwrap();
-            // A zero-byte file must not silently disappear from a staged merge.
-            assert!(s.merge(&mut vec![], &mut 0).is_err(), "cut {cut}");
-        }
-        for position in [0, 20, original.len() - 1] {
-            let mut bytes = original.clone();
-            bytes[position] ^= 1;
-            std::fs::write(&path, &bytes).unwrap();
-            assert!(s.merge(&mut vec![], &mut 0).is_err());
-        }
-        let paths = s.all_paths.clone();
-        drop(s);
-        assert!(paths.iter().all(|p| !p.exists()));
     }
 }

@@ -3,9 +3,9 @@
 //! (token, slot) pairs collect in a fixed buffer, are sorted and spilled to
 //! scratch files, then merged as a stream. Each merged token writes its slot
 //! list and its front-coded word, and feeds its trigrams to a second bounded
-//! sorter for the gram lists. The
-//! sections go to scratch files and are copied into one file with the block
-//! table computed on the way. The output is byte-identical to the in-memory
+//! sorter for the gram lists. Sections that cannot be written in place are set
+//! aside, in memory while small, and copied into the file with the block table
+//! computed on the way. The output is byte-identical to the in-memory
 //! builder. Scratch files use the `.build-…` family strict open removes.
 use super::words::{
     BLOCK, Binding, CHUNK, FENCE_ENTRY, FLAG_GRAMS, GRAM_ENTRY, GRAMS_MAGIC, GRAMS_VERSION, HEADER,
@@ -15,6 +15,7 @@ use super::words::{BlockEncoder, put_slot_list};
 use super::{DiskIndex, Error, Path, Result};
 use crate::durable::{File, OpenOptions};
 use crate::format::crc;
+use crate::spool::{Front, MEMORY, Reader, Spool};
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 
@@ -57,6 +58,13 @@ impl Scratch {
         self.files.push(path.clone());
         Ok((path, file))
     }
+    /// Bytes for one pass over them, in a file only above `limit`.
+    fn spool(&mut self, limit: usize) -> Spool {
+        let mut name = self.base.as_os_str().to_owned();
+        name.push(format!(".spill-{}", self.next));
+        self.next += 1;
+        Spool::with_limit(name.into(), limit)
+    }
 }
 impl Drop for Scratch {
     fn drop(&mut self) {
@@ -66,12 +74,19 @@ impl Drop for Scratch {
     }
 }
 
+/// Spilled bytes one sorter keeps in memory before it writes files.
+const SORT_MEMORY: usize = 256 * 1024;
+
+/// A spill lists its pairs in order: (value gap << 1) under the key before,
+/// or (value << 1 | 1) and the front-coded new key.
 struct Sorter {
     budget: usize,
     arena: Vec<u8>,
     /// (first 8 key bytes big-endian, arena offset, length, value)
     items: Vec<(u64, u32, u32, u32)>,
-    spills: Vec<PathBuf>,
+    spills: Vec<Spool>,
+    /// Spill bytes that may still stay in memory.
+    memory: usize,
 }
 impl Sorter {
     fn new(budget: usize) -> Self {
@@ -80,6 +95,7 @@ impl Sorter {
             arena: Vec::new(),
             items: Vec::new(),
             spills: Vec::new(),
+            memory: SORT_MEMORY,
         }
     }
     /// The budget bounds the buffers' capacity, not their length: they grow
@@ -134,18 +150,32 @@ impl Sorter {
             return Ok(());
         }
         self.sort();
-        let (path, file) = scratch.create()?;
-        let mut out = BufWriter::with_capacity(READ_BUFFER, file);
-        let mut bytes = Vec::with_capacity(16);
+        let mut spool = scratch.spool(self.memory);
+        let mut bytes = Vec::with_capacity(READ_BUFFER);
+        let mut front = Front::default();
+        let mut last: Option<(&[u8], u32)> = None;
         for &(_, at, len, value) in &self.items {
-            bytes.clear();
-            put_varint(&mut bytes, u64::from(len));
-            out.write_all(&bytes)?;
-            out.write_all(&self.arena[at as usize..(at + len) as usize])?;
-            out.write_all(&value.to_le_bytes())?;
+            let key = &self.arena[at as usize..(at + len) as usize];
+            match last {
+                Some((old, from)) if old == key => {
+                    put_varint(&mut bytes, u64::from(value - from) << 1);
+                }
+                _ => {
+                    put_varint(&mut bytes, u64::from(value) << 1 | 1);
+                    front.encode(key, &mut bytes);
+                }
+            }
+            last = Some((key, value));
+            if bytes.len() >= READ_BUFFER / 2 {
+                spool.write_all(&bytes)?;
+                bytes.clear();
+            }
         }
-        out.flush()?;
-        self.spills.push(path);
+        spool.write_all(&bytes)?;
+        // Many spills: none keeps its file open.
+        spool.close()?;
+        self.memory -= spool.in_memory();
+        self.spills.push(spool);
         self.arena.clear();
         self.items.clear();
         Ok(())
@@ -165,11 +195,8 @@ impl Sorter {
             // Readers reuse small buffers; the sort buffer is released here.
             self.arena = Vec::new();
             self.items = Vec::new();
-            for path in &self.spills {
-                sources.push(Source::File(BufReader::with_capacity(
-                    MERGE_READ_BUFFER,
-                    File::open(path)?,
-                )));
+            for spool in &mut self.spills {
+                sources.push(Source::Spill(spool.reader(MERGE_READ_BUFFER)?));
             }
         }
         let mut cursors = Vec::with_capacity(sources.len());
@@ -189,6 +216,7 @@ impl Sorter {
         let mut merger = Merger {
             heap: (0..cursors.len()).collect(),
             cursors,
+            _spills: self.spills,
             current: Vec::new(),
             previous: Vec::new(),
             previous_value: None,
@@ -206,7 +234,7 @@ enum Source {
         items: Vec<(u64, u32, u32, u32)>,
         at: usize,
     },
-    File(BufReader<File>),
+    Spill(Reader),
 }
 
 /// One sorted input; its key buffer is reused for every pair it yields.
@@ -231,27 +259,23 @@ impl Cursor {
                     .extend_from_slice(&arena[o as usize..(o + l) as usize]);
                 self.value = v;
             }
-            Source::File(r) => {
-                let mut len = 0u64;
-                let mut byte = [0u8; 1];
-                for shift in (0..64).step_by(7) {
-                    if r.read(&mut byte)? == 0 {
-                        if shift == 0 {
-                            self.live = false;
-                            return Ok(());
-                        }
-                        return Err(Error::Corrupt("word dictionary spill varint".into()));
-                    }
-                    len |= u64::from(byte[0] & 0x7f) << shift;
-                    if byte[0] & 0x80 == 0 {
-                        break;
-                    }
+            Source::Spill(r) => {
+                if r.is_empty() {
+                    self.live = false;
+                    return Ok(());
                 }
-                self.key.resize(len as usize, 0);
-                r.read_exact(&mut self.key)?;
-                let mut value = [0u8; 4];
-                r.read_exact(&mut value)?;
-                self.value = u32::from_le_bytes(value);
+                let head = r.varint()?;
+                let gap = u32::try_from(head >> 1)
+                    .map_err(|_| Error::Corrupt("word dictionary spill value".into()))?;
+                if head & 1 == 1 {
+                    Front::decode(r, &mut self.key, u32::MAX as usize)?;
+                    self.value = gap;
+                } else {
+                    self.value = (self.value.checked_add(gap))
+                        .ok_or_else(|| Error::Corrupt("word dictionary spill value".into()))?;
+                    // The same key, so the same prefix.
+                    return Ok(());
+                }
             }
         }
         self.prefix = prefix(&self.key);
@@ -262,6 +286,8 @@ impl Cursor {
 /// K-way merge over cursor indices; no allocation per pair.
 struct Merger {
     cursors: Vec<Cursor>,
+    /// Removes the spill files, after the cursors closed them.
+    _spills: Vec<Spool>,
     heap: Vec<usize>,
     current: Vec<u8>,
     previous: Vec<u8>,
@@ -394,6 +420,31 @@ fn copy_section(
         }
         blocks.feed(&chunk[..n]);
         out.write_all(&chunk[..n])?;
+    }
+}
+
+/// The same for a spool.
+fn copy_spool(section: &mut Spool, out: &mut impl Write, blocks: &mut Blocks) -> Result<()> {
+    section.reader(READ_BUFFER)?.chunks(|chunk| {
+        blocks.feed(chunk);
+        out.write_all(chunk)?;
+        Ok(())
+    })
+}
+
+/// Output that is fed to the block checksums as it is written.
+struct Checked<W> {
+    out: W,
+    blocks: Blocks,
+}
+impl<W: Write> Write for Checked<W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.out.write_all(bytes)?;
+        self.blocks.feed(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.out.flush()
     }
 }
 
@@ -559,17 +610,18 @@ pub(crate) fn write_sorted(
     Ok(stats)
 }
 
-/// Gram lists of a sorter fed (gram, word id) pairs: postings and directory
-/// in scratch files, the fence table in memory, and the postings length.
-fn gram_sections(
+/// Gram lists of a sorter fed (gram, word id) pairs: the postings written to
+/// `postings`, the directory, the fence table and the postings length.
+fn gram_sections<W: Write>(
     grams: Sorter,
+    postings: W,
     scratch: &mut Scratch,
     stats: &mut WordBuildStats,
-) -> Result<(File, File, Vec<u8>, u64)> {
+) -> Result<(W, Spool, Vec<u8>, u64)> {
     let mut merged = grams.finish(scratch)?;
     // Each gram's list goes to the postings file as it is merged; a common
     // gram's list is never held whole.
-    let mut out = GramSections::new(scratch)?;
+    let mut out = GramSections::new(postings, scratch);
     let mut key: Vec<u8> = Vec::new();
     let mut open = false;
     while let Some((k, v)) = merged.next()? {
@@ -594,11 +646,11 @@ fn gram_sections(
 /// Largest piece of one gram list buffered before it is written.
 const LIST_PIECE: usize = 4096;
 
-/// Postings and directory sections in scratch files, the fence table in
+/// Postings written out, the directory set aside and the fence table in
 /// memory, from gram lists given in gram byte order.
-struct GramSections {
-    postings: BufWriter<File>,
-    directory: BufWriter<File>,
+struct GramSections<W> {
+    postings: W,
+    directory: Spool,
     fences: Vec<u8>,
     postings_len: u64,
     buffer: Vec<u8>,
@@ -607,20 +659,18 @@ struct GramSections {
     count: u32,
     previous: Option<u32>,
 }
-impl GramSections {
-    fn new(scratch: &mut Scratch) -> Result<Self> {
-        let (_, postings_file) = scratch.create()?;
-        let (_, directory_file) = scratch.create()?;
-        Ok(Self {
-            postings: BufWriter::with_capacity(READ_BUFFER, postings_file),
-            directory: BufWriter::with_capacity(READ_BUFFER, directory_file),
+impl<W: Write> GramSections<W> {
+    fn new(postings: W, scratch: &mut Scratch) -> Self {
+        Self {
+            postings,
+            directory: scratch.spool(MEMORY),
             fences: Vec::new(),
             postings_len: 0,
             buffer: Vec::new(),
             start: 0,
             count: 0,
             previous: None,
-        })
+        }
     }
     fn add(&mut self, gram: &[u8], list: &[u32], stats: &mut WordBuildStats) -> Result<()> {
         self.begin();
@@ -685,16 +735,13 @@ impl GramSections {
         stats.grams += 1;
         Ok(())
     }
-    fn finish(self) -> Result<(File, File, Vec<u8>, u64)> {
-        let postings = self
-            .postings
-            .into_inner()
-            .map_err(|e| Error::Io(e.into_error()))?;
-        let directory = self
-            .directory
-            .into_inner()
-            .map_err(|e| Error::Io(e.into_error()))?;
-        Ok((postings, directory, self.fences, self.postings_len))
+    fn finish(self) -> Result<(W, Spool, Vec<u8>, u64)> {
+        Ok((
+            self.postings,
+            self.directory,
+            self.fences,
+            self.postings_len,
+        ))
     }
 }
 
@@ -766,7 +813,7 @@ impl MemoryGrams {
     }
 
     /// Every gram's list in gram byte order.
-    fn write(&self, out: &mut GramSections, stats: &mut WordBuildStats) -> Result<()> {
+    fn write<W: Write>(&self, out: &mut GramSections<W>, stats: &mut WordBuildStats) -> Result<()> {
         let mut order: Vec<u32> = (0..self.keys.len() as u32).collect();
         order.sort_unstable_by_key(|&n| self.keys[n as usize]);
         // Where each gram's list starts in `ids`, in output order.
@@ -899,36 +946,41 @@ impl GramCollector {
             tokens: u64::from(self.next),
             ..WordBuildStats::default()
         };
-        let (mut postings, mut directory, fences, postings_len) = match self.memory.take() {
-            Some(memory) => {
-                let mut out = GramSections::new(&mut self.scratch)?;
-                memory.write(&mut out, &mut stats)?;
-                out.finish()?
-            }
-            None => {
-                let sorter = std::mem::replace(&mut self.sorter, Sorter::new(0));
-                gram_sections(sorter, &mut self.scratch, &mut stats)?
-            }
-        };
         let temporary = self.temporary.clone();
-        let scratch = self.scratch;
-        let off_directory = HEADER + postings_len;
-        let data_end = off_directory + stats.grams * GRAM_ENTRY + fences.len() as u64;
-        let result = (|| -> Result<(File, u32)> {
+        let result = (|| -> Result<(File, u64, u64, u32)> {
             let file = OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(&temporary)?;
             let mut out = BufWriter::with_capacity(BLOCK as usize, file);
             out.write_all(&[0u8; HEADER as usize])?;
-            let mut blocks = Blocks {
-                block: Vec::with_capacity(BLOCK as usize),
-                table: Vec::new(),
+            // The lists go to their place in the file as they are made; the
+            // directory follows them.
+            let out = Checked {
+                out,
+                blocks: Blocks {
+                    block: Vec::with_capacity(BLOCK as usize),
+                    table: Vec::new(),
+                },
             };
-            let mut chunk = vec![0u8; BLOCK as usize];
-            for section in [&mut postings, &mut directory] {
-                copy_section(section, &mut out, &mut blocks, &mut chunk)?;
-            }
+            let (out, mut directory, fences, postings_len) = match self.memory.take() {
+                Some(memory) => {
+                    let mut out = GramSections::new(out, &mut self.scratch);
+                    memory.write(&mut out, &mut stats)?;
+                    out.finish()?
+                }
+                None => {
+                    let sorter = std::mem::replace(&mut self.sorter, Sorter::new(0));
+                    gram_sections(sorter, out, &mut self.scratch, &mut stats)?
+                }
+            };
+            let Checked {
+                mut out,
+                mut blocks,
+            } = out;
+            let off_directory = HEADER + postings_len;
+            let data_end = off_directory + stats.grams * GRAM_ENTRY + fences.len() as u64;
+            copy_spool(&mut directory, &mut out, &mut blocks)?;
             blocks.feed(&fences);
             out.write_all(&fences)?;
             let table = blocks.finish();
@@ -936,12 +988,13 @@ impl GramCollector {
             stats.bytes = data_end + table.len() as u64;
             Ok((
                 out.into_inner().map_err(|e| Error::Io(e.into_error()))?,
+                off_directory,
+                data_end,
                 crc(&table),
             ))
         })();
-        drop(scratch);
         match result {
-            Ok((file, block_crc)) => Ok(PreparedGrams {
+            Ok((file, off_directory, data_end, block_crc)) => Ok(PreparedGrams {
                 file: Some(file),
                 temporary,
                 off_directory,
@@ -1203,15 +1256,15 @@ pub(crate) fn write_records(
             block: Vec::with_capacity(BLOCK as usize),
             table: Vec::new(),
         };
-        // Front-coded words go to a scratch file (removed on drop; strict
+        // Front-coded words are set aside (a file is removed on drop; strict
         // open removes one left by a crash) and follow the slot lists.
-        let mut scratch = Scratch {
+        let mut text = Scratch {
             base: temporary_for(path)?,
             next: 0,
             files: Vec::new(),
-        };
-        let (_, text_file) = scratch.create()?;
-        let mut text = BufWriter::with_capacity(READ_BUFFER, text_file);
+        }
+        .spool(MEMORY);
+        let mut words = Vec::new();
         let mut encoder = BlockEncoder::default();
         let mut table = Vec::new();
         let mut postings_len = 0u64;
@@ -1235,18 +1288,17 @@ pub(crate) fn write_records(
             blocks.feed(&record);
             out.write_all(&record)?;
             postings_len += record.len() as u64;
-            encoder.push(token, record.len() as u64, &mut text, &mut table)?;
+            words.clear();
+            encoder.push(token, record.len() as u64, &mut words, &mut table)?;
+            text.write_all(&words)?;
             stats.tokens += 1;
             if stats.tokens >= u64::from(u32::MAX) {
                 return Err(Error::Invalid("word dictionary token count".into()));
             }
         }
         let text_len = encoder.finish(&mut table)?;
-        let mut text = text.into_inner().map_err(|e| Error::Io(e.into_error()))?;
-        let mut chunk = vec![0u8; READ_BUFFER];
-        copy_section(&mut text, &mut out, &mut blocks, &mut chunk)?;
+        copy_spool(&mut text, &mut out, &mut blocks)?;
         drop(text);
-        drop(scratch);
         blocks.feed(&table);
         out.write_all(&table)?;
         let off_text = HEADER + postings_len;
@@ -1414,8 +1466,13 @@ fn write_groups(
     stats.phase_us[2] = phase.elapsed().as_micros() as u64;
     let phase = std::time::Instant::now();
     // 3. Gram lists, directory and fences.
-    let (mut postings, mut directory, fences, postings_len) =
-        gram_sections(grams, &mut scratch, stats)?;
+    let (_, postings_file) = scratch.create()?;
+    let postings = BufWriter::with_capacity(READ_BUFFER, postings_file);
+    let (postings, mut directory, fences, postings_len) =
+        gram_sections(grams, postings, &mut scratch, stats)?;
+    let mut postings = postings
+        .into_inner()
+        .map_err(|e| Error::Io(e.into_error()))?;
 
     let off_text = HEADER + slots_len;
     let off_blocks = off_text + text_len;
@@ -1443,7 +1500,7 @@ fn write_groups(
         blocks.feed(&table);
         out.write_all(&table)?;
         copy_section(&mut postings, &mut out, &mut blocks, &mut chunk)?;
-        copy_section(&mut directory, &mut out, &mut blocks, &mut chunk)?;
+        copy_spool(&mut directory, &mut out, &mut blocks)?;
         blocks.feed(&fences);
         out.write_all(&fences)?;
         let table = blocks.finish();
@@ -2057,6 +2114,9 @@ mod buffer_tests {
         }
         assert!(sorter.spills.len() > 1);
         expected.sort();
+        let files = || std::fs::read_dir(&dir).unwrap().count();
+        // The first spills stay in memory, the others are files.
+        assert!(files() > 0 && files() < sorter.spills.len());
         let mut merged = sorter.finish(&mut scratch).unwrap();
         let mut got = Vec::new();
         while let Some((k, v)) = merged.next().unwrap() {
@@ -2064,6 +2124,44 @@ mod buffer_tests {
         }
         assert_eq!(got, expected);
         drop(merged);
+        assert_eq!(files(), 0);
+        drop(scratch);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_damaged_sort_spill_is_an_error() {
+        let (dir, mut scratch) = scratch_in("damaged");
+        for (damage, memory) in [(0, false), (1, false), (2, false), (1, true), (2, true)] {
+            let mut sorter = Sorter::new(1024);
+            if !memory {
+                sorter.memory = 0;
+            }
+            for n in 0..200u32 {
+                sorter
+                    .push(&mut scratch, format!("k{}", n % 9).as_bytes(), n)
+                    .unwrap();
+            }
+            let change = |bytes: &mut Vec<u8>| match damage {
+                0 => bytes.clear(),
+                1 => bytes.truncate(bytes.len() - 1),
+                _ => *bytes.last_mut().unwrap() ^= 1,
+            };
+            let first = &mut sorter.spills[0];
+            if memory {
+                change(first.memory().unwrap());
+            } else {
+                let mut bytes = std::fs::read(first.path()).unwrap();
+                change(&mut bytes);
+                std::fs::write(first.path(), bytes).unwrap();
+            }
+            let result = sorter.finish(&mut scratch).and_then(|mut merged| {
+                while merged.next()?.is_some() {}
+                Ok(())
+            });
+            assert!(matches!(result, Err(Error::Corrupt(_))), "damage {damage}");
+        }
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         drop(scratch);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2072,13 +2170,13 @@ mod buffer_tests {
     fn long_gram_lists_are_written_in_pieces_as_one_list() {
         let (dir, mut scratch) = scratch_in("sections");
         let list: Vec<u32> = (0..20_000).map(|n| n * 3 + 1).collect();
-        let mut out = GramSections::new(&mut scratch).unwrap();
+        let mut out = GramSections::new(Vec::new(), &mut scratch);
         let mut stats = WordBuildStats::default();
         out.add(b"abc", &list, &mut stats).unwrap();
         out.add(b"abd", &[5], &mut stats).unwrap();
         // A list is written as it comes, never held whole.
         assert!(out.buffer.capacity() < 2 * LIST_PIECE);
-        let (mut postings, mut directory, _, postings_len) = out.finish().unwrap();
+        let (bytes, mut directory, _, postings_len) = out.finish().unwrap();
         let mut want = Vec::new();
         let mut previous = None;
         for &v in &list {
@@ -2091,13 +2189,16 @@ mod buffer_tests {
         let first = want.len() as u64;
         put_varint(&mut want, 5);
         assert_eq!(postings_len, want.len() as u64);
-        let mut bytes = Vec::new();
-        postings.seek(SeekFrom::Start(0)).unwrap();
-        postings.read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes, want);
         let mut entries = Vec::new();
-        directory.seek(SeekFrom::Start(0)).unwrap();
-        directory.read_to_end(&mut entries).unwrap();
+        let mut reader = directory.reader(100).unwrap();
+        reader
+            .chunks(|chunk| {
+                entries.extend_from_slice(chunk);
+                Ok(())
+            })
+            .unwrap();
+        drop(reader);
         let entry = |n: usize, at: usize| {
             u32::from_le_bytes(
                 entries[n * GRAM_ENTRY as usize + at..][..4]
@@ -2110,14 +2211,13 @@ mod buffer_tests {
         assert_eq!(entry(1, 28), 1);
         assert_eq!(stats.gram_postings, list.len() as u64 + 1);
         assert!(out_of_order_is_refused(&mut scratch));
-        drop(postings);
         drop(directory);
         drop(scratch);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn out_of_order_is_refused(scratch: &mut Scratch) -> bool {
-        let mut out = GramSections::new(scratch).unwrap();
+        let mut out = GramSections::new(Vec::new(), scratch);
         out.add(b"abc", &[4, 4], &mut WordBuildStats::default())
             .is_err()
     }

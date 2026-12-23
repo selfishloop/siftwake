@@ -21,6 +21,7 @@ mod posting_pages;
 mod short_ascii;
 pub(crate) use checked_page::CheckedPage;
 pub(crate) use covering::SourceLease;
+mod fences;
 pub(crate) mod order;
 mod posting_spool;
 pub(crate) mod seal;
@@ -249,13 +250,30 @@ impl DiskIndex {
     pub(crate) fn order_bytes(&self) -> Option<u64> {
         self.order_index().map(|o| o.bytes)
     }
+    /// Stops using the order cache of `field` if a reader found it damaged.
+    pub(crate) fn drop_damaged_order(&self, field: &str) -> bool {
+        if field == "mtime" {
+            let damaged = self
+                .order_index()
+                .is_some_and(order::OrderIndex::is_damaged);
+            if damaged {
+                self.mark_damaged(DAMAGED_ORDER);
+            }
+            return damaged;
+        }
+        let Ok(mut map) = self.sorted.lock() else {
+            return false;
+        };
+        let cache = map.get_mut(field);
+        cache.is_some_and(|c| c.take_if(|c| c.is_damaged()).is_some())
+    }
     /// The mtime columns, fully checked on first use. A damaged cache is
     /// marked and the run ranks without it.
-    pub(crate) fn order_columns(&self) -> Result<Option<&order::Columns>> {
+    pub(crate) fn order_columns(&self) -> Result<Option<order::Reader<'_>>> {
         let Some(order) = self.order_index() else {
             return Ok(None);
         };
-        match order.columns() {
+        match order.reader() {
             Ok(columns) => Ok(Some(columns)),
             Err(Error::Corrupt(_)) => {
                 self.mark_damaged(DAMAGED_ORDER);
@@ -343,7 +361,7 @@ impl DiskIndex {
         }
         let loaded = order::OrderIndex::load_field(&path(), binding, field)
             .ok()
-            .filter(|o| o.live() == self.live_records as u64 && o.columns().is_ok())
+            .filter(|o| o.live() == self.live_records as u64 && o.check().is_ok())
             .map(std::sync::Arc::new);
         map.insert(field.to_owned(), loaded.clone());
         loaded
@@ -362,6 +380,14 @@ impl DiskIndex {
     }
 }
 
+/// A term in bytes, for the builder's temporary lists.
+pub(crate) fn encode_term(term: &Term, out: &mut Vec<u8>) -> Result<()> {
+    out.clear();
+    compact::write_term(out, term)
+}
+pub(crate) fn decode_term(bytes: &[u8]) -> Result<Term> {
+    compact::Input::bytes(bytes).whole_term()
+}
 type PostingOutput = posting_spool::Postings;
 fn posting_output(stem: &Path) -> Result<PostingOutput> {
     PostingOutput::new(stem)
@@ -847,9 +873,9 @@ mod grouped_tests;
 mod mapped;
 mod paged;
 pub(crate) use paged::KeyCursor;
+mod ranges;
 mod record_spool;
 mod reuse;
-mod spool_buffer;
 mod streaming;
 #[cfg(test)]
 mod window_tests;
@@ -1619,7 +1645,6 @@ impl DiskIndex {
     #[cfg(test)]
     pub(crate) fn opened_state(&self) -> String {
         let (fences, collections, bloom) = self.term_pages.as_ref().unwrap().seal_parts();
-        let fences: Vec<_> = fences.iter().map(|f| f.seal_parts()).collect();
         let paged = self.paged.as_ref().unwrap();
         let (deleted, last) = paged.seal_parts();
         format!(
@@ -2569,6 +2594,18 @@ impl DiskIndex {
         }
         Ok(self.postings.range(min..=max).map(|(_, p)| *p).collect())
     }
+    fn range_batches(
+        &self,
+        min: &Term,
+        max: &Term,
+        size: usize,
+        mut each: impl FnMut(&[Posting]) -> Result<()>,
+    ) -> Result<()> {
+        if let Some(pages) = &self.term_pages {
+            return pages.range_batches(min, max, size, each);
+        }
+        each(&self.posting_range(min.clone(), max.clone())?)
+    }
     fn collections(&self, q: &Query) -> BTreeSet<&str> {
         // Returned references belong to this index; query collections are handled
         // by the caller via a separate owned set below.
@@ -2680,15 +2717,25 @@ impl DiskIndex {
         Ok(false)
     }
 
-    /// One bit per record that is in any posting of `group`. Postings that
-    /// follow each other in the file, as those of a range do, share reads.
+    /// One bit per record that is in any posting of `group`.
     fn group_set(
         &self,
         group: &[Posting],
         cancel: Option<&crate::CancelToken>,
     ) -> Result<Vec<u64>> {
-        const WINDOW: u64 = 64 * 1024;
         let mut set = vec![0u64; self.len().div_ceil(64)];
+        self.add_to_set(group, cancel, &mut set)?;
+        Ok(set)
+    }
+    /// Sets the bit of every record in `group`. Postings that follow each
+    /// other in the file, as those of a range do, share reads.
+    fn add_to_set(
+        &self,
+        group: &[Posting],
+        cancel: Option<&crate::CancelToken>,
+        set: &mut [u64],
+    ) -> Result<()> {
+        const WINDOW: u64 = 64 * 1024;
         let (mut window, mut start) = (Vec::new(), 0u64);
         // End of the unbroken stretch of postings holding the current one.
         let (mut stretch, mut last) = (0u64, 0usize);
@@ -2733,7 +2780,7 @@ impl DiskIndex {
                 set[id as usize / 64] |= 1 << (id % 64);
             }
         }
-        Ok(set)
+        Ok(())
     }
     fn read_small_group(&self, group: &[Posting]) -> Result<Vec<u32>> {
         let mut ids = vec![];
@@ -2789,6 +2836,7 @@ impl DiskIndex {
         &self,
         word: WordFilter,
         groups: &[Vec<Posting>],
+        mut wide: ranges::Wide,
         verification_terms: &[String],
         hidden: impl Fn(u32) -> bool,
         mode: crate::Match,
@@ -2820,6 +2868,8 @@ impl DiskIndex {
             ..QueryTextScratch::default()
         };
         let mut matched = Vec::new();
+        wide.expect(self, word.slots.len(), None)?;
+        let ranged = !wide.is_empty();
         'slots: for id in word.slots {
             if hidden(id) || self.deleted(id) {
                 continue;
@@ -2832,6 +2882,9 @@ impl DiskIndex {
                 if !found {
                     continue 'slots;
                 }
+            }
+            if ranged && !wide.contains(self, id, None)? {
+                continue;
             }
             if !verify.is_empty() {
                 let include = if self.binary_payload {
@@ -2872,22 +2925,15 @@ impl DiskIndex {
             }
             groups.push(group);
         }
-        for r in &q.ranges {
-            let mut group = vec![];
-            for c in &collections {
-                let min = Term::Numeric(q.scope.clone(), c.to_string(), r.field.clone(), r.min);
-                let max = Term::Numeric(q.scope.clone(), c.to_string(), r.field.clone(), r.max);
-                group.extend(self.posting_range(min, max)?);
-            }
-            groups.push(group);
-        }
         if let Some(key) = &q.linked_to {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
         // Terms the dictionary does not answer are verified on each candidate.
         let word = self.word_filter(&terms, None, None, q.matching)?;
+        let mut wide = ranges::Wide::default();
+        ranges::groups(self, q, word.is_some().then_some(&mut wide), &mut groups)?;
         if let Some(word) = word {
-            return self.word_matches(word, &groups, &verification_terms, hidden, q.matching);
+            return self.word_matches(word, &groups, wide, &verification_terms, hidden, q.matching);
         }
         groups.sort_by_key(|g| g.iter().map(|p| p.count as u64).sum::<u64>());
         if groups[0].is_empty() {
@@ -3090,24 +3136,24 @@ impl DiskIndex {
             }
             groups.push(group);
         }
-        for r in &q.ranges {
-            let mut group = vec![];
-            for c in &collections {
-                let min = Term::Numeric(q.scope.clone(), c.to_string(), r.field.clone(), r.min);
-                let max = Term::Numeric(q.scope.clone(), c.to_string(), r.field.clone(), r.max);
-                group.extend(self.posting_range(min, max)?);
-            }
-            groups.push(group);
-        }
         if let Some(key) = &q.linked_to {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
         // Terms the dictionary does not answer are verified on each candidate.
         let word = self.word_filter(&terms, None, None, q.matching)?;
+        let mut wide = ranges::Wide::default();
+        ranges::groups(self, q, word.is_some().then_some(&mut wide), &mut groups)?;
         // Ascending exact slots; payloads are not read, so nothing is captured.
         if let Some(word) = word {
             let _ = (visible_total, capture_limit, &capture);
-            let ids = self.word_matches(word, &groups, &verification_terms, &hidden, q.matching)?;
+            let ids = self.word_matches(
+                word,
+                &groups,
+                wide,
+                &verification_terms,
+                &hidden,
+                q.matching,
+            )?;
             for &id in &ids {
                 emit(id, 0);
             }

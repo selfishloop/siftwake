@@ -64,6 +64,15 @@ fn u64_at(b: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(b[at..at + 8].try_into().unwrap())
 }
 
+/// Bytes of a cache file with a checksum of their own. Small, because the
+/// values of a few hits are spread over the whole file.
+const PAGE: usize = 1024;
+/// Pages read at once where a reader goes through the file in order.
+const AHEAD: usize = 16;
+/// Places of the file one reader keeps.
+const WINDOWS: usize = 8;
+
+/// Columns their writer holds in memory.
 pub(crate) struct Columns {
     /// Per slot value; `i64::MIN` when missing.
     pub values: Vec<i64>,
@@ -79,8 +88,121 @@ pub(crate) struct OrderIndex {
     slots: u64,
     live: u64,
     data_crc: u32,
-    columns: std::sync::OnceLock<Columns>,
+    columns: Option<Columns>,
+    checked: std::sync::OnceLock<Checked>,
+    /// A page read after the check no longer matched it.
+    damaged: std::sync::atomic::AtomicBool,
     pub(crate) bytes: u64,
+}
+
+/// What one pass over a file whose checksum matched leaves in memory.
+struct Checked {
+    /// Per page of the columns, so that every later read is checked too.
+    pages: Vec<u32>,
+    /// Slots with a value: live slots without one end the order.
+    present: u64,
+}
+
+/// Reads single values of the columns, from memory or a few pages of the file.
+pub(crate) struct Reader<'a> {
+    order: &'a OrderIndex,
+    windows: Vec<Window>,
+    /// The window used last.
+    last: usize,
+    clock: u64,
+}
+/// Neighbouring pages of the file, read and checked.
+#[derive(Default)]
+struct Window {
+    from: u64,
+    used: u64,
+    bytes: Vec<u8>,
+}
+impl Window {
+    #[inline]
+    fn get<const N: usize>(&self, at: u64) -> Option<[u8; N]> {
+        let at = usize::try_from(at.checked_sub(self.from)?).ok()?;
+        self.bytes.get(at..)?.first_chunk().copied()
+    }
+}
+impl Reader<'_> {
+    /// Live slots.
+    pub(crate) fn len(&self) -> usize {
+        self.order.live as usize
+    }
+    /// How many slots of the order have a value; the missing ones follow.
+    pub(crate) fn present(&self) -> usize {
+        match (&self.order.columns, self.order.checked.get()) {
+            (Some(c), _) => c
+                .order
+                .partition_point(|&s| c.values[s as usize] != i64::MIN),
+            (_, checked) => checked.map_or(0, |c| c.present) as usize,
+        }
+    }
+    /// The value of a slot; `i64::MIN` when missing.
+    pub(crate) fn value(&mut self, slot: u32) -> Result<i64> {
+        if u64::from(slot) >= self.order.slots {
+            return Err(Error::Corrupt("order cache slot".into()));
+        }
+        if let Some(c) = &self.order.columns {
+            return Ok(c.values[slot as usize]);
+        }
+        Ok(i64::from_le_bytes(self.at(u64::from(slot) * 8)?))
+    }
+    /// The slot at a position of `value DESC, slot ASC`.
+    pub(crate) fn slot(&mut self, at: usize) -> Result<u32> {
+        if let Some(c) = &self.order.columns {
+            return Ok(c.order[at]);
+        }
+        let slot = u32::from_le_bytes(self.at(self.order.slots * 8 + at as u64 * 4)?);
+        if u64::from(slot) >= self.order.slots {
+            return Err(Error::Corrupt("order cache slot".into()));
+        }
+        Ok(slot)
+    }
+    #[inline]
+    fn at<const N: usize>(&mut self, at: u64) -> Result<[u8; N]> {
+        if let Some(value) = self.windows.get(self.last).and_then(|w| w.get(at)) {
+            return Ok(value);
+        }
+        self.find(at)
+    }
+    fn find<const N: usize>(&mut self, at: u64) -> Result<[u8; N]> {
+        self.clock += 1;
+        let found = self.windows.iter().position(|w| w.get::<N>(at).is_some());
+        self.last = match found {
+            Some(n) => n,
+            None => self.load(at / PAGE as u64)?,
+        };
+        let window = &mut self.windows[self.last];
+        window.used = self.clock;
+        window
+            .get(at)
+            .ok_or_else(|| Error::Corrupt("order cache position".into()))
+    }
+    /// Reads `page`, and more after it when a window ends just before it.
+    fn load(&mut self, page: u64) -> Result<usize> {
+        let from = page * PAGE as u64;
+        let ends = |w: &Window| w.from + w.bytes.len() as u64 == from;
+        let (n, pages) = if let Some(n) = self.windows.iter().position(ends) {
+            let pages = self.windows[n].bytes.len().div_ceil(PAGE) * 2;
+            (n, pages.clamp(1, AHEAD))
+        } else if self.windows.len() < WINDOWS {
+            self.windows.push(Window::default());
+            (self.windows.len() - 1, 1)
+        } else {
+            let oldest = (0..WINDOWS).min_by_key(|&n| self.windows[n].used);
+            (oldest.unwrap(), 1)
+        };
+        let window = &mut self.windows[n];
+        window.from = from;
+        if let Err(e) = self.order.read_pages(page, pages, &mut window.bytes) {
+            // Nothing of an unchecked page stays to be found.
+            window.bytes.clear();
+            return Err(e);
+        }
+        Ok(n)
+    }
 }
 
 /// Value used for ordering one stored document by `field`.
@@ -162,7 +284,9 @@ impl OrderIndex {
             slots: found.slots,
             live,
             data_crc: u32_at(&h, 64),
-            columns: std::sync::OnceLock::new(),
+            columns: None,
+            checked: std::sync::OnceLock::new(),
+            damaged: false.into(),
             bytes: size,
         })
     }
@@ -181,10 +305,12 @@ impl OrderIndex {
             data_crc: 0,
             // No file yet (`written` sets its size).
             bytes: 0,
-            columns: std::sync::OnceLock::from(Columns {
+            columns: Some(Columns {
                 values,
                 order: live,
             }),
+            checked: std::sync::OnceLock::new(),
+            damaged: false.into(),
         }
     }
 
@@ -205,86 +331,100 @@ impl OrderIndex {
         self.live
     }
 
-    /// The same columns, published to a file of `bytes`.
-    pub(crate) fn written(mut self, bytes: u64) -> Self {
-        self.bytes = bytes;
-        self
-    }
-
     /// Columns built in memory, with no file behind them yet.
     pub(crate) fn memory_columns(&self) -> Option<&Columns> {
-        if self.file.is_some() || self.bytes > 0 {
-            return None;
-        }
-        self.columns.get()
+        self.columns.as_ref()
     }
 
-    /// The file's data checksum, streamed; the columns are not kept.
-    pub(crate) fn verify(&self) -> Result<()> {
-        if self.columns.get().is_some() {
-            return Ok(());
-        }
-        let Some(file) = &self.file else {
-            return Ok(());
-        };
-        let mut left = self.slots * 8 + self.live * 4;
-        let mut at = HEADER + self.name_len;
-        let mut state = !0;
-        let mut chunk = vec![0u8; left.min(256 * 1024) as usize];
-        while left > 0 {
-            let n = left.min(chunk.len() as u64) as usize;
-            read_at(file, at, &mut chunk[..n])?;
-            state = crate::format::crc_extend(state, &chunk[..n]);
-            at += n as u64;
-            left -= n as u64;
-        }
-        if !state != self.data_crc {
-            return Err(Error::Corrupt("order cache checksum mismatch".into()));
+    fn data_len(&self) -> u64 {
+        self.slots * 8 + self.live * 4
+    }
+
+    /// The file's data checksum, streamed once for this handle; the columns
+    /// are not kept.
+    pub(crate) fn check(&self) -> Result<()> {
+        if self.columns.is_none() && self.checked.get().is_none() {
+            let _ = self.checked.set(self.pass()?);
         }
         Ok(())
     }
 
-    pub(crate) fn columns(&self) -> Result<&Columns> {
-        if let Some(c) = self.columns.get() {
-            return Ok(c);
+    /// The same check again, whatever an earlier one found.
+    pub(crate) fn verify(&self) -> Result<()> {
+        if self.columns.is_none() {
+            let checked = self.pass()?;
+            let _ = self.checked.set(checked);
         }
+        Ok(())
+    }
+
+    fn pass(&self) -> Result<Checked> {
         let Some(file) = &self.file else {
             return Err(Error::Corrupt("order columns missing".into()));
         };
-        let mut bytes = vec![0u8; (self.slots * 8 + self.live * 4) as usize];
-        read_at(file, HEADER + self.name_len, &mut bytes)?;
-        if crc(&bytes) != self.data_crc {
+        let (len, values) = (self.data_len(), self.slots * 8);
+        let mut checked = Checked {
+            pages: Vec::with_capacity(len.div_ceil(PAGE as u64) as usize),
+            present: 0,
+        };
+        let (mut at, mut state) = (0, !0);
+        let mut chunk = vec![0u8; len.min(256 * 1024) as usize];
+        while at < len {
+            let n = (len - at).min(chunk.len() as u64) as usize;
+            let bytes = &mut chunk[..n];
+            read_at(file, HEADER + self.name_len + at, bytes)?;
+            state = crate::format::crc_extend(state, bytes);
+            checked.pages.extend(bytes.chunks(PAGE).map(crc));
+            let part = &bytes[..values.saturating_sub(at).min(n as u64) as usize];
+            let present = part.as_chunks::<8>().0.iter();
+            checked.present += present
+                .filter(|v| i64::from_le_bytes(**v) != i64::MIN)
+                .count() as u64;
+            at += n as u64;
+        }
+        if !state != self.data_crc || checked.present > self.live {
             return Err(Error::Corrupt("order cache checksum mismatch".into()));
         }
-        let (m, o) = bytes.split_at(self.slots as usize * 8);
-        let values: Vec<i64> = m
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .map(|b| i64::from_le_bytes(*b))
-            .collect();
-        let order: Vec<u32> = o
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| u32::from_le_bytes(*b))
-            .collect();
-        let mut seen = vec![false; self.slots as usize];
-        for pair in order.windows(2) {
-            let (a, b) = (pair[0] as usize, pair[1] as usize);
-            if a >= values.len() || b >= values.len() || (values[a], b) <= (values[b], a) {
-                return Err(Error::Corrupt("order cache sort order".into()));
-            }
+        Ok(checked)
+    }
+
+    /// Up to `pages` pages from `page`, each checked.
+    fn read_pages(&self, page: u64, pages: usize, bytes: &mut Vec<u8>) -> Result<()> {
+        let (Some(file), Some(checked)) = (&self.file, self.checked.get()) else {
+            return Err(Error::Corrupt("order columns missing".into()));
+        };
+        let expected = checked.pages.get(page as usize..).unwrap_or_default();
+        if expected.is_empty() {
+            return Err(Error::Corrupt("order cache position".into()));
         }
-        for &s in &order {
-            let s = s as usize;
-            if s >= seen.len() || seen[s] {
-                return Err(Error::Corrupt("order cache slot".into()));
-            }
-            seen[s] = true;
+        let at = page * PAGE as u64;
+        bytes.resize(
+            (self.data_len() - at).min((pages * PAGE) as u64) as usize,
+            0,
+        );
+        read_at(file, HEADER + self.name_len + at, bytes)?;
+        if bytes.chunks(PAGE).zip(expected).any(|(b, &e)| crc(b) != e) {
+            self.damaged
+                .store(true, std::sync::atomic::Ordering::Release);
+            return Err(Error::Corrupt("order cache page changed".into()));
         }
-        let _ = self.columns.set(Columns { values, order });
-        Ok(self.columns.get().unwrap())
+        Ok(())
+    }
+
+    /// Whether a reader found the file changed after its check.
+    pub(crate) fn is_damaged(&self) -> bool {
+        self.damaged.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// The columns, after the whole file was checked once.
+    pub(crate) fn reader(&self) -> Result<Reader<'_>> {
+        self.check()?;
+        Ok(Reader {
+            order: self,
+            windows: Vec::new(),
+            last: 0,
+            clock: 0,
+        })
     }
 }
 

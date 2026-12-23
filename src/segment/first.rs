@@ -28,6 +28,7 @@ pub(crate) struct Candidates<'a> {
     /// Text terms the dictionary covers are answered exactly.
     word_mode: bool,
     bits: Option<Vec<u64>>,
+    wide: ranges::Wide,
 }
 /// Record numbers in ascending order from a bitset.
 struct IdSet {
@@ -109,21 +110,19 @@ impl<'a> Candidates<'a> {
             }
             groups.push(group);
         }
-        for r in &q.ranges {
-            let mut group = Vec::new();
-            for c in &collections {
-                group.extend(index.posting_range(
-                    Term::Numeric(q.scope.clone(), c.to_string(), r.field.clone(), r.min),
-                    Term::Numeric(q.scope.clone(), c.to_string(), r.field.clone(), r.max),
-                )?);
-            }
-            groups.push(group);
-        }
         if let Some(key) = &q.linked_to {
             groups.push(index.one(Term::Link(key.clone()))?);
         }
         // Terms the dictionary does not answer are verified on each candidate.
         let word = index.word_filter(&terms, Some(q.offset + q.limit), cancel, q.matching)?;
+        // A count without a word list visits every match: its seed is then
+        // the smallest group, a range's included.
+        let mut wide = ranges::Wide::default();
+        let lazy = word.is_some() || probe || q.count != crate::Count::Exact;
+        ranges::groups(index, q, lazy.then_some(&mut wide), &mut groups)?;
+        if !wide.is_empty() {
+            *budget = budget.saturating_sub(index.len() / 8);
+        }
         if groups.iter().any(Vec::is_empty) {
             groups = vec![vec![]];
         }
@@ -218,6 +217,7 @@ impl<'a> Candidates<'a> {
             set,
             word_mode,
             bits,
+            wide,
         })
     }
     pub(crate) fn included(&mut self, id: u32) -> Result<bool> {
@@ -240,7 +240,7 @@ impl<'a> Candidates<'a> {
                 return Ok(false);
             }
         }
-        Ok(true)
+        self.wide.contains(self.index, id, self.cancel)
     }
     // Optional pages never take admission space from a later mandatory seed.
     pub(crate) fn prepare_pages(&mut self, budget: &mut usize) {
@@ -290,21 +290,7 @@ impl<'a> Candidates<'a> {
                 continue;
             }
             self.previous = Some(id);
-            if self.index.deleted(id) || self.mask[id as usize / 64] & (1u64 << (id % 64)) != 0 {
-                continue;
-            }
-            let mut included = true;
-            for (g, cache) in self.groups.iter().zip(&self.cached) {
-                if !if let Some(ids) = cache {
-                    ids.binary_search(&id).is_ok()
-                } else {
-                    self.posting_pages.contains_group(self.index, g, id)?
-                } {
-                    included = false;
-                    break;
-                }
-            }
-            if included {
+            if self.included(id)? {
                 return Ok(Some(id));
             }
         }

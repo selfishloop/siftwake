@@ -25,6 +25,7 @@ mod query;
 mod reclaim;
 mod segment;
 mod spill;
+mod spool;
 mod storage_format;
 pub use storage_format::{FORMAT_VERSION, storage_format};
 mod wal_delta;

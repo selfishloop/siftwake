@@ -21,7 +21,7 @@ pub(super) struct Parsed {
     pub groups: Vec<(String, String)>,
     pub ids: String,
     pub postings: BTreeMap<Term, Posting>,
-    pub pages: Vec<super::term_pages::Fence>,
+    pub pages: super::fences::Fences,
     pub collections: Vec<(String, String)>,
     pub bloom: super::term_pages::Bloom,
     pub live: usize,
@@ -34,7 +34,7 @@ pub(super) fn empty() -> Parsed {
         groups: Vec::new(),
         ids: String::new(),
         postings: BTreeMap::new(),
-        pages: Vec::new(),
+        pages: Default::default(),
         collections: Vec::new(),
         bloom: super::term_pages::Bloom::default(),
         live: 0,
@@ -227,7 +227,7 @@ fn parse_entries(
             .any(|(_, p)| p.count as usize > record_count)
         || parsed
             .pages
-            .iter()
+            .pages()
             .any(|p| p.max_count as usize > record_count)
     {
         return Err(corrupt("noncontiguous data"));

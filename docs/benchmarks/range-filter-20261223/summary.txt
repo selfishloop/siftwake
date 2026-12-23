@@ -1,0 +1,244 @@
+== range 100000 documents: ms p50 old -> new (runs 3/3); peak 12.4 -> 12.6 MB
+(no word) 0.1% Hundred                0.35 ->    0.35
+(no word) 0.1% Count                  0.12 ->    0.12
+(no word) 0.1% Newest                 0.37 ->    0.36
+(no word) 1% Hundred                  0.57 ->    0.42
+(no word) 1% Count                    0.49 ->    0.50
+(no word) 1% Newest                   0.52 ->    0.78
+(no word) 10% Hundred                 2.55 ->    2.76
+(no word) 10% Count                   6.02 ->    5.95
+(no word) 10% Newest                  5.92 ->    3.60
+(no word) 50% Hundred                   13 ->    0.78
+(no word) 50% Count                     31 ->      31
+(no word) 50% Newest                    30 ->    1.24
+qadet1000zor 0.1% Hundred             0.08 ->    0.08
+qadet1000zor 0.1% Count               0.08 ->    0.08
+qadet1000zor 0.1% Newest              0.08 ->    0.08
+qadet1000zor 1% Hundred               0.45 ->    0.15
+qadet1000zor 1% Count                 0.45 ->    0.11
+qadet1000zor 1% Newest                0.45 ->    0.15
+qadet1000zor 10% Hundred              8.39 ->    3.16
+qadet1000zor 10% Count                8.18 ->    2.55
+qadet1000zor 10% Newest               8.16 ->    3.02
+qadet1000zor 50% Hundred                19 ->    1.20
+qadet1000zor 50% Count                  41 ->      13
+qadet1000zor 50% Newest                 41 ->      14
+qoran100zor 0.1% Hundred              0.07 ->    0.08
+qoran100zor 0.1% Count                0.08 ->    0.08
+qoran100zor 0.1% Newest               0.08 ->    0.08
+qoran100zor 1% Hundred                0.45 ->    0.15
+qoran100zor 1% Count                  0.45 ->    0.11
+qoran100zor 1% Newest                 0.45 ->    0.15
+qoran100zor 10% Hundred               8.40 ->    3.14
+qoran100zor 10% Count                 8.15 ->    2.54
+qoran100zor 10% Newest                8.16 ->    3.00
+qoran100zor 50% Hundred                 19 ->    1.20
+qoran100zor 50% Count                   41 ->      13
+qoran100zor 50% Newest                  41 ->      14
+qoran2zor 0.1% Hundred                0.82 ->    0.82
+qoran2zor 0.1% Count                  0.86 ->    0.89
+qoran2zor 0.1% Newest                 0.83 ->    0.81
+qoran2zor 1% Hundred                  0.80 ->    0.46
+qoran2zor 1% Count                    1.48 ->    0.69
+qoran2zor 1% Newest                   1.43 ->    0.87
+qoran2zor 10% Hundred                 8.40 ->    2.90
+qoran2zor 10% Count                    278 ->    3.15
+qoran2zor 10% Newest                   278 ->    3.61
+qoran2zor 50% Hundred                   19 ->    0.84
+qoran2zor 50% Count                   1393 ->      12
+qoran2zor 50% Newest                  1397 ->      14
+== search 100000 documents: ms p50 old -> new (runs 3/3); peak 12.6 -> 11.1 MB
+zero One                              0.01 ->    0.01
+zero Ten                              0.01 ->    0.01
+zero Hundred                          0.01 ->    0.01
+zero Count                            0.01 ->    0.01
+zero Newest                           0.01 ->    0.01
+zero Filter                             11 ->    0.01
+zero Prefix                           0.01 ->    0.01
+zero Substring                        0.01 ->    0.01
+1 hits One                            0.01 ->    0.01
+1 hits Ten                            0.01 ->    0.01
+1 hits Hundred                        0.01 ->    0.01
+1 hits Count                          0.01 ->    0.01
+1 hits Newest                         0.01 ->    0.01
+1 hits Filter                           12 ->    0.02
+1 hits Prefix                         0.02 ->    0.02
+1 hits Substring                      0.01 ->    0.01
+10 hits One                           0.01 ->    0.01
+10 hits Ten                           0.02 ->    0.02
+10 hits Hundred                       0.02 ->    0.02
+10 hits Count                         0.02 ->    0.02
+10 hits Newest                        0.02 ->    0.02
+10 hits Filter                          13 ->    0.05
+10 hits Prefix                        0.03 ->    0.03
+10 hits Substring                     0.04 ->    0.04
+100 hits One                          0.01 ->    0.01
+100 hits Ten                          0.02 ->    0.02
+100 hits Hundred                      0.30 ->    0.29
+100 hits Count                        0.07 ->    0.07
+100 hits Newest                       0.08 ->    0.08
+100 hits Filter                         15 ->    0.54
+100 hits Prefix                       0.08 ->    0.09
+100 hits Substring                    0.09 ->    0.09
+1000 hits One                         0.01 ->    0.01
+1000 hits Ten                         0.03 ->    0.03
+1000 hits Hundred                     0.25 ->    0.25
+1000 hits Count                       0.08 ->    0.08
+1000 hits Newest                      0.10 ->    0.10
+1000 hits Filter                        16 ->    0.63
+1000 hits Prefix                      0.08 ->    0.08
+1000 hits Substring                   0.09 ->    0.09
+10000 hits One                        0.02 ->    0.02
+10000 hits Ten                        0.03 ->    0.03
+10000 hits Hundred                    0.11 ->    0.11
+10000 hits Count                      0.17 ->    0.19
+10000 hits Newest                     0.30 ->    0.30
+10000 hits Filter                       15 ->    0.39
+10000 hits Prefix                     0.08 ->    0.08
+10000 hits Substring                  0.09 ->    0.09
+1% One                                0.01 ->    0.01
+1% Ten                                0.03 ->    0.02
+1% Hundred                            0.25 ->    0.24
+1% Count                              0.08 ->    0.08
+1% Newest                             0.10 ->    0.10
+1% Filter                               16 ->    0.62
+1% Prefix                             0.08 ->    0.09
+1% Substring                          0.09 ->    0.08
+10% One                               0.02 ->    0.02
+10% Ten                               0.03 ->    0.03
+10% Hundred                           0.11 ->    0.11
+10% Count                             0.17 ->    0.19
+10% Newest                            0.31 ->    0.30
+10% Filter                              15 ->    0.39
+10% Prefix                            0.08 ->    0.08
+10% Substring                         0.09 ->    0.08
+50% One                               0.07 ->    0.07
+50% Ten                               0.08 ->    0.08
+50% Hundred                           0.15 ->    0.15
+50% Count                             0.58 ->    0.68
+50% Newest                            1.21 ->    1.26
+50% Filter                              15 ->    0.45
+50% Prefix                            0.17 ->    0.16
+50% Substring                         0.17 ->    0.16
+== range 1000000 documents: ms p50 old -> new (runs 3/3); peak 55.2 -> 43.4 MB
+(no word) 0.1% Hundred                0.93 ->    0.96
+(no word) 0.1% Count                  0.64 ->    0.66
+(no word) 0.1% Newest                 1.18 ->    1.18
+(no word) 1% Hundred                  4.27 ->    4.28
+(no word) 1% Count                    7.08 ->    7.00
+(no word) 1% Newest                   7.10 ->    7.55
+(no word) 10% Hundred                   25 ->    4.09
+(no word) 10% Count                     61 ->      61
+(no word) 10% Newest                    61 ->    9.06
+(no word) 50% Hundred                  122 ->    1.03
+(no word) 50% Count                    297 ->     296
+(no word) 50% Newest                   292 ->    6.58
+qadet1000zor 0.1% Hundred             0.65 ->    0.68
+qadet1000zor 0.1% Count               0.65 ->    0.69
+qadet1000zor 0.1% Newest              0.66 ->    0.69
+qadet1000zor 1% Hundred               6.93 ->    6.49
+qadet1000zor 1% Count                 6.85 ->    6.35
+qadet1000zor 1% Newest                6.87 ->    6.46
+qadet1000zor 10% Hundred                30 ->      26
+qadet1000zor 10% Count                  29 ->      29
+qadet1000zor 10% Newest                 30 ->      29
+qadet1000zor 50% Hundred               129 ->    1.46
+qadet1000zor 50% Count                 141 ->    5.47
+qadet1000zor 50% Newest                147 ->    5.47
+qoran100zor 0.1% Hundred              0.80 ->    0.81
+qoran100zor 0.1% Count                0.82 ->    0.84
+qoran100zor 0.1% Newest               0.82 ->    0.82
+qoran100zor 1% Hundred                7.44 ->    6.96
+qoran100zor 1% Count                  7.15 ->    6.63
+qoran100zor 1% Newest                 7.25 ->    6.92
+qoran100zor 10% Hundred                 30 ->    4.61
+qoran100zor 10% Count                   65 ->      24
+qoran100zor 10% Newest                  66 ->      29
+qoran100zor 50% Hundred                129 ->    1.54
+qoran100zor 50% Count                  310 ->     136
+qoran100zor 50% Newest                 316 ->     136
+qoran2zor 0.1% Hundred                3.37 ->    3.45
+qoran2zor 0.1% Count                  7.92 ->    8.28
+qoran2zor 0.1% Newest                 8.07 ->    7.89
+qoran2zor 1% Hundred                  8.60 ->    8.22
+qoran2zor 1% Count                      17 ->      16
+qoran2zor 1% Newest                     17 ->      16
+qoran2zor 10% Hundred                   32 ->    2.20
+qoran2zor 10% Count                   1943 ->      30
+qoran2zor 10% Newest                  1936 ->      36
+qoran2zor 50% Hundred                  130 ->    1.79
+qoran2zor 50% Count                   9576 ->     123
+qoran2zor 50% Newest                  9604 ->     146
+== search 1000000 documents: ms p50 old -> new (runs 3/3); peak 48.7 -> 47.6 MB
+zero One                              0.06 ->    0.06
+zero Ten                              0.06 ->    0.06
+zero Hundred                          0.06 ->    0.06
+zero Count                            0.07 ->    0.07
+zero Newest                           0.07 ->    0.07
+zero Filter                            105 ->    0.10
+zero Prefix                           0.09 ->    0.08
+zero Substring                        0.05 ->    0.05
+1 hits One                            0.06 ->    0.06
+1 hits Ten                            0.06 ->    0.06
+1 hits Hundred                        0.06 ->    0.07
+1 hits Count                          0.07 ->    0.07
+1 hits Newest                         0.07 ->    0.07
+1 hits Filter                          106 ->    0.10
+1 hits Prefix                         0.09 ->    0.09
+1 hits Substring                      0.05 ->    0.05
+10 hits One                           0.07 ->    0.08
+10 hits Ten                           0.08 ->    0.08
+10 hits Hundred                       0.08 ->    0.08
+10 hits Count                         0.08 ->    0.08
+10 hits Newest                        0.09 ->    0.09
+10 hits Filter                         117 ->    0.21
+10 hits Prefix                        0.13 ->    0.13
+10 hits Substring                     0.20 ->    0.20
+100 hits One                          0.08 ->    0.08
+100 hits Ten                          0.10 ->    0.10
+100 hits Hundred                      0.46 ->    0.46
+100 hits Count                        0.15 ->    0.16
+100 hits Newest                       0.27 ->    0.27
+100 hits Filter                        124 ->    0.93
+100 hits Prefix                       0.21 ->    0.22
+100 hits Substring                    0.29 ->    0.29
+1000 hits One                         0.09 ->    0.08
+1000 hits Ten                         0.10 ->    0.10
+1000 hits Hundred                     0.45 ->    0.44
+1000 hits Count                       0.17 ->    0.18
+1000 hits Newest                      0.31 ->    0.31
+1000 hits Filter                       125 ->    0.91
+1000 hits Prefix                      0.22 ->    0.22
+1000 hits Substring                   0.29 ->    0.30
+10000 hits One                        0.10 ->    0.09
+10000 hits Ten                        0.11 ->    0.11
+10000 hits Hundred                    0.41 ->    0.40
+10000 hits Count                      0.27 ->    0.29
+10000 hits Newest                     0.57 ->    0.58
+10000 hits Filter                      125 ->    0.99
+10000 hits Prefix                     0.23 ->    0.23
+10000 hits Substring                  0.31 ->    0.31
+1% One                                0.09 ->    0.10
+1% Ten                                0.11 ->    0.11
+1% Hundred                            0.40 ->    0.40
+1% Count                              0.27 ->    0.30
+1% Newest                             0.58 ->    0.58
+1% Filter                              125 ->    0.99
+1% Prefix                             0.23 ->    0.23
+1% Substring                          0.28 ->    0.27
+10% One                               0.22 ->    0.21
+10% Ten                               0.23 ->    0.22
+10% Hundred                           0.32 ->    0.31
+10% Count                             1.19 ->    1.41
+10% Newest                            2.68 ->    2.78
+10% Filter                             125 ->    0.83
+10% Prefix                            0.42 ->    0.39
+10% Substring                         0.46 ->    0.44
+50% One                               0.76 ->    0.75
+50% Ten                               0.76 ->    0.76
+50% Hundred                           0.84 ->    0.83
+50% Count                             5.34 ->    6.38
+50% Newest                              14 ->      15
+50% Filter                             125 ->    1.35
+50% Prefix                            1.31 ->    1.21
+50% Substring                         1.34 ->    1.23

@@ -1,4 +1,5 @@
 //! Sparse fences over SEG03/04 JSON or SEG05 binary directory pages.
+use super::fences::{Fences, Page};
 use super::*;
 use crate::access::TrackedMutex as Mutex;
 use std::collections::VecDeque;
@@ -48,52 +49,42 @@ impl Bloom {
     }
 }
 
-pub(super) struct Fence {
-    pub first: Term,
-    pub last: Term,
-    pub offset: u64,
-    pub len: usize,
-    pub count: usize,
-    pub max_count: u32,
-    checksum: u32,
-}
 pub(super) fn push_fence(
-    pages: &mut Vec<Fence>,
+    pages: &mut Fences,
     term: &Term,
     start: u64,
     end: u64,
     count: u32,
 ) -> Result<()> {
-    let len =
-        usize::try_from(end - start).map_err(|_| Error::Corrupt("term page length".into()))?;
-    if pages
-        .last()
-        .is_none_or(|p| p.count == PAGE_TERMS || end - p.offset > PAGE_BYTES as u64)
-    {
-        pages.push(Fence {
-            first: term.clone(),
-            last: term.clone(),
-            offset: start,
-            len,
-            count: 1,
-            max_count: count,
-            checksum: 0,
-        });
-    } else {
-        let p = pages.last_mut().unwrap();
-        p.len = (end - p.offset) as usize;
-        p.count += 1;
-        p.max_count = p.max_count.max(count);
-        p.last = term.clone();
+    let length =
+        |from| usize::try_from(end - from).map_err(|_| Error::Corrupt("term page length".into()));
+    match pages.len().checked_sub(1).map(|n| pages.page(n)) {
+        Some(p) if p.count < PAGE_TERMS && end - p.offset <= PAGE_BYTES as u64 => {
+            let len = length(p.offset)?;
+            pages.grow(term, |p| {
+                p.len = len;
+                p.count += 1;
+                p.max_count = p.max_count.max(count);
+            })
+        }
+        _ => {
+            let page = Page {
+                offset: start,
+                len: length(start)?,
+                count: 1,
+                max_count: count,
+                checksum: 0,
+            };
+            pages.push(term, term, page)
+        }
     }
-    Ok(())
 }
 /// Term pages of a SEG05/06 directory as a builder writes it: the same
 /// fences, collections and bloom a directory parse derives, with each page's
 /// CRC taken from the bytes written instead of read back from the file.
 #[derive(Default)]
 pub(super) struct Written {
-    fences: Vec<Fence>,
+    fences: Fences,
     states: Vec<u32>,
     collections: Vec<(String, String)>,
     bloom: Bloom,
@@ -124,10 +115,9 @@ impl Written {
     }
     /// Pages over `file` and the number of posting entries.
     pub fn finish(mut self, file: &File) -> Result<(Pages, u64)> {
-        for (fence, state) in self.fences.iter_mut().zip(&self.states) {
-            fence.checksum = !state;
+        for (page, state) in self.states.iter().enumerate() {
+            self.fences.set_checksum(page, !state);
         }
-        self.fences.shrink_to_fit();
         let pages = Pages::from_seal(file, self.fences, self.collections, self.bloom)?;
         Ok((pages, self.entries))
     }
@@ -235,7 +225,7 @@ pub(super) struct Pages {
     /// SEG06 page entries carry each posting's byte length.
     packed: bool,
     file: File,
-    fences: Vec<Fence>,
+    fences: Fences,
     pub collections: Vec<(String, String)>,
     pub count: usize,
     owner: u64,
@@ -253,48 +243,27 @@ impl Drop for Pages {
 impl Pages {
     pub fn new(
         file: &File,
-        mut fences: Vec<Fence>,
+        mut fences: Fences,
         collections: Vec<(String, String)>,
         bloom: Bloom,
     ) -> Result<Self> {
         let mut buffer = [0; PAGE_BYTES];
-        for fence in &mut fences {
+        for n in 0..fences.len() {
+            let page = fences.page(n);
             let mut consumed = 0;
             let mut state = !0;
-            while consumed < fence.len {
-                let n = (fence.len - consumed).min(buffer.len());
-                read_at(file, fence.offset + consumed as u64, &mut buffer[..n])?;
+            while consumed < page.len {
+                let n = (page.len - consumed).min(buffer.len());
+                read_at(file, page.offset + consumed as u64, &mut buffer[..n])?;
                 state = crate::format::crc_extend(state, &buffer[..n]);
                 consumed += n;
             }
-            fence.checksum = !state;
+            fences.set_checksum(n, !state);
         }
-        let count = fences.iter().map(|p| p.count).sum();
-        fences.shrink_to_fit();
-        let (binary, packed) = {
-            let mut magic = [0; 8];
-            read_at(file, 0, &mut magic)?;
-            let layout = super::compact::layout(&magic);
-            (layout.is_some(), layout == Some(true))
-        };
-        Ok(Self {
-            binary,
-            packed,
-            file: file.try_clone()?,
-            fences,
-            collections,
-            count,
-            owner: OWNER.fetch_add(1, Ordering::Relaxed),
-            bloom,
-        })
+        Self::from_seal(file, fences, collections, bloom)
     }
     pub fn root_bytes(&self) -> usize {
-        self.fences.capacity() * std::mem::size_of::<Fence>()
-            + self
-                .fences
-                .iter()
-                .map(|f| strings(&f.first) + strings(&f.last))
-                .sum::<usize>()
+        self.fences.capacity_bytes()
             + self.bloom.words.capacity() * 8
             + self.collections.capacity() * std::mem::size_of::<(String, String)>()
             + self
@@ -304,7 +273,11 @@ impl Pages {
                 .sum::<usize>()
     }
     fn decode(&self, page: usize) -> Result<Vec<(Term, Posting)>> {
-        let p = &self.fences[page];
+        let p = self.fences.page(page);
+        let (first, last) = self.fences.terms(page);
+        let differs = |v: Option<&(Term, Posting)>, bytes: &[u8]| {
+            v.is_none_or(|v| super::compact::compare(bytes, &v.0).is_ne())
+        };
         let mut raw = vec![0; p.len + 2];
         raw[0] = b'[';
         read_at(&self.file, p.offset, &mut raw[1..p.len + 1])?;
@@ -319,8 +292,8 @@ impl Pages {
             serde_json::from_slice(&raw).map_err(|e| Error::Corrupt(e.to_string()))?
         };
         if values.len() != p.count
-            || values.first().is_none_or(|v| v.0 != p.first)
-            || values.last().is_none_or(|v| v.0 != p.last)
+            || differs(values.first(), first)
+            || differs(values.last(), last)
             || values.windows(2).any(|v| v[0].0 >= v[1].0)
         {
             return Err(Error::Corrupt("term directory page identity/order".into()));
@@ -343,8 +316,9 @@ impl Pages {
         }
         // A page's decoded Term enum/String overhead is larger than its JSON.
         // Release old pages before decoding. Oversized legacy scalars are uncached.
-        let estimate = self.fences[page].len.saturating_mul(2)
-            + self.fences[page].count.next_power_of_two() * std::mem::size_of::<(Term, Posting)>();
+        let place = self.fences.page(page);
+        let estimate = place.len.saturating_mul(2)
+            + place.count.next_power_of_two() * std::mem::size_of::<(Term, Posting)>();
         while cache.bytes.saturating_add(estimate) > page_cache_bytes() && !cache.entries.is_empty()
         {
             cache.bytes -= cache.entries.pop_back().unwrap().bytes;
@@ -372,8 +346,7 @@ impl Pages {
         if !self.bloom.contains(term) {
             return false;
         }
-        let end = self.fences.partition_point(|p| &p.first <= term);
-        end != 0 && term <= &self.fences[end - 1].last
+        self.fences.holding(term).is_some()
     }
     pub fn get(&self, term: &Term) -> Result<Option<Posting>> {
         if !self.bloom.contains(term) {
@@ -382,11 +355,10 @@ impl Pages {
         if let Some(posting) = query_cache_lock()?.lookup(self.owner, term) {
             return Ok(posting);
         }
-        let end = self.fences.partition_point(|p| &p.first <= term);
-        if end == 0 || term > &self.fences[end - 1].last {
+        let Some(page) = self.fences.holding(term) else {
             return Ok(None);
-        }
-        let posting = self.with_page(end - 1, |values| {
+        };
+        let posting = self.with_page(page, |values| {
             values
                 .binary_search_by(|v| v.0.cmp(term))
                 .ok()
@@ -395,16 +367,35 @@ impl Pages {
         query_cache_lock()?.remember(self.owner, term, posting);
         Ok(posting)
     }
+    /// Pages that can hold a term from `min` to `max`.
+    fn range_pages(&self, min: &Term, max: &Term) -> std::ops::Range<usize> {
+        let end = self.fences.up_to(max);
+        let start = self.fences.up_to(min);
+        start.saturating_sub(1).min(end)..end
+    }
+    /// Terms from `min` to `max`, at most, without reading a page.
+    pub fn range_at_most(&self, min: &Term, max: &Term) -> usize {
+        let pages = self.range_pages(min, max);
+        pages.map(|n| self.fences.page(n).count).sum()
+    }
     pub fn range(&self, min: &Term, max: &Term) -> Result<Vec<Posting>> {
-        let start = self
-            .fences
-            .partition_point(|p| &p.first <= min)
-            .saturating_sub(1);
         let mut result = Vec::new();
-        for page in start..self.fences.len() {
-            if &self.fences[page].first > max {
-                break;
-            }
+        self.range_batches(min, max, usize::MAX, |batch| {
+            result.extend_from_slice(batch);
+            Ok(())
+        })?;
+        Ok(result)
+    }
+    /// The postings from `min` to `max` in batches of about `size`.
+    pub fn range_batches(
+        &self,
+        min: &Term,
+        max: &Term,
+        size: usize,
+        mut each: impl FnMut(&[Posting]) -> Result<()>,
+    ) -> Result<()> {
+        let mut result = Vec::new();
+        for page in self.range_pages(min, max) {
             self.with_page(page, |values| {
                 result.extend(
                     values
@@ -413,8 +404,12 @@ impl Pages {
                         .map(|(_, p)| *p),
                 );
             })?;
+            if result.len() >= size {
+                each(&result)?;
+                result.clear();
+            }
         }
-        Ok(result)
+        each(&result)
     }
     pub fn cursor(&self) -> Cursor<'_> {
         Cursor {
@@ -444,42 +439,6 @@ impl Cursor<'_> {
     }
 }
 
-/// Parts a seal stores and restores; the checksum is the one computed by the
-/// verified open that wrote the seal.
-impl Fence {
-    pub(super) fn seal_parts(&self) -> (&Term, &Term, u64, usize, usize, u32, u32) {
-        (
-            &self.first,
-            &self.last,
-            self.offset,
-            self.len,
-            self.count,
-            self.max_count,
-            self.checksum,
-        )
-    }
-    pub(super) fn from_seal(
-        (first, last, offset, len, count, max_count, checksum): (
-            Term,
-            Term,
-            u64,
-            usize,
-            usize,
-            u32,
-            u32,
-        ),
-    ) -> Self {
-        Self {
-            first,
-            last,
-            offset,
-            len,
-            count,
-            max_count,
-            checksum,
-        }
-    }
-}
 impl Bloom {
     pub(super) fn words(&self) -> &[u64] {
         &self.words
@@ -489,18 +448,19 @@ impl Bloom {
     }
 }
 impl Pages {
-    pub(super) fn seal_parts(&self) -> (&[Fence], &[(String, String)], &Bloom) {
+    pub(super) fn seal_parts(&self) -> (&Fences, &[(String, String)], &Bloom) {
         (&self.fences, &self.collections, &self.bloom)
     }
     /// Pages whose per-page checksums come from a seal; each page is still
     /// checked against its checksum when it is read.
     pub(super) fn from_seal(
         file: &File,
-        fences: Vec<Fence>,
+        mut fences: Fences,
         collections: Vec<(String, String)>,
         bloom: Bloom,
     ) -> Result<Self> {
-        let count = fences.iter().map(|p| p.count).sum();
+        fences.shrink_to_fit();
+        let count = fences.pages().map(|p| p.count).sum();
         let (binary, packed) = {
             let mut magic = [0; 8];
             read_at(file, 0, &mut magic)?;
@@ -574,7 +534,7 @@ mod tests {
             })
             .collect();
         let mut bytes = vec![b'['];
-        let mut fences = Vec::new();
+        let mut fences = Fences::default();
         for (i, (term, posting)) in values.iter().enumerate() {
             if i != 0 {
                 bytes.push(b',');
@@ -627,21 +587,15 @@ mod tests {
         drop(pages);
         for cut in [0, bytes.len() / 2, bytes.len() - 2] {
             file.set_len(cut as u64).unwrap();
-            let fence = Fence {
-                first: values[599].0.clone(),
-                last: values[599].0.clone(),
-                offset: (bytes.len() - 10) as u64,
-                len: 9,
-                count: 1,
-                max_count: 1,
-                checksum: 0,
-            };
-            assert!(Pages::new(&file, vec![fence], Vec::new(), Bloom::default()).is_err());
+            let mut fences = Fences::default();
+            let end = bytes.len() as u64;
+            push_fence(&mut fences, &values[599].0, end - 10, end - 1, 1).unwrap();
+            assert!(Pages::new(&file, fences, Vec::new(), Bloom::default()).is_err());
         }
         file.set_len(0).unwrap();
         file.seek(SeekFrom::Start(0)).unwrap();
         file.write_all(&bytes).unwrap();
-        let mut fences = Vec::new();
+        let mut fences = Fences::default();
         let mut offset = 1usize;
         for (term, p) in &values {
             let encoded = serde_json::to_vec(&(term, p)).unwrap();

@@ -1,7 +1,8 @@
-//! Checked temporary builder metadata; drains to JSON or a SEG05 directory.
-use super::spool_buffer::Spool;
+//! Checked temporary builder metadata; drains to JSON or a SEG05 directory. An
+//! entry is its front-coded key, then the offset after the end of the record
+//! before it, length and version as varints, the checksum and the delete mark.
 use super::*;
-use std::io::Read;
+use crate::spool::{Front, Spool, put_varint};
 const LIMIT: usize = 256 * 1024;
 /// Optional extra consumer of every drained record, in directory order.
 pub(super) type RecordSink<'a> = Option<&'a mut dyn FnMut(&Record) -> Result<()>>;
@@ -10,6 +11,11 @@ pub(super) struct Records {
     spool: Spool,
     pub count: usize,
     pub last: Option<Key>,
+    front: Front,
+    /// End of the last record.
+    end: u64,
+    key: Vec<u8>,
+    entry: Vec<u8>,
 }
 impl Records {
     pub fn new(stem: &Path) -> Result<Self> {
@@ -21,16 +27,27 @@ impl Records {
             spool: Spool::new(path),
             count: 0,
             last: None,
+            front: Front::default(),
+            end: 0,
+            key: Vec::new(),
+            entry: Vec::new(),
         })
     }
     pub fn push(&mut self, record: Record) -> Result<()> {
-        let bytes = serde_json::to_vec(&record)?;
-        if bytes.len() > LIMIT {
+        self.key.clear();
+        super::compact::key(&mut self.key, &record.key)?;
+        if self.key.len() > LIMIT {
             return Err(Error::Invalid("builder record metadata limit".into()));
         }
-        self.spool.write_all(&(bytes.len() as u32).to_le_bytes())?;
-        self.spool.write_all(&crc(&bytes).to_le_bytes())?;
-        self.spool.write_all(&bytes)?;
+        self.entry.clear();
+        self.front.encode(&self.key, &mut self.entry);
+        put_varint(&mut self.entry, record.offset.wrapping_sub(self.end));
+        put_varint(&mut self.entry, record.len.into());
+        put_varint(&mut self.entry, record.version);
+        self.entry.extend_from_slice(&record.checksum.to_le_bytes());
+        self.entry.push(u8::from(record.deleted));
+        self.end = record.offset.wrapping_add(record.len.into());
+        self.spool.write_all(&self.entry)?;
         self.count += 1;
         self.last = Some(record.key);
         Ok(())
@@ -46,13 +63,13 @@ impl Records {
         mut each: RecordSink<'_>,
     ) -> Result<()> {
         output.write_all(b"[")?;
-        self.drain(|n, bytes| {
+        self.drain(|n, record| {
             if n != 0 {
                 output.write_all(b",")?;
             }
-            output.write_all(bytes)?;
+            serde_json::to_writer(&mut *output, record)?;
             if let Some(each) = each.as_mut() {
-                each(&serde_json::from_slice(bytes)?)?;
+                each(record)?;
             }
             Ok(())
         })?;
@@ -64,37 +81,39 @@ impl Records {
         output: &mut impl Write,
         mut each: RecordSink<'_>,
     ) -> Result<()> {
-        self.drain(|_, bytes| {
-            let record: Record = serde_json::from_slice(bytes)?;
-            super::compact::write_record(output, &record)?;
+        self.drain(|_, record| {
+            super::compact::write_record(output, record)?;
             if let Some(each) = each.as_mut() {
-                each(&record)?;
+                each(record)?;
             }
             Ok(())
         })
     }
-    fn drain(&mut self, mut accept: impl FnMut(usize, &[u8]) -> Result<()>) -> Result<()> {
-        let mut input = self.spool.reader()?;
-        let mut scratch = Vec::new();
+    fn drain(&mut self, mut accept: impl FnMut(usize, &Record) -> Result<()>) -> Result<()> {
+        let mut input = self.spool.reader(8 * 1024)?;
+        let mut key = Vec::new();
+        let mut end = 0u64;
         for n in 0..self.count {
-            let mut header = [0; 8];
-            input.read_exact(&mut header)?;
-            let len = u32::from_le_bytes(header[..4].try_into().unwrap()) as usize;
-            if len == 0 || len > LIMIT {
-                return Err(Error::Corrupt("builder spool bounds".into()));
+            Front::decode(&mut input, &mut key, LIMIT)?;
+            let offset = end.wrapping_add(input.varint()?);
+            let len = input.varint32()?;
+            let version = input.varint()?;
+            let mut checksum = [0; 4];
+            for byte in &mut checksum {
+                *byte = input.byte()?;
             }
-            if len > scratch.capacity() {
-                scratch.reserve_exact(len - scratch.len());
-            }
-            scratch.resize(len, 0);
-            input.read_exact(&mut scratch)?;
-            if crc(&scratch) != u32::from_le_bytes(header[4..].try_into().unwrap()) {
-                return Err(Error::Corrupt("builder spool checksum".into()));
-            }
-            accept(n, &scratch)?;
+            let record = Record {
+                key: super::compact::Input::bytes(&key).whole_key()?,
+                offset,
+                len,
+                checksum: u32::from_le_bytes(checksum),
+                version,
+                deleted: input.byte()? != 0,
+            };
+            end = offset.wrapping_add(len.into());
+            accept(n, &record)?;
         }
-        let mut extra = [0];
-        if input.read(&mut extra)? != 0 {
+        if !input.is_empty() {
             return Err(Error::Corrupt("builder spool trailing bytes".into()));
         }
         Ok(())
@@ -124,14 +143,14 @@ mod tests {
     #[test]
     fn streamed_directory_is_byte_compatible_and_spool_is_removed() {
         let mut spool = Records::new(&stem()).unwrap();
-        let reference: Vec<_> = (0..2000).map(record).collect();
-        for item in (0..2000).map(record) {
+        let reference: Vec<_> = (0..20_000).map(record).collect();
+        for item in (0..20_000).map(record) {
             spool.push(item).unwrap();
         }
         // Past the memory limit: the spool is in its file.
         let path = spool.spool.path().to_path_buf();
         assert!(path.exists());
-        assert_eq!(spool.count, 2000);
+        assert_eq!(spool.count, 20_000);
         let mut bytes = Vec::new();
         spool.write_json(&mut bytes).unwrap();
         assert_eq!(bytes, serde_json::to_vec(&reference).unwrap());

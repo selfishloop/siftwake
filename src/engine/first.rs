@@ -377,11 +377,19 @@ impl Database {
     /// the caller as a corrupt database.
     pub(super) fn search_routed(&self, q: &Query, token: Option<&CancelToken>) -> Result<Page> {
         let damaged = || -> Vec<u8> { self.runs.iter().map(|r| r.index.damaged()).collect() };
+        let dropped = || match &q.sort {
+            // Every run, not up to the first.
+            Sort::Field { name, .. } => {
+                let runs = self.runs.iter();
+                runs.filter(|r| r.index.drop_damaged_order(name)).count() != 0
+            }
+            Sort::Key => false,
+        };
         let mut before = damaged();
         // Each retry follows a newly marked cache: at most two per run.
         for _ in 0..=self.runs.len() * 2 {
             match self.search_routed_once(q, token) {
-                Err(Error::Corrupt(_)) if damaged() != before => before = damaged(),
+                Err(Error::Corrupt(_)) if dropped() || damaged() != before => before = damaged(),
                 other => return other,
             }
         }
@@ -780,13 +788,12 @@ enum RankStream<'a> {
 /// forward. Ascending reads groups of equal values from the end, each group
 /// forward (slot ASC), and the missing tail last.
 struct Cursor<'a> {
-    order: &'a [u32],
-    values: &'a [i64],
+    columns: crate::segment::order::Reader<'a>,
     ascending: bool,
     /// Descending: next position. Ascending: within the current group.
     at: usize,
     group_end: usize,
-    /// Ascending: groups left are `order[..rest]`.
+    /// Ascending: the groups left end here.
     rest: usize,
     /// Ascending: start of the missing tail; emitted after every group.
     missing: usize,
@@ -794,12 +801,11 @@ struct Cursor<'a> {
 }
 
 impl<'a> Cursor<'a> {
-    fn new(order: &'a [u32], values: &'a [i64], sort: crate::SortOrder) -> Self {
+    fn new(columns: crate::segment::order::Reader<'a>, sort: crate::SortOrder) -> Self {
         let ascending = sort == crate::SortOrder::Asc;
-        let missing = order.partition_point(|&s| values[s as usize] != i64::MIN);
+        let missing = columns.present();
         Self {
-            order,
-            values,
+            columns,
             ascending,
             at: 0,
             group_end: 0,
@@ -808,31 +814,53 @@ impl<'a> Cursor<'a> {
             missing_done: false,
         }
     }
-    fn next(&mut self) -> Option<u32> {
+    /// Start of the values equal to the one before `end`. Looks near the end
+    /// first: most groups are short.
+    fn group_start(&mut self, end: usize) -> Result<usize> {
+        let last = self.columns.slot(end - 1)?;
+        let value = self.columns.value(last)?;
+        // `equal` is in the group; what is before `low` is not.
+        let (mut equal, mut low, mut step) = (end - 1, 0, 1);
+        while equal > low {
+            let at = if step == 0 {
+                low + (equal - low) / 2
+            } else {
+                equal.saturating_sub(step).max(low)
+            };
+            let slot = self.columns.slot(at)?;
+            if self.columns.value(slot)? == value {
+                equal = at;
+                step *= 2;
+            } else {
+                (low, step) = (at + 1, 0);
+            }
+        }
+        Ok(equal)
+    }
+    fn next(&mut self) -> Result<Option<u32>> {
         if !self.ascending {
-            let id = *self.order.get(self.at)?;
+            if self.at == self.columns.len() {
+                return Ok(None);
+            }
             self.at += 1;
-            return Some(id);
+            return self.columns.slot(self.at - 1).map(Some);
         }
         loop {
             if self.at < self.group_end {
-                let id = self.order[self.at];
                 self.at += 1;
-                return Some(id);
+                return self.columns.slot(self.at - 1).map(Some);
             }
             if self.rest > 0 {
-                let value = self.values[self.order[self.rest - 1] as usize];
-                let start =
-                    self.order[..self.rest].partition_point(|&s| self.values[s as usize] > value);
+                let start = self.group_start(self.rest)?;
                 (self.at, self.group_end, self.rest) = (start, self.rest, start);
                 continue;
             }
             if !self.missing_done {
                 self.missing_done = true;
-                (self.at, self.group_end) = (self.missing, self.order.len());
+                (self.at, self.group_end) = (self.missing, self.columns.len());
                 continue;
             }
-            return None;
+            return Ok(None);
         }
     }
 }
@@ -881,7 +909,7 @@ impl RankStream<'_> {
                     probe,
                     verifier,
                 } = walker.as_mut();
-                while let Some(id) = cursor.next() {
+                while let Some(id) = cursor.next()? {
                     *steps += 1;
                     if (*steps).is_multiple_of(64) {
                         crate::cancel::check(token)?;
@@ -890,12 +918,8 @@ impl RankStream<'_> {
                         continue;
                     }
                     let key = probe.key(id)?;
-                    return Ok(Some((
-                        rank(cursor.values[id as usize], *sort),
-                        key,
-                        *source,
-                        id,
-                    )));
+                    let value = cursor.columns.value(id)?;
+                    return Ok(Some((rank(value, *sort), key, *source, id)));
                 }
                 Ok(None)
             }
@@ -947,7 +971,7 @@ impl Database {
                 index.order_columns()?
             } else {
                 // Checked when the cache was loaded.
-                caches[n].as_ref().map(|c| c.columns()).transpose()?
+                caches[n].as_ref().map(|c| c.reader()).transpose()?
             };
             let mut probe = Candidates::new_probe(index, q, &masks[n], &mut budget, token)?;
             let mut verifier =
@@ -957,14 +981,14 @@ impl Database {
                     probe.prepare_pages(&mut budget);
                     streams.push(RankStream::Walk(Box::new(Walker {
                         source: n,
-                        cursor: Cursor::new(&c.order, &c.values, sort),
+                        cursor: Cursor::new(c, sort),
                         sort,
                         steps: 0,
                         probe,
                         verifier,
                     })));
                 }
-                _ => {
+                columns => {
                     // Exact dictionary set, or no order cache: rank every hit.
                     let mut cursor = if probe.word_mode() {
                         probe
@@ -972,7 +996,7 @@ impl Database {
                         Candidates::new_cancellable(index, q, &masks[n], &mut budget, token)?
                     };
                     cursor.prepare_pages(&mut budget);
-                    if let Some(c) = columns {
+                    if let Some(mut c) = columns {
                         // Values from the cache: no document is read here;
                         // hits are verified and keyed only as they are merged.
                         let mut items = Vec::new();
@@ -982,7 +1006,7 @@ impl Database {
                             if steps.is_multiple_of(1024) {
                                 crate::cancel::check(token)?;
                             }
-                            items.push(Reverse((rank(c.values[id as usize], sort), id)));
+                            items.push(Reverse((rank(c.value(id)?, sort), id)));
                         }
                         streams.push(RankStream::Slots(Box::new(Slots {
                             source: n,
@@ -1691,5 +1715,200 @@ mod tests {
             db.search_first_hybrid_cancellable(&q, 200, &CancelToken::new()),
             Err(Error::Corrupt(_))
         ));
+    }
+
+    fn order_binding(slots: usize) -> crate::segment::words::Binding {
+        crate::segment::words::Binding {
+            run: 1,
+            end: 2,
+            checksum: 3,
+            sequence: 4,
+            slots: slots as u64,
+        }
+    }
+    fn walk(order: &crate::segment::order::OrderIndex, sort: crate::SortOrder) -> Result<Vec<u32>> {
+        let mut cursor = Cursor::new(order.reader()?, sort);
+        let mut out = Vec::new();
+        while let Some(id) = cursor.next()? {
+            // As the ranked walk does for every hit.
+            cursor.columns.value(id)?;
+            out.push(id);
+        }
+        Ok(out)
+    }
+
+    /// Order files of many pages, read a few pages at a time: both directions
+    /// equal a plain sort, with groups of equal values from one slot to many
+    /// pages, missing values and deleted slots, from a file and from memory.
+    #[test]
+    fn order_files_read_by_pages_equal_a_plain_sort() {
+        use crate::segment::order::OrderIndex;
+        let t = Temp::new();
+        // (slots, different values, one missing value in, one deleted in)
+        for (case, &(slots, different, missing, deleted)) in [
+            (1usize, 1u64, 9u64, 9u64),
+            (511, 40, 7, 5),
+            (513, 1 << 40, 7, 5),
+            (9_000, 1, 1 << 60, 1 << 60),
+            (9_000, 3, 4, 50),
+            (9_001, 700, 1 << 60, 3),
+            (9_002, 1 << 40, 3, 1 << 60),
+            (5_000, 5, 1, 9),
+            (5_000, 5, 5, 1),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let mut x = 88172645463325252u64 + case as u64;
+            let mut random = |n: u64| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                x % n
+            };
+            let mut values = vec![i64::MIN; slots];
+            let mut live = Vec::new();
+            for (slot, value) in values.iter_mut().enumerate() {
+                if random(deleted) == 0 {
+                    continue;
+                }
+                live.push(slot as u32);
+                if random(missing) != 0 {
+                    *value = random(different) as i64 - different as i64 / 2;
+                }
+            }
+            let path = t.0.join(format!("run-{case}.order.idx"));
+            let binding = order_binding(slots);
+            crate::segment::order::write(&path, binding, values.clone(), live.clone()).unwrap();
+            let file = OrderIndex::load(&path, binding).unwrap();
+            let memory = OrderIndex::from_columns(values.clone(), live.clone());
+            for sort in [crate::SortOrder::Desc, crate::SortOrder::Asc] {
+                let mut want = live.clone();
+                want.sort_by_key(|&s| (rank(values[s as usize], sort), s));
+                assert_eq!(walk(&file, sort).unwrap(), want, "case {case} {sort:?}");
+                assert_eq!(walk(&memory, sort).unwrap(), want, "case {case} memory");
+            }
+            let mut reader = file.reader().unwrap();
+            for _ in 0..500 {
+                let slot = random(slots as u64) as u32;
+                assert_eq!(reader.value(slot).unwrap(), values[slot as usize]);
+            }
+            for step in [1, 3, 130] {
+                for slot in (0..slots).step_by(step) {
+                    assert_eq!(reader.value(slot as u32).unwrap(), values[slot]);
+                }
+            }
+        }
+    }
+
+    /// The columns are not kept in memory, so a file changed after its check
+    /// is read again: that is an error, never another order.
+    #[test]
+    fn an_order_file_changed_after_its_check_is_never_used() {
+        use crate::segment::order::OrderIndex;
+        let t = Temp::new();
+        let (slots, path) = (6_000usize, t.0.join("run-1.order.idx"));
+        let values: Vec<i64> = (0..slots as i64).map(|n| n * 7919 % 1000).collect();
+        let binding = order_binding(slots);
+        let live = (0..slots as u32).collect();
+        crate::segment::order::write(&path, binding, values.clone(), live).unwrap();
+        let good = fs::read(&path).unwrap();
+        let sort = crate::SortOrder::Asc;
+        let want = walk(&OrderIndex::load(&path, binding).unwrap(), sort).unwrap();
+        for at in (96..good.len()).step_by(3_001).chain([good.len() - 1]) {
+            let order = OrderIndex::load(&path, binding).unwrap();
+            order.check().unwrap();
+            let mut bad = good.clone();
+            bad[at] ^= 1;
+            fs::write(&path, &bad).unwrap();
+            for sort in [sort, crate::SortOrder::Desc] {
+                let got = walk(&order, sort);
+                assert!(matches!(got, Err(Error::Corrupt(_))), "byte {at} {sort:?}");
+            }
+            // Slot after slot, where several pages are read at once.
+            let mut reader = order.reader().unwrap();
+            let got: Result<Vec<i64>> = (0..slots as u32).map(|s| reader.value(s)).collect();
+            // Damage just behind the values may be read along with them.
+            if let Ok(got) = got {
+                assert!(at >= 96 + slots * 8, "byte {at} in order");
+                assert_eq!(got, values);
+            }
+            assert!(order.is_damaged(), "byte {at}");
+            assert!(matches!(order.verify(), Err(Error::Corrupt(_))));
+            fs::write(&path, &good).unwrap();
+            let order = OrderIndex::load(&path, binding).unwrap();
+            assert_eq!(walk(&order, sort).unwrap(), want);
+        }
+    }
+
+    /// A search that meets such a file runs again without it: `mtime` and a
+    /// listed field, both directions. Maintenance then replaces the file.
+    #[test]
+    fn a_search_survives_an_order_file_changed_after_its_check() {
+        for field in ["mtime", "size"] {
+            let t = Temp::new();
+            let open = || {
+                let options = crate::Options {
+                    sorted_fields: vec!["mtime".into(), "size".into()],
+                    ..Default::default()
+                };
+                Database::open_with_options(&t.0, options).unwrap()
+            };
+            let mut db = open();
+            let batch = (0..3_000).map(|id| {
+                let Mutation::Put {
+                    mut document,
+                    guard,
+                } = put(id, "elma")
+                else {
+                    unreachable!()
+                };
+                let value = serde_json::json!(id * 7919 % 3_001);
+                document.fields.insert(field.into(), value);
+                Mutation::Put { document, guard }
+            });
+            db.commit(batch).unwrap();
+            db.flush().unwrap();
+            db.maintain_idle().unwrap();
+            db.wait_for_derived_indexes().unwrap();
+            drop(db);
+            let mut db = open();
+            let page = |db: &Database, order| {
+                let mut q = Query::new("shared");
+                q.collection = Some("texts".into());
+                q.text = "elma".into();
+                q.limit = 50;
+                let page = db.search(&crate::model::sorted_by(&q, field, order));
+                let hits = page.unwrap().hits.into_iter();
+                hits.map(|h| h.key.id).collect::<Vec<_>>()
+            };
+            let both = |db: &Database| {
+                [crate::SortOrder::Asc, crate::SortOrder::Desc].map(|order| page(db, order))
+            };
+            let want = both(&db);
+            let suffix = match field {
+                "mtime" => crate::segment::order::SUFFIX.to_owned(),
+                _ => crate::segment::order::field_suffix(field),
+            };
+            let files = fs::read_dir(&t.0).unwrap().map(|e| e.unwrap().path());
+            let files: Vec<_> = files
+                .filter(|p| p.to_string_lossy().ends_with(&suffix))
+                .collect();
+            assert_eq!(files.len(), 1);
+            let good = fs::read(&files[0]).unwrap();
+            // Every page of the values and of the order.
+            let mut bad = good.clone();
+            for at in (200..bad.len()).step_by(1_000) {
+                bad[at] ^= 1;
+            }
+            fs::write(&files[0], &bad).unwrap();
+            assert_eq!(both(&db), want, "{field}");
+            let index = &db.runs[0].index;
+            assert!(!index.drop_damaged_order(field), "{field}: still in use");
+            db.maintain_idle().unwrap();
+            db.wait_for_derived_indexes().unwrap();
+            assert_eq!(both(&db), want, "{field}");
+            assert_eq!(fs::read(&files[0]).unwrap(), good, "{field}: rebuilt");
+        }
     }
 }
