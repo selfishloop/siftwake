@@ -70,10 +70,6 @@ word, gram or order cache with a damaged header is reported and repaired.
   file instead of memory. At 1 million documents 0.44 → 1.49 ms for 1,000
   results and 0.37 → 0.47 ms for 100 (Tantivy 4.7 ms). Small databases keep up
   to 1 MB of dates in memory.
-- **Windows, one very common word (`ve`) in document order:** about 1.0 → 2.0
-  ms through the C ABI right after loading 50,000 documents; 0.14 ms in both
-  versions later in the same run. The cause is not known. The other words
-  measured are the same or faster.
 - Searches with few or no results take up to 0.01 ms longer.
 - Very short substrings with many results can take slightly longer (`e1`: 8.3
   → 11.6 ms; `lar`: 0.9 → 1.3 ms).
@@ -95,7 +91,9 @@ engine code, in the cloud, with generated documents:
 - 30 minutes each of steady load at a fixed size and while growing, on Linux
   in the default mode. On Windows 30 minutes in each write mode.
 - The C ABI through the DLL on Windows against 0.3.5, 50,000 Wikipedia documents: newest
-  first is up to 40% faster for common words; one word is slower, see above.
+  first is up to 40% faster for common words. The start of a very common word
+  (`ve`) in document order took 1.8–2.0 ms; 0.3.5 took 0.8–2.3 ms from one
+  database to the next.
 
 After the suite only the version numbers and the documentation changed.
 

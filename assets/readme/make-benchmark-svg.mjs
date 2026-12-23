@@ -1,5 +1,5 @@
 // Writes benchmark-light.svg and benchmark-dark.svg next to this script:
-// three small multiples from docs/THREE-ENGINE-50K-20261218.md (0.3.3).
+// three small multiples from docs/THREE-ENGINE-50K-20261223.md (0.3.6).
 // Ranges are drawn at their midpoint and labelled as measured.
 // Run: node assets/readme/make-benchmark-svg.mjs
 import fs from 'node:fs';
@@ -7,22 +7,22 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const engines = ['Siftwake 0.3.3', 'Tantivy 0.27.0', 'SQLite FTS5'];
+const engines = ['Siftwake 0.3.6', 'Tantivy 0.27.0', 'SQLite FTS5'];
 const panels = [
   {
     title: ['First 50 results,', '41 queries (ms)'],
-    values: [[19.5], [36.4], [63.8]],
-    callout: ['1.87× faster than Tantivy · 3.3× than SQLite', true],
+    values: [[23.5], [47.2], [78.7]],
+    callout: ['2.0× faster than Tantivy · 3.3× than SQLite', true],
   },
   {
     title: ['Committing a 32 MiB document', "(MiB, engine's share)"],
-    values: [[17.7, 18.9], [250.0, 250.3], [141.0, 141.6]],
+    values: [[18.2, 18.6], [250.0, 250.5], [141.4]],
     callout: ['14× less than Tantivy · 7.7× than SQLite', true],
   },
   {
     title: ['Disk after maintenance', '(MB)'],
-    values: [[134.0], [127.6, 128.4], [223.3]],
-    callout: ['1.05× Tantivy, substring index included', false],
+    values: [[134.0], [128.4], [223.3]],
+    callout: ['1.04× Tantivy, substring index included', false],
   },
 ];
 const themes = {
@@ -66,7 +66,7 @@ function bar(x, y, w, h, fill) {
 function svg(t) {
   const out = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="t d">`);
-  out.push(`<title id="t">Siftwake 0.3.3 against Tantivy 0.27.0 and SQLite FTS5, 50,000 documents</title>`);
+  out.push(`<title id="t">Siftwake 0.3.6 against Tantivy 0.27.0 and SQLite FTS5, 50,000 documents</title>`);
   const desc = panels
     .map((p) => `${p.title.join(' ')}: ${engines.map((e, i) => `${e} ${label(p.values[i])}`).join(', ')}`)
     .join('. ');
@@ -94,7 +94,7 @@ function svg(t) {
       out.push(`<text x="${base + w + 6}" y="${y + BAR / 2 + 4.5}" ${font} font-size="12.5"${weight} fill="${t.text}">${label(v)}</text>`);
     });
   });
-  out.push(`<text x="0" y="${H - 8}" ${font} font-size="12" fill="${t.muted}">Ranges are min–max over two blocks per engine; bars sit at their midpoint. Source: docs/THREE-ENGINE-50K-20261218.md</text>`);
+  out.push(`<text x="0" y="${H - 8}" ${font} font-size="12" fill="${t.muted}">Ranges are min–max over two blocks per engine; bars sit at their midpoint. Source: docs/THREE-ENGINE-50K-20261223.md</text>`);
   out.push('</svg>');
   return out.join('\n') + '\n';
 }
