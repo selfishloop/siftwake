@@ -4,10 +4,39 @@ use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 
 pub(super) fn build(runs: &[Run], shadow: &BTreeSet<DeltaKey>) -> Result<(MaskCache, usize)> {
+    cached(runs, shadow, sweep(runs)?)
+}
+
+/// `build` from the masks of the oldest runs (`saved_masks`): only keys of
+/// the runs after them are looked up. Many such keys are cheaper to merge.
+pub(super) fn build_after(
+    runs: &[Run],
+    shadow: &BTreeSet<DeltaKey>,
+    mut masks: Vec<Vec<u64>>,
+) -> Result<(MaskCache, usize)> {
+    let known = masks.len();
+    let keys = |runs: &[Run]| runs.iter().map(|run| run.index.len()).sum::<usize>();
+    if keys(&runs[known..]) > keys(runs) / 16 {
+        return build(runs, shadow);
+    }
+    for (n, run) in runs.iter().enumerate().skip(known) {
+        for (older, mask) in runs[..n].iter().zip(&mut masks) {
+            older.index.hide_keys(&run.index, mask)?;
+        }
+        masks.push(vec![0; run.index.len().div_ceil(64)]);
+    }
+    cached(runs, shadow, masks)
+}
+
+fn cached(
+    runs: &[Run],
+    shadow: &BTreeSet<DeltaKey>,
+    masks: Vec<Vec<u64>>,
+) -> Result<(MaskCache, usize)> {
     let mut cache = MaskCache::default();
     let mut visible = 0;
     let newest = runs.last().map_or(0, |run| run.source.id);
-    for (run, mut mask) in runs.iter().zip(sweep(runs)?) {
+    for (run, mut mask) in runs.iter().zip(masks) {
         visible += finish(run, newest, &mut mask, shadow, &mut cache)?;
     }
     Ok((cache, visible))

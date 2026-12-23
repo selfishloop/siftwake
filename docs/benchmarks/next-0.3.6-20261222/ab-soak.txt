@@ -1,0 +1,12 @@
+Uzun commit düzeltmesi, 22-23 Aralık 2026. Google n2-standard-4 (aynı makine, sırayla yeni/eski), 100 bin sentetik belge,
+25 dakika, 3 okuyucu, varsayılan mod, kayıt ekli derleme. Eski = v0.3.5. Yanlış sonuç: dördünde de 0.
+                         sabit eski  sabit yeni   büyüyen eski  büyüyen yeni
+en uzun commit (ms)        2595         358          1084           328
+>300 ms olan dilim (149)     16           1             7             3
+commit p50 ort. (ms)       17,5        17,2          19,4          19,0
+arama p99 ort. (ms)        12,5        12,3          21,9          22,0
+saniyede arama              332         336           263           265
+özel bellek sonda (MB)     80,8        82,5         104,8         104,6
+Kalan 13 uzun commit (>250 ms): hepsinde zaman snapshot.mask (gizli belge maskesinin baştan kurulması), 11'i eski belge
+temizliği planlanırken. Birleştirme beklemesi en çok 48 ms.
+Kodda yalnız uzun commit düzeltmesi vardı; maske dosyası (hızlı açılış) bu koşudan sonra yazıldı.

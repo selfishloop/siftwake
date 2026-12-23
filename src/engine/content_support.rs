@@ -122,6 +122,10 @@ impl Database {
         } else {
             self.host_maintenance_pending()?
         };
+        if !pending && !progressed {
+            // A host that only polls may end without a close.
+            self.save_masks(false);
+        }
         Ok(if pending {
             MaintenanceStep::Pending
         } else if progressed {

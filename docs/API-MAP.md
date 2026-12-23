@@ -33,6 +33,7 @@ kaynaktan yeniden kurulabilen önbellektir. Dosya düzeni:
 | `run-N.words.idx` | kelime sözlüğü (SWWRD003) | türetilmiş |
 | `run-N.order.idx` | mtime sıralaması | türetilmiş |
 | `run-N.seal.idx` | mühür (hızlı açılış) | türetilmiş |
+| `run-N.masks.idx` | bu parçaya kadarki parçalarda gizli belgeler (SWMSK001, hızlı açılış) | türetilmiş |
 | `run-N.sort-XXXXXXXX.idx` | alan sıralama önbelleği | türetilmiş, isteğe bağlı |
 
 ## Açma

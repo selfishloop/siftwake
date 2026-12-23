@@ -1,0 +1,23 @@
+22:10:23 == safety
+22:10:40 clippy PASS
+22:21:47 tests PASS 446 passed 0 failed
+22:23:40 kill-default PASS
+22:24:52 full-default PASS
+22:25:22 kill-light PASS
+22:26:00 correct-default PASS
+22:27:23 full-light PASS
+22:29:19 correct-light PASS
+22:29:19 == speed-commit
+22:46:19 commit-default PASS
+22:46:19 concurrent-default PASS
+22:46:19 concurrent-light PASS
+22:46:19 == speed-churn
+23:17:42 churn-default PASS
+23:44:57 correct-large-default PASS
+00:12:53 correct-large-light PASS
+00:12:53 == soak-default
+01:13:36 soak-fixed-default PASS
+01:13:36 soak-fixed-default pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 266 ms
+01:13:36 soak-grow-default PASS
+01:13:36 soak-grow-default pauses: of 179 slices, longest commit over 300 ms in 1, search p99 over 150 ms in 0; longest commit 381 ms
+01:13:36 FINISHED PASS

@@ -203,7 +203,8 @@ show up only after a restart.
 
 `sw_content_backup` copies the index to a new folder while it is in use. Call it
 on a thread of its own. The copy holds the documents and the main index; the
-other search caches are built by ticks after its first open.
+other search caches are built by ticks after its first open. The tick that finds
+nothing left to do also writes the small file that makes the next open fast.
 
 `sw_content_recover` writes the sound documents of a damaged, closed index to a
 new folder and lists the IDs it could not save. The damaged folder is not

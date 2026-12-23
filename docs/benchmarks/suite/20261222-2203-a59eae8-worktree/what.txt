@@ -1,0 +1,4 @@
+engine a59eae8-worktree
+base 9759eb8
+levels safety speed-commit speed-churn soak-default
+smoke 0

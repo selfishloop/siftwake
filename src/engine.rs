@@ -14,6 +14,7 @@ pub(crate) mod maintenance;
 mod open_masks;
 mod payload_dict;
 mod revisions;
+mod saved_masks;
 pub use content_support::{ContentStats, MaintenanceStep};
 #[cfg(test)]
 mod small_merge_tests;
@@ -285,6 +286,16 @@ fn select_merge(
     // Runs that would fit in one merge with another of their kind must not
     // pile up, whatever their sizes: each keeps files open and costs searches.
     let backlog = mergeable(sources, blocked, size) >= PENDING_RUN_LIMIT;
+    select_group(sources, automatic, backlog, blocked, size)
+}
+/// `select_merge`; with `backlog`, neighbours of any sizes that fit.
+fn select_group(
+    sources: &[Source],
+    automatic: bool,
+    backlog: bool,
+    blocked: &BTreeSet<u64>,
+    size: MergeSize,
+) -> Option<(usize, usize)> {
     let mut best: Option<(usize, usize, usize)> = None;
     for start in 0..sources.len().saturating_sub(1) {
         let (mut keys, mut bytes, mut min, mut max) = (0usize, 0u64, usize::MAX, 0usize);
@@ -568,6 +579,8 @@ pub struct Database {
     /// call reports it.
     background_error: Option<Error>,
     mask_cache: std::sync::Mutex<MaskCache>,
+    /// The runs whose masks are on disk (`saved_masks`). None: never saves.
+    saved_masks: Option<Vec<Source>>,
     snapshot_context: Option<Arc<snapshot::Context>>,
     light: BTreeMap<Arc<Key>, light::LightRow>,
     streamed_wal_layer: bool,
@@ -1664,11 +1677,26 @@ impl Database {
         // Building the masks reads keys of the runs (at least each first key).
         // A sealed open has not checked every MET04 page, so damage found here
         // reopens every run strictly, which checks and rebuilds derived files.
-        let (mask_cache, run_documents) = match open_masks::build(&runs, &shadow) {
+        // A strict open reads the keys and trusts no masks kept on disk.
+        let saved = (sealed && !legacy).then(|| saved_masks::load(&dir, &runs));
+        let saved = saved.flatten();
+        let mut saved_masks = Vec::new();
+        if saved
+            .as_ref()
+            .is_some_and(|masks| masks.len() == runs.len())
+        {
+            saved_masks.extend(runs.iter().map(|run| run.source.clone()));
+        }
+        let built = match saved {
+            Some(masks) => open_masks::build_after(&runs, &shadow, masks),
+            None => open_masks::build(&runs, &shadow),
+        };
+        let (mask_cache, run_documents) = match built {
             Err(Error::Corrupt(_)) if sealed && !legacy => {
                 let sources = runs.iter().map(|run| run.source.clone()).collect();
                 drop(std::mem::take(&mut runs));
                 runs = load_strict_runs(&dir, sources)?;
+                saved_masks.clear();
                 open_masks::build(&runs, &shadow)?
             }
             built => built?,
@@ -1711,6 +1739,7 @@ impl Database {
             poisoned: false,
             background_error: None,
             mask_cache: std::sync::Mutex::new(mask_cache),
+            saved_masks: Some(saved_masks),
             snapshot_context: None,
             light,
             streamed_wal_layer,
@@ -2574,20 +2603,27 @@ impl Database {
         )
     }
     /// Merge small runs beside a running merge or revision, of runs those do
-    /// not read. Commits would otherwise pile up behind it and wait.
-    fn start_small_merge(&mut self) -> Result<bool> {
+    /// not replace. Commits would otherwise pile up behind it and wait.
+    /// `waiting`: a commit does wait, so any runs that fit will do.
+    fn start_small_merge(&mut self, waiting: bool) -> Result<bool> {
         self.healthy()?;
         self.ensure_sources()?;
         if self.small_job.is_some() || (self.job.is_none() && !self.background_revision.pending()) {
             return Ok(false);
         }
         let mut blocked = self.unmergeable();
-        blocked.extend(self.background_revision.base().iter().map(|s| s.id));
+        blocked.extend(self.background_revision.inputs().iter().map(|s| s.id));
         let size = MergeSize {
             keys: SMALL_MERGE.keys.min(self.large_merge.keys),
             bytes: SMALL_MERGE.bytes.min(self.large_merge.bytes),
         };
-        let Some(range) = select_merge(&self.descriptors(), true, &blocked, size) else {
+        let runs = self.descriptors();
+        let range = if waiting {
+            select_group(&runs, true, true, &blocked, size)
+        } else {
+            select_merge(&runs, true, &blocked, size)
+        };
+        let Some(range) = range else {
             return Ok(false);
         };
         self.small_job = Some(self.spawn_merge(range, Lane::Small)?);
@@ -2597,7 +2633,7 @@ impl Database {
     fn start_normal_compaction(&mut self, automatic: bool) -> Result<bool> {
         self.healthy()?;
         self.ensure_sources()?;
-        if automatic && self.start_small_merge()? {
+        if automatic && self.start_small_merge(false)? {
             return Ok(true);
         }
         if self.job.is_some() {
@@ -2902,7 +2938,7 @@ impl Database {
         if self.job.as_ref().is_some_and(|j| j.handle.is_finished()) {
             return self.poll_normal_compaction();
         }
-        self.start_small_merge()?;
+        self.start_small_merge(true)?;
         match self.small_job.take() {
             Some(job) => self.install(job),
             None => self.wait_for_merge(),
@@ -2949,7 +2985,7 @@ impl Database {
             return Ok(true);
         }
         if self.job.is_some() || self.background_revision.pending() {
-            if self.start_small_merge()? {
+            if self.start_small_merge(false)? {
                 return Ok(true);
             }
             // The merge or revision runs on its own thread. Caches for the
@@ -3007,6 +3043,7 @@ impl Database {
         crate::reclaim::collect_open_temporaries(&self.dir)?;
         self.collect_obsolete()?;
         self.remove_unlisted_order_caches()?;
+        self.save_masks(true);
         // Derived caches are built after this call returns; the runs are
         // sealed by now, so their reopen is cheap. Results install on later
         // commits or polls, or wait with wait_for_derived_indexes.
@@ -3055,6 +3092,7 @@ impl Drop for Database {
         }
         self.finish_derived_on_close();
         self.background_revision.finish_on_close();
+        self.save_masks(false);
     }
 }
 

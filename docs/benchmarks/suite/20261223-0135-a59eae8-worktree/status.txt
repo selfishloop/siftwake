@@ -1,0 +1,9 @@
+01:39:16 == safety
+01:39:27 clippy PASS
+01:46:24 tests PASS 447 passed 0 failed
+01:46:24 full-disk NOT RUN (no marked disk at /mnt/full)
+01:47:34 kill-default PASS
+01:48:36 kill-light PASS
+01:48:38 correct-default PASS
+01:50:49 correct-light PASS
+01:50:49 FINISHED FAIL (safety)

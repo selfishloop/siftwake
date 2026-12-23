@@ -81,6 +81,49 @@ fn commits_do_not_wait_for_a_long_merge() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Each run holds half the documents of the one before, so no group is worth
+/// a merge by the usual rule. At the run limit the commit merges some of them
+/// instead of waiting for the long merge.
+#[test]
+fn a_commit_at_the_run_limit_merges_small_runs_of_any_sizes() {
+    let dir = std::env::temp_dir().join(format!("fdb-steep-runs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut db = Database::open(&dir).unwrap();
+    let pause = test_jobs::pause(&dir);
+    let mut next = 0;
+    let steep = (0..8).rev().map(|n| 1 << n);
+    for count in [100; 4].into_iter().chain(steep.clone()).chain(steep) {
+        db.commit((next..next + count).map(|id| put(id, 0)))
+            .unwrap();
+        next += count;
+    }
+    pause.wait_entered();
+    assert_eq!(db.runs.len(), PENDING_RUN_LIMIT);
+    assert!(db.small_job.is_none());
+    let long = db.job.as_ref().unwrap().output_id;
+    let (sender, receiver) = mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        db.commit([put(next, 0)]).unwrap();
+        sender.send(()).unwrap();
+        db
+    });
+    let waited = receiver.recv_timeout(Duration::from_secs(30)).is_err();
+    drop(pause);
+    let mut db = writer.join().unwrap();
+    assert!(!waited, "the commit waited for the long merge");
+    assert!(db.runs.len() <= PENDING_RUN_LIMIT);
+    check(&mut db, next + 1, 0);
+    db.wait_for_compaction().unwrap();
+    assert!(db.runs.iter().any(|run| run.source.id == long));
+    db.maintain_idle().unwrap();
+    db.check_integrity().unwrap();
+    drop(db);
+    let mut db = Database::open(&dir).unwrap();
+    check(&mut db, next + 1, 0);
+    drop(db);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A database of many runs too large for another merge: commits wait only for
 /// runs that a merge can still take, not because of the full ones.
 #[test]

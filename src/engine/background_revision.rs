@@ -1,5 +1,6 @@
 //! Prepare one revision rewrite off the writer. Only the writer publishes it.
 use super::*;
+use std::sync::OnceLock;
 
 #[derive(Default)]
 pub(super) struct State {
@@ -10,6 +11,8 @@ pub(super) struct State {
 
 struct Pending {
     base: Vec<Source>,
+    /// The runs of `base` it rewrites, once chosen.
+    planned: Arc<OnceLock<std::ops::Range<usize>>>,
     id: u64,
     control: Arc<maintenance::Control>,
     handle: JoinHandle<Result<Option<Prepared>>>,
@@ -32,6 +35,15 @@ impl State {
     /// Runs the pending revision reads; its output replaces them.
     pub(super) fn base(&self) -> &[Source] {
         self.job.as_ref().map_or(&[], |job| &job.base)
+    }
+
+    /// Runs a merge would take away from the pending revision: the ones it
+    /// rewrites, all it was given until it has chosen.
+    pub(super) fn inputs(&self) -> &[Source] {
+        let Some(job) = &self.job else { return &[] };
+        job.planned
+            .get()
+            .map_or(&job.base[..], |range| &job.base[range.clone()])
     }
 
     pub(super) fn running(&self) -> bool {
@@ -95,6 +107,8 @@ impl Database {
         let worker_control = control.clone();
         let dictionary = !self.derived.disabled;
         let order = self.writer_order();
+        let planned = Arc::new(OnceLock::new());
+        let chosen = planned.clone();
         let handle = std::thread::Builder::new()
             .name("fdb-revision".into())
             .spawn(move || {
@@ -106,6 +120,7 @@ impl Database {
                     return Ok(None);
                 };
                 let range = plan.start..plan.end;
+                let _ = chosen.set(range.clone());
                 let output = revisions::rewrite(
                     &dir,
                     &runs[range.clone()],
@@ -123,6 +138,7 @@ impl Database {
             })?;
         self.background_revision.job = Some(Pending {
             base,
+            planned,
             id,
             control,
             handle,

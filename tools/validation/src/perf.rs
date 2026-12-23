@@ -375,6 +375,35 @@ fn filtered(term: &str, n: usize) -> usize {
         .count()
 }
 
+/// Memory of a process that only opens a database written by `load` and
+/// searches it: while it is open, after each kind of search, and once closed.
+pub fn ram(dir: &str, name: &str, n: usize) -> Result<()> {
+    let mut steps = vec![json!({"after": "start", "memory": memory()})];
+    let db = engine(name, Path::new(dir))?;
+    steps.push(json!({"after": "open", "memory": memory()}));
+    let mut wrong = 0;
+    for how in HOWS {
+        if how == How::Substring && matches!(name, "sqlite" | "tantivy") {
+            continue;
+        }
+        for (_, term, count) in queries(n) {
+            let hits = db.query(&term, how)?.0;
+            if how != How::Filter && hits != count.min(how.limit()) {
+                wrong += 1;
+            }
+        }
+        steps.push(json!({"after": format!("{how:?}"), "memory": memory()}));
+    }
+    drop(db);
+    steps.push(json!({"after": "closed", "memory": memory()}));
+    println!(
+        "{}",
+        json!({"mode": "ram", "engine": name, "documents": n, "steps": steps, "wrong": wrong,
+            "status": if wrong == 0 { "PASS" } else { "FAIL" }})
+    );
+    Ok(())
+}
+
 /// Every query cold and warm on a database written by `load`.
 pub fn search(dir: &str, name: &str, n: usize, repeats: usize) -> Result<()> {
     let dir = Path::new(dir);

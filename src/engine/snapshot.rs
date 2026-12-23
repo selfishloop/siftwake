@@ -69,6 +69,13 @@ pub(super) struct Context {
     /// opened when the WAL was created (`Database::new_active_wal`).
     wal_reader: Mutex<Option<(u64, File)>>,
 }
+impl Context {
+    /// `f` of the view readers get now, if there is one.
+    pub(super) fn published<R>(&self, f: impl FnOnce(&Database) -> Option<R>) -> Option<R> {
+        let current = self.current.read().ok()?.clone()?;
+        f(current.view.as_ref()?)
+    }
+}
 struct Pins {
     sources: Vec<(Kind, u64)>,
 }
@@ -788,6 +795,7 @@ impl Database {
             poisoned: false,
             background_error: None,
             mask_cache: Mutex::new(mask_cache),
+            saved_masks: None,
             snapshot_context: None,
             light: self.light.clone(),
             streamed_wal_layer: self.streamed_wal_layer,

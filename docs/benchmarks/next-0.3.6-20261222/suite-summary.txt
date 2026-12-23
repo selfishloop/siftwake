@@ -1,0 +1,11 @@
+0.3.6 ilk iki iş (uzun commit, hızlı açılış): standart paket, 22-23 Aralık 2026. Önceki sürüm: v0.3.5.
+Linux (Google n2-standard-4 ve -8): safety, speed, soak PASS; 20/20 zorla kapatma PASS. sw_content_tick değişikliği sonradan
+  eklendi; onunla safety (447 test, 104'er öldürme, dolu disk, doğruluk) iki modda yeniden PASS. Hız, soak ve zorla kapatma tekrarlanmadı.
+Windows (Azure D4s_v5): son kodla tamamı PASS; 10/10 zorla kapatma PASS.
+  Hafif soak'un son 5 dakikasında 1-3 s commit: o sırada Windows toplu güncelleme kuruyordu (System günlüğü 03:01-, disk yazma
+  işlemi 320 -> 1.091/s). Temiz tekrar (soak-light-again.jsonl): en uzun 252 ms, 300 ms üstü 0/179; 0.3.5 ile aynı.
+  Varsayılan soak: en uzun 610 ms (0.3.5: 448), 300 ms üstü 11/179 (13). Linux'taki kazanç Windows'ta görünmedi.
+DLL (50 bin gerçek belge, 6'şar koşu, dll-again): açılış 3,34 / 3,50 ms, yazma 11,6 / 11,7 s (yeni / eski, ortanca).
+  Arama iki kümeye ayrılıyor: bakım sonunda 136-137 MB kalan koşular hızlı, 138-139 MB kalanlar alt dizede ~%15 yavaş;
+  yeni sürümde 6 koşunun 2'si, eskide 3'ü yavaş kümede. Sürüm farkı görünmüyor.
+Eş makinede farklı güçte VM kıyasları kullanılmadı. Ölçülmedi: long (2 s / 8 s), fiziksel güç kesintisi.

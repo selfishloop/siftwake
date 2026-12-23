@@ -206,9 +206,12 @@ fn met04_root_damage_falls_back_and_page_damage_is_found_on_read() {
     assert_eq!(snapshot(&sealed(&dir), &model), strict);
     assert_eq!(sealed_runs(), seals, "the rewritten seal binds again");
 
-    // Pages the open reads: these runs share keys, so the open sweeps every
-    // key and falls back to strict runs.
+    // Pages the open reads: these runs share keys, so an open without saved
+    // masks sweeps every key and falls back to strict runs.
     for at in [32 + 8, (32 + root) / 2] {
+        for masks in files(&dir, ".masks.idx") {
+            fs::remove_file(masks).unwrap();
+        }
         flip(&met04, at);
         sealed_runs();
         let db = sealed(&dir);

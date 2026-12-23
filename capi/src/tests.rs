@@ -1353,6 +1353,52 @@ fn ticked_batches_with_a_reader_find_every_batch_and_clean_up() {
     assert_eq!(wals(), 1);
 }
 
+/// A host that only ticks and is then killed still leaves the saved masks of
+/// its runs; an open with them, or with a damaged file, answers the same.
+#[test]
+fn ticks_leave_masks_for_the_next_open() {
+    let dir = Temp::new();
+    let mut model = Model::new();
+    let h = Handle::open(&dir.0);
+    engine(h.0, |db| {
+        db.set_revision_reclamation(false);
+        Ok(())
+    });
+    // Sizes too far apart to be merged.
+    for (ids, text) in [(0..180u64, "alpha marker"), (170..190, "bravo markers")] {
+        let records: Vec<_> = ids.map(|id| (id, (id % 7) as i64, text)).collect();
+        let packed: Vec<_> = records
+            .iter()
+            .map(|&(i, m, t)| (i, m, t.as_bytes()))
+            .collect();
+        let n = packed.len() as u32;
+        assert_eq!(upsert_batch(h.0, &packet(&packed)), (code::OK, n));
+        engine(h.0, |db| db.flush().map(drop));
+        model.extend(records.iter().map(|&(id, m, t)| (id, (m, t))));
+    }
+    tick_to_idle(h.0);
+    assert!(stats(h.0, false).run_count > 1);
+    let killed = Temp::new();
+    fs::create_dir_all(&killed.0).unwrap();
+    let mut masks = Vec::new();
+    for entry in fs::read_dir(&dir.0).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if name != "LOCK" {
+            fs::copy(dir.0.join(&name), killed.0.join(&name)).unwrap();
+        }
+        if name.ends_with(".masks.idx") {
+            masks.push(killed.0.join(&name));
+        }
+    }
+    assert_eq!(masks.len(), 1);
+    oracle(Handle::open(&killed.0).0, &model);
+    let mut bytes = fs::read(&masks[0]).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    fs::write(&masks[0], bytes).unwrap();
+    oracle(Handle::open(&killed.0).0, &model);
+}
+
 /// Ticked batches whose mtimes jump around: an mtime-ordered page is right
 /// after every batch, before maintenance has written any order cache.
 #[test]

@@ -39,8 +39,9 @@ BM25'ten önce, çünkü BM25 aynı arama yolunun üstüne kurulacak. Biçim de�
 | 3 | Aramaya denk gelen bozuk belge sonucu hataya çeviriyor | Davranışı kararlaştır: sağlamları döndür ve uyar mı, hata mı | Karar uygulanmış, C ABI'de görünür, testli |
 | 4 | Linux'ta sürekli yükte bellek büyümesi (81 → 127 MB) | 30 dakikalık jemalloc koşusu; motorun kısa ömürlü ayırmaları | Motor kaynaklı pay azaltılmış ya da host için README notu |
 | 5 | Başlığı bozuk önbellek uyarısız yeniden kuruluyor | — | `INDEX_DAMAGED`/`REPAIRED` geliyor, testli |
-| 6 | 1 milyon belgede arama 38 MB bellek tutuyor (Tantivy ~1, SQLite ~10) | Belleği parça başına kalemlere ayır | Nedeni kanıtlı, büyüme azaltılmış |
+| 6 | 1 milyon belgede arama belleği. **Eski kıyas (38 MB; Tantivy ~1, SQLite ~10) veritabanı kapatıldıktan sonra okunmuş**: kapanınca glibc’nin geri vermediği bellek (motorun canlı payı 0,2 MB). Açıkken motor 17,7–31,6 MB tutuyor; rakiplerin açık hali ölçülmedi, tepe RSS 49 / Tantivy 13 / SQLite 40 MB (22 Aralık) | Belleği parça başına kalemlere ayır | Nedeni kanıtlı, büyüme azaltılmış |
 | 7 | Aralık filtresi (1 milyonda 136–166 ms; Tantivy 5–19). 0.4.0'dan alındı, biçim istemiyor (22 Aralık, kullanıcı kararı) | Neden kodda görüldü: aralıktaki her farklı değer için ayrı liste toplanıyor, hem de kelimeden önce. Deneme: önce kelime, değer sıralama dosyasından ya da adayın belgesinden | Tantivy bandı; sıralama alanı olmayan filtrede de yavaşlama yok; sonuçlar modelle aynı |
+| 8 | Açılış: 1 milyonda sıcak 0,67–0,73 s, soğuk ~1 s; Tantivy/SQLite sıcakta <1 ms (22 Aralık, kullanıcı kararı) | Nedeni profilde görüldü: parçaların anahtar aralıkları çakışınca `open_masks::sweep` bütün anahtarları geziyor. Maskeler türetilmiş dosyada saklanır; tutmuyorsa ya da bozuksa bugünkü gibi hesaplanır | Süre belge sayısıyla artmıyor; bozuk, eksik ve eski dosyada sonuçlar modelle aynı; commit yavaşlamıyor |
 
 En başta, 0.3.5'ten taşınan iş: **birleştirme kuralı**. Üç sorun aynı yere
 bağlanıyor: diske yazılan veri (1 milyonluk yüklemede 12 GB, Tantivy 5),

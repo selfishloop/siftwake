@@ -1,0 +1,13 @@
+22 Aralık 2026, Google n2-standard-8, pd-ssd, Ubuntu 24.04, release. 1.000.000 sentetik belge (1 KB, tohum sabit),
+1.000'lik commit, bakım sonrası. Database::open, dosyalar bellekte; aynı veritabanı, sırayla.
+Maske dosyası varken : 24,1 14,7 12,2 12,4 12,2 ms ; tekrar 18,8 14,8 12,4 12,4 12,2 ms
+Maske dosyası silinip: 714,8 656,4 654,5 653,5 655,0 ms (eski yol)
+Kapanış: 3,5-5,2 ms (iki durumda aynı). Dosya: 720 bayt (hiç gizli belge yok).
+Doğrulama aracı: soğuk açılış 180,6 ms, sıcak 18,5 ms (0.3.5, 4 çekirdekli makinede 987 ve 691-729 ms).
+Ölçülmedi: çok gizli belgeli 1 milyon, DLL üzerinden açılış, Windows.
+
+23 Aralık, aynı makine: 1.000.000 belge üzerine rastgele ~200 bin güncelleme (eski belge temizliği kapalı), yalnız poll_maintenance.
+Açık okuyucu yokken (20 parça): dosya yazılmadı; ilk açılış 726,2, sonrakiler 17,2-18,7 ms. Dosyasız 729,7-732,4 ms.
+Açık okuyucu varken (DLL gibi; ~200 bin güncelleme daha, 22 parça): dosya veritabanı açıkken yazıldı (149-170 kB),
+  ilk açılış 24,7, sonrakiler 19,8-21,7 ms. Dosyasız 869,8-883,5 ms.
+Ölçülmedi: soğuk dosya önbelleğiyle bu durum.

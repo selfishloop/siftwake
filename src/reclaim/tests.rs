@@ -68,7 +68,8 @@ fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         // Derived seal/check caches written by the default open are not sources.
         .filter(|p| {
             let name = p.file_name().unwrap().to_string_lossy();
-            p.is_file() && name != "LOCK" && !name.ends_with(".seal.idx") && !name.ends_with(".vfy")
+            let derived = [".seal.idx", ".vfy", ".masks.idx"];
+            p.is_file() && name != "LOCK" && !derived.iter().any(|d| name.ends_with(d))
         })
         .map(|p| {
             let bytes = fs::read(&p).unwrap();

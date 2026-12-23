@@ -130,6 +130,52 @@ fn a_revision_is_published_beside_a_merge_of_other_runs() {
     db.check_integrity().unwrap();
 }
 
+/// A revision is given every run but rewrites few: a commit that has to wait
+/// can still merge the others, older ones too, and the rewrite is published.
+#[test]
+fn a_small_merge_takes_the_runs_a_revision_does_not_rewrite() {
+    let t = Temp::new();
+    let mut db = Database::open(&t.0).unwrap();
+    db.set_revision_reclamation(false);
+    for ids in [0..20, 20..30, 100..260, 100..180] {
+        let marker = if ids == (100..180) { "after" } else { "before" };
+        db.commit(ids.map(|n| put(n, marker)).collect::<Vec<_>>())
+            .unwrap();
+        db.flush().unwrap();
+    }
+    db.set_revision_reclamation(true);
+    while !db.background_revision.pending() {
+        assert!(db.maintenance_tick().unwrap());
+    }
+    wait_ready(&db);
+    let before = db.descriptors();
+    assert_eq!(before.len(), 4);
+    assert_eq!(db.background_revision.base(), before);
+    assert_eq!(db.background_revision.inputs(), &before[2..3]);
+    assert!(!db.start_small_merge(false).unwrap());
+    assert!(db.start_small_merge(true).unwrap());
+    assert!(db.wait_for_merge().unwrap());
+    assert_eq!(db.descriptors()[1..], before[2..]);
+    assert!(db.finish_background_revision(false).unwrap());
+    let after = db.descriptors();
+    assert_eq!(after.len(), 3);
+    assert_ne!(after[1], before[2]);
+    assert!(after[1].keys < before[2].keys);
+    drop(db);
+    let db = Database::open(&t.0).unwrap();
+    for (id, text) in [
+        (0, "before"),
+        (25, "before"),
+        (100, "after"),
+        (200, "before"),
+    ] {
+        let stored = db.get(&doc(&format!("{id:04}")).key).unwrap().unwrap();
+        assert!(stored.document.text.starts_with(text));
+    }
+    assert_eq!(db.stats().unwrap().documents, 190);
+    db.check_integrity().unwrap();
+}
+
 #[test]
 fn disabling_default_reclaim_discards_even_a_finished_rewrite() {
     let t = Temp::new();
