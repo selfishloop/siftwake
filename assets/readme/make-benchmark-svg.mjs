@@ -7,6 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// In the file names: browsers keep showing a cached picture of the same name.
+const version = '0.3.6';
 const engines = ['Siftwake 0.3.6', 'Tantivy 0.27.0', 'SQLite FTS5'];
 const panels = [
   {
@@ -100,6 +102,6 @@ function svg(t) {
 }
 
 for (const [name, t] of Object.entries(themes)) {
-  fs.writeFileSync(path.join(here, `benchmark-${name}.svg`), svg(t));
+  fs.writeFileSync(path.join(here, `benchmark-${name}-${version}.svg`), svg(t));
 }
 console.log('ok');

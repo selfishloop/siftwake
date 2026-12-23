@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/readme/hero.svg" alt="Siftwake: an embedded document database with full-text search, written in Rust. The query kitap finds kitaplarımızdan; first page 2× faster than Tantivy; 14× less memory on a 32 MiB commit; about 1 MiB idle." width="100%" />
+  <img src="assets/readme/hero-0.3.6.svg" alt="Siftwake: an embedded document database with full-text search, written in Rust. The query kitap finds kitaplarımızdan; first page 2× faster than Tantivy; 14× less memory on a 32 MiB commit; about 1 MiB idle." width="100%" />
 
   <p>
     <a href="https://github.com/selfishloop/siftwake/releases/tag/v0.3.6"><img src="https://img.shields.io/badge/version-0.3.6-1d6ff2?style=flat-square" alt="Version 0.3.6" /></a>
@@ -23,8 +23,8 @@
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark.svg">
-    <img src="assets/readme/benchmark-light.svg" alt="Benchmark: first 50 results over 41 queries — Siftwake 23.5 ms, Tantivy 47.2 ms, SQLite FTS5 78.7 ms; committing a 32 MiB document — Siftwake 18.2–18.6 MiB, Tantivy 250.0–250.5 MiB, SQLite 141.4 MiB; disk after maintenance — Siftwake 134.0 MB, Tantivy 128.4 MB, SQLite 223.3 MB" width="920" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark-0.3.6.svg">
+    <img src="assets/readme/benchmark-light-0.3.6.svg" alt="Benchmark: first 50 results over 41 queries — Siftwake 23.5 ms, Tantivy 47.2 ms, SQLite FTS5 78.7 ms; committing a 32 MiB document — Siftwake 18.2–18.6 MiB, Tantivy 250.0–250.5 MiB, SQLite 141.4 MiB; disk after maintenance — Siftwake 134.0 MB, Tantivy 128.4 MB, SQLite 223.3 MB" width="920" />
   </picture>
 </div>
 
@@ -80,8 +80,8 @@ commits · [0.3.4](docs/RELEASE-0.3.4.md) backup, full check and recovery ·
 ## Key features
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features-dark.svg">
-  <img src="assets/readme/features-light.svg" alt="Search as you type, Turkish-aware folding, fast first pages, atomic crash-safe commits, snapshot readers, small memory" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features-dark-0.3.6.svg">
+  <img src="assets/readme/features-light-0.3.6.svg" alt="Search as you type, Turkish-aware folding, fast first pages, atomic crash-safe commits, snapshot readers, small memory" width="100%" />
 </picture>
 
 <details>
@@ -321,8 +321,8 @@ result is asked for. Raw data:
 ## How it works
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/architecture-dark.svg">
-  <img src="assets/readme/architecture-light.svg" alt="Write path: your app commits one synced WAL frame, which becomes an immutable run (LZ4 documents, word dictionary, field postings); background maintenance merges runs, builds the gram index and order caches and reclaims old revisions. Read path: search and snapshot readers read a consistent snapshot of the published runs, verified on open and as they are read." width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/architecture-dark-0.3.6.svg">
+  <img src="assets/readme/architecture-light-0.3.6.svg" alt="Write path: your app commits one synced WAL frame, which becomes an immutable run (LZ4 documents, word dictionary, field postings); background maintenance merges runs, builds the gram index and order caches and reclaims old revisions. Read path: search and snapshot readers read a consistent snapshot of the published runs, verified on open and as they are read." width="100%" />
 </picture>
 
 Each commit is written to a checksummed write-ahead log and then to an

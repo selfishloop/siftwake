@@ -9,6 +9,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// In the file names: browsers keep showing a cached picture of the same name.
+const version = '0.3.6';
 const font = `font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif"`;
 const mono = `font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace"`;
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -137,7 +139,7 @@ function features(t) {
     ['bolt', '#f2a600', 'Fast first pages', ['Returns as soon as the page is full,', 'with a proved “50+” lower bound.']],
     ['shield', '#6a4ce2', 'Atomic, crash-safe', ['One synced WAL frame per commit,', 'checksummed sources, WAL replay.']],
     ['layers', '#ee7fac', 'Snapshot readers', ['Readers keep a committed view while', 'commits and maintenance continue.']],
-    ['chip', '#f47230', 'Small memory', ['~1 MiB idle, ~27 MiB peak while', 'ingesting 50,000 documents.']],
+    ['chip', '#f47230', 'Small memory', ['~1 MiB idle, ~24 MiB peak while', 'ingesting 50,000 documents.']],
   ];
   const W = 960;
   const cw = 304;
@@ -194,9 +196,9 @@ function architecture(t) {
   return o.join('\n') + '\n';
 }
 
-fs.writeFileSync(path.join(here, 'hero.svg'), hero());
+fs.writeFileSync(path.join(here, `hero-${version}.svg`), hero());
 for (const [name, t] of Object.entries(themes)) {
-  fs.writeFileSync(path.join(here, `features-${name}.svg`), features(t));
-  fs.writeFileSync(path.join(here, `architecture-${name}.svg`), architecture(t));
+  fs.writeFileSync(path.join(here, `features-${name}-${version}.svg`), features(t));
+  fs.writeFileSync(path.join(here, `architecture-${name}-${version}.svg`), architecture(t));
 }
 console.log('ok');
