@@ -81,6 +81,7 @@ impl Backend for Engine {
         let p = search_connection_mode(&tx, self.sequence, text, 0, 50, capped)?;
         tx.commit()?;
         Ok(siftwake::Page {
+            damaged_skipped: 0,
             total: if capped && p.hits.len() == 50 {
                 siftwake::MatchTotal::AtLeast(50)
             } else {

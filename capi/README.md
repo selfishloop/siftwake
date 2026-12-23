@@ -1,11 +1,13 @@
-# Siftwake Content C ABI v5
+# Siftwake Content C ABI v6
 
 The Windows x64 DLL exposes the embedded Siftwake content index to C and .NET
 P/Invoke. See the [C header](include/siftwake_capi.h) for types, status values
 and buffer ownership.
 
 `sw_abi_version` covers the function signatures, not the on-disk format.
-Version 5 adds a full check of the documents and indexes on disk
+Version 6 changes what `sw_content_search` does when it meets a damaged
+document: it leaves the document out and queues `SW_WARNING_DOCUMENT_SKIPPED`
+([below](#full-check)) instead of failing with `SW_DATA_DAMAGED`. Version 5 added a full check of the documents and indexes on disk
 (`sw_content_check_*`, see [Full check](#full-check)), backups and recovery
 ([below](#backup-and-recovery)), and `SW_DATA_DAMAGED` for a damaged document,
 which used to be `SW_REBUILD_REQUIRED` and closed the session. Version 4 added host
@@ -165,7 +167,8 @@ that runs into damage first marks it the same way.
 The host is told (ABI version 4):
 
 - `sw_content_next_warning` returns `SW_WARNING_INDEX_DAMAGED` once when a
-  damaged index is found (by a search or a tick), and
+  damaged index is found (by a search, a tick or the open, whose finding the
+  first search or tick reports), and
   `SW_WARNING_INDEX_REPAIRED` once the tick has rebuilt every damaged index.
   Each comes with an English message for logs or a status line. Poll it after
   searches and ticks; `SW_WARNING_NONE` means nothing new.
@@ -192,8 +195,13 @@ damaged document nobody reads stays unnoticed, so a host can ask for a check:
 | `damaged_indexes` | A derived index is damaged | Close and open: the open rebuilds it |
 | `damaged_sources` without damaged documents | Damage between the documents | Recover to a new folder |
 
-Findings never fail the session. A call that needs a damaged document returns
-`SW_DATA_DAMAGED`; the session goes on. Maintenance leaves a damaged source file
+Findings never fail the session. A call for one damaged document, or a backup,
+returns `SW_DATA_DAMAGED`; the session goes on. A search leaves out the damaged
+documents found so far, from its hits and its total, and searches all others;
+`SW_WARNING_DOCUMENT_SKIPPED` says how many, and again when there are more.
+A search that never reads a document's text can still return the ID of a
+damaged one that nothing has read yet. A device error (`SW_IO_ERROR`) still fails the
+search: the bytes may be readable the next time. Maintenance leaves a damaged source file
 as it is and queues `SW_WARNING_MAINTENANCE_LIMITED` once: space in it is not
 reclaimed until a recovery. Files the system
 holds in memory are checked as it returns them: damage below its cache can

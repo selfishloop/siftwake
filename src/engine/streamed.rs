@@ -767,12 +767,14 @@ impl Database {
         }
         // Join the word thread before the WAL frame: a dictionary error fails
         // the commit before anything is durable.
+        let step = super::profile::step("stream.words_finish");
         let words = stage
             .index
             .words
             .take()
             .map(crate::index::Words::finish)
             .transpose()?;
+        drop(step);
         // No WAL frame: the run source and index are synced before the
         // manifest that publishes them, and that publication is the commit
         // boundary. An unpublished run is collected at the next open.
@@ -836,7 +838,9 @@ impl Database {
             self.count = count;
             Ok(sequence)
         })();
+        let step = super::profile::step("stream.syncs_end");
         drop(together);
+        drop(step);
         // Only `publish` can leave the outcome open, and it poisons the
         // handle then. After any other I/O error nothing was published and
         // the handle goes on as before the commit. Bytes that read back
@@ -846,8 +850,10 @@ impl Database {
             Err(Error::Io(_)) => self.discard_unpublished(first..self.next_id),
             Err(_) => self.poisoned = true,
         }
+        let step = super::profile::step("stream.stage_drop");
         drop(stage);
         drop(intake);
+        drop(step);
         if result.is_ok() {
             {
                 let _phase = super::profile::phase(

@@ -74,6 +74,7 @@ impl View for SqlView {
     fn first(&self, q: &Query) -> Result<siftwake::Page> {
         let p = search_connection_mode(&self.db, self.seq, &q.text, q.offset, q.limit, true)?;
         Ok(siftwake::Page {
+            damaged_skipped: 0,
             total: if p.hits.len() == q.limit {
                 siftwake::MatchTotal::AtLeast(q.limit)
             } else {

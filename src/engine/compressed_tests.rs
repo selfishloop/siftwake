@@ -185,11 +185,17 @@ fn compressed_payloads_read_back_through_every_path() {
 #[test]
 fn damaged_compressed_payload_is_reported_not_served() {
     let temp = Temp::new();
+    let mut q = Query::new("shared");
+    q.text = "kitap".into();
+    q.matching = crate::Match::Prefix;
+    q.limit = 1000;
+    let mut found;
     {
         let mut db = Database::open(&temp.0).unwrap();
         db.commit((0..20).map(put).collect::<Vec<_>>()).unwrap();
         db.flush().unwrap();
         db.maintain_idle().unwrap();
+        found = db.search(&q).unwrap().hits;
     }
     let sources: Vec<_> = std::fs::read_dir(&temp.0)
         .unwrap()
@@ -212,16 +218,16 @@ fn damaged_compressed_payload_is_reported_not_served() {
         let key = Key::new("shared", "texts", &format!("{n:03}"));
         match db.get(&key) {
             Ok(Some(stored)) => assert_eq!(stored.document, document(n)),
-            Err(Error::Damaged(_)) => failed += 1,
+            Err(Error::Damaged(_)) => {
+                found.retain(|hit| hit.key != key);
+                failed += 1;
+            }
             other => panic!("{n}: {other:?}"),
         }
     }
     assert_eq!(failed, 1);
-    let mut q = Query::new("shared");
-    q.text = "kitap".into();
-    q.matching = crate::Match::Prefix;
-    q.limit = 1000;
-    assert!(matches!(db.search(&q), Err(Error::Damaged(_))));
+    let page = db.search(&q).unwrap();
+    assert_eq!((page.hits, page.damaged_skipped), (found, 1));
     drop(db);
     let strict = Database::open_with_options(
         &temp.0,

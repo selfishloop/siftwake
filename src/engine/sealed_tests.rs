@@ -450,8 +450,7 @@ fn source_damage_is_found_by_the_read_not_by_the_sealed_open() {
     assert!(sealed_runs() > 0, "sealed open does not read the source");
     let target = db.get(&Key::new("shared", "files", "target"));
     assert!(matches!(target, Err(Error::Damaged(_))), "{target:?}");
-    let search = ids(&db, "benzersiz");
-    assert!(matches!(search, Err(Error::Damaged(_))), "{search:?}");
+    assert_eq!(ids(&db, "benzersiz").unwrap(), Vec::<String>::new());
     // Unaffected documents still read correctly.
     for (id, text) in model.iter().filter(|(id, _)| *id != "target") {
         match db.get(&Key::new("shared", "files", id)) {

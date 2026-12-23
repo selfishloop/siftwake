@@ -1,0 +1,2 @@
+const L=require("fs").readFileSync(process.argv[2],"utf8").split("\n").filter(l=>l[0]=="{").map(l=>JSON.parse(l));const S=L.filter(x=>x.commit_ms);const m=S.map(x=>x.commit_ms.max);console.log("slices",S.length,"max",Math.max(...m).toFixed(0),">150:",m.filter(x=>x>150).length,">300:",m.filter(x=>x>300).length,"ops",S.at(-1).operations);
+const c=L.filter(x=>x.long_commit_ms).sort((a,b)=>b.long_commit_ms-a.long_commit_ms);console.log("long",c.length);for(const x of c.slice(0,8))console.log(JSON.stringify(x).slice(0,420))

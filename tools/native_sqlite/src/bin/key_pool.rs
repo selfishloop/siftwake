@@ -143,6 +143,7 @@ impl View for SqlView {
             *self.profile.borrow_mut() = serde_json::json!({"sql_build_ns":built_ns.unwrap(),"statement_prepare_ns":prepared_ns.unwrap()-built_ns.unwrap(),"step_and_payload_copy_ns":step_ns,"json_decode_ns":decode_ns,"total_ns":t.elapsed().as_nanos() as u64,"returned":hits.len(),"sql":sql,"args":args});
         }
         Ok(Page {
+            damaged_skipped: 0,
             total: if hits.len() == 50 {
                 MatchTotal::AtLeast(50)
             } else {

@@ -86,9 +86,10 @@ fn build(
         let _ = std::fs::remove_file(&grams);
     }
     let order = source.path(&dir, crate::segment::order::SUFFIX);
-    let mut need_order = wanted.order
-        && (damaged & crate::segment::DAMAGED_ORDER != 0
-            || ((index.order_bytes().is_none() || index.order_memory_columns().is_some())
+    // A damaged file is replaced even when no field asks for it any more.
+    let mut need_order = damaged & crate::segment::DAMAGED_ORDER != 0
+        || (wanted.order
+            && ((index.order_bytes().is_none() || index.order_memory_columns().is_some())
                 && crate::segment::order::OrderIndex::load(&order, binding).is_err()));
     // Columns its writer built: the file is written from them, no document read.
     if need_order && let Some(c) = index.order_memory_columns() {
@@ -207,7 +208,7 @@ impl Database {
             return false;
         }
         // Its caches may all be there; the job still writes the open seal.
-        if run.index.needs_seal() {
+        if run.index.needs_seal() || run.index.damaged() != 0 {
             return true;
         }
         {
@@ -486,6 +487,48 @@ mod tests {
         let hits = db.search(&q).unwrap().hits;
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].key.id, "a");
+        drop(db);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A term inside many words is rare when few documents hold them: the
+    /// first page comes from the dictionary. A broad one keeps early exit.
+    #[test]
+    fn a_term_in_many_words_of_few_documents_uses_the_dictionary() {
+        let dir = std::env::temp_dir().join(format!("fdb-few-slots-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut db = Database::open(&dir).unwrap();
+        let text = |n: u32| format!("ortak{} kimlik{n:05}x", n % 300);
+        db.commit((0..6000).map(|n| put(&format!("d{n:05}"), &text(n), 1)))
+            .unwrap();
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        assert_eq!(db.runs.len(), 1);
+        let words = db.runs[0].index.word_index().unwrap();
+        let mode = crate::Match::Substring;
+        for (term, few) in [
+            ("imlik001", true),
+            ("imlik00", false),
+            ("rtak1", false),
+            ("rtak", false),
+        ] {
+            let plan = words.plan_for(term, mode).unwrap().unwrap();
+            assert!(!plan.fits_first_page(), "{term}");
+            let found = words.few_slots(term, &plan, None, mode, 50).unwrap();
+            assert_eq!(found.is_some(), few, "{term}");
+            let mut q = Query::new("shared");
+            q.text = term.into();
+            q.matching = mode;
+            q.limit = 50;
+            let hits = db.search(&q).unwrap().hits;
+            let want: Vec<String> = (0..6000)
+                .filter(|n| text(*n).contains(term))
+                .map(|n| format!("d{n:05}"))
+                .take(50)
+                .collect();
+            let got: Vec<&str> = hits.iter().map(|h| h.key.id.as_str()).collect();
+            assert_eq!(got, want, "{term}");
+        }
         drop(db);
         std::fs::remove_dir_all(&dir).unwrap();
     }

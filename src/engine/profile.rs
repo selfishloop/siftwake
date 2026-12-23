@@ -91,6 +91,11 @@ pub(super) fn record(name: &'static str, sequence: u64, wal: u64, elapsed_ns: u6
         }
     });
 }
+/// A step inside a phase, where the database is not at hand: recorded only
+/// while this thread's commit is traced.
+pub(super) fn step(name: &'static str) -> Phase {
+    phase(CURRENT.with(|c| c.borrow().is_some()), name, 0, 0)
+}
 pub(super) struct Phase(Option<(Instant, &'static str, u64, u64)>);
 pub(super) fn phase(enabled: bool, name: &'static str, sequence: u64, wal: u64) -> Phase {
     Phase(enabled.then(|| (Instant::now(), name, sequence, wal)))

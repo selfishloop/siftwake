@@ -101,7 +101,7 @@ eşlemeyle taşıyabilir.
 - **Hafif WAL'in dizinsiz kısmı:** aday belge zaten okunuyor, sayı oradan gelir.
   Yalnız filtreyle belge açmadan sayılan alt dize yolu puan için belge açacak.
 
-### C ABI (sürüm 6)
+### C ABI (sürüm 7; 6 numarayı 0.3.6 aldı)
 
 - `sw_content_open` seçenek almıyor. Boyut alanlı seçenek yapısıyla ikinci bir
   açılış çağrısı: hafif WAL ve başlık saklama.

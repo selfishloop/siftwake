@@ -1,0 +1,13 @@
+Yuk altinda takilma ve yazarken RAM, 23 Aralik 2026
+100 bin sentetik belge; ekle/guncelle/sil; 3 okuyucu; varsayilan mod; sicak. Kol basina birer kosu.
+A = 0efe539; B = maske, birlestirme iscisinin slot eslemesinden (Origins); E = B + bellegi geri verme
+(dakikada en cok bir) + bozuk belgeyi atlama; G = E + kaynagin sabitlenmesi commit'ten sonra.
+
+Linux (Google n2-standard-4), 600 s: en uzun commit A 233 ms, B 80 ms; 150 ms'yi asan dilim 10/59 -> 0.
+Linux, 300 s, ozel bellek (proses toplami degil) bitiste: B 74 MB, E 60 MB; tepe 87 / 74 MB.
+Windows (Azure D4s_v5, Premium SSD), 900 s: en uzun commit A 430, B 911, G 383 ms;
+  150 ms'yi asan dilim 44 / 40 / 41 (89 dilimde); 300 ms'yi asan 4 / 6 / 1.
+Windows nedeni: yeni yazilan .fdb dosyasinin yeniden acilmasi (SourceLease::immutable) ara sira
+  0,8 s bekliyor; gecici izleme kaydinda 845 ms'lik commit'in 811 ms'si. Isletim sisteminin erisim
+  taramasi olmasi tahmin; taramanin kendisi izlenmedi. Diskin yazma gecikmesi en cok 3,9 ms/yazma.
+Olculmeyen: tekrar kosular, soguk onbellek, Defender kapaliyken Windows.

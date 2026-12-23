@@ -265,6 +265,7 @@ impl Database {
         }
         crate::cancel::check(token)?;
         Ok(Page {
+            damaged_skipped: 0,
             total: if hits.len() == q.limit {
                 MatchTotal::AtLeast(q.limit)
             } else {
@@ -386,14 +387,56 @@ impl Database {
             Sort::Key => false,
         };
         let mut before = damaged();
-        // Each retry follows a newly marked cache: at most two per run.
-        for _ in 0..=self.runs.len() * 2 {
+        // Documents found damaged are left out, and the query runs again. Each
+        // time more of the documents around them are read, so the number of
+        // repeats grows with the logarithm of the damage only.
+        let skipped = || -> Vec<u32> {
+            let runs = self.runs.iter();
+            runs.map(|r| r.index.skipped.count()).collect()
+        };
+        let mut known = skipped();
+        let mut radius = 16u32;
+        // Each retry follows a newly marked cache, at most two per run, or
+        // newly found documents: within 32 steps `radius` covers every run.
+        for _ in 0..=self.runs.len() * 2 + 32 * self.runs.len() {
             match self.search_routed_once(q, token) {
+                // Also a page that did not need the damaged bytes: `hits` and
+                // `damaged_skipped` say the same.
+                Ok(_) | Err(Error::Damaged(_)) if skipped() != known => {
+                    for (run, known) in self.runs.iter().zip(&known) {
+                        if run.index.skipped.count() != *known {
+                            run.index.look_around(radius, token)?;
+                        }
+                    }
+                    radius = radius.saturating_mul(2);
+                    known = skipped();
+                }
                 Err(Error::Corrupt(_)) if dropped() || damaged() != before => before = damaged(),
-                other => return other,
+                other => return self.with_skipped(other),
             }
         }
-        self.search_routed_once(q, token)
+        self.with_skipped(self.search_routed_once(q, token))
+    }
+
+    fn with_skipped(&self, page: Result<Page>) -> Result<Page> {
+        let mut page = page?;
+        page.damaged_skipped = self.skipped_documents()?;
+        Ok(page)
+    }
+    /// Current documents that searches leave out because a read found them
+    /// damaged. One replaced or deleted since is not counted.
+    pub(crate) fn skipped_documents(&self) -> Result<usize> {
+        let mut count = 0;
+        for (n, run) in self.runs.iter().enumerate() {
+            let slots = run.index.skipped.slots();
+            if slots.is_empty() {
+                continue;
+            }
+            let mask = self.hidden_mask(n)?;
+            let live = |s: &&u32| mask[**s as usize / 64] & (1 << (**s % 64)) == 0;
+            count += slots.iter().filter(live).count();
+        }
+        Ok(count)
     }
 
     fn search_routed_once(&self, q: &Query, token: Option<&CancelToken>) -> Result<Page> {
@@ -437,9 +480,17 @@ impl Database {
     ) -> Result<Page> {
         self.search_first_mode(q, e, None, Some(token))
     }
+    /// The slots of run `n` a search leaves out: hidden or found damaged.
+    pub(super) fn first_mask(&self, n: usize) -> Result<Vec<u64>> {
+        let mut mask = self.hidden_mask(n)?;
+        for slot in self.runs[n].index.skipped.slots() {
+            mask[slot as usize / 64] |= 1 << (slot % 64);
+        }
+        Ok(mask)
+    }
     /// The slots of run `n` that a newer run or the active WAL hides. Only
     /// runs newer than the remembered mask are looked at.
-    pub(super) fn first_mask(&self, n: usize) -> Result<Vec<u64>> {
+    fn hidden_mask(&self, n: usize) -> Result<Vec<u64>> {
         let poisoned = || Error::Corrupt("visibility cache poisoned".into());
         let run = &self.runs[n];
         let mut mask = vec![0; run.index.len().div_ceil(64)];
@@ -597,6 +648,7 @@ impl Database {
                 if hits.len() == q.limit {
                     crate::cancel::check(token)?;
                     return Ok(Page {
+                        damaged_skipped: 0,
                         total: MatchTotal::AtLeast(q.limit),
                         sequence: self.sequence,
                         hits,
@@ -613,6 +665,7 @@ impl Database {
         }
         crate::cancel::check(token)?;
         Ok(Page {
+            damaged_skipped: 0,
             total: MatchTotal::Exact(hits.len()),
             sequence: self.sequence,
             hits,
@@ -627,6 +680,7 @@ impl Database {
     ) -> Result<Page> {
         let (_, hits) = self.execute_prefixes(q, e, Some(q.limit), token)?;
         Ok(Page {
+            damaged_skipped: 0,
             total: if hits.len() == q.limit {
                 MatchTotal::AtLeast(q.limit)
             } else {
@@ -1059,6 +1113,7 @@ impl Database {
             hits.push(self.hit_at(q.hits, &key, (source != delta).then_some((source, id)))?);
             if hits.len() == q.limit {
                 return Ok(Page {
+                    damaged_skipped: 0,
                     total: MatchTotal::AtLeast(q.limit),
                     sequence: self.sequence,
                     hits,
@@ -1069,6 +1124,7 @@ impl Database {
             }
         }
         Ok(Page {
+            damaged_skipped: 0,
             total: MatchTotal::Exact(hits.len()),
             sequence: self.sequence,
             hits,

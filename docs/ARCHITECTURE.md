@@ -1410,6 +1410,16 @@ belgenin yerine silme kaydı konur. Hasara rastlayan birleştirme yayın yapmaz,
 girdisini tutamak açık kaldıkça kenara ayırır
 ([rapor](BACKUP-RECOVERY-20261221.md)).
 
+Arama, gövdesinin CRC'si tutmayan belgeyi dışarıda bırakır (`segment/skipped.rs`):
+slot işaretlenir, arama yinelenir, sonuç `Page.damaged_skipped` ile kaç belgenin
+atlandığını söyler. Yalnız okunan gövdeler denetlenir. G/Ç hatası ve bozuk
+indeks verisi atlanmaz, hata olarak döner.
+
+Commit'in yazdığı kaynak, dosya boşken açılmış tutamaktan okunur. Windows'ta
+yazmayı engelleyen ikinci tutamak commit bitince arka iş parçacığında alınır
+(`SourceLease::written`, `durable::after`); o ana kadar boyut ve değişme zamanı
+her kullanımda denetlenir, CRC yeniden kullanılmaz ve dosya belleğe eşlenmez.
+
 0.3 kaynak başlığı FDBLOG03; eski FDBLOG01 de okunur. Frame biçimi:
 TXN1, little-endian u32 payload uzunluğu, u64 sequence, payload CRC32,
 header CRC32, UTF-8 JSON batch, FDBDONE1. Payload en fazla 64 MiB.

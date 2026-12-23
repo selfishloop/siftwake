@@ -1,21 +1,33 @@
 //! Query coverage is authorized only after the engine has checked its source.
 use super::*;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
 // Acquire before validation, then retain the same handle with the index. Only
 // immutable runs qualify: legacy sources can also be the writable active WAL.
 pub(crate) struct SourceLease {
     file: File,
+    /// The handle denies writers, truncation, deletion and rename.
     pinned: bool,
+    /// Pin the file later, beside the work of this thread.
+    pin_after: bool,
 }
 impl SourceLease {
+    /// `file`, a read handle its writer opened while the file was still empty.
+    /// On Windows the first open of a file just written waits for the
+    /// on-access scan, about a millisecond and now and then most of a second;
+    /// a commit does not wait for it. Until the file is pinned, reads check
+    /// that it is unchanged, as for a file that cannot be pinned.
+    pub(crate) fn written(file: File) -> Self {
+        Self {
+            file,
+            pinned: false,
+            pin_after: cfg!(windows),
+        }
+    }
     pub(crate) fn immutable(path: &Path) -> Result<Self> {
         Self::open(path, true)
-    }
-    /// The handle denies writers, truncation, deletion and rename.
-    pub(crate) fn pinned(&self) -> bool {
-        self.pinned
     }
     pub(crate) fn open(path: &Path, immutable: bool) -> Result<Self> {
         #[cfg(windows)]
@@ -28,7 +40,11 @@ impl SourceLease {
             // the handle's own final path must be the path asked for, so no
             // component of it was a link, junction or mount point.
             if plain_path(path, &file)? {
-                return Ok(Self { file, pinned: true });
+                return Ok(Self {
+                    file,
+                    pinned: true,
+                    pin_after: false,
+                });
             }
             drop(file);
         }
@@ -36,6 +52,7 @@ impl SourceLease {
         Ok(Self {
             file: File::open(path)?,
             pinned: false,
+            pin_after: false,
         })
     }
 }
@@ -123,7 +140,7 @@ struct Source {
     modified: Option<SystemTime>,
     // Windows share-read denies writers, truncation, deletion and rename for
     // this handle's lifetime. Arc<DiskIndex> also carries it into merge workers.
-    pinned: Option<File>,
+    pinned: Arc<OnceLock<File>>,
 }
 pub(super) struct Covering {
     authorized: AtomicBool,
@@ -133,10 +150,14 @@ pub(super) struct Covering {
 }
 impl Covering {
     pub(super) fn permits_crc_reuse(&self, file: &File) -> Result<bool> {
-        if self.source.as_ref().is_none_or(|s| s.pinned.is_none()) {
+        if !self.pinned() {
             return Ok(false);
         }
         self.usable(file)
+    }
+    /// The source cannot change while this index is open.
+    pub(super) fn pinned(&self) -> bool {
+        (self.source.as_ref()).is_some_and(|s| s.pinned.get().is_some())
     }
     pub fn new(metadata: &std::fs::Metadata) -> Self {
         Self {
@@ -148,11 +169,35 @@ impl Covering {
     }
     pub fn bind_source(&mut self, path: PathBuf, lease: SourceLease) -> Result<()> {
         let metadata = lease.file.metadata()?;
+        let (len, modified) = (metadata.len(), metadata.modified().ok());
+        let pinned = Arc::new(OnceLock::new());
+        if lease.pinned {
+            let _ = pinned.set(lease.file);
+        } else if lease.pin_after && modified.is_some() {
+            // Dropped indexes are not pinned: their file may be removed.
+            let (path, pinned) = (path.clone(), Arc::downgrade(&pinned));
+            crate::durable::after(move || {
+                if pinned.strong_count() == 0 {
+                    return;
+                }
+                let Ok(lease) = SourceLease::immutable(&path) else {
+                    return;
+                };
+                let same = (lease.file.metadata())
+                    .is_ok_and(|m| m.len() == len && m.modified().ok() == modified);
+                if let Some(pinned) = pinned.upgrade()
+                    && lease.pinned
+                    && same
+                {
+                    let _ = pinned.set(lease.file);
+                }
+            });
+        }
         self.source = Some(Source {
             path,
-            len: metadata.len(),
-            modified: metadata.modified().ok(),
-            pinned: lease.pinned.then_some(lease.file),
+            len,
+            modified,
+            pinned,
         });
         Ok(())
     }
@@ -166,7 +211,7 @@ impl Covering {
         let Some(source) = &self.source else {
             return Ok(false);
         };
-        if source.pinned.is_none() {
+        if source.pinned.get().is_none() {
             let Some(modified) = source.modified else {
                 return Ok(false);
             };
@@ -226,6 +271,63 @@ mod tests {
         let fallback = SourceLease::open(&temp.0, false).unwrap();
         assert!(!fallback.pinned);
         assert!(OpenOptions::new().write(true).open(&temp.0).is_ok());
+    }
+    /// A commit's source is read at once through its early handle, checked for
+    /// changes, and pinned as soon as the file can be opened again.
+    #[test]
+    fn a_written_source_is_pinned_afterwards_and_guarded_until_then() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("fdb-source-after-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bound = |name: &str, syncers: &mut crate::durable::Syncers| {
+            let path = dir.join(name);
+            let index = dir.join(format!("{name}-index"));
+            std::fs::write(&index, b"index").unwrap();
+            let index = File::open(&index).unwrap();
+            let mut writer = OpenOptions::new();
+            let mut writer = writer.write(true).create_new(true).open(&path).unwrap();
+            let read = File::open(&path).unwrap();
+            writer.write_all(b"source").unwrap();
+            let together = crate::durable::Together::begin(syncers).unwrap();
+            crate::durable::sync(&writer).unwrap();
+            drop(writer);
+            let mut covering = Covering::new(&index.metadata().unwrap());
+            covering.authorize();
+            covering
+                .bind_source(path.clone(), SourceLease::written(read))
+                .unwrap();
+            (path, index, covering, together)
+        };
+        let mut syncers = crate::durable::Syncers::default();
+        let (path, index, covering, together) = bound("a", &mut syncers);
+        assert!(!covering.pinned() && covering.usable(&index).unwrap());
+        assert!(!covering.permits_crc_reuse(&index).unwrap());
+        drop(together);
+        drop(syncers); // Ends its threads: the pin was tried.
+        assert!(covering.pinned() && covering.permits_crc_reuse(&index).unwrap());
+        assert!(OpenOptions::new().write(true).open(&path).is_err());
+        drop(covering);
+        assert!(OpenOptions::new().write(true).open(&path).is_ok());
+
+        // Changed before the pin: found by the guard, and never pinned.
+        let mut syncers = crate::durable::Syncers::default();
+        let (path, index, covering, together) = bound("b", &mut syncers);
+        crate::durable::settle().unwrap();
+        std::fs::write(&path, b"other source").unwrap();
+        assert!(matches!(covering.usable(&index), Err(Error::Corrupt(_))));
+        drop(together);
+        drop(syncers);
+        assert!(!covering.pinned());
+        assert!(matches!(covering.usable(&index), Err(Error::Corrupt(_))));
+
+        // An index dropped before the pin leaves its file removable.
+        let mut syncers = crate::durable::Syncers::default();
+        let (path, _, covering, together) = bound("c", &mut syncers);
+        drop(covering);
+        drop(together);
+        drop(syncers);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
     fn final_path_comparison_ignores_only_case_and_the_extended_prefix() {

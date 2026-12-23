@@ -63,6 +63,17 @@ sayısının ~20'ye çıktığı bölümde).
 
 Her ölçüm bir önceki sürümle aynı gün ve aynı makinede yapılır.
 
+### 0.3.6'ya eklenenler (23 Aralık, kullanıcı kararı)
+
+Ayrı bir ara sürüm yok; bunlar bitmeden 0.3.6 yayınlanmaz.
+
+| # | İş | İlk adım | Bitti sayılması için |
+| --- | --- | --- | --- |
+| 1 | İki harfli, hiç geçmeyen alt dize (1 milyonda 2,4 s) | Belge yerine kelime sözlüğünü taramayı dene (`scan_containing` hazır) | Onlarca ms; yaygın iki harfte yavaşlama yok |
+| 2 | Üç harfli kimlik parçaları (47–137 ms) | Çok parçada sayfayı kimin doldurduğunu tahmine kat | Yaygın hecede kayıp olmadan kazanç |
+| 3 | Windows'ta 150–380 ms'lik commit beklemeleri | Evreleri CPU, dosya açma/silme ve diske ayır | 150 ms üstü dilim Linux'takine yakın ya da neden Windows'un kendisi |
+| 4 | Yazar çalışırken arama sayısı %13–28 az (0.3.4'e göre) | 0.3.4 ve 0.3.6'yı aynı gün, aynı makinede kıyasla | Gerçek pay belli; motordan geliyorsa düzeltilmiş |
+
 ## 0.4.0: alaka sıralaması ve yeni varsayılan
 
 Ayrıntı: [BM25 yol haritası](ROADMAP-0.4.0-BM25.md).
@@ -71,7 +82,7 @@ Ayrıntı: [BM25 yol haritası](ROADMAP-0.4.0-BM25.md).
    disk küçültme biçim istiyorsa bu değişikliğe girer. Atılacak denemeyle ek
    disk, RAM ve sorgu süresi ölçülür; kullanıcı onaylar.
 2. **BM25**, C ABI ile; sıra bağımsız modelle doğrulanır.
-3. **Hafif WAL DLL'de seçenek olur** (C ABI 6, BM25 bayrağıyla birlikte);
+3. **Hafif WAL DLL'de seçenek olur** (C ABI 7, BM25 bayrağıyla birlikte; 6 numarayı 0.3.6 aldı);
    dizinsiz son kısım BM25 puanına girer. Varsayılan değişmez.
 
 ## 0.4.1: hafif WAL varsayılan

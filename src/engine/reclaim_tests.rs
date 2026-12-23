@@ -54,7 +54,7 @@ fn unpublished_worker_output_below_a_newer_root_is_pinned_until_install() {
         let run = write_run_prepared(&root, id, sequence, changes.into_iter().map(Ok), |_| Ok(()))?;
         ready_tx.send(()).unwrap();
         release_rx.recv().unwrap();
-        Ok(JobOutput::Replace(run))
+        Ok(JobOutput::Replace(run, None))
     });
     db.job = Some(Job {
         inputs: db.descriptors(),

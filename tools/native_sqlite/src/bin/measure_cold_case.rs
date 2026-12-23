@@ -45,6 +45,7 @@ impl cold_case::Reader for Reader {
             MatchTotal::Exact(hits.len())
         };
         Ok(Page {
+            damaged_skipped: 0,
             sequence: self.sequence,
             total,
             hits,

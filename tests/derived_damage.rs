@@ -209,8 +209,9 @@ fn damaged_derived_caches_answer_as_sound_ones_and_are_rebuilt() {
     );
 }
 
-/// Host ticks alone, no search: the background check finds a damaged
-/// words, grams or order cache, reports the run as damaged and rebuilds it
+/// Host ticks alone, no search: a words, grams or order cache damaged in its
+/// data is found by the background check, one damaged in its header or cut
+/// short by the open. The run is reported as damaged and the cache rebuilt
 /// before Idle.
 #[test]
 fn host_ticks_find_and_rebuild_damage_before_any_search() {
@@ -221,8 +222,9 @@ fn host_ticks_find_and_rebuild_damage_before_any_search() {
     let want = answers(&Database::open_with_options(&reference.0, options()).unwrap()).unwrap();
     let count = derived(&reference.0).len();
     let mut checked = 0;
-    for index in 0..count {
-        let t = Temp::new(&format!("tick-{index}"));
+    for case in 0..count * 5 {
+        let (index, place) = (case / 5, case % 5);
+        let t = Temp::new(&format!("tick-{case}"));
         populate(&t.0);
         let file = derived(&t.0)[index].clone();
         let name = file.file_name().unwrap().to_string_lossy().into_owned();
@@ -232,10 +234,18 @@ fn host_ticks_find_and_rebuild_damage_before_any_search() {
         }
         let sound = fs::read(&file).unwrap();
         let mut bad = sound.clone();
-        bad[sound.len() / 2] ^= 0x5a;
+        match place {
+            0 => bad[sound.len() / 2] ^= 0x5a,
+            1 => bad[2] ^= 1,
+            2 => bad[20] ^= 0x5a,
+            3 => bad.truncate(40),
+            _ => bad.truncate(sound.len() - 1),
+        }
+        let name = format!("{name} place {place}");
         fs::write(&file, &bad).unwrap();
         let mut db = Database::open_with_options(&t.0, options()).unwrap();
-        assert_eq!(db.damaged_index_runs(), 0, "{name}: known before a check");
+        let known = usize::from(place != 0);
+        assert_eq!(db.damaged_index_runs(), known, "{name}: known at open");
         let mut seen = 0;
         let started = std::time::Instant::now();
         loop {
@@ -261,7 +271,47 @@ fn host_ticks_find_and_rebuild_damage_before_any_search() {
         );
         checked += 1;
     }
-    assert!(checked >= 4, "{checked} caches checked");
+    assert!(checked >= 20, "{checked} caches checked");
+}
+
+/// A cache of another run or format version, or none at all, is built again
+/// without calling the index damaged. A damaged order no field asks for any
+/// more is still replaced: the report ends.
+#[test]
+fn a_missing_or_foreign_cache_is_not_reported_as_damaged() {
+    let t = Temp::new("foreign");
+    populate(&t.0);
+    for suffix in [".words.idx", ".order.idx"] {
+        let files: Vec<_> = (derived(&t.0).into_iter())
+            .filter(|p| p.to_string_lossy().ends_with(suffix))
+            .collect();
+        assert!(files.len() >= 2, "{suffix}");
+        let sound = fs::read(&files[0]).unwrap();
+        fs::copy(&files[1], &files[0]).unwrap();
+        let db = Database::open_with_options(&t.0, options()).unwrap();
+        assert_eq!(db.damaged_index_runs(), 0, "{suffix}: another run's");
+        drop(db);
+        fs::remove_file(&files[0]).unwrap();
+        let db = Database::open_with_options(&t.0, options()).unwrap();
+        assert_eq!(db.damaged_index_runs(), 0, "{suffix}: missing");
+        drop(db);
+        fs::write(&files[0], &sound).unwrap();
+    }
+    let order = (derived(&t.0).into_iter())
+        .find(|p| p.to_string_lossy().ends_with(".order.idx"))
+        .unwrap();
+    let mut bad = fs::read(&order).unwrap();
+    bad[20] ^= 0x5a;
+    fs::write(&order, &bad).unwrap();
+    let unsorted = Options {
+        sorted_fields: vec![],
+        ..Default::default()
+    };
+    let mut db = Database::open_with_options(&t.0, unsorted).unwrap();
+    assert_eq!(db.damaged_index_runs(), 1);
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+    assert_eq!(db.damaged_index_runs(), 0);
 }
 
 /// A cache block is checked once per handle. Another writer changing a

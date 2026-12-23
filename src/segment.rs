@@ -19,6 +19,7 @@ pub(crate) mod first;
 pub(crate) mod packed_postings;
 mod posting_pages;
 mod short_ascii;
+mod skipped;
 pub(crate) use checked_page::CheckedPage;
 pub(crate) use covering::SourceLease;
 mod fences;
@@ -44,6 +45,48 @@ type WordPlans = Vec<Option<words::Plan>>;
 /// `DiskIndex::damaged` bits.
 pub(crate) const DAMAGED_WORDS: u8 = 1;
 pub(crate) const DAMAGED_ORDER: u8 = 2;
+/// Only the gram file: its dictionary is used without it.
+pub(crate) const DAMAGED_GRAMS: u8 = 4;
+
+/// Whether the cache file at `path`, which did not load for `binding`, is a
+/// damaged one: false for a missing or unreadable file, and for a sound
+/// header of another run or format version. All caches start with the magic
+/// and version, keep the binding at the same place and end the header with
+/// its checksum.
+pub(crate) fn damaged_cache(
+    path: &Path,
+    magic: &[u8; 8],
+    version: u32,
+    header: usize,
+    binding: words::Binding,
+) -> bool {
+    let Ok((file, _)) = open_read_only(path) else {
+        return false;
+    };
+    let Ok(size) = file.metadata().map(|m| m.len()) else {
+        return false;
+    };
+    if size < header as u64 {
+        return true;
+    }
+    let mut h = vec![0u8; header];
+    match read_at(&file, 0, &mut h) {
+        Ok(()) => {}
+        Err(e) => return matches!(e, Error::Corrupt(_)),
+    }
+    let u32_at = |at: usize| u32::from_le_bytes(h[at..at + 4].try_into().unwrap());
+    let u64_at = |at: usize| u64::from_le_bytes(h[at..at + 8].try_into().unwrap());
+    if crc(&h[..header - 4]) != u32_at(header - 4) {
+        return true;
+    }
+    &h[..8] == magic
+        && u32_at(8) == version
+        && u64_at(16) == binding.run
+        && u64_at(24) == binding.end
+        && u32_at(32) == binding.checksum
+        && u64_at(40) == binding.sequence
+        && u64_at(48) == binding.slots
+}
 
 impl DiskIndex {
     /// Must run before the index is placed in an `Arc`.
@@ -98,13 +141,16 @@ impl DiskIndex {
     /// Counting every match (`limit: None`) and AND queries with two or more
     /// eligible terms always use it: trigram false positives multiply there.
     /// A first page for one eligible term uses it only when few candidate
-    /// tokens remain; a broad term keeps the trigram path's early exit.
+    /// tokens remain or few documents hold them; a broad term keeps the
+    /// trigram path's early exit. Slots read to tell are returned with the
+    /// plans.
     fn word_plans(
         &self,
         terms: &[String],
         limit: Option<usize>,
+        cancel: Option<&crate::CancelToken>,
         mode: crate::Match,
-    ) -> Result<Option<WordPlans>> {
+    ) -> Result<Option<(WordPlans, Option<Vec<u32>>)>> {
         let Some(w) = self.word_index() else {
             return Ok(None);
         };
@@ -115,15 +161,28 @@ impl DiskIndex {
                 .map(|t| w.plan_for(t, mode))
                 .collect::<Result<WordPlans>>(),
         )?;
-        let eligible: Vec<&words::Plan> = plans.iter().flatten().collect();
+        let eligible: Vec<(&String, &words::Plan)> = (terms.iter().zip(&plans))
+            .filter_map(|(t, p)| Some((t, p.as_ref()?)))
+            .collect();
+        let mut found = None;
         let use_words = match eligible.as_slice() {
             [] => false,
             // An absent gram proves an empty result without reading any list.
-            many if many.iter().any(|p| p.is_empty()) => true,
-            [single] if limit.is_some() => single.fits_first_page(),
+            many if many.iter().any(|(_, p)| p.is_empty()) => true,
+            [(term, single)] => match limit {
+                Some(limit) if !single.fits_first_page() && !single.tokens.is_empty() => {
+                    found = self.cache_result(
+                        DAMAGED_WORDS,
+                        w.few_slots(term, single, cancel, mode, limit),
+                    )?;
+                    found.is_some()
+                }
+                Some(_) => single.fits_first_page(),
+                None => true,
+            },
             _ => true,
         };
-        Ok(use_words.then_some(plans))
+        Ok(use_words.then_some((plans, found)))
     }
     /// Folded query terms the dictionary answers for this query and limit.
     pub(crate) fn word_covered_terms(
@@ -156,8 +215,8 @@ impl DiskIndex {
         limit: Option<usize>,
         mode: crate::Match,
     ) -> Result<Vec<bool>> {
-        Ok(match self.word_plans(terms, limit, mode)? {
-            Some(plans) => plans.iter().map(Option::is_some).collect(),
+        Ok(match self.word_plans(terms, limit, None, mode)? {
+            Some((plans, _)) => plans.iter().map(Option::is_some).collect(),
             None => vec![false; terms.len()],
         })
     }
@@ -171,7 +230,7 @@ impl DiskIndex {
         let Some(w) = self.word_index() else {
             return Ok(None);
         };
-        let Some(plans) = self.word_plans(terms, limit, mode)? else {
+        let Some((plans, mut read)) = self.word_plans(terms, limit, cancel, mode)? else {
             w.remember_decision(terms, limit, mode, &vec![false; terms.len()]);
             return Ok(None);
         };
@@ -190,10 +249,13 @@ impl DiskIndex {
             if slots.as_ref().is_some_and(Vec::is_empty) {
                 break;
             }
-            let found = self.cache_result(
-                DAMAGED_WORDS,
-                w.term_slots(&terms[n], plans[n].as_ref().unwrap(), cancel, mode),
-            )?;
+            let found = match read.take() {
+                Some(found) => found,
+                None => self.cache_result(
+                    DAMAGED_WORDS,
+                    w.term_slots(&terms[n], plans[n].as_ref().unwrap(), cancel, mode),
+                )?,
+            };
             slots = Some(match slots {
                 None => found,
                 Some(previous) => {
@@ -1452,6 +1514,7 @@ pub(crate) struct DiskIndex {
     /// `DAMAGED_ORDER`): no longer used by this handle, rebuilt by
     /// maintenance. A damaged cache is never the database's corruption.
     damaged: std::sync::atomic::AtomicU8,
+    pub(crate) skipped: skipped::Skipped,
     /// A merge output opened from its builder: no open seal yet, so the next
     /// process open would verify it strictly. Maintenance opens it once
     /// more, sealed, even when every derived cache is already there.
@@ -1468,7 +1531,7 @@ pub(crate) struct DiskIndex {
     payload_source: Option<File>,
     /// The payload dictionary of the bound run source (FDBLOG05).
     dictionary: Option<std::sync::Arc<crate::payload::Dict>>,
-    /// View of the payload source, only while its lease denies writers.
+    /// View of the payload source, used only while its lease denies writers.
     payload_view: Option<mapped::LazyView>,
     covering: covering::Covering,
     file: File,
@@ -1685,6 +1748,7 @@ impl DiskIndex {
             words: None,
             order: None,
             damaged: Default::default(),
+            skipped: Default::default(),
             needs_seal: false,
             denies_writers: true,
             write_guards: Vec::new(),
@@ -1794,6 +1858,7 @@ impl DiskIndex {
                 words: None,
                 order: None,
                 damaged: Default::default(),
+                skipped: Default::default(),
                 needs_seal: false,
                 denies_writers,
                 write_guards: Vec::new(),
@@ -1833,6 +1898,7 @@ impl DiskIndex {
                 words: None,
                 order: None,
                 damaged: Default::default(),
+                skipped: Default::default(),
                 needs_seal: false,
                 denies_writers,
                 write_guards: Vec::new(),
@@ -1895,8 +1961,8 @@ impl DiskIndex {
         if self.source_references {
             let file = self.payload_file()?;
             return match &self.payload_view {
-                Some(view) => view.read(file, offset, buffer),
-                None => read_at(file, offset, buffer),
+                Some(view) if self.covering.pinned() => view.read(file, offset, buffer),
+                _ => read_at(file, offset, buffer),
             };
         }
         self.read_at(offset, buffer)
@@ -1961,14 +2027,6 @@ impl DiskIndex {
     /// The records are in a `records04.idx` file.
     pub(crate) fn has_record_file(&self) -> bool {
         self.paged.is_some()
-    }
-    /// The error of a payload that does not match its record's CRC.
-    #[cold]
-    fn damaged_document(&self, id: u32) -> Error {
-        Error::Damaged(match self.key(id) {
-            Ok(key) => format!("document {}/{}/{}", key.scope, key.collection, key.id),
-            Err(_) => "document".into(),
-        })
     }
     /// Where a slot's payload is stored, with its key and CRC.
     pub(crate) fn stored(&self, id: u32) -> Result<Stored> {
@@ -2813,7 +2871,7 @@ impl DiskIndex {
         if self.source_references {
             self.dictionary = crate::format::source_dictionary(&lease)?.map(std::sync::Arc::new);
             self.payload_source = Some(lease.try_clone()?);
-            self.payload_view = lease.pinned().then(mapped::LazyView::default);
+            self.payload_view = Some(mapped::LazyView::default());
         }
         self.covering.bind_source(path, lease)
     }

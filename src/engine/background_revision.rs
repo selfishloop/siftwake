@@ -112,6 +112,7 @@ impl Database {
         let handle = std::thread::Builder::new()
             .name("fdb-revision".into())
             .spawn(move || {
+                let _memory = crate::heap::GiveBack;
                 super::enter_lane(super::Lane::Large);
                 let _scope = maintenance::Scope::enter(Some(worker_control.clone()));
                 #[cfg(test)]

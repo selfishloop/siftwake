@@ -309,6 +309,7 @@ pub(super) fn rewrite(
             return Ok(JobOutput::Retire);
         }
         let keep = |slot: usize| keep_mask[slot];
+        let mut origins = Origins::new(std::slice::from_ref(input));
         let maps = {
             let mut map = vec![u32::MAX; input.index.len()];
             let mut output = 0u32;
@@ -317,6 +318,7 @@ pub(super) fn rewrite(
                     if !input.index.deleted(slot as u32) {
                         *mapped = output;
                     }
+                    origins.keep(0, slot as u32);
                     output += 1;
                 }
             }
@@ -418,7 +420,7 @@ pub(super) fn rewrite(
                         }))
                     },
                 )
-                .map(JobOutput::Replace);
+                .map(|run| JobOutput::Replace(run, Some(origins)));
             }
             write_run_built(
                 dir,
@@ -442,7 +444,7 @@ pub(super) fn rewrite(
                     Ok(built)
                 },
             )
-            .map(JobOutput::Replace)
+            .map(|run| JobOutput::Replace(run, Some(origins)))
         }
     })();
     match result {

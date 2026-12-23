@@ -200,7 +200,7 @@ fn wide_ranges_equal_a_brute_force_filter() {
 }
 
 #[test]
-fn a_damaged_document_does_not_change_which_keys_a_range_finds() {
+fn a_damaged_document_is_the_only_one_a_range_leaves_out() {
     let t = Temp::new("damaged");
     let mut model = Model::new();
     let mut db = Database::open(&t.0).unwrap();
@@ -237,6 +237,9 @@ fn a_damaged_document_does_not_change_which_keys_a_range_finds() {
     bytes[at + 30] ^= 0x20;
     std::fs::write(&source, &bytes).unwrap();
     let db = Database::open(&t.0).unwrap();
+    model.remove(&want[0]);
+    let sound: Vec<_> = expected(&model, &q).into_iter().take(50).collect();
+    assert_eq!(keys(&db, &q), sound);
+    assert_eq!(db.search(&q).unwrap().damaged_skipped, 1);
     assert!(matches!(db.get(&want[0]), Err(Error::Damaged(_))));
-    assert_eq!(keys(&db, &q), want);
 }

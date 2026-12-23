@@ -343,8 +343,8 @@ fn boundaries_follow_letters_and_digits() {
 }
 
 /// With `Hits::Keys` and a term the word dictionary answers, no document is
-/// read: a damaged document payload in a run does not fail the search,
-/// while `Hits::Full` reports it.
+/// read: a damaged document payload in a run is not noticed, while
+/// `Hits::Full` leaves the document out and says so.
 #[test]
 fn keys_only_hits_do_not_read_documents() {
     let t = Temp::new();
@@ -382,10 +382,12 @@ fn keys_only_hits_do_not_read_documents() {
     let page = db.search(&q).unwrap();
     assert_eq!(ids(&page), ["big"]);
     q.hits = Hits::Full;
-    assert!(
-        db.search(&q).is_err(),
-        "the full hit reads the damaged payload"
-    );
+    // The full hit reads the damaged payload: left out, here and later.
+    for hits in [Hits::Full, Hits::Keys] {
+        q.hits = hits;
+        let page = db.search(&q).unwrap();
+        assert_eq!((page.hits.len(), page.damaged_skipped), (0, 1));
+    }
 }
 
 /// Long texts are checked in folded blocks: occurrences placed around the

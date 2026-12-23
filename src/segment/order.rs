@@ -230,6 +230,11 @@ impl OrderIndex {
         Self::load_named(path, binding, None)
     }
 
+    /// The file at `path`, which did not load, is damaged (`damaged_cache`).
+    pub(crate) fn damaged_file(path: &Path, binding: Binding) -> bool {
+        super::damaged_cache(path, MAGIC, VERSION, HEADER as usize, binding)
+    }
+
     /// SWSRT001 for `field`.
     pub(crate) fn load_field(path: &Path, binding: Binding, field: &str) -> Result<Self> {
         Self::load_named(path, binding, Some(field))

@@ -403,6 +403,7 @@ impl DiskIndex {
             words: None,
             order: None,
             damaged: Default::default(),
+            skipped: Default::default(),
             needs_seal: false,
             denies_writers,
             write_guards: Vec::new(),

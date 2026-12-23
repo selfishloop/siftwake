@@ -16,6 +16,7 @@ pub mod diag;
 mod durable;
 mod engine;
 mod format;
+mod heap;
 mod index;
 mod json_stream;
 mod manifest;

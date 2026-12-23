@@ -357,6 +357,15 @@ pub struct Page {
     pub total: MatchTotal,
     pub sequence: u64,
     pub hits: Vec<Hit>,
+    /// Current documents found damaged so far (stored bytes that do not match
+    /// their checksum). They are in neither `hits` nor `total`, whether or not
+    /// they would match; every other document is searched. Writing a document
+    /// again repairs it; `start_check` finds and names all damaged ones.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub damaged_skipped: usize,
+}
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 impl Default for Page {
     fn default() -> Self {
@@ -369,6 +378,7 @@ impl Page {
             total: MatchTotal::Exact(total),
             sequence,
             hits,
+            damaged_skipped: 0,
         }
     }
 }

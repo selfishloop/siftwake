@@ -4,7 +4,7 @@
 use crate::{Result, data::*, process::*};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
-use siftwake::*;
+use siftwake::{diag::DiagnosticInfo, *};
 use std::{
     collections::{BTreeMap, BTreeSet},
     hash::{Hash, Hasher},
@@ -869,6 +869,7 @@ pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool) -> Resu
     let mut work = || -> Result<bool> {
         let (mut told, mut operations, mut top) = (Instant::now(), 0u64, n);
         let mut commits = vec![];
+        DiagnosticInfo::start_write_profile(&mut db, 1024)?;
         let mut r = Rng::new(6, 6);
         while start.elapsed() < Duration::from_secs(seconds) {
             let mut batch = BTreeMap::new();
@@ -905,6 +906,22 @@ pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool) -> Resu
                 let bad = live.verify(&db, room / 200)?;
                 shared.mismatches.fetch_add(bad, Ordering::Relaxed);
                 let stats = db.stats()?;
+                // Where the time of every long commit went.
+                let trace = DiagnosticInfo::take_write_profile(&mut db);
+                for f in trace.into_iter().flat_map(|t| t.frames) {
+                    if f.elapsed_ns > 150_000_000 {
+                        let ms = |ns: u64| ns / 1_000_000;
+                        let phases = f.phases.iter().filter(|p| p.elapsed_ns > 5_000_000);
+                        let phases: Vec<_> = phases.map(|p| (p.name, ms(p.elapsed_ns))).collect();
+                        println!(
+                            "{}",
+                            json!({"long_commit_ms": ms(f.elapsed_ns),
+                            "at": start.elapsed().as_secs(), "segments": stats.segments,
+                            "phases": phases})
+                        );
+                    }
+                }
+                DiagnosticInfo::start_write_profile(&mut db, 1024)?;
                 println!(
                     "{}",
                     json!({"t": start.elapsed().as_secs(), "memory": memory(), "cpu_s": cpu(),

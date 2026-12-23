@@ -290,24 +290,14 @@ fn runtime_document_corruption_is_reported_before_returning_payload() {
     assert!(matches!(got, Err(Error::Damaged(_))), "{got:?}");
     let mut text_query = Query::new("shared");
     text_query.text = "hello".into();
-    assert!(matches!(
-        db.search(&exact_count(&text_query)),
-        Err(Error::Damaged(_))
-    ));
-    // A metadata-only query hydrates directly from the selected run/slot.
-    // It must still check the payload CRC, even without text verification.
-    assert!(matches!(
-        db.search(&exact_count(&Query::new("shared"))),
-        Err(Error::Damaged(_))
-    ));
-    assert!(matches!(
-        db.search_direct_slots(&Query::new("shared")),
-        Err(Error::Damaged(_))
-    ));
-    assert!(matches!(
-        db.search_grouped_slots(&Query::new("shared")),
-        Err(Error::Damaged(_))
-    ));
+    // Searches leave the document out, also one that reads it only for the
+    // page, without text verification.
+    for query in [&text_query, &Query::new("shared")] {
+        let page = db.search(&exact_count(query)).unwrap();
+        assert_eq!((page.total.count(), page.damaged_skipped), (0, 1));
+        assert_eq!(db.search_direct_slots(query).unwrap().total.count(), 0);
+        assert_eq!(db.search_grouped_slots(query).unwrap().total.count(), 0);
+    }
 }
 
 #[test]

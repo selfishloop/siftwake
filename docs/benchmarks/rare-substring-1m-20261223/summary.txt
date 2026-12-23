@@ -1,0 +1,13 @@
+Nadir alt dize, 1 milyon belge, guncelleme/silme/buyutme ve bakimdan sonra, 23 Aralik 2026
+Google n2-standard-4, Linux, sentetik metin, 19 parca, sicak, ilk 50 sonuc, yalniz anahtar; 40 aramanin medyani.
+Neden: tek terimin ilk sayfasinda 64'ten cok aday kelime olan parca sozlugu birakip belgeleri okuyordu.
+  Kimlik gibi metinde yuzlerce kelimenin her biri tek belgededir. Kural kapatilinca (eski) k1f3 216 ms, acikken 0,70 ms.
+Yeni kural: eslesen belge listesi limit * belge / kelime / 4 bayti gecmiyorsa sozluk (few_slots).
+  k1f3 216 -> 0,70 ms; k1a2 402 -> 0,74 ms.
+  Yaygin hecelerde bedel: lar 0,9 -> 1,6 ms, ler 0,5 -> 1,1 ms; otekiler +%0-7 icinde.
+  Uc harfli kimlik parcalari neredeyse ayni: a1b 142 -> 137, 1f3 118 -> 105, k1f 50 -> 47 ms. Carpan 8 kat
+  buyuk olunca 26 / 25 / 7 ms oluyor, ama lar 6, ler 5-6 ms'ye cikiyor; secilmedi.
+  Iki harfli, hic gecmeyen "2k" 2,4 s: eskiden de ayni, gram listesi yok, butun belgeler okunuyor.
+100 bin belge, bakimdan once (gram listesi olmayan 6 parca, scan_containing): apor 3,04 -> 2,65, k1f3 2,43 -> 2,34,
+  yokk 2,10 -> 1,71 ms; kelime ve onek ayni.
+Olculmeyen: soguk onbellek, gercek metin, Windows.

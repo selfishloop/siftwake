@@ -86,13 +86,19 @@ enum sw_stat_mask {
  *   findings, see sw_content_check_status. ABI version 5.
  * SW_WARNING_MAINTENANCE_LIMITED: maintenance found damaged source files and
  *   leaves them as they are; everything else goes on. ABI version 5.
+ * SW_WARNING_DOCUMENT_SKIPPED: a read found documents whose stored bytes are
+ *   damaged. Searches leave them out of hits and totals and go on with every
+ *   other document. Upsert them again; sw_content_check_start names them.
+ *   Queued again when there are more. ABI version 6; before, such a search
+ *   failed with SW_DATA_DAMAGED.
  */
 enum sw_warning {
     SW_WARNING_NONE = 0,
     SW_WARNING_INDEX_DAMAGED = 1,
     SW_WARNING_INDEX_REPAIRED = 2,
     SW_WARNING_CHECK_FOUND_DAMAGE = 3,
-    SW_WARNING_MAINTENANCE_LIMITED = 4
+    SW_WARNING_MAINTENANCE_LIMITED = 4,
+    SW_WARNING_DOCUMENT_SKIPPED = 5
 };
 enum sw_check_state { SW_CHECK_NONE = 0, SW_CHECK_RUNNING = 1, SW_CHECK_FINISHED = 2 };
 

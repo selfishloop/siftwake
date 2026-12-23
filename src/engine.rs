@@ -7,11 +7,13 @@ use crate::{
     Error, Guard, Key, Mutation, Options, Page, Query, Result, Stats, StoredDocument, validate_doc,
     validate_key,
 };
+use origins::Origins;
 mod background_revision;
 mod content_support;
 mod derived;
 pub(crate) mod maintenance;
 mod open_masks;
+mod origins;
 mod payload_dict;
 mod revisions;
 mod saved_masks;
@@ -149,7 +151,8 @@ struct Job {
     revision: bool,
 }
 enum JobOutput {
-    Replace(Run),
+    /// With where its slots came from, when the worker knows it.
+    Replace(Run, Option<Origins>),
     Retire,
     Cancelled,
 }
@@ -861,21 +864,33 @@ fn word_binding(source: &Source, index: &DiskIndex) -> crate::segment::words::Bi
 }
 
 /// Derived cache: a missing, stale or unreadable dictionary leaves the run
-/// on the trigram path and never fails the open.
+/// on the trigram path and never fails the open. A damaged file is noted, as
+/// one found damaged in use: hosts learn why searches are slower.
 fn attach_words(dir: &Path, source: &Source, index: &mut DiskIndex) {
     if source.kind != Kind::Run {
         return;
     }
     let path = source.path(dir, crate::segment::words::SUFFIX);
-    if let Ok(mut words) =
-        crate::segment::words::WordIndex::load(&path, word_binding(source, index))
+    let binding = word_binding(source, index);
+    let loaded = crate::segment::words::WordIndex::load(&path, binding);
+    if matches!(loaded, Err(Error::Corrupt(_)))
+        && crate::segment::words::WordIndex::damaged_file(&path, binding)
     {
+        index.mark_damaged(crate::segment::DAMAGED_WORDS);
+    }
+    if let Ok(mut words) = loaded {
         // A dictionary written without gram lists may have them in a gram
         // file from maintenance; a missing or stale one leaves the word scan.
         if !words.has_grams() {
             let grams = source.path(dir, crate::segment::words::GRAMS_SUFFIX);
-            if let Ok(g) = crate::segment::words::GramFile::load(&grams, &words) {
-                words.attach_grams(g);
+            match crate::segment::words::GramFile::load(&grams, &words) {
+                Ok(g) => words.attach_grams(g),
+                Err(Error::Corrupt(_))
+                    if crate::segment::words::GramFile::damaged_file(&grams, &words) =>
+                {
+                    index.mark_damaged(crate::segment::DAMAGED_GRAMS);
+                }
+                Err(_) => {}
             }
         }
         index.set_words(words);
@@ -919,8 +934,17 @@ fn attach_order(dir: &Path, source: &Source, index: &mut DiskIndex) {
         return;
     }
     let path = source.path(dir, crate::segment::order::SUFFIX);
-    if let Ok(order) = crate::segment::order::OrderIndex::load(&path, word_binding(source, index)) {
-        index.set_order(order);
+    let binding = word_binding(source, index);
+    match crate::segment::order::OrderIndex::load(&path, binding) {
+        Ok(order) => {
+            index.set_order(order);
+        }
+        Err(Error::Corrupt(_))
+            if crate::segment::order::OrderIndex::damaged_file(&path, binding) =>
+        {
+            index.mark_damaged(crate::segment::DAMAGED_ORDER);
+        }
+        Err(_) => {}
     }
 }
 
@@ -1311,6 +1335,7 @@ fn write_commit_run<E: Recorded>(
         write_run_recorded(dir, id, sequence, changes, |source, builder| {
             let mut built = builder.finish_delta(index, records)?;
             if let Some(pending) = pending {
+                let _step = profile::step("run.words");
                 let (_, words) = pending
                     .join()
                     .map_err(|_| Error::Invalid("commit word thread panicked".into()))??
@@ -1367,7 +1392,9 @@ fn write_run_recorded<E: Recorded>(
     prepare: impl FnOnce(&Source, Builder) -> Result<DiskIndex>,
 ) -> Result<Run> {
     let mut entries = Vec::new();
-    let source = write_source(
+    let step = profile::step("run.source");
+    let mut read = None;
+    let source = write_source_with(
         dir,
         id,
         sequence,
@@ -1377,35 +1404,28 @@ fn write_run_recorded<E: Recorded>(
             entries.push(entry.written(offset, payload)?);
             Ok(())
         },
+        |path| {
+            read = Some(File::open(path)?);
+            Ok(())
+        },
     )?;
+    drop(step);
     let _builder = BuilderSlot::enter()?;
-    let path = source.path(dir, "fdb");
-    std::thread::scope(|scope| {
-        // The first open of a just-written file waits for the on-access scan
-        // on Windows (about a millisecond); it runs beside the index build.
-        // The lease denies writers, so a sync still under way ends first.
-        let synced = crate::durable::started();
-        let lease = std::thread::Builder::new()
-            .name("fdb-source-lease".into())
-            .spawn_scoped(scope, || {
-                synced.map_or(Ok(()), crate::durable::Syncs::wait)?;
-                crate::segment::SourceLease::immutable(&path)
-            })?;
-        let index = (|| {
-            let builder = Builder::from_written(
-                &source.path(dir, "idx"),
-                sequence,
-                source.end,
-                source.checksum,
-                entries.into_iter().map(Ok),
-            )?;
-            prepare(&source, builder)
-        })();
-        let lease = lease
-            .join()
-            .map_err(|_| Error::Invalid("source lease thread panicked".into()))?;
-        open_source_leased(dir, source.clone(), index?, lease?)
-    })
+    let index = {
+        let _step = profile::step("run.index");
+        let builder = Builder::from_written(
+            &source.path(dir, "idx"),
+            sequence,
+            source.end,
+            source.checksum,
+            entries.into_iter().map(Ok),
+        )?;
+        prepare(&source, builder)?
+    };
+    let _step = profile::step("run.open");
+    let read = read.ok_or_else(|| Error::Corrupt("run source handle".into()))?;
+    let lease = crate::segment::SourceLease::written(read);
+    open_source_leased(dir, source, index, lease)
 }
 
 fn write_run_ready<E: format::SourceEntry>(
@@ -1437,6 +1457,18 @@ fn write_source<E: format::SourceEntry>(
     changes: impl Iterator<Item = Result<E>>,
     written: impl FnMut(u64, &E, &[u8]) -> Result<()>,
 ) -> Result<Source> {
+    write_source_with(dir, id, sequence, dict, changes, written, |_| Ok(()))
+}
+/// `write_source` that passes the file's path to `created` while it is empty.
+fn write_source_with<E: format::SourceEntry>(
+    dir: &Path,
+    id: u64,
+    sequence: u64,
+    dict: Option<&crate::payload::Dict>,
+    changes: impl Iterator<Item = Result<E>>,
+    written: impl FnMut(u64, &E, &[u8]) -> Result<()>,
+    created: impl FnOnce(&Path) -> Result<()>,
+) -> Result<Source> {
     let _workspace = maintenance_workspace()?;
     let mut source = Source {
         kind: Kind::Run,
@@ -1451,6 +1483,7 @@ fn write_source<E: format::SourceEntry>(
         .write(true)
         .create_new(true)
         .open(source.path(dir, "fdb"))?;
+    created(&source.path(dir, "fdb"))?;
     file.write_all(&format::source_head(dict))?;
     #[cfg(test)]
     if dict.is_some()
@@ -2651,6 +2684,9 @@ impl Database {
         let dictionary = !self.derived.disabled;
         let mtime_order = dictionary && self.sorted_fields.iter().any(|f| f == "mtime");
         let handle = std::thread::spawn(move || {
+            // First in, last out: after everything the merge held.
+            let _memory = crate::heap::GiveBack;
+            let inputs: Vec<Run> = inputs;
             enter_lane(lane);
             #[cfg(test)]
             if lane == Lane::Large {
@@ -2659,6 +2695,7 @@ impl Database {
             let _writer = crate::access::WriterScope::enter();
             let sequence = inputs.last().unwrap().source.sequence;
             let mut slots = 0u64;
+            let mut origins = Origins::new(&inputs);
             let maps = {
                 for run in &inputs {
                     let mut file = File::open(run.source.path(&dir, "fdb"))?;
@@ -2684,6 +2721,7 @@ impl Database {
                     if !inputs[n].index.deleted(slot) {
                         maps[n][slot as usize] = output;
                     }
+                    origins.keep(n, slot);
                     slots = u64::from(output) + 1;
                 }
                 maps
@@ -2781,7 +2819,8 @@ impl Database {
                 if dictionary {
                     built.set_needs_seal();
                 }
-                open_source_built(&dir, source, built).map(JobOutput::Replace)
+                open_source_built(&dir, source, built)
+                    .map(|run| JobOutput::Replace(run, Some(origins)))
             })
         });
         Ok(Job {
@@ -2835,9 +2874,12 @@ impl Database {
         else {
             return Err(Error::Corrupt("compaction inputs changed".into()));
         };
-        let replacement = match output {
-            JobOutput::Replace(run) => vec![run],
-            JobOutput::Retire => vec![],
+        let (replacement, origins) = match output {
+            JobOutput::Replace(run, origins) => (vec![run], origins),
+            JobOutput::Retire => {
+                let inputs = &self.runs[start..start + inputs.len()];
+                (vec![], Some(Origins::new(inputs)))
+            }
             JobOutput::Cancelled => unreachable!(),
         };
         let mut descriptors = self.descriptors();
@@ -2862,7 +2904,7 @@ impl Database {
         for old in self.runs.splice(start..start + inputs.len(), replacement) {
             self.retired.push((old.source, Arc::downgrade(&old.index)));
         }
-        self.refresh_snapshots()?;
+        self.refresh_snapshots_replaced(origins.as_ref().map(|o| (inputs, o)))?;
         if collect {
             self.try_reclaim();
         }

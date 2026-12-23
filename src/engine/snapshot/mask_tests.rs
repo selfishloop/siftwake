@@ -100,7 +100,8 @@ fn install_window(db: &mut Database, start: usize, end: usize) {
                 }
             })
         });
-        write_run_prepared(&dir, id, seq, changes, |_| Ok(())).map(JobOutput::Replace)
+        write_run_prepared(&dir, id, seq, changes, |_| Ok(()))
+            .map(|run| JobOutput::Replace(run, None))
     });
     assert!(
         db.install(Job {
@@ -334,7 +335,93 @@ fn replacement_masks_cover_wide_merges_and_dropped_hidden_keys() {
         .unwrap();
         let count = reader.publication_stats().mask_full_rebuilds;
         db.runs[0] = run;
-        let _ = db.snapshot_masks().unwrap();
+        let _ = db.snapshot_masks(None).unwrap();
         assert_eq!(reader.publication_stats().mask_full_rebuilds, count + full);
     }
+}
+
+/// Publishing a merge, a rewrite that drops deletions and one that leaves
+/// nothing reads no key: the workers' own passes say where each slot came
+/// from. (Test builds compare every such mask with the complete rebuild.)
+#[test]
+fn a_worker_replacement_is_published_without_reading_keys() {
+    let t = Temp::new();
+    let mut db = layout(&t, 64);
+    db.set_revision_reclamation(false);
+    let reader = db.snapshot_reader().unwrap();
+    let replaced = |db: &mut Database, job: Job| {
+        let before = reader.publication_stats();
+        assert!(db.install(job).unwrap());
+        let after = reader.publication_stats();
+        assert_eq!(after.mask_full_rebuilds, before.mask_full_rebuilds);
+        assert_eq!(after.mask_keys_scanned, before.mask_keys_scanned);
+        assert_eq!(
+            after.mask_incremental_publications,
+            before.mask_incremental_publications + 1
+        );
+        let view = reader.acquire().unwrap();
+        for id in 0..80 {
+            let key = doc(&format!("{id:04}")).key;
+            assert_eq!(view.get(&key).unwrap(), db.get(&key).unwrap());
+        }
+    };
+    // Runs 1 and 2 share keys, a deletion among them; run 3 hides some.
+    let job = db.spawn_merge((1, 3), Lane::Large).unwrap();
+    replaced(&mut db, job);
+    assert_eq!(db.runs.len(), 3);
+    // A run of deletions, half of them of keys that no older run has.
+    let id = db.allocate().unwrap();
+    let group = (0..600).map(|n| Ok(change(if n < 8 { 10 + n } else { 200 + n }, 5, true)));
+    let run = write_run_prepared(&t.0, id, 5, group, |_| Ok(())).unwrap();
+    db.runs.push(run);
+    // And one whose only record the next run hides.
+    for sequence in [6, 7] {
+        let id = db.allocate().unwrap();
+        let group = [Ok(change(900, sequence, false))];
+        db.runs
+            .push(write_run_prepared(&t.0, id, sequence, group.into_iter(), |_| Ok(())).unwrap());
+    }
+    db.sequence = 7;
+    db.count = db.count + 1 - 8;
+    publish(&t, &mut db);
+    db.refresh_snapshots().unwrap();
+    let mut rewritten = 0;
+    while db.start_revision_reclamation().unwrap() {
+        let runs = db.runs.len();
+        let job = db.job.take().unwrap();
+        replaced(&mut db, job);
+        rewritten += 1;
+        assert!(db.runs.len() <= runs && rewritten < 8);
+    }
+    assert!(rewritten >= 2, "{rewritten}");
+    drop(reader);
+    drop(db);
+    Database::open(&t.0).unwrap().check_integrity().unwrap();
+}
+
+/// What a worker says is used only when it fits: a left-out slot that nothing
+/// hides, a slot too many or too few leaves it to the key comparison.
+#[test]
+fn origins_that_do_not_fit_are_not_used() {
+    let t = Temp::new();
+    let db = layout(&t, 64);
+    let inputs = &db.runs[..1];
+    let none = [vec![0u64]];
+    let all = |skip: &[u32]| {
+        let mut o = Origins::new(inputs);
+        (0..64)
+            .filter(|n| !skip.contains(n))
+            .for_each(|n| o.keep(0, n));
+        o
+    };
+    let old = [vec![0b1010u64]];
+    assert_eq!(all(&[]).carry(inputs, &old, 64), Some(vec![0b1010]));
+    assert_eq!(all(&[1]).carry(inputs, &old, 63), Some(vec![0b100]));
+    assert_eq!(all(&[1]).carry(inputs, &none, 63), None);
+    assert_eq!(all(&[2]).carry(inputs, &old, 63), None);
+    assert_eq!(all(&[]).carry(inputs, &old, 63), None);
+    assert_eq!(all(&[]).carry(&db.runs[..2], &old, 64), None);
+    let mut twice = all(&[1]);
+    twice.keep(0, 5);
+    assert_eq!(twice.carry(inputs, &old, 64), None);
 }

@@ -31,6 +31,19 @@ fn sync_now(file: &File) -> Result<()> {
 thread_local! {
     /// Syncs under way for the `Together` of this thread, if there is one.
     static TOGETHER: std::cell::RefCell<Option<Syncs>> = const { std::cell::RefCell::new(None) };
+    /// Work for after them.
+    static AFTER: std::cell::RefCell<Vec<Work>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+type Work = Box<dyn FnOnce() + Send>;
+
+/// Runs `work` on a kept thread once the `Together` of this thread has ended,
+/// so nothing waits for it; without one, now.
+pub(crate) fn after(work: impl FnOnce() + Send + 'static) {
+    if TOGETHER.with_borrow(Option::is_some) {
+        AFTER.with_borrow_mut(|after| after.push(Box::new(work)));
+    } else {
+        work();
+    }
 }
 
 /// `File::sync_all`. Inside a `Together` of this thread it only starts: the
@@ -50,6 +63,7 @@ pub(crate) fn sync(file: &File) -> Result<()> {
 #[derive(Default)]
 pub(crate) struct Syncers {
     files: Option<Sender<Started>>,
+    after: Option<Sender<Work>>,
     threads: Vec<std::thread::JoinHandle<()>>,
 }
 struct Started {
@@ -59,6 +73,19 @@ struct Started {
 impl Syncers {
     const THREADS: usize = 4;
 
+    /// The thread for work that nothing waits for.
+    fn after(&mut self) -> Result<Sender<Work>> {
+        if let Some(after) = &self.after {
+            return Ok(after.clone());
+        }
+        let (after, queue) = channel::<Work>();
+        let thread = std::thread::Builder::new()
+            .name("fdb-after".into())
+            .spawn(move || queue.into_iter().for_each(|work| work()))?;
+        self.threads.push(thread);
+        self.after = Some(after.clone());
+        Ok(after)
+    }
     fn files(&mut self) -> Result<Sender<Started>> {
         if let Some(files) = &self.files {
             return Ok(files.clone());
@@ -90,6 +117,7 @@ impl Syncers {
 impl Drop for Syncers {
     fn drop(&mut self) {
         self.files = None;
+        self.after = None;
         for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
@@ -143,16 +171,27 @@ impl Drop for Syncs {
 /// one after the other. Whatever makes the files visible calls `settle` first:
 /// `manifest::prepare` does, so nothing is published before its files are
 /// durable.
-pub(crate) struct Together(std::marker::PhantomData<std::rc::Rc<()>>);
+pub(crate) struct Together {
+    after: Sender<Work>,
+    _thread: std::marker::PhantomData<std::rc::Rc<()>>,
+}
 impl Together {
     pub(crate) fn begin(syncers: &mut Syncers) -> Result<Self> {
+        let after = syncers.after()?;
         TOGETHER.set(Some(Syncs::new(syncers.files()?)));
-        Ok(Self(std::marker::PhantomData))
+        Ok(Self {
+            after,
+            _thread: std::marker::PhantomData,
+        })
     }
 }
 impl Drop for Together {
     fn drop(&mut self) {
         drop(TOGETHER.take());
+        for work in AFTER.take() {
+            // The thread ends only with the database.
+            let _ = self.after.send(work);
+        }
     }
 }
 /// The syncs started so far, to be waited for by the caller.

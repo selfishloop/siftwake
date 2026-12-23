@@ -11,7 +11,7 @@ use std::{
     path::Path,
     sync::{
         Arc, Mutex, OnceLock, RwLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -22,6 +22,7 @@ pub mod warning {
     pub const INDEX_REPAIRED: u32 = 2;
     pub const CHECK_FOUND_DAMAGE: u32 = 3;
     pub const MAINTENANCE_LIMITED: u32 = 4;
+    pub const DOCUMENT_SKIPPED: u32 = 5;
 }
 /// Queued warnings kept per session; older ones are dropped beyond this.
 const WARNINGS: usize = 16;
@@ -46,6 +47,8 @@ pub(crate) struct Session {
     pub(crate) check_pending: AtomicBool,
     /// Damaged files maintenance leaves alone were reported.
     limited_reported: AtomicBool,
+    /// Damaged documents left out of searches, as last reported.
+    skipped_reported: AtomicUsize,
 }
 
 impl Session {
@@ -100,6 +103,20 @@ impl Session {
                     "maintenance found {damaged_runs} damaged source file(s) and leaves them as \
                      they are: sw_content_check_start names the damaged documents, \
                      sw_content_recover writes the sound ones to a new folder"
+                ),
+            ));
+        }
+    }
+
+    /// Queue a warning when searches leave out more damaged documents than
+    /// were reported.
+    pub(crate) fn note_skipped(&self, documents: usize) {
+        if documents > self.skipped_reported.swap(documents, Ordering::AcqRel) {
+            self.warn((
+                warning::DOCUMENT_SKIPPED,
+                format!(
+                    "{documents} damaged document(s) are left out of searches, every other \
+                     document is searched: upsert them again; sw_content_check_start names them"
                 ),
             ));
         }
@@ -288,6 +305,7 @@ pub(crate) fn open(path: &Path) -> Result<u64> {
         damage_reported: AtomicBool::new(false),
         check_pending: AtomicBool::new(false),
         limited_reported: AtomicBool::new(false),
+        skipped_reported: Default::default(),
     });
     let mut registry = registry().lock().map_err(|_| Failure::poisoned())?;
     let handle = registry.next;

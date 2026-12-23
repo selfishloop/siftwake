@@ -46,6 +46,7 @@ impl repair::Store for Engine {
             .map(|row| Ok(serde_json::from_str(&row?)?))
             .collect::<Result<_>>()?;
         Ok(Page {
+            damaged_skipped: 0,
             sequence: self.sequence()?,
             total: if hits.len() == 50 {
                 MatchTotal::AtLeast(50)

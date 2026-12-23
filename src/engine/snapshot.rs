@@ -350,6 +350,8 @@ impl Snapshot {
         report
     }
 }
+/// Runs that one output replaced, and where its slots came from.
+type Replaced<'a> = (&'a [Source], &'a Origins);
 impl Database {
     /// Volatile, calling-thread-only benchmark control. No persisted setting;
     /// ordinary callers keep replacement-mask reuse enabled.
@@ -386,7 +388,7 @@ impl Database {
             .as_ref()
             .map(|c| SnapshotReader { context: c.clone() }.publication_stats())
     }
-    fn snapshot_masks(&self) -> Result<Vec<Vec<u64>>> {
+    fn snapshot_masks(&self, replaced: Option<Replaced>) -> Result<Vec<Vec<u64>>> {
         // Unchanged immutable prefixes keep their resolved visibility. Only
         // appended runs can hide more keys; active-WAL shadowing is separate.
         if let Some(context) = &self.snapshot_context {
@@ -418,6 +420,7 @@ impl Database {
                     });
                     drop(cache);
                     if complete {
+                        let _phase = self.mask_phase("mask.append");
                         let mut scanned = 0u64;
                         for n in view.runs.len()..self.runs.len() {
                             let mut cursor = crate::segment::KeyCursor::default();
@@ -453,7 +456,7 @@ impl Database {
                         return Ok(masks);
                     }
                 }
-                if let Some(masks) = self.replaced_snapshot_masks(view)? {
+                if let Some(masks) = self.replaced_snapshot_masks(view, replaced)? {
                     #[cfg(any(test, debug_assertions))]
                     assert_eq!(
                         masks,
@@ -520,8 +523,13 @@ impl Database {
     /// tombstones) and output order are checked, never inferred from a record
     /// count. A key the replacement left out must have been hidden: the newer
     /// run that hid it hides it in the older runs too, so no other mask
-    /// changes. Anything else uses the full reference.
-    fn replaced_snapshot_masks(&self, previous: &Database) -> Result<Option<Vec<Vec<u64>>>> {
+    /// changes. Anything else uses the full reference. `replaced`: what the
+    /// worker that wrote the replacement knows of its slots; no key is read then.
+    fn replaced_snapshot_masks(
+        &self,
+        previous: &Database,
+        replaced: Option<Replaced>,
+    ) -> Result<Option<Vec<Vec<u64>>>> {
         if REFERENCE_MASKS.with(std::cell::Cell::get) {
             return Ok(None);
         }
@@ -560,13 +568,20 @@ impl Database {
             return Ok(None);
         }
         drop(cache);
+        let _phase = self.mask_phase("mask.replace");
         // None: the replacement left nothing.
         let output = (new_end > prefix).then(|| &self.runs[prefix].index);
         let len = output.map_or(0, |o| o.len());
-        let mut mask = vec![0u64; len.div_ceil(64)];
+        let inputs = &previous.runs[prefix..old_end];
+        let carried = replaced
+            .filter(|(sources, _)| inputs.iter().map(|r| &r.source).eq(sources.iter()))
+            .and_then(|(_, origins)| origins.carry(inputs, &old[prefix..old_end], len));
+        let known = carried.is_some();
+        let mut mask = carried.unwrap_or_else(|| vec![0u64; len.div_ceil(64)]);
         let mut cursor = crate::segment::KeyCursor::default();
         let mut count = 0usize;
-        for item in MergeKeys::new(&previous.runs[prefix..old_end])? {
+        let keys = (!known).then(|| MergeKeys::new(inputs)).transpose()?;
+        for item in keys.into_iter().flatten() {
             let (input, slot) = item?;
             let hidden = old[prefix + input][slot as usize / 64] & (1u64 << (slot % 64)) != 0;
             let kept = match output {
@@ -587,14 +602,14 @@ impl Database {
             }
             count += 1;
         }
-        if count != len {
+        if !known && count != len {
             return Ok(None);
         }
-        let scanned = previous.runs[prefix..old_end]
-            .iter()
-            .map(|r| r.index.len() as u64)
-            .sum::<u64>()
-            + count as u64;
+        let scanned = if known {
+            0
+        } else {
+            inputs.iter().map(|r| r.index.len() as u64).sum::<u64>() + count as u64
+        };
         let mut masks = Vec::with_capacity(self.runs.len());
         masks.extend(old.drain(..prefix));
         masks.extend(output.map(|_| mask));
@@ -611,7 +626,12 @@ impl Database {
         }
         Ok(Some(masks))
     }
+    fn mask_phase(&self, name: &'static str) -> profile::Phase {
+        let enabled = self.write_profile.is_some();
+        profile::phase(enabled, name, self.sequence, self.active.id)
+    }
     fn full_snapshot_masks(&self) -> Result<Vec<Vec<u64>>> {
+        let _phase = self.mask_phase("mask.full");
         let mut cursors: Vec<_> = std::iter::repeat_with(crate::segment::KeyCursor::default)
             .take(self.runs.len())
             .collect();
@@ -692,13 +712,13 @@ impl Database {
             context: self.snapshot_context.as_ref().unwrap().clone(),
         })
     }
-    fn snapshot_view(&self) -> Result<Database> {
+    fn snapshot_view(&self, replaced: Option<Replaced>) -> Result<Database> {
         let _writer = crate::access::WriterScope::enter();
         self.healthy()?;
         self.ensure_sources()?;
         let phase = Instant::now();
         let mask_cache = {
-            let masks = self.snapshot_masks()?;
+            let masks = self.snapshot_masks(replaced)?;
             let mut cache = MaskCache::default();
             let newest = self.runs.last().map_or(0, |r| r.source.id);
             for (run, mask) in self.runs.iter().zip(masks) {
@@ -855,11 +875,15 @@ impl Database {
         Ok((log, active))
     }
     pub(super) fn refresh_snapshots(&mut self) -> Result<()> {
+        self.refresh_snapshots_replaced(None)
+    }
+    /// Publish after one contiguous replacement of runs.
+    pub(super) fn refresh_snapshots_replaced(&mut self, replaced: Option<Replaced>) -> Result<()> {
         let Some(context) = self.snapshot_context.clone() else {
             return Ok(());
         };
         let begin = Instant::now();
-        let view = match self.snapshot_view() {
+        let view = match self.snapshot_view(replaced) {
             Ok(v) => v,
             Err(e) => {
                 self.poisoned = true;

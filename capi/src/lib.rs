@@ -318,7 +318,7 @@ impl From<ContentStats> for ContentStatsV1 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_abi_version() -> u32 {
-    5
+    6
 }
 
 /// Newest storage format this library writes; it reads every earlier one.
@@ -601,6 +601,7 @@ pub unsafe extern "C" fn sw_content_search(
         let snapshot = resources.reader.acquire()?;
         let page = snapshot.search_cancellable(&q, &token)?;
         session.note_damage(snapshot.damaged_index_runs(), false);
+        session.note_skipped(page.damaged_skipped);
         drop(snapshot);
         let (total, kind) = match page.total {
             MatchTotal::Exact(n) => (n as u32, 0),

@@ -333,6 +333,7 @@ pub trait Backend: Send {
         }
         let p = self.search(text, 0, 50)?;
         Ok(siftwake::Page {
+            damaged_skipped: 0,
             total: siftwake::MatchTotal::Exact(p.total),
             sequence: p.sequence,
             hits: p.hits.into_iter().map(siftwake::Hit::from).collect(),

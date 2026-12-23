@@ -55,8 +55,9 @@ pub(super) const GRAMS_VERSION: u32 = 1;
 pub(crate) const MAX_TERM_TOKENS: u32 = 4096;
 /// The rarest trigram list is decoded for planning only up to this length.
 const MAX_RAREST_GRAM_TOKENS: u32 = 65536;
-/// A first page for a single dictionary term uses the dictionary only when at
-/// most this many candidate tokens remain; broader terms keep early exit.
+/// A first page for a single dictionary term uses the dictionary when at most
+/// this many candidate tokens remain; with more, when few documents hold them
+/// (`WordIndex::few_slots`). Broader terms keep early exit.
 pub(crate) const FIRST_PAGE_SINGLE_TOKENS: u32 = 64;
 /// Word and prefix plans read the words that start with the term in one
 /// pass; a first page uses the dictionary while their records stay below
@@ -254,6 +255,17 @@ pub(super) fn put_varint(out: &mut Vec<u8>, mut value: u64) {
     out.push(value as u8);
 }
 
+/// `varint` for the word scan, where almost every value is one byte.
+#[inline(always)]
+fn short_varint(bytes: &[u8], at: &mut usize) -> Result<u64> {
+    match bytes.get(*at) {
+        Some(&b) if b < 0x80 => {
+            *at += 1;
+            Ok(u64::from(b))
+        }
+        _ => varint(bytes, at),
+    }
+}
 fn varint(bytes: &[u8], at: &mut usize) -> Result<u64> {
     let mut value = 0u64;
     for shift in (0..64).step_by(7) {
@@ -415,6 +427,10 @@ impl WordIndex {
         let mut words = Self::from_file(file, binding)?;
         words.denies_writers = denies_writers;
         Ok(words)
+    }
+    /// The file at `path`, which did not load, is damaged (`damaged_cache`).
+    pub(crate) fn damaged_file(path: &Path, binding: Binding) -> bool {
+        super::damaged_cache(path, MAGIC, VERSION, HEADER as usize, binding)
     }
     /// `load` from an open handle with read access that denies other writers.
     pub(crate) fn from_file(file: File, binding: Binding) -> Result<Self> {
@@ -723,15 +739,20 @@ impl WordIndex {
     ///
     /// Words are rebuilt in one buffer straight from the loaded blocks. A
     /// word shares its first `shared` bytes with the previous one, so an
-    /// occurrence there carries over and only the bytes from `shared - n + 1`
-    /// on are searched. Candidates are checked again on decoded blocks.
+    /// occurrence there carries over and only those that end in its own bytes
+    /// are looked for. Candidates are checked again on decoded blocks.
+    #[inline(never)]
     fn scan_containing(&self, term: &str) -> Result<Option<Vec<u32>>> {
         let needle = term.as_bytes();
         let n = needle.len();
+        let Some(&last) = needle.last() else {
+            return Ok(None);
+        };
         let corrupt = || Error::Corrupt("word dictionary word block".into());
         let mut tokens = Vec::new();
         let mut loaded = Decoded::default();
-        let mut word: Vec<u8> = Vec::new();
+        // The word so far is `word[..len]`; what follows is left over.
+        let mut word = vec![0u8; 64];
         let mut id = 0u32;
         let blocks = self.block_count();
         let mut block = 0;
@@ -746,13 +767,13 @@ impl WordIndex {
                     - u64::from(block + b) * u64::from(WORDS_PER_BLOCK))
                 .min(u64::from(WORDS_PER_BLOCK));
                 let mut at = 0;
-                // Start of the first occurrence in `word`, if any.
-                let mut found: Option<usize> = None;
-                word.clear();
+                // End of the first occurrence in the word; none: `usize::MAX`.
+                let mut found = usize::MAX;
+                let mut len = 0;
                 for k in 0..words {
-                    let shared = usize::try_from(varint(raw, &mut at)?).unwrap_or(usize::MAX);
-                    let suffix = usize::try_from(varint(raw, &mut at)?).unwrap_or(usize::MAX);
-                    if (k == 0 && shared != 0) || shared > word.len() || suffix == 0 {
+                    let shared = usize::try_from(short_varint(raw, &mut at)?).unwrap_or(usize::MAX);
+                    let suffix = usize::try_from(short_varint(raw, &mut at)?).unwrap_or(usize::MAX);
+                    if (k == 0 && shared != 0) || shared > len || suffix == 0 {
                         return Err(corrupt());
                     }
                     let bytes = at
@@ -760,20 +781,27 @@ impl WordIndex {
                         .and_then(|e| raw.get(at..e))
                         .ok_or_else(corrupt)?;
                     at += suffix;
-                    varint(raw, &mut at)?;
-                    word.truncate(shared);
-                    word.extend_from_slice(bytes);
-                    found = match found {
-                        Some(p) if p + n <= shared => Some(p),
-                        _ => {
-                            let from = shared.saturating_sub(n.saturating_sub(1));
-                            word[from..]
-                                .windows(n)
-                                .position(|w| w == needle)
-                                .map(|p| from + p)
+                    short_varint(raw, &mut at)?;
+                    len = shared + suffix;
+                    if word.len() < len {
+                        word.resize(len * 2, 0);
+                    }
+                    if found > shared {
+                        found = usize::MAX;
+                    }
+                    // A few bytes each: a loop costs less than a copy and a
+                    // search called for every word of the dictionary.
+                    for (end, &byte) in (shared + 1..).zip(bytes) {
+                        word[end - 1] = byte;
+                        if byte == last
+                            && end >= n
+                            && found == usize::MAX
+                            && word[end - n..end] == *needle
+                        {
+                            found = end;
                         }
-                    };
-                    if found.is_some() {
+                    }
+                    if found != usize::MAX {
                         if tokens.len() as u32 == MAX_TERM_TOKENS {
                             return Ok(None);
                         }
@@ -1272,23 +1300,68 @@ impl WordIndex {
         cancel: Option<&crate::CancelToken>,
         mode: crate::Match,
     ) -> Result<Vec<u32>> {
+        Ok(self
+            .slots_within(term, plan, cancel, mode, u64::MAX)?
+            .unwrap_or_default())
+    }
+    /// `term_slots` for a first page of `limit` hits of a plan with too many
+    /// words to call it rare by their number; `None` when reading documents
+    /// until the page is full is likely cheaper.
+    ///
+    /// The number of words alone does not say: an id-like term is inside
+    /// hundreds of words of one document each, and without the dictionary its
+    /// search reads nearly every document of the run. That reads about
+    /// `limit * slots / matches` documents, or fewer when other runs fill the
+    /// page too, so the dictionary is used below `limit * slots / words / 4`
+    /// matches. A quarter: on a million documents in 19 runs a common syllable
+    /// then loses about half a millisecond, while with twice the value instead
+    /// it lost four. A list takes at least a byte per match.
+    pub(crate) fn few_slots(
+        &self,
+        term: &str,
+        plan: &Plan,
+        cancel: Option<&crate::CancelToken>,
+        mode: crate::Match,
+        limit: usize,
+    ) -> Result<Option<Vec<u32>>> {
+        let words = plan.tokens.len() as u64;
+        let most = (limit as u64).saturating_mul(self.header.binding.slots) / words.max(1) / 4;
+        let most = most.min(FIRST_PAGE_RANGE_BYTES);
+        if words > most {
+            return Ok(None);
+        }
+        self.slots_within(term, plan, cancel, mode, most)
+    }
+    /// `term_slots`, or `None` once the lists of scattered words take more
+    /// than `most` bytes.
+    fn slots_within(
+        &self,
+        term: &str,
+        plan: &Plan,
+        cancel: Option<&crate::CancelToken>,
+        mode: crate::Match,
+        most: u64,
+    ) -> Result<Option<Vec<u32>>> {
         let mut slots = Vec::new();
         let mut decoded = Decoded::default();
         let mut picks = Vec::new();
         let mut buffer = Vec::new();
-        self.scattered_slots(
+        if !self.scattered_slots(
             &plan.tokens,
             term,
             mode,
             cancel,
+            most,
             &mut decoded,
             &mut picks,
             &mut buffer,
             &mut slots,
-        )?;
+        )? {
+            return Ok(None);
+        }
         if let Some(span) = plan.exact {
             self.read_slots(&[span], cancel, &mut buffer, &mut slots)?;
-            return Ok(slots);
+            return Ok(Some(slots));
         }
         let mut first = plan.range.start;
         while first < plan.range.end {
@@ -1315,12 +1388,13 @@ impl WordIndex {
         }
         slots.sort_unstable();
         slots.dedup();
-        Ok(slots)
+        Ok(Some(slots))
     }
 
     /// Slots of sorted, scattered `tokens` outside a prefix range. Nearby
     /// tokens share one read of their blocks; only blocks holding a token are
-    /// decoded, and only the slot lists of matching words are read.
+    /// decoded, and only the slot lists of matching words are read. False:
+    /// they take more than `most` bytes, and the rest was not read.
     #[allow(clippy::too_many_arguments)]
     fn scattered_slots(
         &self,
@@ -1328,11 +1402,13 @@ impl WordIndex {
         term: &str,
         mode: crate::Match,
         cancel: Option<&crate::CancelToken>,
+        most: u64,
         decoded: &mut Decoded,
         picks: &mut Vec<(u64, u64)>,
         buffer: &mut Vec<u8>,
         slots: &mut Vec<u32>,
-    ) -> Result<()> {
+    ) -> Result<bool> {
+        let mut bytes = 0;
         let mut i = 0;
         while i < tokens.len() {
             crate::cancel::check(cancel)?;
@@ -1372,10 +1448,14 @@ impl WordIndex {
                     k += 1;
                 }
             }
+            bytes += picks.iter().map(|(start, end)| end - start).sum::<u64>();
+            if bytes > most {
+                return Ok(false);
+            }
             self.read_slots(picks, cancel, buffer, slots)?;
             i = j;
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Slot lists at the ascending spans `picks`. Nearby lists share one
@@ -1571,6 +1651,11 @@ pub(crate) struct GramFile {
 }
 
 impl GramFile {
+    /// The file at `path`, which did not load, is damaged (`damaged_cache`).
+    pub(crate) fn damaged_file(path: &Path, words: &WordIndex) -> bool {
+        let binding = words.header.binding;
+        super::damaged_cache(path, GRAMS_MAGIC, GRAMS_VERSION, HEADER as usize, binding)
+    }
     pub(crate) fn load(path: &Path, words: &WordIndex) -> Result<Self> {
         // No handle with write access outlives the build of a gram file.
         let (file, _) = super::open_read_only(path)?;
@@ -2376,6 +2461,13 @@ mod format_tests {
                     .term_slots(term, &plan, None, crate::Match::Substring)
                     .unwrap();
                 assert_eq!(got, want, "{term}");
+                // For a first page: the same slots, or none of them.
+                for limit in [0, 1, 50, 1 << 40] {
+                    let few = w
+                        .few_slots(term, &plan, None, crate::Match::Substring, limit)
+                        .unwrap();
+                    assert!(few.is_none_or(|few| few == want), "{term} {limit}");
+                }
             }
 
             // Every prefix of every word, and terms between and past them.

@@ -178,7 +178,7 @@ fn upsert_batch(h: u64, bytes: &[u8]) -> (i32, u32) {
 
 #[test]
 fn layouts_and_bad_arguments() {
-    assert_eq!(sw_abi_version(), 5);
+    assert_eq!(sw_abi_version(), 6);
     assert_eq!(sw_format_version(), 2);
     assert_eq!(
         (
@@ -1506,10 +1506,8 @@ fn damaged_derived_cache_never_reports_rebuild_required() {
         settle(h.0);
         answers(h.0)
     };
-    // Files whose middle is data: a run of a few documents has caches that
-    // are mostly header, and one with a damaged header is built again at open
-    // like a missing one, without a warning. Sorted: a rebuilt dictionary
-    // replaces its gram file, so that file goes first.
+    // Sorted: a rebuilt dictionary replaces its gram file, so that file goes
+    // first.
     let mut caches: Vec<_> = fs::read_dir(&dir.0)
         .unwrap()
         .map(|e| e.unwrap())
@@ -1525,11 +1523,15 @@ fn damaged_derived_cache_never_reports_rebuild_required() {
     let h = Handle::open(&dir.0);
     assert_eq!(warnings(h.0), vec![], "sound caches warn");
     drop(h);
-    for file in &caches {
+    // In the header, and in the data.
+    for (file, header) in caches.iter().flat_map(|f| [(f, true), (f, false)]) {
+        if !file.exists() {
+            continue;
+        }
         let sound = fs::read(file).unwrap();
         let mut bad = sound.clone();
-        let middle = bad.len() / 2;
-        bad[middle] ^= 0x5a;
+        let at = if header { 20 } else { bad.len() / 2 };
+        bad[at] ^= 0x5a;
         fs::write(file, &bad).unwrap();
         let h = Handle::open(&dir.0);
         assert_eq!(answers(h.0), want, "{}", file.display());
@@ -1824,6 +1826,13 @@ fn backup_and_recovery_through_the_abi() {
         code::OK
     );
     assert_eq!(backup(h.0, &out.0.join("second"), 32).0, code::DATA_DAMAGED);
+    // Searches go on without it and say so once.
+    for _ in 0..2 {
+        let ids = found(h.0, "ortak");
+        assert_eq!((ids.len(), ids.contains(&7)), (39, false));
+    }
+    assert_eq!(check_warning(h.0), session::warning::DOCUMENT_SKIPPED);
+    assert_eq!(check_warning(h.0), session::warning::NONE);
     // Writes and the merges they start go on beside the damaged file.
     let mut warned = Vec::new();
     for id in 41..=200 {

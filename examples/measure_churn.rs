@@ -379,6 +379,7 @@ impl Backend for Engine {
                 ..q.clone()
             })?;
             return Ok(siftwake::Page {
+                damaged_skipped: 0,
                 total: siftwake::MatchTotal::Exact(p.total.count()),
                 sequence: p.sequence,
                 hits: p.hits,
@@ -409,6 +410,7 @@ impl Backend for Engine {
             q.count = siftwake::Count::Exact;
             let p = self.0.search(&q)?;
             Ok(siftwake::Page {
+                damaged_skipped: 0,
                 total: siftwake::MatchTotal::Exact(p.total.count()),
                 sequence: p.sequence,
                 hits: p.hits,
