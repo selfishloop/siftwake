@@ -104,6 +104,32 @@ fn a_sound_database_is_reported_sound_while_it_is_written() {
     tick(&mut db);
 }
 
+/// Documents that are only in the log yet are read too, and a damaged one is
+/// named.
+#[test]
+fn a_check_covers_documents_still_in_the_log() {
+    let temp = Temp::new();
+    let options = Options {
+        streamed_wal_layer: true,
+        ..Options::default()
+    };
+    let mut db = Database::open_with_options(&temp.0, options).unwrap();
+    db.commit((0..24).map(|n| put(n, 0)).collect::<Vec<_>>())
+        .unwrap();
+    assert!(db.runs.is_empty());
+    let report = db.check_now().unwrap();
+    assert!(report.is_sound() && report.total_bytes >= db.log.metadata().unwrap().len());
+    let row = db.light.get(&key(7)).unwrap().location;
+    flip(
+        &crate::manifest::path(&temp.0, db.active.id, "fdb"),
+        row.offset + 9,
+    );
+    let report = db.check_now().unwrap();
+    let named: Vec<_> = report.damaged.iter().map(|d| (&d.key, d.live)).collect();
+    assert_eq!(named, [(&key(7), true)]);
+    assert_eq!((report.damaged_sources, report.damaged_documents), (1, 1));
+}
+
 /// Every damaged byte of a run source is found, and named when it belongs to
 /// a document.
 #[test]

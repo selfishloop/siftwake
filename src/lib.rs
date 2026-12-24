@@ -189,8 +189,11 @@ pub struct Options {
     pub derived_indexes: bool,
     /// Automatic stale-revision reclamation. Default `true`.
     pub revision_reclamation: bool,
-    /// Small synced-WAL commits (opt-in while its visibility and concurrent
-    /// search gates are open). Default `false`.
+    /// Commits of at most 128 mutations and 8 MiB are one synced append to the
+    /// log and are indexed later, by a background flush; searches read them
+    /// from the log until then. `false`: every commit writes its own index
+    /// files before it returns. Just as durable either way, and a database
+    /// opens in either mode. Default `true`.
     pub streamed_wal_layer: bool,
 }
 
@@ -223,7 +226,9 @@ impl Options {
             check: Check::default(),
             derived_indexes: true,
             revision_reclamation: true,
-            streamed_wal_layer: false,
+            // Unit tests look into the run each commit wrote, or turn this
+            // on; the default itself is tested from outside, in `tests/`.
+            streamed_wal_layer: !cfg!(test),
         }
     }
 }

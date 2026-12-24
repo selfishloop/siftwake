@@ -64,11 +64,6 @@ impl Run<'_> {
             return Err(format!("{what} reported {e}"));
         }
         let usable = self.db.as_ref().unwrap().stats().is_ok();
-        // Without the light WAL layer a full disk never closes the handle:
-        // whatever it refuses was not published.
-        if !usable && self.kind == Kind::Full && !self.options.streamed_wal_layer {
-            return Err(format!("{what}: a full disk poisoned the handle"));
-        }
         if usable {
             match contents(self.db.as_ref().unwrap()) {
                 Ok(found) if allowed.contains(&&found) => {}
@@ -78,6 +73,15 @@ impl Run<'_> {
             }
         }
         self.clear();
+        // A full disk never closes the handle, as what it refuses was not
+        // published; only a log frame whose sync failed is in doubt.
+        let sync = self.failed.as_ref().is_some_and(|f| f.contains("sync"));
+        if !usable && self.kind == Kind::Full && !(self.options.streamed_wal_layer && sync) {
+            return Err(format!(
+                "{what}: a full disk poisoned the handle at {:?}",
+                self.failed
+            ));
+        }
         if !usable {
             self.reopen()?;
         }

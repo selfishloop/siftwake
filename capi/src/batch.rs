@@ -20,11 +20,17 @@ pub(crate) fn count(n: u32) -> Result<()> {
 
 /// A put that borrows the caller's text: the engine writes it from the
 /// packet, so the DLL holds no copy of it.
-pub(crate) fn put(id: u64, mtime: i64, size: u64, text: &str) -> MutationRef<'_> {
+pub(crate) fn put<'a>(
+    id: u64,
+    mtime: i64,
+    size: u64,
+    title: &'a str,
+    text: &'a str,
+) -> MutationRef<'a> {
     MutationRef::Put {
         document: DocumentRef {
             key: key(id),
-            title: "",
+            title,
             text,
             fields: BTreeMap::from([("mtime".into(), mtime.into()), ("size".into(), size.into())]),
             links: Vec::new(),
@@ -44,10 +50,12 @@ pub(crate) struct Packet<'a> {
     remaining: &'a [u8],
     pub count: u32,
     pub consumed: u32,
+    /// Titles are stored, not only checked.
+    titles: bool,
 }
 
 impl<'a> Packet<'a> {
-    pub fn parse(bytes: &'a [u8]) -> Result<Self> {
+    pub fn parse(bytes: &'a [u8], titles: bool) -> Result<Self> {
         let (header, remaining) = bytes
             .split_first_chunk()
             .ok_or_else(|| Failure::arg("batch count missing"))?;
@@ -57,6 +65,7 @@ impl<'a> Packet<'a> {
             remaining,
             count: n,
             consumed: 0,
+            titles,
         })
     }
 
@@ -80,12 +89,13 @@ impl<'a> Packet<'a> {
         let title_len = u32::from_le_bytes(self.number()?) as usize;
         let text_len = u32::from_le_bytes(self.number()?) as usize;
         check_entry(title_len, text_len)?;
-        utf8(self.take(title_len)?)?;
+        let title = utf8(self.take(title_len)?)?;
         let text = utf8(self.take(text_len)?)?;
         if self.consumed == self.count && !self.remaining.is_empty() {
             return Err(Failure::arg("trailing bytes in batch"));
         }
-        Ok(put(id, mtime, size, text))
+        let title = if self.titles { title } else { "" };
+        Ok(put(id, mtime, size, title, text))
     }
 }
 

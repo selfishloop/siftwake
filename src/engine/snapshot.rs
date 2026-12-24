@@ -98,6 +98,7 @@ pub(super) struct Reclaimer {
     _lock: Arc<super::DirLock>,
     state: Mutex<GcState>,
     writer_active: AtomicBool,
+    turn: crate::reclaim::Turn,
 }
 pub(super) struct WriterGuard<'a> {
     _guard: MutexGuard<'a, GcState>,
@@ -141,13 +142,17 @@ impl Reclaimer {
     /// `checked`: the caller has just found `state.generation` to be the
     /// latest publication and read `state.root` from it (the writer, which
     /// holds the database lock, so no other publication can follow).
-    fn perform(&self, state: &mut GcState, checked: bool) -> Result<crate::ReclaimStats> {
+    fn removal(
+        &self,
+        state: &mut GcState,
+        checked: bool,
+    ) -> Result<Option<crate::reclaim::Removal>> {
         if state.generation == 0 {
-            return Ok(Default::default());
+            return Ok(None);
         }
         if !checked {
             if manifest::inventory(&self.dir)?.0 != Some(state.generation) {
-                return Ok(Default::default());
+                return Ok(None);
             }
             if fs::read(manifest::path(&self.dir, state.generation, "ready"))? != state.root {
                 return Err(Error::Corrupt(
@@ -165,23 +170,28 @@ impl Reclaimer {
             }
         }
         state.pending = live.iter().any(|id| !state.live.contains(id));
-        crate::reclaim::collect(&self.dir, state.generation, &live)
+        Ok(Some(crate::reclaim::Removal {
+            dir: self.dir.clone(),
+            generation: state.generation,
+            live,
+            turn: self.turn.clone(),
+        }))
     }
     /// `root`: the bytes of publication `generation`, which the writer has
     /// just found to be the latest and checked against its own state.
-    pub(super) fn collect_writer(
+    pub(super) fn writer_removal(
         &self,
         generation: u64,
         root: Vec<u8>,
         live: BTreeSet<(Kind, u64)>,
         retired: Vec<(Source, Weak<DiskIndex>)>,
-    ) -> Result<crate::ReclaimStats> {
+    ) -> Result<Option<crate::reclaim::Removal>> {
         let mut guard = self.writer_guard()?;
         guard._guard.generation = generation;
         guard._guard.root = root;
         guard._guard.live = live;
         guard._guard.retired = retired;
-        self.perform(&mut guard._guard, true)
+        self.removal(&mut guard._guard, true)
     }
     fn release(&self) -> SnapshotRelease {
         let start = Instant::now();
@@ -202,8 +212,18 @@ impl Reclaimer {
         };
         match guard {
             Ok(mut state) => {
-                if state.pending {
-                    match self.perform(&mut state, false) {
+                let removal = if state.pending {
+                    self.removal(&mut state, false)
+                } else {
+                    Ok(None)
+                };
+                // A commit can need the state while the files are removed.
+                drop(state);
+                if let Some(removed) = removal
+                    .and_then(|r| r.map(|r| r.run()).transpose())
+                    .transpose()
+                {
+                    match removed {
                         Ok(s) => report.reclaimed_files = s.removed_files,
                         Err(e) => report.cleanup_error = Some(e.to_string()),
                     }
@@ -693,6 +713,7 @@ impl Database {
                 _lock: self._lock.clone(),
                 state: Mutex::default(),
                 writer_active: AtomicBool::new(false),
+                turn: self.syncers.turn.clone(),
             });
             self.snapshot_context = Some(Arc::new(Context {
                 current: RwLock::new(None),

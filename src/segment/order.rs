@@ -81,6 +81,10 @@ const HELD_SLOTS: u64 = 64 * 1024;
 const HELD_BYTES: usize = 1 << 20;
 static HELD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+/// Steps of a walk along the order that take as long as reading and checking
+/// one page (1 million documents, Linux: 128 to 512 are the same, 64 is slower).
+const PAGE_STEPS: usize = 256;
+
 /// Values kept in memory, counted in `HELD` until dropped.
 struct Held(Vec<i64>);
 impl Held {
@@ -174,6 +178,18 @@ impl Reader<'_> {
             (_, checked) => checked.map_or(0, |c| c.present) as usize,
         }
     }
+    /// What reading the values of `records` slots costs, in steps of a walk
+    /// along the order: from memory about two each, from the file mostly the
+    /// pages they are on.
+    pub(crate) fn ranking_steps(&self, records: usize) -> usize {
+        let memory = self.order.columns.is_some() || self.order.held.get().is_some();
+        let pages = if memory {
+            0
+        } else {
+            records.min((self.order.slots as usize * 8).div_ceil(PAGE))
+        };
+        records * 2 + pages * PAGE_STEPS
+    }
     /// The value of a slot; `i64::MIN` when missing.
     pub(crate) fn value(&mut self, slot: u32) -> Result<i64> {
         if u64::from(slot) >= self.order.slots {
@@ -197,6 +213,28 @@ impl Reader<'_> {
             return Err(Error::Corrupt("order cache slot".into()));
         }
         Ok(slot)
+    }
+    /// How many of the `most` positions from `at` on are slots without a bit
+    /// in `bits`, one after the other. Ends early where the pages read end.
+    pub(crate) fn without(&mut self, at: usize, most: usize, bits: &[u64]) -> Result<usize> {
+        if most == 0 {
+            return Ok(0);
+        }
+        // A slot out of range ends the count: `slot` refuses it.
+        let absent = |slot: u32| {
+            (bits.get(slot as usize / 64)).is_some_and(|word| word & (1 << (slot % 64)) == 0)
+        };
+        if let Some(c) = &self.order.columns {
+            let slots = c.order[at..].iter().take(most);
+            return Ok(slots.take_while(|&&slot| absent(slot)).count());
+        }
+        self.slot(at)?;
+        let window = &self.windows[self.last];
+        let from = (self.order.slots * 8 + at as u64 * 4 - window.from) as usize;
+        let slots = window.bytes[from..].as_chunks::<4>().0.iter().take(most);
+        Ok(slots
+            .take_while(|slot| absent(u32::from_le_bytes(**slot)))
+            .count())
     }
     #[inline]
     fn at<const N: usize>(&mut self, at: u64) -> Result<[u8; N]> {

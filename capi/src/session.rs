@@ -49,9 +49,15 @@ pub(crate) struct Session {
     limited_reported: AtomicBool,
     /// Damaged documents left out of searches, as last reported.
     skipped_reported: AtomicUsize,
+    /// Writes store the caller's titles.
+    pub titles: bool,
 }
 
 impl Session {
+    /// The title a write stores.
+    pub fn title<'a>(&self, given: &'a str) -> &'a str {
+        if self.titles { given } else { "" }
+    }
     pub fn write<T>(
         &self,
         resources: &Resources,
@@ -278,8 +284,12 @@ pub(crate) fn check_content(path: &Path) -> Result<()> {
     }
 }
 
-pub(crate) fn open(path: &Path) -> Result<u64> {
-    let mut writer = Database::open(path).map_err(|error| {
+pub(crate) fn open(path: &Path, light: bool, titles: bool) -> Result<u64> {
+    let options = siftwake::Options {
+        streamed_wal_layer: light,
+        ..Default::default()
+    };
+    let mut writer = Database::open_with_options(path, options).map_err(|error| {
         if matches!(&error, siftwake::Error::Io(io) if io.kind() == std::io::ErrorKind::NotFound)
             && path.join(PROFILE_NAME).is_file()
         {
@@ -306,6 +316,7 @@ pub(crate) fn open(path: &Path) -> Result<u64> {
         check_pending: AtomicBool::new(false),
         limited_reported: AtomicBool::new(false),
         skipped_reported: Default::default(),
+        titles,
     });
     let mut registry = registry().lock().map_err(|_| Failure::poisoned())?;
     let handle = registry.next;

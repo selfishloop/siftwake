@@ -277,7 +277,7 @@ fn fold_for_intake(text: &str) -> String {
     output
 }
 
-fn fold_body(text: &str) -> String {
+pub(crate) fn fold_body(text: &str) -> String {
     #[cfg(test)]
     {
         intake_fold_tests::normalize(text)

@@ -33,6 +33,29 @@ fn pinned_retired_reader_survives_merge_then_releases_all_owned_files() {
     db.check_integrity().unwrap();
 }
 
+/// The removal a commit leaves to its kept thread: it is done by the time the
+/// database is closed, and one beside it does not fail.
+#[test]
+fn files_a_commit_left_are_gone_once_the_database_is_closed() {
+    let t = Temp::new();
+    let mut db = seed(&t);
+    // The ID of a log, so of no run.
+    let obsolete = t.0.join(format!("run-{:016x}.vfy", db.active.id));
+    for n in 0..20u8 {
+        fs::write(&obsolete, b"old").unwrap();
+        let removal = db.removal().unwrap().unwrap();
+        db.commit(vec![put(&format!("k{n}"))]).unwrap();
+        removal.run().unwrap();
+    }
+    fs::write(&obsolete, b"old").unwrap();
+    db.commit(vec![put("last")]).unwrap();
+    drop(db);
+    assert!(!obsolete.exists());
+    let db = Database::open(&t.0).unwrap();
+    db.check_integrity().unwrap();
+    assert!(db.get(&doc("last").key).unwrap().is_some());
+}
+
 #[test]
 fn unpublished_worker_output_below_a_newer_root_is_pinned_until_install() {
     let t = Temp::new();
@@ -129,6 +152,7 @@ fn future_orphan_id_is_not_reused_and_is_collected_after_next_publication() {
     assert!(db.next_id > generation + 4);
     db.commit(vec![put("c")]).unwrap();
     db.flush().unwrap();
+    db.syncers.closed();
     assert!(!orphan.exists());
     assert!(db.generation > generation + 4);
     db.check_integrity().unwrap();
@@ -162,6 +186,7 @@ fn active_wal_tail_updates_and_deletes_survive_reclamation() {
 fn locked_obsolete_file_can_be_retried_without_poisoning_writes() {
     let t = Temp::new();
     let mut db = seed(&t);
+    db.syncers.closed();
     let old = t.0.join("generation-0000000000000001.fdb");
     fs::write(&old, b"old").unwrap();
     let locked = OpenOptions::new()
@@ -172,6 +197,7 @@ fn locked_obsolete_file_can_be_retried_without_poisoning_writes() {
     assert!(matches!(db.reclaim_obsolete(), Err(Error::Io(_))));
     db.commit(vec![put("c")]).unwrap();
     assert!(db.get(&doc("c").key).unwrap().is_some());
+    db.syncers.closed();
     drop(locked);
     assert!(db.reclaim_obsolete().unwrap().removed_files >= 1);
     assert!(!old.exists());
@@ -186,7 +212,7 @@ fn wal_files(dir: &Path) -> usize {
 }
 
 /// A streamed commit skips the cleanup passes of the flushes inside it and
-/// runs one after its own publication: its previous WAL is gone at return.
+/// runs one after its own publication, which takes its previous WAL.
 #[test]
 fn streamed_commit_reclaims_its_previous_wal_once_published() {
     let t = Temp::new();
@@ -194,6 +220,7 @@ fn streamed_commit_reclaims_its_previous_wal_once_published() {
     db.flush().unwrap();
     for id in ["a", "b", "c"] {
         db.commit(vec![put(id)]).unwrap();
+        db.syncers.closed();
         assert_eq!(wal_files(&t.0), 1);
     }
     drop(db);

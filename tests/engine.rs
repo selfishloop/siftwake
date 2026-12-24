@@ -644,7 +644,9 @@ fn cli_format_probe_reads_without_opening() {
         guard: Guard::Any,
     }])
     .unwrap();
-    db.flush().unwrap();
+    // Nothing is left to remove or to build afterwards.
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
     let names = || {
         let mut n: Vec<_> = fs::read_dir(&tmp.0)
             .unwrap()

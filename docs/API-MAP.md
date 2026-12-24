@@ -46,7 +46,7 @@ kaynaktan yeniden kurulabilen önbellektir. Dosya düzeni:
 | `sorted_fields` | `["mtime"]` | `Sort::Field` ile sıralanabilecek tamsayı alanları, en fazla 8; her biri için arka planda sıralama önbelleği. |
 | `derived_indexes` | `true` | Bakımda kelime sözlüğü ve sıralama önbelleklerini kurar. |
 | `revision_reclamation` | `true` | Eskimiş sürümlerin yerini otomatik geri kazanır. |
-| `streamed_wal_layer` | `false` | Hafif WAL katmanı (opt-in, aşağıda). |
+| `streamed_wal_layer` | `true` | Hafif WAL katmanı (aşağıda). `false`: her commit kendi run'ını yazar. |
 | `max_delta_keys` | 10.000 | Hafif katmanın anahtar sınırı. |
 | `max_delta_bytes` | 16 MiB | Hafif katmanın bayt sınırı. |
 
@@ -81,7 +81,7 @@ commit(mutations)
   |                                        katmanda ≤2.048 anahtar, WAL ≤64 MiB)
   |      evet -> hafif WAL katmanı: yalnız WAL fsync (~2 ms)
   |              -> 256 anahtar / 8 MiB'da arka plan flush -> run
-  |      hayır -> run yolu (varsayılan): WAL + yeni run (~40 ms)
+  |      hayır -> run yolu: yeni run + manifest (~10-40 ms)
   |
   +-> run'lar + manifest -> merge (4 benzer run, ≤64 MiB), sözlük, sıralama
 ```
@@ -118,6 +118,7 @@ Yönlendirme:
 | `Sort::Key`, offset + limit > 4.096 | tam sayım, doğrudan sayfa | `search_exact` → `direct_slots_page` |
 | `Sort::Field`, `Count::Fast`, offset 0, limit 1..200 | alan sırası | `search_ranked` |
 | `Sort::Field` + `Count::Exact`, ya da listede olmayan alan | `Invalid` | `search_routed` |
+| `Sort::Relevance`, limit 1..1.000, offset + limit ≤ 4.096 | en ilgili önce, eşit puanda anahtar sırası | `search_relevance` |
 
 Her run'da ve hafif katmanda: harf/rakamdan oluşan terim kelime sözlüğünden
 (`Word`/`Prefix` ≥2 karakter, `Substring` ≥3), diğerleri trigram ya da kısa
@@ -190,11 +191,14 @@ Ayrı bir fonksiyon değil, `commit`'in içindeki ikinci dal. 31 Ekim'de
 (`51f96e2`) tekli güncellemenin görünürlük süresi için eklendi: 16 Kasım
 kıyasında p95 143 ms'ye karşı Tantivy 81 ms'ydi; katmanla ~2 ms.
 
-- Uygulama yalnız `Options::streamed_wal_layer` ile açar. Diag'daki
+- 0.4.0'dan beri varsayılan; `Options::streamed_wal_layer = false` ya da
+  C ABI'de `SW_OPEN_DIRECT_COMMITS` kapatır. Diag'daki
   `set_streamed_wal_layer` testlerin oturum ortasında açıp kapaması için.
+- Birim testlerinde (`cfg(test)`) varsayılan kapalıdır, çünkü commit'in
+  yazdığı run'a bakarlar; varsayılanı `tests/` ve C ABI testleri dener.
+- Dolu disk commit'i reddederse yarım çerçeve günlükten geri alınır ve oturum
+  sürer. Eşitleme (fsync) hatasında commit'in durumu belirsizdir: `Poisoned`.
 - Kod kurtarmada her zaman kullanılır: açılışta WAL'daki yayınlanmamış
   commit'ler bu katmana yüklenir.
-- Varsayılan olmasının önündeki açık işler: eşik flush'ında görünürlük ve
-  eşzamanlı arama ölçülmedi; katmanda büyük belge varken 32 MiB'lık commit
-  pahalı (1.239'a karşı 731 ms); en kötü durumda filtre RAM'i ~6,8 MB.
-  [OPEN-WORK.md](OPEN-WORK.md).
+- 8 MiB'ı aşan commit katmana girmez ve filtre de kurmaz: 31 MB'lık belgede
+  süreç tepesi 121 → 76 MB, doğrudan commit ile aynı (24 Aralık, Linux).

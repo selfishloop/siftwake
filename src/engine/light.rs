@@ -6,20 +6,43 @@ pub(super) struct LightFilter {
     short: Box<[u64]>,
     grams: Box<[u64]>,
 }
+/// Bytes of text folded at a time.
+const PIECE: usize = 64 * 1024;
 impl LightFilter {
     pub(super) fn new(doc: &crate::Document) -> Arc<Self> {
         Self::of(doc.title.as_str(), doc.text.as_str())
     }
 
     pub(super) fn of(title: &str, text: &str) -> Arc<Self> {
-        let mut folded = String::new();
-        crate::index::fold_into(&format!("{title}\n{text}"), &mut folded);
         let mut out = Self {
             short: vec![0; 18304usize.div_ceil(64)].into_boxed_slice(),
             grams: vec![0; 128].into_boxed_slice(),
         };
-        let bytes = folded.as_bytes();
-        for (i, &c) in bytes.iter().enumerate() {
+        // Folded in pieces (folding looks at one character at a time), each
+        // behind the last two bytes before it: a large text is never copied.
+        let mut folded = String::new();
+        let mut window = Vec::new();
+        for mut rest in [title, "\n", text] {
+            while !rest.is_empty() {
+                let mut end = PIECE.min(rest.len());
+                while !rest.is_char_boundary(end) {
+                    end -= 1;
+                }
+                let (piece, after) = rest.split_at(end);
+                rest = after;
+                crate::index::fold_into(piece, &mut folded);
+                let seen = window.len().min(2);
+                window.drain(..window.len() - seen);
+                window.extend_from_slice(folded.as_bytes());
+                out.add(&window, seen);
+            }
+        }
+        Arc::new(out)
+    }
+    /// Adds the grams that end at `bytes[seen..]`.
+    fn add(&mut self, bytes: &[u8], seen: usize) {
+        let out = self;
+        for (i, &c) in bytes.iter().enumerate().skip(seen) {
             if c.is_ascii_lowercase() {
                 let n = usize::from(c - b'a');
                 out.short[n / 64] |= 1u64 << (n % 64);
@@ -45,7 +68,6 @@ impl LightFilter {
                 out.grams[n / 64] |= 1u64 << (n % 64);
             }
         }
-        Arc::new(out)
     }
     fn short_id(bytes: &[u8]) -> Option<usize> {
         if bytes.is_empty() || bytes.len() > 3 || !bytes.iter().all(u8::is_ascii_lowercase) {
@@ -110,6 +132,31 @@ pub struct ChunkedCommit {
 mod tests {
     use super::*;
     use crate::reclaim::tests::{Temp, doc};
+
+    /// Every gram of the folded text is in the filter, also those across two
+    /// pieces and across title and text, and absent ASCII grams are not.
+    #[test]
+    fn a_filter_built_in_pieces_has_the_grams_of_the_whole_text() {
+        for pad in 0..5 {
+            let text = format!(
+                "{}{}İstanbul ığdır ŞQX",
+                "x".repeat(pad),
+                "ab Çğ0ı".repeat(3 * PIECE / 9)
+            );
+            let title = "Başlık q";
+            let filter = LightFilter::of(title, &text);
+            let mut folded = String::new();
+            crate::index::fold_into(&format!("{title}\n{text}"), &mut folded);
+            let bytes = folded.as_bytes();
+            let mut whole = LightFilter {
+                short: vec![0; filter.short.len()].into(),
+                grams: vec![0; filter.grams.len()].into(),
+            };
+            whole.add(bytes, 0);
+            assert!(whole.short == filter.short && whole.grams == filter.grams);
+            assert!(filter.might("istanbul") && filter.might("sqx") && !filter.might("zq"));
+        }
+    }
     fn put(id: usize) -> Mutation {
         let mut document = doc(&format!("{id:05}"));
         document.text = "IŞIK ŞARTNAME東京🦀".into();
@@ -393,9 +440,7 @@ impl std::fmt::Display for ChunkedCommitError {
 }
 impl std::error::Error for ChunkedCommitError {}
 impl Database {
-    /// Opt-in small synced-WAL commits. Disabled by default while the measured
-    /// threshold-flush visibility and concurrent-search gates remain open.
-    /// Disabling affects future commits; pending WAL rows stay readable.
+    /// `Options::streamed_wal_layer` of an open database. Disabling affects future commits; pending WAL rows stay readable.
     pub(crate) fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()> {
         self.healthy()?;
         if !enabled {

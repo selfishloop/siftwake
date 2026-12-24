@@ -1,0 +1,20 @@
+database 0, substring id: 37 queries, median ratio 0.985 | best ayrıca 0.37->0.22; ölümü 0.44->0.27; arasında 0.79->0.51; birlikte 0.38->0.27 | worst çalışmalarıyla 0.27->0.27; qzxkvwnever 0.02->0.02; ormanların 0.33->0.34 | slowest sanat 2.22->2.11; toplam 1.81->1.75; büyük 1.60->1.52
+database 0, substring mtime_desc: 37 queries, median ratio 0.965 | best ölümü 0.57->0.40; arasında 0.92->0.65; ayrıca 0.50->0.37; birlikte 0.51->0.39 | worst yüklük 0.31->0.31; kendisine çıkacağını 0.32->0.32; akarsu 0.30->0.31 | slowest büyük 2.95->2.62; sanat 2.84->2.69; olduğu 2.71->2.39
+database 0, prefix id: 41 queries, median ratio 0.958 | best olduğu 0.52->0.21; arasında 0.44->0.19; ayrıca 0.32->0.18; büyük 0.53->0.30 | worst ormanların 0.16->0.17; transubstantiationz 0.03->0.03; yanıklarda 0.05->0.05 | slowest ve 0.84->0.83; id 0.61->0.37; büyük 0.53->0.30
+   ve 0.84 -> 0.83
+database 0, prefix mtime_desc: 41 queries, median ratio 0.973 | best olduğu 0.64->0.32; arasında 0.57->0.32; büyük 0.66->0.40; id 0.72->0.48 | worst İnternetten hazinem 0.07->0.07; yanıklarda 0.05->0.05; qzxkvwnever 0.03->0.03 | slowest ve 0.80->0.81; id 0.72->0.48; büyük 0.66->0.40
+   ve 0.80 -> 0.81
+database 0, word id: 41 queries, median ratio 1.008 | best görenler 0.10->0.10; if 0.13->0.13; yanıklarda 0.02->0.02; akarsu 0.12->0.12 | worst olduğu 0.09->0.10; birlikte 0.10->0.10; ve 0.12->0.14 | slowest geldiği buldu 0.18->0.18; ormanların 0.15->0.15; ilçesine köyleri 0.14->0.14
+   ve 0.12 -> 0.14
+database 0, word mtime_desc: 41 queries, median ratio 1.000 | best joseph 0.21->0.19; ölümü 0.21->0.20; ilçesine köyleri 0.25->0.24; külliyatı 0.08->0.08 | worst arasında 0.21->0.22; öldürür 0.21->0.22; korkaklığa 0.04->0.04 | slowest ve 0.28->0.29; ilçesine köyleri 0.25->0.24; geldiği buldu 0.22->0.22
+   ve 0.28 -> 0.29
+database 1, substring id: 37 queries, median ratio 0.983 | best ayrıca 0.40->0.24; arasında 0.85->0.58; birlikte 0.37->0.26; millî 0.18->0.15 | worst oyuncudur atlanta 0.20->0.21; chicago studio 0.26->0.27; timmy 0.13->0.13 | slowest sanat 2.28->2.24; ikinci 2.00->1.89; toplam 1.95->1.90
+database 1, substring mtime_desc: 37 queries, median ratio 0.957 | best arasında 1.05->0.70; ayrıca 0.51->0.35; birlikte 0.49->0.38; olduğu 2.72->2.40 | worst yanıklarda 0.19->0.19; chicago studio 0.28->0.28; yüklük 0.30->0.30 | slowest büyük 2.89->2.59; sanat 2.77->2.58; olduğu 2.72->2.40
+database 1, prefix id: 41 queries, median ratio 0.956 | best olduğu 0.53->0.23; arasında 0.45->0.20; büyük 0.54->0.28; ayrıca 0.34->0.18 | worst İnternetten hazinem 0.06->0.07; kendisine çıkacağını 0.13->0.13; üreticisi 0.15->0.16 | slowest ve 1.91->1.30; id 0.62->0.38; büyük 0.54->0.28
+   ve 1.91 -> 1.30
+database 1, prefix mtime_desc: 41 queries, median ratio 0.958 | best olduğu 0.66->0.32; arasında 0.57->0.32; büyük 0.67->0.40; ve 1.66->1.06 | worst akarsu 0.26->0.26; transubstantiationz 0.03->0.03; kendisine çıkacağını 0.14->0.15 | slowest ve 1.66->1.06; id 0.72->0.48; büyük 0.67->0.40
+   ve 1.66 -> 1.06
+database 1, word id: 41 queries, median ratio 0.992 | best kısım dişli 0.05->0.05; zx 0.07->0.07; toplam 0.10->0.10; sanat 0.10->0.10 | worst güzeli zafer 0.06->0.06; birlikte 0.10->0.10; yanıklarda 0.02->0.03 | slowest geldiği buldu 0.18->0.18; ormanların 0.15->0.15; id 0.14->0.14
+   ve 0.12 -> 0.12
+database 1, word mtime_desc: 41 queries, median ratio 0.980 | best demokratik 0.23->0.21; ölümü 0.21->0.20; joseph 0.22->0.20; ilçesine köyleri 0.26->0.25 | worst arasında 0.22->0.22; chicago studio 0.09->0.09; ayrıca 0.21->0.21 | slowest ve 0.30->0.29; ilçesine köyleri 0.26->0.25; demokratik 0.23->0.21
+   ve 0.30 -> 0.29

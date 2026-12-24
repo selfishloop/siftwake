@@ -43,17 +43,37 @@ enum sw_tick_state { SW_IDLE = 0, SW_PROGRESSED = 1, SW_PENDING = 2 };
 /*
  * Search flags. Matching: substring when neither SW_MATCH bit is set (terms of
  * three or more characters), word start or whole word otherwise (any length).
- * Order: ascending document ID when neither SW_ORDER bit is set, otherwise
- * mtime with ties by document ID. Setting both bits of a pair, or an unknown
- * bit, returns SW_INVALID_ARG. Added in ABI version 2.
+ * Order: ascending document ID when no SW_ORDER bit is set, otherwise mtime or
+ * relevance with ties by document ID. Two matching bits, two order bits or an
+ * unknown bit return SW_INVALID_ARG. Added in ABI version 2.
+ * SW_ORDER_RELEVANCE (ABI version 7): best matches first. Rare terms, frequent
+ *   use in a document, short documents and titles count more, and a whole word
+ *   more than a part of one. The hits' score field stays 0.
  */
 enum sw_search_flags {
     SW_CONTENT_ONLY = 1,
     SW_MATCH_PREFIX = 1 << 1,
     SW_MATCH_WORD = 1 << 2,
     SW_ORDER_MTIME_DESC = 1 << 3,
-    SW_ORDER_MTIME_ASC = 1 << 4
+    SW_ORDER_MTIME_ASC = 1 << 4,
+    SW_ORDER_RELEVANCE = 1 << 5
 };
+/*
+ * SW_OPEN_DIRECT_COMMITS: every commit writes its own index files before it
+ *   returns. Without it small commits are appended to one synced log and
+ *   indexed later: just as durable, several times faster.
+ * SW_OPEN_STORE_TITLES: writes store the title, and searches match it like the
+ *   text; SW_CONTENT_ONLY is then SW_INVALID_ARG. Documents written without
+ *   the flag keep an empty title until they are written again.
+ */
+enum sw_open_flags {
+    SW_OPEN_DIRECT_COMMITS = 1,
+    SW_OPEN_STORE_TITLES = 1 << 1
+};
+typedef struct sw_open_options_v1 {
+    uint32_t struct_size;
+    uint32_t flags;
+} sw_open_options_v1;
 enum sw_revision_state {
     SW_REVISION_IDLE = 0,
     SW_REVISION_RUNNING = 1,
@@ -171,6 +191,13 @@ uint32_t SW_CALL sw_format_version(void);
 int32_t SW_CALL sw_content_probe_format(const uint8_t *dir, uint32_t len, uint32_t *out_format);
 int32_t SW_CALL sw_engine_version(uint8_t *buf, uint32_t cap, uint32_t *out_len);
 int32_t SW_CALL sw_content_open(const uint8_t *dir, uint32_t len, sw_content_handle *out);
+/*
+ * sw_content_open with options; NULL means none, as sw_content_open does.
+ * Set struct_size to sizeof(sw_open_options_v1). An unknown flag returns
+ * SW_INVALID_ARG. The flags hold for this session only. ABI version 7.
+ */
+int32_t SW_CALL sw_content_open_with(const uint8_t *dir, uint32_t len,
+    const sw_open_options_v1 *options, sw_content_handle *out);
 int32_t SW_CALL sw_content_close(sw_content_handle h);
 int32_t SW_CALL sw_content_upsert(sw_content_handle h, uint64_t id, const uint8_t *title,
     uint32_t title_len, int64_t mtime, uint64_t size, const uint8_t *text, uint32_t text_len);

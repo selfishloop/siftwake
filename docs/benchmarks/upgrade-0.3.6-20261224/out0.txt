@@ -1,0 +1,21 @@
+old_light=0 stop=5 kill=0 new_light=0 | {"acknowledged":5,"open_ms":29.202413,"recovered":5,"status":"PASS"} | {"acknowledged":65,"open_ms":34.733791,"recovered":65,"status":"PASS"}
+old_light=0 stop=5 kill=0 new_light=1 | {"acknowledged":5,"open_ms":21.019360000000002,"recovered":5,"status":"PASS"} | {"acknowledged":65,"open_ms":12.128086999999999,"recovered":65,"status":"PASS"}
+old_light=0 stop=23 kill=0 new_light=0 | {"acknowledged":23,"open_ms":13.497021,"recovered":23,"status":"PASS"} | {"acknowledged":83,"open_ms":26.635862,"recovered":83,"status":"PASS"}
+old_light=0 stop=23 kill=0 new_light=1 | {"acknowledged":23,"open_ms":14.486323,"recovered":23,"status":"PASS"} | {"acknowledged":83,"open_ms":12.47745,"recovered":83,"status":"PASS"}
+old_light=0 stop=52 kill=0 new_light=0 | {"acknowledged":52,"open_ms":5.621323,"recovered":52,"status":"PASS"} | {"acknowledged":112,"open_ms":22.095042,"recovered":112,"status":"PASS"}
+old_light=0 stop=52 kill=0 new_light=1 | {"acknowledged":52,"open_ms":5.244483000000001,"recovered":52,"status":"PASS"} | {"acknowledged":112,"open_ms":9.949164999999999,"recovered":112,"status":"PASS"}
+old_light=0 stop=118 kill=0 new_light=0 | {"acknowledged":118,"open_ms":25.486251000000003,"recovered":118,"status":"PASS"} | {"acknowledged":178,"open_ms":18.111523000000002,"recovered":178,"status":"PASS"}
+old_light=0 stop=118 kill=0 new_light=1 | {"acknowledged":118,"open_ms":27.808894000000002,"recovered":118,"status":"PASS"} | {"acknowledged":178,"open_ms":3.461417,"recovered":178,"status":"PASS"}
+old_light=0 stop=240 kill=0 new_light=0 | {"acknowledged":240,"open_ms":10.796066,"recovered":240,"status":"PASS"} | {"acknowledged":300,"open_ms":21.843631,"recovered":300,"status":"PASS"}
+old_light=0 stop=240 kill=0 new_light=1 | {"acknowledged":240,"open_ms":10.441284,"recovered":240,"status":"PASS"} | {"acknowledged":300,"open_ms":11.329867,"recovered":300,"status":"PASS"}
+old_light=0 stop=1 kill=1 new_light=0 | {"acknowledged":68,"open_ms":11.477402,"recovered":68,"status":"PASS"} | {"acknowledged":128,"open_ms":27.566942,"recovered":128,"status":"PASS"}
+old_light=0 stop=1 kill=1 new_light=1 | {"acknowledged":68,"open_ms":11.644969999999999,"recovered":68,"status":"PASS"} | {"acknowledged":128,"open_ms":12.723131,"recovered":128,"status":"PASS"}
+old_light=0 stop=2 kill=1 new_light=0 | {"acknowledged":122,"open_ms":17.838883,"recovered":122,"status":"PASS"} | {"acknowledged":182,"open_ms":20.770201,"recovered":182,"status":"PASS"}
+old_light=0 stop=2 kill=1 new_light=1 | {"acknowledged":122,"open_ms":16.143674,"recovered":122,"status":"PASS"} | {"acknowledged":182,"open_ms":15.519076,"recovered":182,"status":"PASS"}
+old_light=0 stop=3.3 kill=1 new_light=0 | {"acknowledged":204,"open_ms":12.724457,"recovered":204,"status":"PASS"} | {"acknowledged":264,"open_ms":16.999371,"recovered":264,"status":"PASS"}
+old_light=0 stop=3.3 kill=1 new_light=1 | {"acknowledged":204,"open_ms":13.033383,"recovered":204,"status":"PASS"} | {"acknowledged":264,"open_ms":9.240924,"recovered":264,"status":"PASS"}
+old_light=0 stop=4.7 kill=1 new_light=0 | {"acknowledged":275,"open_ms":15.487770999999999,"recovered":275,"status":"PASS"} | {"acknowledged":335,"open_ms":23.523504,"recovered":335,"status":"PASS"}
+old_light=0 stop=4.7 kill=1 new_light=1 | {"acknowledged":275,"open_ms":17.065224,"recovered":275,"status":"PASS"} | {"acknowledged":335,"open_ms":20.223276,"recovered":335,"status":"PASS"}
+old_light=0 stop=6 kill=1 new_light=0 | {"acknowledged":340,"open_ms":25.969898,"recovered":340,"status":"PASS"} | {"acknowledged":400,"open_ms":34.405033,"recovered":400,"status":"PASS"}
+old_light=0 stop=6 kill=1 new_light=1 | {"acknowledged":340,"open_ms":23.730803,"recovered":340,"status":"PASS"} | {"acknowledged":400,"open_ms":4.0140139999999995,"recovered":400,"status":"PASS"}
+DONE

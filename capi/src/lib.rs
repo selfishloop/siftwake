@@ -39,10 +39,23 @@ const MATCH_PREFIX: u32 = 1 << 1;
 const MATCH_WORD: u32 = 1 << 2;
 const ORDER_MTIME_DESC: u32 = 1 << 3;
 const ORDER_MTIME_ASC: u32 = 1 << 4;
+const ORDER_RELEVANCE: u32 = 1 << 5;
 const SEARCH_FLAGS: u32 =
-    CONTENT_ONLY | MATCH_PREFIX | MATCH_WORD | ORDER_MTIME_DESC | ORDER_MTIME_ASC;
+    CONTENT_ONLY | MATCH_PREFIX | MATCH_WORD | ORDER_MTIME_DESC | ORDER_MTIME_ASC | ORDER_RELEVANCE;
 
-/// Matching mode and sort of the search flags; both bits of a pair are
+/// Options of `sw_content_open_with`.
+const OPEN_DIRECT_COMMITS: u32 = 1;
+const OPEN_STORE_TITLES: u32 = 1 << 1;
+const OPEN_FLAGS: u32 = OPEN_DIRECT_COMMITS | OPEN_STORE_TITLES;
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct OpenOptionsV1 {
+    pub struct_size: u32,
+    pub flags: u32,
+}
+
+/// Matching mode and sort of the search flags; two bits of a group are
 /// invalid.
 fn search_mode(flags: u32) -> Option<(siftwake::Match, siftwake::Sort)> {
     if flags & !SEARCH_FLAGS != 0 {
@@ -54,11 +67,12 @@ fn search_mode(flags: u32) -> Option<(siftwake::Match, siftwake::Sort)> {
         (false, true) => siftwake::Match::Word,
         (true, true) => return None,
     };
-    let sort = match (flags & ORDER_MTIME_DESC != 0, flags & ORDER_MTIME_ASC != 0) {
-        (false, false) => siftwake::Sort::Key,
-        (true, false) => siftwake::Sort::field("mtime", siftwake::SortOrder::Desc),
-        (false, true) => siftwake::Sort::field("mtime", siftwake::SortOrder::Asc),
-        (true, true) => return None,
+    let sort = match flags & (ORDER_MTIME_DESC | ORDER_MTIME_ASC | ORDER_RELEVANCE) {
+        0 => siftwake::Sort::Key,
+        ORDER_MTIME_DESC => siftwake::Sort::field("mtime", siftwake::SortOrder::Desc),
+        ORDER_MTIME_ASC => siftwake::Sort::field("mtime", siftwake::SortOrder::Asc),
+        ORDER_RELEVANCE => siftwake::Sort::Relevance,
+        _ => return None,
     };
     Some((matching, sort))
 }
@@ -318,7 +332,7 @@ impl From<ContentStats> for ContentStatsV1 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_abi_version() -> u32 {
-    6
+    7
 }
 
 /// Newest storage format this library writes; it reads every earlier one.
@@ -362,16 +376,47 @@ pub unsafe extern "C" fn sw_engine_version(buf: *mut u8, cap: u32, out_len: *mut
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sw_content_open(dir: *const u8, len: u32, out: *mut u64) -> i32 {
+    unsafe { sw_content_open_with(dir, len, ptr::null(), out) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_open_with(
+    dir: *const u8,
+    len: u32,
+    options: *const OpenOptionsV1,
+    out: *mut u64,
+) -> i32 {
     session::boundary(0, || {
         unsafe { reset(out)? };
-        let path = utf8(unsafe { input(dir, len)? })?;
-        if path.is_empty() || path.contains('\0') {
-            return Err(Failure::arg("invalid index path"));
-        }
-        let handle = session::open(Path::new(path))?;
+        let flags = unsafe { open_flags(options)? };
+        let path = unsafe { folder(dir, len)? };
+        let handle = session::open(
+            path,
+            flags & OPEN_DIRECT_COMMITS == 0,
+            flags & OPEN_STORE_TITLES != 0,
+        )?;
         unsafe { out.write(handle) };
         Ok(())
     })
+}
+
+/// Flags of a caller's options; none for a null pointer. A larger struct of
+/// a later header is accepted, an unknown flag is not.
+unsafe fn open_flags(options: *const OpenOptionsV1) -> Result<u32> {
+    if options.is_null() {
+        return Ok(0);
+    }
+    if !options.is_aligned() {
+        return Err(Failure::arg("misaligned options"));
+    }
+    if (unsafe { options.cast::<u32>().read() } as usize) < mem::size_of::<OpenOptionsV1>() {
+        return Err(Failure::new(code::BUFFER_TOO_SMALL, "struct too small"));
+    }
+    let flags = unsafe { (*options).flags };
+    if flags & !OPEN_FLAGS != 0 {
+        return Err(Failure::arg("unknown open flags"));
+    }
+    Ok(flags)
 }
 
 #[unsafe(no_mangle)]
@@ -388,7 +433,7 @@ pub unsafe extern "C" fn sw_content_upsert_batch(
 ) -> i32 {
     session::call(handle, |session, resources| {
         unsafe { reset(applied)? };
-        let mut packet = batch::Packet::parse(unsafe { input(bytes, len)? })?;
+        let mut packet = batch::Packet::parse(unsafe { input(bytes, len)? }, session.titles)?;
         let mut parse_error = None;
         session.write(resources, |db| {
             let commit = db.commit_borrowed(packet.by_ref().map(|row| {
@@ -421,11 +466,13 @@ pub unsafe extern "C" fn sw_content_upsert(
 ) -> i32 {
     session::call(handle, |session, resources| {
         batch::check_entry(title_len as usize, text_len as usize)?;
-        utf8(unsafe { input(title, title_len)? })?;
+        let title = session.title(utf8(unsafe { input(title, title_len)? })?);
         let text = utf8(unsafe { input(text, text_len)? })?;
         session.write(resources, |db| {
-            db.commit_borrowed(std::iter::once(Ok(batch::put(id, mtime, size, text))))
-                .map_err(|error| Failure::from(error).at(0))?;
+            db.commit_borrowed(std::iter::once(Ok(batch::put(
+                id, mtime, size, title, text,
+            ))))
+            .map_err(|error| Failure::from(error).at(0))?;
             Ok(())
         })
     })
@@ -553,6 +600,12 @@ pub unsafe extern "C" fn sw_content_search(
         let Some((matching, sort)) = search_mode(flags) else {
             return Err(Failure::arg("invalid search flags"));
         };
+        // Matching covers stored titles too; leaving them out is not offered.
+        if session.titles && flags & CONTENT_ONLY != 0 {
+            return Err(Failure::arg(
+                "SW_CONTENT_ONLY needs a session without stored titles",
+            ));
+        }
         if max > MAX_LIMIT || query_len > 4096 {
             return Err(Failure::arg("invalid search arguments"));
         }

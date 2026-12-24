@@ -1,7 +1,7 @@
 //! Diagnostic search entry points for measurements and tests. They expose
 //! execution settings and internal read paths that `search` chooses by
 //! itself. Every method returns key-order pages with the same matching and
-//! visibility as `search`; a query with `Sort::Field` is `Invalid`.
+//! visibility as `search`; a query with another sort is `Invalid`.
 //!
 //! ```ignore
 //! use siftwake::diag::DiagnosticSearch;
@@ -13,7 +13,9 @@ use crate::{Database, Error, Page, Query, Result, Snapshot, Sort};
 fn key_order(q: &Query) -> Result<()> {
     match q.sort {
         Sort::Key => Ok(()),
-        Sort::Field { .. } => Err(Error::Invalid("diagnostic search is key order only".into())),
+        Sort::Field { .. } | Sort::Relevance => {
+            Err(Error::Invalid("diagnostic search is key order only".into()))
+        }
     }
 }
 

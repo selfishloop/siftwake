@@ -1,0 +1,38 @@
+cold ve                                91.65     53.81
+open                                   68.54     18.50
+cold bir                              103.25     59.99
+cold ve bir                           167.99    107.48
+cold fatura rapor                     145.49     87.91
+cold istanbul fatura                  136.46     76.27
+cold fatura rapor istanbul            176.06    116.52
+warm ve k10                             0.42      0.49
+warm ve k50                             0.87      0.92
+warm bir k10                            0.57      0.60
+warm bir k50                            1.04      1.10
+warm ve bir k10                         4.18      4.23
+warm ve bir k50                         8.13      7.98
+warm fatura rapor k10                   4.03      4.02
+warm fatura rapor k50                   5.07      5.12
+warm istanbul fatura k10                2.95      3.03
+warm istanbul fatura k50                5.28      5.34
+warm ve k1at k10                        1.51      1.56
+warm ve k1at k50                        3.18      3.25
+warm fatura rapor istanbul k10          6.04      6.06
+warm fatura rapor istanbul k50         18.38     18.31
+warm ol ka k10                         27.55     27.45
+warm ol ka k50                         33.69     33.60
+warm k t k10                           59.29     59.14
+warm k t k50                           74.42     74.15
+key ve                                  0.59      0.59
+key bir                                 2.18      2.15
+key ve bir                             72.25     70.69
+key fatura rapor                       12.59     12.60
+key istanbul fatura                    21.20     21.11
+key ve k1at                            43.13     43.36
+key fatura rapor istanbul              28.72     28.43
+key ol ka                              69.73     69.53
+key k t                                 0.81      0.81
+a open {"anon":2.5,"fds":104,"file":5,"peak":7.5,"private_dirty":2.5,"pss":5.5,"rss":7.5,"threads":1}
+  rel {"anon":7.6,"fds":104,"file":5.9,"peak":15,"private_dirty":7.6,"pss":11.3,"rss":13.4,"threads":1}
+b open {"anon":2.5,"fds":104,"file":5.1,"peak":7.6,"private_dirty":2.5,"pss":5.6,"rss":7.6,"threads":1}
+  rel {"anon":7.5,"fds":104,"file":5.9,"peak":15,"private_dirty":7.5,"pss":11.3,"rss":13.4,"threads":1}

@@ -84,7 +84,7 @@ const FIRST_LIMIT: usize = 200;
 /// Candidates verified serially before `search` hands the rest to workers.
 const HYBRID_SERIAL: usize = 200;
 
-fn validate(q: &Query, e: SearchExecution, first: bool) -> Result<()> {
+pub(super) fn validate(q: &Query, e: SearchExecution, first: bool) -> Result<()> {
     validate_key(&Key::new(
         &q.scope,
         q.collection.as_deref().unwrap_or("_"),
@@ -277,7 +277,7 @@ impl Database {
             hits,
         })
     }
-    fn first_delta(
+    pub(super) fn first_delta(
         &self,
         q: &Query,
         token: Option<&CancelToken>,
@@ -362,7 +362,7 @@ impl Database {
         token.check()?;
         Ok(out)
     }
-    fn first_ready(&self, token: Option<&CancelToken>) -> Result<()> {
+    pub(super) fn first_ready(&self, token: Option<&CancelToken>) -> Result<()> {
         crate::cancel::check(token)?;
         self.healthy()?;
         self.ensure_sources()?;
@@ -386,7 +386,7 @@ impl Database {
                 let runs = self.runs.iter();
                 runs.filter(|r| r.index.drop_damaged_order(name)).count() != 0
             }
-            Sort::Key => false,
+            Sort::Key | Sort::Relevance => false,
         };
         let mut before = damaged();
         // Documents found damaged are left out, and the query runs again. Each
@@ -441,7 +441,11 @@ impl Database {
         Ok(count)
     }
 
-    fn search_routed_once(&self, q: &Query, token: Option<&CancelToken>) -> Result<Page> {
+    pub(super) fn search_routed_once(
+        &self,
+        q: &Query,
+        token: Option<&CancelToken>,
+    ) -> Result<Page> {
         match &q.sort {
             Sort::Key => {
                 if q.count == Count::Fast && q.offset == 0 && (1..=FIRST_LIMIT).contains(&q.limit) {
@@ -455,6 +459,7 @@ impl Database {
                 }
                 self.search_exact(q, token)
             }
+            Sort::Relevance => self.search_relevance(q, token),
             Sort::Field { name, order } => {
                 if q.count == Count::Exact {
                     return Err(Error::Invalid(
@@ -910,6 +915,18 @@ impl<'a> Cursor<'a> {
         }
         Ok(BinaryHeap::from(items))
     }
+    /// Passes over at most `most` records without a bit in `bits`; how many.
+    fn skip(&mut self, most: usize, bits: &[u64]) -> Result<usize> {
+        let end = if self.ascending {
+            self.group_end
+        } else {
+            self.columns.len()
+        };
+        let most = most.min(end - self.at.min(end));
+        let passed = self.columns.without(self.at, most, bits)?;
+        self.at += passed;
+        Ok(passed)
+    }
     fn next(&mut self) -> Result<Option<u32>> {
         if !self.ascending {
             if self.at == self.columns.len() {
@@ -986,7 +1003,18 @@ impl RankStream<'_> {
                     probe,
                     verifier,
                 } = walker.as_mut();
-                while let Some(id) = cursor.next()? {
+                loop {
+                    // Most records of a long walk are not in the word's list.
+                    if let Some(bits) = probe.bits() {
+                        let passed = cursor.skip(most.saturating_sub(*steps), bits)?;
+                        *steps += passed;
+                        if passed > 64 {
+                            crate::cancel::check(token)?;
+                        }
+                    }
+                    let Some(id) = cursor.next()? else {
+                        break;
+                    };
                     *steps += 1;
                     if (*steps).is_multiple_of(64) {
                         crate::cancel::check(token)?;
@@ -1084,7 +1112,10 @@ impl Database {
             // A dictionary answer with many records fills the page near the
             // start of the order: walk it instead of ranking every record.
             let most = match (&columns, probe.word_mode()) {
-                (Some(_), true) => probe.dense(q.limit, &mut budget),
+                (Some(c), true) => {
+                    let runs = self.runs.len();
+                    probe.dense(q.limit, runs, |n| c.ranking_steps(n), &mut budget)
+                }
                 _ => Some(usize::MAX),
             };
             match (columns, most) {

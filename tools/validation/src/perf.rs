@@ -844,7 +844,9 @@ fn soak_reader(k: u64, reader: SnapshotReader, shared: &Shared) {
 
 /// Mixed work with a line of telemetry every 10 s and a full comparison at
 /// the end.
-pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool) -> Result<()> {
+/// `pace`: one commit starts every so many ms (0: 20 ms after the last), so
+/// that two modes can be compared at the same write rate.
+pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool, pace: u64) -> Result<()> {
     let path = Path::new(dir);
     let _ = std::fs::remove_dir_all(path);
     let mut db = open(path, false)?;
@@ -871,6 +873,7 @@ pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool) -> Resu
         let mut commits = vec![];
         DiagnosticInfo::start_write_profile(&mut db, 1024)?;
         let mut r = Rng::new(6, 6);
+        let mut next = Instant::now();
         while start.elapsed() < Duration::from_secs(seconds) {
             let mut batch = BTreeMap::new();
             for _ in 0..if writes { 1 + r.below(60) } else { 0 } {
@@ -898,7 +901,12 @@ pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool) -> Resu
                 commits.push(ms(t));
             }
             db.poll_maintenance(Duration::from_millis(10))?;
-            std::thread::sleep(Duration::from_millis(20));
+            if pace == 0 {
+                std::thread::sleep(Duration::from_millis(20));
+            } else {
+                next = (next + Duration::from_millis(pace)).max(Instant::now());
+                std::thread::sleep(next.saturating_duration_since(Instant::now()));
+            }
             if told.elapsed() > Duration::from_secs(10) {
                 let times = std::mem::take(&mut *shared.times.lock().unwrap());
                 let took = told.elapsed().as_secs_f64();
@@ -955,7 +963,7 @@ pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool) -> Resu
     let pass = sound && wrong == 0 && errors == 0 && mismatches == 0;
     println!(
         "{}",
-        json!({"mode": "soak", "light_wal": crate::light(), "documents": n, "seconds": seconds, "growing": grow,
+        json!({"mode": "soak", "light_wal": crate::light(), "documents": n, "seconds": seconds, "growing": grow, "pace_ms": pace,
             "writes": writes, "wrong_after_reopen": wrong, "errors": errors,
             "mismatches": mismatches, "full_check_sound": sound,
             "status": if pass { "PASS" } else { "FAIL" }})

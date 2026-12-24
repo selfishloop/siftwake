@@ -139,8 +139,10 @@ impl Stage {
             return Err(Error::Invalid("streamed transaction key allowance".into()));
         }
         let deferred = if self.build_filters { 128 } else { 32 };
+        // Not for a commit too large for the WAL layer.
         if self.build_filters
             && self.rows.len() < deferred
+            && self.length + length <= WAL_LAYER_BYTES
             && let Item::Put(d) = item
         {
             self.filters
@@ -275,6 +277,7 @@ impl Stage {
         file.write_all(&header)?;
         Ok(())
     }
+    /// Appends the frame; it is not a commit before `wal` is synced.
     fn append(&mut self, wal: &mut File) -> Result<()> {
         let file = self.file.as_mut().unwrap();
         file.seek(SeekFrom::Start(0))?;
@@ -286,9 +289,6 @@ impl Stage {
             file.read_exact(&mut bytes[..n])?;
             wal.write_all(&bytes[..n])?;
             remaining -= n;
-        }
-        {
-            crate::durable::sync(wal)?;
         }
         Ok(())
     }
@@ -606,7 +606,7 @@ impl Database {
         }
         if self.streamed_wal_layer
             && stage.rows.len() <= 128
-            && stage.length <= 8 * 1024 * 1024
+            && stage.length <= WAL_LAYER_BYTES
             && self.shadow.len() + stage.rows.len() <= 2048
             && self.log.metadata()?.len() + stage.length as u64 <= 64 * 1024 * 1024
             && !self.needs_flush()
@@ -622,6 +622,12 @@ impl Database {
                 self.active.id,
             );
             if let Err(error) = stage.append(&mut self.log) {
+                // Not synced and taken back: refused, as by a full disk.
+                self.poisoned = self.log.set_len(base).is_err();
+                return Err(error);
+            }
+            if let Err(error) = crate::durable::sync(&self.log) {
+                // There or not: only the next open tells.
                 self.poisoned = true;
                 return Err(error);
             }
@@ -635,7 +641,13 @@ impl Database {
                     self.active.id,
                 );
                 let keys: Vec<_> = stage.rows.keys().cloned().collect();
-                let copied = pending.append(|log| stage.append(log), keys.into_iter());
+                let copied = pending.append(
+                    |log| {
+                        stage.append(log)?;
+                        crate::durable::sync(log)
+                    },
+                    keys.into_iter(),
+                );
                 if let Err(error) = copied {
                     // The commit is in the WAL already; only the flush, whose
                     // replacement WAL lacks it now, is given up.

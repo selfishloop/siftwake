@@ -33,12 +33,14 @@ mod target;
 pub use backup::BackupReport;
 pub use integrity::{CheckReport, DamagedDocument};
 pub use recover::{RecoverReport, recover};
+mod ahead;
 mod light;
 mod light_flush;
 mod profile;
 pub use light::{ChunkedCommit, ChunkedCommitError};
 pub use profile::{WriteFrame, WritePhase, WriteTrace};
 mod first;
+mod relevance;
 mod streamed;
 use crate::durable::{File, OpenOptions};
 use std::cmp::Reverse;
@@ -589,7 +591,7 @@ pub struct Database {
     streamed_wal_layer: bool,
     light_flush: Option<light_flush::Pending>,
     write_profile: Option<profile::CaptureHandle>,
-    syncers: crate::durable::Syncers,
+    pub(crate) syncers: crate::durable::Syncers,
     derived: derived::State,
     integrity: integrity::State,
     /// Runs a merge or revision found damaged. They stay as they are: their
@@ -629,16 +631,31 @@ fn open_source_leased(
     open_source_with(dir, source, true, true, Some(index), Some(lease))
 }
 
-/// Sealed open of one run; anything unexpected takes the strict open, whose
-/// verified result is then sealed for the next sealed open.
+/// Sealed open of every run, side by side; anything unexpected takes the
+/// strict open, one run after another: it may rebuild derived files.
+fn load_sealed_runs(dir: &Path, sources: Vec<Source>) -> Result<Vec<Run>> {
+    let (tried, _) = ahead::side_by_side(&sources, |source| sealed_run(dir, source));
+    (sources.into_iter().zip(tried))
+        .map(|(source, tried)| finish_sealed_run(dir, source, tried))
+        .collect()
+}
 fn open_source_sealed(dir: &Path, source: Source) -> Result<Run> {
+    let tried = sealed_run(dir, &source);
+    finish_sealed_run(dir, source, tried)
+}
+/// The strict open's verified result is sealed for the next sealed open.
+fn finish_sealed_run(dir: &Path, source: Source, tried: Result<Option<Run>>) -> Result<Run> {
     use crate::segment::seal;
     if source.kind != Kind::Run {
         return open_source_policy(dir, source, false, true);
     }
     let seal_path = source.path(dir, seal::SUFFIX);
-    match sealed_run(dir, &source, &seal_path) {
-        Ok(Some(run)) => return Ok(run),
+    match tried {
+        Ok(Some(run)) => {
+            #[cfg(test)]
+            sealed_tests::SEALED_RUNS.with(|n| n.set(n.get() + 1));
+            return Ok(run);
+        }
         Ok(None) => {}
         Err(Error::Corrupt(_)) => {}
         Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -653,8 +670,9 @@ fn open_source_sealed(dir: &Path, source: Source) -> Result<Run> {
     Ok(run)
 }
 
-fn sealed_run(dir: &Path, source: &Source, seal_path: &Path) -> Result<Option<Run>> {
-    if !seal_path.exists() {
+fn sealed_run(dir: &Path, source: &Source) -> Result<Option<Run>> {
+    let seal_path = source.path(dir, crate::segment::seal::SUFFIX);
+    if source.kind != Kind::Run || !seal_path.exists() {
         return Ok(None);
     }
     let file = crate::segment::SourceLease::open(&source.path(dir, "fdb"), true)?;
@@ -669,7 +687,7 @@ fn sealed_run(dir: &Path, source: &Source, seal_path: &Path) -> Result<Option<Ru
     let mut index = DiskIndex::open_sealed(
         &source.path(dir, "idx"),
         (source.end, source.checksum),
-        seal_path,
+        &seal_path,
     )?;
     if index.len() != source.keys || index.sequence != source.sequence {
         return Err(Error::Corrupt("manifest/index identity mismatch".into()));
@@ -677,8 +695,6 @@ fn sealed_run(dir: &Path, source: &Source, seal_path: &Path) -> Result<Option<Ru
     index.bind_text_source(source.path(dir, "fdb"), file)?;
     attach_words(dir, source, &mut index);
     attach_order(dir, source, &mut index);
-    #[cfg(test)]
-    sealed_tests::SEALED_RUNS.with(|n| n.set(n.get() + 1));
     Ok(Some(Run {
         source: source.clone(),
         index: Arc::new(index),
@@ -1653,10 +1669,7 @@ impl Database {
             }
             Publication::Current(m) => {
                 let runs = if sealed {
-                    m.runs
-                        .into_iter()
-                        .map(|s| open_source_sealed(&dir, s))
-                        .collect::<Result<Vec<_>>>()?
+                    load_sealed_runs(&dir, m.runs)?
                 } else {
                     load_strict_runs(&dir, m.runs)?
                 };
@@ -2352,6 +2365,12 @@ impl Database {
     }
 
     fn collect_obsolete(&mut self) -> Result<crate::ReclaimStats> {
+        self.removal()?
+            .map_or(Ok(Default::default()), |removal| removal.run())
+    }
+
+    /// What can be removed now, checked against the latest publication.
+    fn removal(&mut self) -> Result<Option<crate::reclaim::Removal>> {
         self.healthy()?;
         if manifest::inventory(&self.dir)?.0 != Some(self.generation) {
             return Err(Error::Corrupt("reclaim latest publication changed".into()));
@@ -2392,17 +2411,27 @@ impl Database {
         if let Some(context) = &self.snapshot_context {
             return context
                 .gc
-                .collect_writer(self.generation, root, live, self.retired.clone());
+                .writer_removal(self.generation, root, live, self.retired.clone());
         }
         live.extend(self.retired.iter().map(|(s, _)| (s.kind, s.id)));
-        crate::reclaim::collect(&self.dir, self.generation, &live)
+        Ok(Some(crate::reclaim::Removal {
+            dir: self.dir.clone(),
+            generation: self.generation,
+            live,
+            turn: self.syncers.turn.clone(),
+        }))
     }
 
     fn try_reclaim(&mut self) {
         // Publication already succeeded: cleanup failure must not turn an
         // acknowledged write into an ambiguous error or poison the database.
         // Explicit reclaim reports errors; later publication/open retries.
-        let _ = self.collect_obsolete();
+        // On Windows removing files took up to 0.34 s of a commit: there a
+        // kept thread does it, and nothing waits for it.
+        let Ok(Some(removal)) = self.removal() else {
+            return;
+        };
+        self.syncers.remove(removal);
     }
     /// Publish manifest version 4 before the first document above
     /// `LEGACY_DOCUMENT_BYTES` reaches the WAL, so earlier releases refuse
@@ -3147,6 +3176,8 @@ impl Drop for Database {
         self.finish_derived_on_close();
         self.background_revision.finish_on_close();
         self.save_masks(false);
+        // Before the lock goes: the next owner finds no removal under way.
+        self.syncers.closed();
     }
 }
 

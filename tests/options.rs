@@ -96,7 +96,7 @@ fn invalid_option_combinations_are_refused() {
 fn the_default_check_is_sealed() {
     assert_eq!(Options::default().check, Check::Sealed);
     let o = Options::default();
-    assert!(o.derived_indexes && o.revision_reclamation && !o.streamed_wal_layer);
+    assert!(o.derived_indexes && o.revision_reclamation && o.streamed_wal_layer);
 }
 
 #[test]

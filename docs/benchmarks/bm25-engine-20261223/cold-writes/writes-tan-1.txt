@@ -1,0 +1,7 @@
+{"max":11.596139,"p50":7.054121,"p99":11.160263,"q":"ve","searches":262,"writes":true}
+{"max":10.88601,"p50":6.458376,"p99":10.24868,"q":"bir","searches":262,"writes":true}
+{"max":29.785254000000002,"p50":20.252652,"p99":29.186098,"q":"ve bir","searches":262,"writes":true}
+{"max":13.778516,"p50":9.801038,"p99":13.136899,"q":"fatura rapor","searches":261,"writes":true}
+{"max":18.159266,"p50":13.213339,"p99":17.475842,"q":"istanbul fatura","searches":261,"writes":true}
+{"max":22.330102,"p50":16.425691999999998,"p99":22.091431,"q":"fatura rapor istanbul","searches":261,"writes":true}
+{"commit_p50":29.172812,"commit_p99":48.724099,"commits":632,"memory":{"anon":35.7,"fds":4,"file":6.0,"peak":65.1,"private_dirty":35.7,"pss":39.4,"rss":41.7,"threads":1.0},"writes":true}

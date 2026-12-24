@@ -1,0 +1,90 @@
+{"after_open":{"anon":2.5,"fds":104,"file":5.1,"peak":7.6,"private_dirty":2.5,"pss":5.6,"rss":7.6,"threads":1.0}}
+{"ids_ms":0.46411199999999997,"k":10,"ms":0.5035229999999999,"n":10,"q":"ve","round":0}
+{"ids_ms":0.797036,"k":50,"ms":0.92131,"n":50,"q":"ve","round":0}
+{"ids_ms":0.539872,"k":10,"ms":0.605871,"n":10,"q":"bir","round":0}
+{"ids_ms":0.936264,"k":50,"ms":1.099691,"n":50,"q":"bir","round":0}
+{"ids_ms":4.185849,"k":10,"ms":4.2323710000000005,"n":10,"q":"ve bir","round":0}
+{"ids_ms":7.85913,"k":50,"ms":7.984006999999999,"n":50,"q":"ve bir","round":0}
+{"ids_ms":3.970854,"k":10,"ms":4.021055,"n":10,"q":"fatura rapor","round":0}
+{"ids_ms":5.025558999999999,"k":50,"ms":5.160513,"n":50,"q":"fatura rapor","round":0}
+{"ids_ms":2.958549,"k":10,"ms":3.0383,"n":10,"q":"istanbul fatura","round":0}
+{"ids_ms":5.1006860000000005,"k":50,"ms":5.424812999999999,"n":50,"q":"istanbul fatura","round":0}
+{"ids_ms":1.5001120000000001,"k":10,"ms":1.556227,"n":10,"q":"ve k1at","round":0}
+{"ids_ms":3.039101,"k":50,"ms":3.2452789999999996,"n":50,"q":"ve k1at","round":0}
+{"ids_ms":5.96382,"k":10,"ms":6.020729,"n":10,"q":"fatura rapor istanbul","round":0}
+{"ids_ms":18.184593,"k":50,"ms":18.308045,"n":50,"q":"fatura rapor istanbul","round":0}
+{"ids_ms":27.176671,"k":10,"ms":27.452095999999997,"n":10,"q":"ol ka","round":0}
+{"ids_ms":32.993221000000005,"k":50,"ms":33.601648,"n":50,"q":"ol ka","round":0}
+{"ids_ms":59.324367,"k":10,"ms":59.119776,"n":10,"q":"k t","round":0}
+{"ids_ms":73.720213,"k":50,"ms":74.000206,"n":50,"q":"k t","round":0}
+{"after_relevance":{"anon":7.5,"fds":104,"file":5.9,"peak":15.0,"private_dirty":7.5,"pss":11.3,"rss":13.4,"threads":1.0}}
+{"n":50,"q":"ve","today_first50_ms":0.579835}
+{"n":50,"q":"bir","today_first50_ms":2.149779}
+{"n":50,"q":"ve bir","today_first50_ms":70.746812}
+{"n":50,"q":"fatura rapor","today_first50_ms":12.625178}
+{"n":50,"q":"istanbul fatura","today_first50_ms":21.071899000000002}
+{"n":50,"q":"ve k1at","today_first50_ms":43.360289}
+{"n":50,"q":"fatura rapor istanbul","today_first50_ms":28.429425000000002}
+{"n":50,"q":"ol ka","today_first50_ms":69.48538699999999}
+{"n":50,"q":"k t","today_first50_ms":0.805489}
+{"commit_max":null,"commit_p50":null,"cpu":11.42,"disk_mb":1040.882001,"documents":1000000,"engine":"sift","kinds":{"":0.0,"fdb":554.257666,"grams.idx":134.21594299999998,"idx":49.15475199999999,"masks.idx":0.000632,"order.idx":12.001344000000001,"ready":0.001353,"records04.idx":44.384242,"seal.idx":1.045204,"vfy":0.001288,"words.idx":245.81957699999998},"maintenance_s":0.0,"memory":{"anon":7.5,"fds":4,"file":6.0,"peak":15.0,"private_dirty":7.5,"pss":11.4,"rss":13.5,"threads":1.0},"seconds":11.422166884,"what":"query","written_mb":0.004096}
+{"after_open":{"anon":2.5,"fds":104,"file":5.1,"peak":7.7,"private_dirty":2.5,"pss":5.7,"rss":7.7,"threads":1.0}}
+{"ids_ms":0.45424099999999995,"k":10,"ms":0.482169,"n":10,"q":"ve","round":0}
+{"ids_ms":0.78534,"k":50,"ms":0.894705,"n":50,"q":"ve","round":0}
+{"ids_ms":0.534172,"k":10,"ms":0.588716,"n":10,"q":"bir","round":0}
+{"ids_ms":0.924215,"k":50,"ms":1.058568,"n":50,"q":"bir","round":0}
+{"ids_ms":4.137082,"k":10,"ms":4.194825,"n":10,"q":"ve bir","round":0}
+{"ids_ms":7.695777,"k":50,"ms":8.013566999999998,"n":50,"q":"ve bir","round":0}
+{"ids_ms":3.931123,"k":10,"ms":4.025912000000001,"n":10,"q":"fatura rapor","round":0}
+{"ids_ms":4.958472,"k":50,"ms":5.118386,"n":50,"q":"fatura rapor","round":0}
+{"ids_ms":2.985986,"k":10,"ms":3.0262290000000003,"n":10,"q":"istanbul fatura","round":0}
+{"ids_ms":5.107274,"k":50,"ms":5.338843000000001,"n":50,"q":"istanbul fatura","round":0}
+{"ids_ms":1.5325950000000002,"k":10,"ms":1.5842390000000002,"n":10,"q":"ve k1at","round":0}
+{"ids_ms":3.086927,"k":50,"ms":3.338294,"n":50,"q":"ve k1at","round":0}
+{"ids_ms":5.986105,"k":10,"ms":6.148235000000001,"n":10,"q":"fatura rapor istanbul","round":0}
+{"ids_ms":18.231476999999998,"k":50,"ms":18.278214000000002,"n":50,"q":"fatura rapor istanbul","round":0}
+{"ids_ms":27.229284999999997,"k":10,"ms":27.338194,"n":10,"q":"ol ka","round":0}
+{"ids_ms":32.952269,"k":50,"ms":33.240567,"n":50,"q":"ol ka","round":0}
+{"ids_ms":59.206835999999996,"k":10,"ms":59.136996999999994,"n":10,"q":"k t","round":0}
+{"ids_ms":73.819025,"k":50,"ms":74.145771,"n":50,"q":"k t","round":0}
+{"after_relevance":{"anon":7.5,"fds":104,"file":6.1,"peak":15.3,"private_dirty":7.5,"pss":11.5,"rss":13.6,"threads":1.0}}
+{"n":50,"q":"ve","today_first50_ms":0.588653}
+{"n":50,"q":"bir","today_first50_ms":2.1482300000000003}
+{"n":50,"q":"ve bir","today_first50_ms":70.69459}
+{"n":50,"q":"fatura rapor","today_first50_ms":12.5991}
+{"n":50,"q":"istanbul fatura","today_first50_ms":21.210219}
+{"n":50,"q":"ve k1at","today_first50_ms":43.519475}
+{"n":50,"q":"fatura rapor istanbul","today_first50_ms":28.414821}
+{"n":50,"q":"ol ka","today_first50_ms":69.54747}
+{"n":50,"q":"k t","today_first50_ms":0.813592}
+{"commit_max":null,"commit_p50":null,"cpu":11.4,"disk_mb":1040.882001,"documents":1000000,"engine":"sift","kinds":{"":0.0,"fdb":554.257666,"grams.idx":134.21594299999998,"idx":49.15475199999999,"masks.idx":0.000632,"order.idx":12.001344000000001,"ready":0.001353,"records04.idx":44.384242,"seal.idx":1.045204,"vfy":0.001288,"words.idx":245.81957699999998},"maintenance_s":0.0,"memory":{"anon":7.5,"fds":4,"file":6.2,"peak":15.3,"private_dirty":7.5,"pss":11.6,"rss":13.8,"threads":1.0},"seconds":11.412162134,"what":"query","written_mb":0.008192}
+{"after_open":{"anon":2.5,"fds":104,"file":5.1,"peak":7.7,"private_dirty":2.5,"pss":5.7,"rss":7.7,"threads":1.0}}
+{"ids_ms":0.441618,"k":10,"ms":0.485863,"n":10,"q":"ve","round":0}
+{"ids_ms":0.789818,"k":50,"ms":0.929386,"n":50,"q":"ve","round":0}
+{"ids_ms":0.542417,"k":10,"ms":0.60476,"n":10,"q":"bir","round":0}
+{"ids_ms":0.9491620000000001,"k":50,"ms":1.104462,"n":50,"q":"bir","round":0}
+{"ids_ms":4.140024,"k":10,"ms":4.237722,"n":10,"q":"ve bir","round":0}
+{"ids_ms":7.8807849999999995,"k":50,"ms":7.9548440000000005,"n":50,"q":"ve bir","round":0}
+{"ids_ms":3.893068,"k":10,"ms":3.990251,"n":10,"q":"fatura rapor","round":0}
+{"ids_ms":4.858428,"k":50,"ms":5.077370999999999,"n":50,"q":"fatura rapor","round":0}
+{"ids_ms":2.884224,"k":10,"ms":2.9691359999999998,"n":10,"q":"istanbul fatura","round":0}
+{"ids_ms":5.043760000000001,"k":50,"ms":5.336339,"n":50,"q":"istanbul fatura","round":0}
+{"ids_ms":1.502275,"k":10,"ms":1.540968,"n":10,"q":"ve k1at","round":0}
+{"ids_ms":3.059045,"k":50,"ms":3.253756,"n":50,"q":"ve k1at","round":0}
+{"ids_ms":6.0063640000000005,"k":10,"ms":6.05948,"n":10,"q":"fatura rapor istanbul","round":0}
+{"ids_ms":17.985103,"k":50,"ms":18.381425999999998,"n":50,"q":"fatura rapor istanbul","round":0}
+{"ids_ms":27.250797,"k":10,"ms":27.577972,"n":10,"q":"ol ka","round":0}
+{"ids_ms":33.404206,"k":50,"ms":33.613311,"n":50,"q":"ol ka","round":0}
+{"ids_ms":59.836068,"k":10,"ms":60.100709,"n":10,"q":"k t","round":0}
+{"ids_ms":74.424609,"k":50,"ms":74.76282400000001,"n":50,"q":"k t","round":0}
+{"after_relevance":{"anon":7.5,"fds":104,"file":6.1,"peak":15.2,"private_dirty":7.5,"pss":11.4,"rss":13.6,"threads":1.0}}
+{"n":50,"q":"ve","today_first50_ms":0.6054120000000001}
+{"n":50,"q":"bir","today_first50_ms":2.175312}
+{"n":50,"q":"ve bir","today_first50_ms":70.417876}
+{"n":50,"q":"fatura rapor","today_first50_ms":12.518244}
+{"n":50,"q":"istanbul fatura","today_first50_ms":21.105095000000002}
+{"n":50,"q":"ve k1at","today_first50_ms":43.350387999999995}
+{"n":50,"q":"fatura rapor istanbul","today_first50_ms":28.487941}
+{"n":50,"q":"ol ka","today_first50_ms":69.530661}
+{"n":50,"q":"k t","today_first50_ms":0.8242240000000001}
+{"commit_max":null,"commit_p50":null,"cpu":11.45,"disk_mb":1040.882001,"documents":1000000,"engine":"sift","kinds":{"":0.0,"fdb":554.257666,"grams.idx":134.21594299999998,"idx":49.15475199999999,"masks.idx":0.000632,"order.idx":12.001344000000001,"ready":0.001353,"records04.idx":44.384242,"seal.idx":1.045204,"vfy":0.001288,"words.idx":245.81957699999998},"maintenance_s":0.0,"memory":{"anon":7.5,"fds":4,"file":6.1,"peak":15.2,"private_dirty":7.5,"pss":11.5,"rss":13.7,"threads":1.0},"seconds":11.460962866,"what":"query","written_mb":0.0}

@@ -76,6 +76,23 @@ Ayrı bir ara sürüm yok; bunlar bitmeden 0.3.6 yayınlanmaz.
 
 ## 0.4.0: alaka sıralaması ve yeni varsayılan
 
+**Beta beta çıkar** (24 Aralık, kullanıcı kararı): eski 0.5.0 işlerinin hepsi de
+0.4.0'a girer, işler betalara bölünür. Aşağıdaki bölüşüm öneridir:
+
+| Sürüm | İçerik | Tarih |
+| --- | --- | --- |
+| 0.4.0-beta.1 | Bu bölüm: BM25, hafif WAL varsayılanı, soğuk okuma, üç yavaşlık | Standart paket geçti (24 Aralık), yayın onayı bekliyor |
+| 0.4.0-beta.2 | Disk boyutu, büyük commit CPU'su ve yükleme hızı, sınırsız tek commit; toplam yazılan veri (öneri, onaylanmadı) | - |
+| 0.4.0-beta.3 | Büyük belge sonrası bakım süresi ve bakım RAM'i | - |
+| 0.4.0 | Yeni iş yok: standart paket, 2 ve 8 saatlik yük, düzeltmeler | **31 Aralık 2026** (kullanıcı kararı) |
+
+Eski beta 2 ve 3 birleştirildi (24 Aralık, kullanıcı kararı): dosya biçimi
+değişecekse **bir kez, beta 2'de** değişir. Bu yüzden disk boyutu ve sınırsız
+commit'in biçim ihtiyacı kod yazılmadan birlikte tasarlanır. Beta 3 ve son
+sürüm biçimi değiştirmez.
+
+Her beta standart paketten geçer.
+
 Ayrıntı: [BM25 yol haritası](ROADMAP-0.4.0-BM25.md).
 
 1. **Tek biçim tasarımı.** BM25 bilgileri (sıklık, uzunluk, başlık). Aynı anda diskteki payların dökümü çıkarılır:
@@ -83,16 +100,17 @@ Ayrıntı: [BM25 yol haritası](ROADMAP-0.4.0-BM25.md).
    disk, RAM ve sorgu süresi ölçülür; kullanıcı onaylar.
 2. **BM25**, C ABI ile; sıra bağımsız modelle doğrulanır.
 3. **Hafif WAL DLL'de seçenek olur** (C ABI 7, BM25 bayrağıyla birlikte; 6 numarayı 0.3.6 aldı);
-   dizinsiz son kısım BM25 puanına girer. Varsayılan değişmez.
+   dizinsiz son kısım BM25 puanına girer. **Varsayılan da olur** (24 Aralık,
+   kullanıcı kararı; önce 0.4.1'e ayrılmıştı). Şartlar: büyük belgede tepe RAM
+   düşer (32 MiB belgede 65 MiB; varsayılan modda 18) ve aynı yazma hızında
+   arama yavaşlığı ölçülür; iki modda standart paket. Tutmazsa seçenek kalır. İlk iki şart tuttu, kod
+   yazıldı ([özet](benchmarks/light-default-20261224/summary.txt)); paket bekliyor.
+4. **0.3.6'dan kalan üç yavaşlık** (23 Aralık, kullanıcı kararı):
+   - "En yeni önce", 100–1.000 sonuçlu kelime: 1 milyonda 0,37 → 0,47 ve 0,44 → 1,49 ms. Ölçüt: tarihler belleğe alınmadan 0.3.5'e yakın. Durum: kod dalda; 1.000 sonuçta 1,30 → 1,18 ms ([ölçüm](benchmarks/date-order-20261223/walk-cost-1m.txt)), sonra başka bir veritabanında 1,75 → 0,97 ([ölçüm](benchmarks/search-speed-20261224/summary.txt)); 0.3.5 ile aynı veritabanında karşılaştırılmadı.
+   - DLL, kelime başı "ve" anahtar sırasında 0,8–2,3 ms. Gerileme değilmiş: 0.3.5 de veritabanından veritabanına bu aralıkta (dört Windows paketi). Durum: kayıt numaraları sıralanmıyor, bit kümesiyle toplanıyor; Linux'ta 1,86 → 1,30 ms ([ölçüm](benchmarks/search-speed-20261224/summary.txt)), DLL'de iki veritabanında 0,84 → 0,83 ve 1,91 → 1,30.
+   - Windows'ta 150–340 ms'lik commit beklemeleri. Önce neden; düzelme sözü yok.
 
-## 0.4.1: hafif WAL varsayılan
-
-0.4.0'dan ayrıldı (22 Aralık, kullanıcı kararı): iki büyük değişiklik aynı
-sürümde olursa bir gerilemenin kaynağı zor ayrılır. Sıra: 32 MiB belgede tepe
-RAM (65 MiB; varsayılan modda 18), görünürlük ve eşzamanlı arama kapıları, iki
-modda standart paket. Kapılardan geçmezse seçenek olarak kalır.
-
-## 0.5.0: verim
+## 0.4.0 betaları: verim (eski 0.5.0)
 
 | # | İş | Bugün (karşılaştırma) |
 | --- | --- | --- |
@@ -107,7 +125,7 @@ modda standart paket. Kapılardan geçmezse seçenek olarak kalır.
 - **Gerçek elektrik kesintisi:** SSD'nin kendi önbelleğini kaybetmesi yalnız
   ayrı bir makinenin fişi çekilerek denenir. Donanım kararı kullanıcının.
 - **Yeniden ölçülecek eski kayıtlar** (Kasım, eski sürüm): açılıştan ilk sonuç,
-  boşta RAM. 0.3.5 sonunda bir kez ölçülür; hâlâ gerideyse 0.5.0'a girer.
+  boşta RAM. 0.3.5 sonunda bir kez ölçülür; hâlâ gerideyse bir 0.4.0 betasına girer.
 - **İlk sayfa, yaygın kelime:** 0,84 ms (SQLite 0,008, Tantivy 1,0). Yeterince
   hızlı.
 - **Tam sayım %7 yavaş, büyük aralıktan sonra kelime araması +0,07 ms:** etkisi

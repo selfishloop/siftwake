@@ -1,0 +1,21 @@
+Hafif WAL varsayilan olsun mu, 24 Aralik 2026. Kod: 55f4fab5 + 0.4.0 calisma agaci (commit edilmedi).
+Sentetik veri, bulut makineleri, sicak. paced-<isik>-<sira>: 0 = dogrudan, 1 = hafif commit.
+
+1) Ayni yazma hizinda (100 bin belge, 3 okuyucu, commit basina 1-60 islem, 240 s, sira 0-1-1-0; 10 s'lik dilimlerin ortancasi)
+   Linux (200 ms'de bir commit)       dogrudan        hafif
+     commit p50 / p99 ms              13,5 / 21,5     7,4 / 16,1
+     arama p50 / p95 / p99 ms         1,43 / 3,92 / 5,3    1,69 / 3,79 / 4,8
+     CPU s                            406-408         339-344
+   Windows (250 ms'de bir commit)
+     commit p50 / p99 ms              47 / 79         20 / 34
+     arama p50 / p95 / p99 ms         1,09 / 3,08 / 4,23   1,22 / 2,79 / 3,47
+     CPU s                            285-288         177-178
+2) Tek buyuk belge, Linux, surec tepesi (RSS; belge metninin kendisi dahil), 3'er kosu (large.txt; new = once, wb = sonra)
+     31 MB: dogrudan 76 -> 76 MB, hafif 121 -> 76 MB; hafif commit 833-871 -> 449-462 ms
+     8 MB:  dogrudan 29 -> 28 MB, hafif 36 -> 21 MB
+3) Eski dosyalari silmek arka planda (Windows, dogrudan mod, 360 s; old = once, new = sonra; sira new-old-old-new)
+     150 ms ustu commit 29 / 27 -> 26 / 18; en uzun 355 / 369 -> 301 / 276; p50 54,0 / 55,1 -> 51,9 / 51,6 ms
+     Kosu basina iki tekrar; fark kucuk. Kalan surenin cogu dosya yazmak (run.write, words, manifest).
+4) 2.777 ms'lik commit (windows-2.8s/): iki 30 dakikalik kosuda tekrar etmedi (en uzun 411 ms, 243 uzun commit).
+     Neden kesin degil. Bu kosularda uzun commit suresinin %12-15'i dosya silmeydi (en cok 343 ms).
+Olculmeyen: soguk onbellek, 1 milyon belge, 2/8 saatlik yuk, okuyucunun kilidi birakip silmesi (sonradan eklendi).

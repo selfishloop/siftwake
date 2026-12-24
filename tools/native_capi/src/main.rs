@@ -46,6 +46,7 @@ const LARGE_TARGETS: [usize; 3] = [2 << 20, 8 << 20, (32 << 20) - (64 << 10)];
 const MATCH_PREFIX: u32 = 1 << 1;
 const MATCH_WORD: u32 = 1 << 2;
 const ORDER_MTIME_DESC: u32 = 1 << 3;
+const ORDER_RELEVANCE: u32 = 1 << 5;
 const SW_OK: i32 = 0;
 const SW_TERM_TOO_SHORT: i32 = -5;
 const SW_EXACT: u32 = 0;
@@ -412,6 +413,24 @@ fn verify_answer(got: &Answer, all: &[u64], text: &str, flags: u32) -> Result<()
         }
         return Ok(());
     }
+    if flags & ORDER_RELEVANCE != 0 {
+        // The engine's own tests check the order; here only which documents.
+        let ids: std::collections::HashSet<_> = got.ids.iter().collect();
+        let all: std::collections::HashSet<_> = all.iter().collect();
+        if got.status != SW_OK
+            || ids.len() != got.ids.len()
+            || ids.len() != all.len().min(LIMIT as usize)
+            || !ids.is_subset(&all)
+        {
+            return Err(format!(
+                "{text:?} by relevance: status {}, {} hits",
+                got.status,
+                ids.len()
+            )
+            .into());
+        }
+        return Ok(());
+    }
     let want = expected(all, flags & ORDER_MTIME_DESC != 0);
     let total_ok = if got.kind == SW_EXACT {
         got.total as usize == all.len()
@@ -588,7 +607,10 @@ fn matrix(path: &Path, block: usize, samples: usize) -> Result<()> {
     let oracle = oracle(&mut corpus)?;
     drop(corpus);
     let h = Handle::open(path)?;
-    let orders = [("id", 0), ("mtime_desc", ORDER_MTIME_DESC)];
+    let mut orders = vec![("id", 0), ("mtime_desc", ORDER_MTIME_DESC)];
+    if env::var_os("BENCH_RELEVANCE").is_some() {
+        orders = vec![("relevance", ORDER_RELEVANCE)];
+    }
     for (mode, &(mode_name, mode_flags)) in MODES.iter().enumerate() {
         for &(order_name, order_flags) in &orders {
             let flags = mode_flags | order_flags;

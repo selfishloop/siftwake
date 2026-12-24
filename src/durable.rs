@@ -75,6 +75,8 @@ pub(crate) fn sync(file: &File) -> Result<()> {
 pub(crate) struct Syncers {
     files: Option<Sender<Started>>,
     after: Option<Sender<Work>>,
+    removal: crate::reclaim::NextRemoval,
+    pub(crate) turn: crate::reclaim::Turn,
     threads: Vec<std::thread::JoinHandle<()>>,
 }
 struct Started {
@@ -106,7 +108,26 @@ impl Syncers {
             let _ = after.send(Box::new(move || drop(item)));
         }
     }
-    /// Waits until everything given to `close` is closed.
+    /// Runs `removal`, on Windows after what was given to `close` and without
+    /// waiting for it. One not started yet gives way to a later one. Best
+    /// effort: what stays is removed by a later one.
+    pub(crate) fn remove(&mut self, removal: crate::reclaim::Removal) {
+        if cfg!(windows)
+            && let Ok(after) = self.after()
+        {
+            let next = self.removal.clone();
+            *next.lock().unwrap_or_else(|e| e.into_inner()) = Some(removal);
+            let _ = after.send(Box::new(move || {
+                let removal = next.lock().unwrap_or_else(|e| e.into_inner()).take();
+                if let Some(removal) = removal {
+                    let _ = removal.run();
+                }
+            }));
+        } else {
+            let _ = removal.run();
+        }
+    }
+    /// Waits until everything given to `close` is closed and to `remove` run.
     pub(crate) fn closed(&self) {
         let Some(after) = &self.after else {
             return;

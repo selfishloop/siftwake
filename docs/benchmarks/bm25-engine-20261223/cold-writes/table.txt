@@ -1,0 +1,41 @@
+
+warm, first 10, ms
+                             sift   tantivy  fts5word fts5start
+ve                           0.62      5.53   1044.08   1910.23
+bir                          0.98      5.11    807.28   1097.32
+ve bir                       6.31     16.70    955.19   1963.04
+fatura rapor                 5.84      8.17    152.65    257.87
+istanbul fatura              4.55     10.84    294.01    488.98
+ve k1at                      2.74      3.99         -         -
+k1at ve bir                  5.48      7.34         -         -
+ve bir fatura                8.49     17.72         -         -
+fatura rapor istanbul        8.84     13.74    189.81    425.06
+ol ka                       38.55      0.00         -         -
+k t                         77.86      0.00         -         -
+
+cold (page cache dropped, database just opened), ms
+                             sift   tantivy  siftopen   tanopen
+ve                          99.21     25.34     95.25      6.26
+bir                        130.37     25.40     99.36      6.86
+ve bir                     197.89     39.74     94.78      6.97
+fatura rapor               167.30     31.54     92.87      6.75
+istanbul fatura            164.79     34.66     90.36      6.77
+ve k1at                    160.69     27.69     98.93      6.60
+k1at ve bir                232.29     34.12     98.54      7.31
+ve bir fatura              247.73     44.45     93.01      7.45
+fatura rapor istanbul      221.59     40.16     87.24      7.58
+ol ka                      466.96      3.12     93.33      6.97
+k t                       1591.57      2.90     87.67      6.76
+
+one reader, p50 / p99 ms; without and beside a writer
+                            sIdle      sW50      sW99     tIdle      tW50      tW99
+ve                           1.07      2.30     10.81      5.59      7.07     11.22
+bir                          1.11      2.09      8.03      5.17      6.46     10.47
+ve bir                       5.95     12.24     25.29     16.52     20.25     29.19
+fatura rapor                 5.71     11.61     22.90      8.02      9.80     13.14
+istanbul fatura              4.49      9.25     20.62     10.98     13.25     17.48
+fatura rapor istanbul        8.58     16.61     31.03     13.72     16.44     22.09
+writes-sift-1.txt commits 1130 p50     13.10 p99     32.49 rss MB 53.9 peak 54.9
+writes-sift-2.txt commits 1114 p50     13.80 p99     31.45 rss MB 51.5 peak 57.6
+writes-tan-1.txt commits 632 p50     29.17 p99     48.72 rss MB 41.7 peak 65.1
+writes-tan-2.txt commits 619 p50     29.88 p99     51.63 rss MB 42.2 peak 65.6

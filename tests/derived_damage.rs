@@ -108,6 +108,7 @@ fn answers(db: &Database) -> siftwake::Result<Answers> {
                 Sort::Key,
                 Sort::field("mtime", SortOrder::Desc),
                 Sort::field("size", SortOrder::Asc),
+                Sort::Relevance,
             ] {
                 let mut q = Query::new("shared");
                 q.collection = Some("files".into());
@@ -115,7 +116,18 @@ fn answers(db: &Database) -> siftwake::Result<Answers> {
                 q.limit = 20;
                 q.matching = matching;
                 q.sort = sort.clone();
-                let ids = db.search(&q)?.hits.into_iter().map(|h| h.key.id).collect();
+                // How rare each of two terms is comes from the dictionaries
+                // that are there: without one the same documents may change
+                // places. One term has no such weight.
+                let weighed = sort == Sort::Relevance && term.contains(' ');
+                if weighed {
+                    q.limit = 1000;
+                }
+                let hits = db.search(&q)?.hits.into_iter();
+                let mut ids: Vec<String> = hits.map(|h| h.key.id).collect();
+                if weighed {
+                    ids.sort();
+                }
                 out.push((format!("{term:?} {matching:?} {sort:?}"), ids));
             }
         }

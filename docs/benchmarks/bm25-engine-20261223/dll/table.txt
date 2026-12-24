@@ -1,0 +1,131 @@
+rel 0 {"os_lifetime_peak_private_commit_bytes":18530304,"os_lifetime_peak_working_set_bytes":44810240,"private_bytes":10309632,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":43782144}
+rel 1 {"os_lifetime_peak_private_commit_bytes":18538496,"os_lifetime_peak_working_set_bytes":44724224,"private_bytes":10612736,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":44560384}
+rel 2 {"os_lifetime_peak_private_commit_bytes":18542592,"os_lifetime_peak_working_set_bytes":44335104,"private_bytes":9736192,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":43851776}
+id 0 {"os_lifetime_peak_private_commit_bytes":18538496,"os_lifetime_peak_working_set_bytes":44761088,"private_bytes":11186176,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":43364352}
+id 1 {"os_lifetime_peak_private_commit_bytes":18579456,"os_lifetime_peak_working_set_bytes":44744704,"private_bytes":11948032,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":44097536}
+id 2 {"os_lifetime_peak_private_commit_bytes":18522112,"os_lifetime_peak_working_set_bytes":44851200,"private_bytes":12500992,"sample_interval_ms":10,"sampled_phase_peak_private_bytes":0,"sampled_phase_peak_working_set_bytes":0,"working_set_bytes":44605440}
+
+substring  hits total | relevance id mtime
+olduğu                            50     50     0.43     1.59     2.79
+joseph                            50     50     0.28     0.17     0.29
+kendisine çıkacağını              17     17     0.92     0.31     0.33
+isimli                            50     50     0.38     0.28     0.40
+ilçesine köyleri                  50     50     1.00     0.34     0.45
+arasında                          50     50     0.66     0.79     0.92
+furlong                            4      4     0.09     0.06     0.06
+akarsu                            50     50     0.34     0.22     0.30
+kısım dişli                       50     50     1.57     0.46     0.49
+görenler                          50     50     0.45     0.24     0.36
+yanıklarda                         4      4     0.77     0.18     0.18
+transubstantiationz                0      0     0.13     0.07     0.08
+üreticisi                         50     50     0.39     0.25     0.31
+oyuncudur atlanta                 10     10     0.68     0.20     0.21
+toplam                            50     50     0.44     1.85     2.54
+yüklük                            50     50     0.59     0.21     0.31
+ayrıca                            50     50     0.41     0.37     0.51
+protest                           50     50     0.41     0.25     0.36
+ölümü                             50     50     0.75     0.43     0.56
+chicago studio                    33     33     1.34     0.25     0.27
+sanat                             50     50     0.45     2.23     2.94
+ormanların                        50     50     0.87     0.33     0.40
+qzxkvwnever                        0      0     0.05     0.02     0.03
+çalışmalarıyla                    50     50     0.47     0.29     0.34
+İnternetten hazinem                1      1     0.52     0.18     0.18
+ikinci                            50     50     0.52     0.43     0.57
+timmy                             22     22     0.42     0.12     0.13
+büyük                             50     50     0.41     1.68     2.91
+leyla                             50     50     0.36     0.26     0.33
+öldürür                           50     50     0.48     0.19     0.26
+geldiği buldu                     50     50     1.51     0.51     0.59
+birlikte                          50     50     0.46     0.37     0.50
+korkaklığa                         2      2     0.12     0.08     0.09
+demokratik                        50     50     0.37     0.23     0.34
+güzeli zafer                      16     16     1.33     0.31     0.31
+millî                             50     50     0.36     0.19     0.29
+külliyatı                         27     27     0.39     0.17     0.18
+
+prefix  hits total | relevance id mtime
+olduğu                            50     50     0.31     0.51     0.64
+joseph                            50     50     0.24     0.15     0.25
+kendisine çıkacağını              17     17     0.16     0.13     0.14
+isimli                            50     50     0.25     0.14     0.24
+ilçesine köyleri                  50     50     0.35     0.22     0.34
+arasında                          50     50     0.32     0.45     0.57
+furlong                            4      4     0.05     0.05     0.05
+id                                50     50     0.23     0.62     0.74
+akarsu                            50     50     0.24     0.17     0.26
+kısım dişli                       16     16     0.30     0.20     0.21
+görenler                          50     50     0.28     0.15     0.28
+yanıklarda                         4      4     0.05     0.05     0.05
+transubstantiationz                0      0     0.03     0.03     0.03
+üreticisi                         50     50     0.22     0.15     0.24
+oyuncudur atlanta                 10     10     0.15     0.11     0.12
+toplam                            50     50     0.27     0.26     0.38
+yüklük                             7      7     0.06     0.05     0.06
+ayrıca                            50     50     0.31     0.33     0.46
+protest                           50     50     0.27     0.19     0.30
+if                                50     50     0.26     0.27     0.38
+ölümü                             50     50     0.25     0.20     0.32
+chicago studio                    33     33     0.27     0.20     0.22
+sanat                             50     50     0.25     0.42     0.57
+ormanların                        50     50     0.22     0.17     0.22
+qzxkvwnever                        0      0     0.02     0.03     0.03
+çalışmalarıyla                    50     50     0.25     0.15     0.21
+İnternetten hazinem                1      1     0.08     0.07     0.08
+ikinci                            50     50     0.29     0.28     0.41
+timmy                             22     22     0.11     0.10     0.11
+büyük                             50     50     0.31     0.53     0.65
+leyla                             50     50     0.22     0.15     0.22
+ve                                50     50     0.41     0.91     0.89
+öldürür                           50     50     0.25     0.16     0.27
+geldiği buldu                     50     50     0.48     0.30     0.39
+birlikte                          50     50     0.29     0.27     0.41
+korkaklığa                         2      2     0.04     0.04     0.05
+zx                                21     21     0.10     0.09     0.10
+demokratik                        50     50     0.24     0.15     0.26
+güzeli zafer                      15     15     0.27     0.18     0.19
+millî                             50     50     0.27     0.17     0.28
+külliyatı                         27     27     0.12     0.10     0.12
+
+word  hits total | relevance id mtime
+olduğu                            50     50     0.30     0.09     0.22
+joseph                            50     50     0.23     0.11     0.21
+kendisine çıkacağını              15     15     0.13     0.09     0.10
+isimli                            50     50     0.24     0.09     0.20
+ilçesine köyleri                  50     50     0.35     0.14     0.26
+arasında                          50     50     0.32     0.10     0.22
+furlong                            4      4     0.05     0.03     0.04
+id                                50     50     0.23     0.14     0.19
+akarsu                            50     50     0.24     0.12     0.19
+kısım dişli                        2      2     0.09     0.05     0.06
+görenler                          50     50     0.28     0.10     0.21
+yanıklarda                         1      1     0.03     0.02     0.03
+transubstantiationz                0      0     0.02     0.02     0.02
+üreticisi                         50     50     0.22     0.13     0.20
+oyuncudur atlanta                 10     10     0.11     0.08     0.08
+toplam                            50     50     0.26     0.09     0.21
+yüklük                             6      6     0.05     0.04     0.05
+ayrıca                            50     50     0.31     0.10     0.21
+protest                           40     40     0.16     0.12     0.15
+if                                50     50     0.25     0.13     0.19
+ölümü                             50     50     0.24     0.10     0.21
+chicago studio                    12     12     0.12     0.08     0.09
+sanat                             50     50     0.24     0.09     0.19
+ormanların                        50     50     0.18     0.15     0.18
+qzxkvwnever                        0      0     0.02     0.02     0.02
+çalışmalarıyla                    50     50     0.25     0.13     0.19
+İnternetten hazinem                1      1     0.06     0.04     0.05
+ikinci                            50     50     0.29     0.09     0.20
+timmy                             22     22     0.10     0.08     0.09
+büyük                             50     50     0.30     0.10     0.20
+leyla                             50     50     0.22     0.13     0.19
+ve                                50     50     0.40     0.12     0.29
+öldürür                           50     50     0.24     0.13     0.22
+geldiği buldu                     50     50     0.26     0.18     0.23
+birlikte                          50     50     0.29     0.10     0.22
+korkaklığa                         2      2     0.04     0.03     0.04
+zx                                18     18     0.08     0.07     0.08
+demokratik                        50     50     0.24     0.12     0.22
+güzeli zafer                       6      6     0.10     0.06     0.07
+millî                             50     50     0.27     0.10     0.20
+külliyatı                         17     17     0.09     0.06     0.08

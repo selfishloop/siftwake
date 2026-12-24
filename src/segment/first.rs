@@ -47,9 +47,6 @@ struct Late {
     misses: u64,
     at: u64,
 }
-/// Steps of a walk that cost less than ranking one record: a step tests a bit,
-/// ranking reads a value from its own place in the file.
-const WALK_STEPS: usize = 32;
 /// Misses before anything is asked.
 const LATE_MISSES: u64 = 16;
 /// Reading the documents list of this many words costs about one document.
@@ -109,21 +106,34 @@ impl<'a> Candidates<'a> {
     /// The steps after which to give up, when a walk in another order likely
     /// fills `limit` hits sooner than ranking every record of the dictionary
     /// answer takes. `included` then tells the answer's records from others.
-    pub(crate) fn dense(&mut self, limit: usize, budget: &mut usize) -> Option<usize> {
+    /// `ranking`: what ranking that many records costs, in steps of the walk.
+    /// The page is filled from `runs` walks together: each is judged by its
+    /// share of the page and one hit more, which every walk has to find.
+    pub(crate) fn dense(
+        &mut self,
+        limit: usize,
+        runs: usize,
+        ranking: impl Fn(usize) -> usize,
+        budget: &mut usize,
+    ) -> Option<usize> {
         let count = match (&self.word, &self.set) {
             (Some((slots, 0)), _) => slots.len(),
             (None, Some(set)) => set.bits.iter().map(|b| b.count_ones() as usize).sum(),
             _ => return None,
         };
-        let steps = limit.saturating_mul(self.index.len()) / count.max(1);
+        let steps = |hits: usize| hits.saturating_mul(self.index.len()) / count.max(1);
+        let (share, ranking) = (limit / runs.max(1) + 1, ranking(count));
         let bytes = self.index.len() / 8;
         if !self.word_mode
             || self.bits.is_some()
-            || steps > count.saturating_mul(WALK_STEPS)
+            || steps(share.min(limit)) > ranking
             || bytes > *budget
         {
             return None;
         }
+        // One run may hold the whole page. A walk that finds too little costs
+        // about as much again as the ranking that follows it.
+        let most = (steps(limit).saturating_mul(2).saturating_add(count)).min(ranking * 2);
         *budget -= bytes;
         self.bits = Some(match (&self.word, &self.set) {
             (Some((slots, _)), _) => {
@@ -136,7 +146,7 @@ impl<'a> Candidates<'a> {
             (None, Some(set)) => set.bits.clone(),
             (None, None) => return None,
         });
-        Some(steps.saturating_mul(2).saturating_add(count))
+        Some(most)
     }
     fn build(
         index: &'a DiskIndex,
@@ -181,6 +191,10 @@ impl<'a> Candidates<'a> {
         }
         if groups.iter().any(Vec::is_empty) {
             groups = vec![vec![]];
+        }
+        if probe {
+            // A group of every live record rules nothing out.
+            groups.retain(|g| !g.iter().any(|p| p.count as usize == index.live_records));
         }
         groups.sort_by_key(|g| g.iter().map(|p| u64::from(p.count)).sum::<u64>());
         // The exact dictionary slot list replaces the posting seed; every
@@ -359,15 +373,26 @@ impl<'a> Candidates<'a> {
         }
         Ok(true)
     }
-    pub(crate) fn included(&mut self, id: u32) -> Result<bool> {
-        if self.index.deleted(id) || self.mask[id as usize / 64] & (1u64 << (id % 64)) != 0 {
-            return Ok(false);
+    /// Adds to `mask` the records outside the group kept as bits, if any.
+    pub(crate) fn restrict(&self, mask: &mut [u64]) {
+        for (mask, bits) in mask.iter_mut().zip(self.bits.iter().flatten()) {
+            *mask |= !bits;
         }
+    }
+    /// The records `included` can be true for, when they are known.
+    pub(crate) fn bits(&self) -> Option<&[u64]> {
+        self.bits.as_deref()
+    }
+    pub(crate) fn included(&mut self, id: u32) -> Result<bool> {
+        // First: a long walk drops nearly every record here.
         if self
             .bits
             .as_ref()
             .is_some_and(|b| b[id as usize / 64] & (1u64 << (id % 64)) == 0)
         {
+            return Ok(false);
+        }
+        if self.index.deleted(id) || self.masked(id) {
             return Ok(false);
         }
         for (g, cache) in self.groups.iter().zip(&self.cached) {
@@ -380,6 +405,11 @@ impl<'a> Candidates<'a> {
             }
         }
         self.wide.contains(self.index, id, self.cancel)
+    }
+    /// An empty mask: the caller looks at its own.
+    #[inline(always)]
+    fn masked(&self, id: u32) -> bool {
+        !self.mask.is_empty() && self.mask[id as usize / 64] & (1u64 << (id % 64)) != 0
     }
     // Optional pages never take admission space from a later mandatory seed.
     pub(crate) fn prepare_pages(&mut self, budget: &mut usize) {

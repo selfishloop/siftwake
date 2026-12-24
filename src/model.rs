@@ -220,6 +220,13 @@ pub enum Sort {
     /// Documents without an integer value come last in both directions.
     /// Offset 0, limit 1..200 and `Count::Fast` only.
     Field { name: String, order: SortOrder },
+    /// Best matches first, ties by key. A term counts more the rarer it is,
+    /// the more often a document has it, the shorter the document and in the
+    /// title; its whole word counts more than a word that starts with it (or,
+    /// with `Match::Substring`, contains it). Every term is still required.
+    /// Offset + limit at most 4096, limit 1..1000. A text without letters and
+    /// digits scores nothing: the order is then by key.
+    Relevance,
 }
 impl Sort {
     pub fn field(name: impl Into<String>, order: SortOrder) -> Self {

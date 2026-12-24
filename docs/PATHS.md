@@ -50,6 +50,7 @@ adds cooperative cancellation checks; the paths and limits are the same.
 | `Sort::Key`, offset + limit > 4,096 | Exact count, direct page reads | `search_exact` → `direct_slots_page` |
 | `Sort::Field`, `Count::Fast`, offset 0, limit 1..200 | Field order; a run without its order cache is ranked exhaustively | `search_ranked` |
 | `Sort::Field` with `Count::Exact`, or a field not in `Options::sorted_fields` | `Invalid` | `search_routed` |
+| `Sort::Relevance`, limit 1..1,000, offset + limit ≤ 4,096 | Best score first, equal scores by key; from the counts in the word dictionaries, documents without one are read | `search_relevance` |
 
 Inside each run, terms made of letters and digits are found through the word
 dictionary (SWWRD003, when the run has one: `Word`/`Prefix` ≥2 characters,

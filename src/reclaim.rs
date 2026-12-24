@@ -131,6 +131,27 @@ pub(crate) fn collect(
     })
 }
 
+/// A `collect` to run. What it may remove stays removable: a later
+/// publication, merge or snapshot never takes up an ID that was obsolete, and
+/// new IDs are above `generation`.
+pub(crate) struct Removal {
+    pub(crate) dir: std::path::PathBuf,
+    pub(crate) generation: u64,
+    pub(crate) live: BTreeSet<(Kind, u64)>,
+    pub(crate) turn: Turn,
+}
+/// One removal at a time in a database: on Windows a file that another one is
+/// removing can be refused rather than not found.
+pub(crate) type Turn = std::sync::Arc<std::sync::Mutex<()>>;
+impl Removal {
+    pub(crate) fn run(&self) -> Result<ReclaimStats> {
+        let _turn = self.turn.lock().unwrap_or_else(|e| e.into_inner());
+        collect(&self.dir, self.generation, &self.live)
+    }
+}
+/// The newest removal not started yet; it covers those before it.
+pub(crate) type NextRemoval = std::sync::Arc<std::sync::Mutex<Option<Removal>>>;
+
 fn collect_with(
     dir: &Path,
     generation: u64,

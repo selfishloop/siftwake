@@ -1,4 +1,4 @@
-//! Bounded-memory builder for the SWWRD005 word dictionary.
+//! Bounded-memory builder for the SWWRD006 word dictionary.
 //!
 //! (token, slot) pairs collect in a fixed buffer, are sorted and spilled to
 //! scratch files, then merged as a stream. Each merged token writes its slot
@@ -12,7 +12,7 @@ use super::words::{
     MAGIC, MAX_GRAM_BYTES, VERSION, WordBuildStats, put_varint,
 };
 use super::words::{BlockEncoder, put_slot_list};
-use super::{DiskIndex, Error, Path, Result};
+use super::{DiskIndex, Error, Path, Result, counts};
 use crate::durable::{File, OpenOptions};
 use crate::format::crc;
 use crate::spool::{Front, MEMORY, Reader, Spool};
@@ -475,6 +475,18 @@ impl Blocks {
     }
 }
 
+/// Sorts words with their counts and adds up equal ones.
+fn join_tokens(tokens: &mut Vec<(&str, u32)>) {
+    tokens.sort_unstable_by_key(|t| t.0);
+    tokens.dedup_by(|b, a| {
+        let same = a.0 == b.0;
+        if same {
+            a.1 = counts::add(a.1, b.1);
+        }
+        same
+    });
+}
+
 /// `on_document` sees every live slot once, so other caches can share the pass.
 pub(crate) fn build(
     index: &DiskIndex,
@@ -493,8 +505,12 @@ pub(crate) fn build(
     };
     let mut stats = WordBuildStats::default();
 
-    // 1. (token, slot) pairs, unique per document.
+    if binding.slots > counts::MAX_SLOTS {
+        return Err(Error::Invalid("word dictionary slot count".into()));
+    }
+    // 1. (token, slot) pairs, unique per document, each with its count.
     let mut words = Sorter::new(budget);
+    let mut lengths = vec![0; index.len()];
     let (mut title, mut text) = (String::new(), String::new());
     for id in 0..index.len() as u32 {
         if index.deleted(id) {
@@ -511,20 +527,22 @@ pub(crate) fn build(
         // Deduplicate in rounds that double with the distinct words, so a
         // large document holds about twice its distinct words, not every
         // occurrence, at the cost of one more sort.
-        let mut tokens: Vec<&str> = Vec::new();
-        let mut unique = 0;
-        for token in super::words::words_of(&title).chain(super::words::words_of(&text)) {
+        let mut tokens: Vec<(&str, u32)> = Vec::new();
+        let (mut unique, mut all, mut in_title) = (0, 0u32, 0u32);
+        let title_words = super::words::words_of(&title).map(|w| (w, counts::IN_TITLE | 1));
+        for token in title_words.chain(super::words::words_of(&text).map(|w| (w, 1))) {
+            all = all.saturating_add(1);
+            in_title += u32::from(token.1 != 1);
             tokens.push(token);
             if tokens.len() >= 2 * unique + TOKEN_ROUND {
-                tokens.sort_unstable();
-                tokens.dedup();
+                join_tokens(&mut tokens);
                 unique = tokens.len();
             }
         }
-        tokens.sort_unstable();
-        tokens.dedup();
-        for token in tokens {
-            words.push(&mut scratch, token.as_bytes(), id)?;
+        join_tokens(&mut tokens);
+        lengths[id as usize] = counts::document_code(all, in_title);
+        for (token, count) in tokens {
+            words.push(&mut scratch, token.as_bytes(), with_code(id, count))?;
         }
         // A large document must not leave its folded copy for the rest.
         if text.capacity() > FOLD_KEEP {
@@ -537,6 +555,8 @@ pub(crate) fn build(
     let mut groups = MergedGroups {
         merger,
         groups: Groups::default(),
+        counts: Vec::new(),
+        lengths,
     };
     write_groups(&mut groups, path, binding, budget, true, &mut stats, phase)?;
     Ok(stats)
@@ -564,21 +584,109 @@ pub(crate) trait WordGroups {
     fn advance(&mut self) -> Result<bool>;
     fn word(&self) -> &[u8];
     fn slots(&self) -> &[u32];
+    /// The count code of each of `slots`.
+    fn counts(&self) -> &[u8];
+    /// The length code of every one of the run's `slots`.
+    fn lengths(&mut self, slots: usize) -> Result<Vec<u16>>;
 }
 
+/// The values are slots with their codes (`with_code`).
 struct MergedGroups {
     merger: Merger,
     groups: Groups,
+    counts: Vec<u8>,
+    lengths: Vec<u16>,
 }
 impl WordGroups for MergedGroups {
     fn advance(&mut self) -> Result<bool> {
-        self.groups.next(&mut self.merger)
+        let more = self.groups.next(&mut self.merger)?;
+        split_codes(&mut self.groups.values, &mut self.counts);
+        Ok(more)
     }
     fn word(&self) -> &[u8] {
         &self.groups.key
     }
     fn slots(&self) -> &[u32] {
         &self.groups.values
+    }
+    fn counts(&self) -> &[u8] {
+        &self.counts
+    }
+    fn lengths(&mut self, _slots: usize) -> Result<Vec<u16>> {
+        Ok(std::mem::take(&mut self.lengths))
+    }
+}
+
+/// A slot below `counts::MAX_SLOTS` and its count code in one value, which
+/// sorts like the slot.
+fn with_code(slot: u32, count: u32) -> u32 {
+    slot << 4 | u32::from(counts::code(count))
+}
+/// Parts sorted `values` into slots and codes. A slot met twice is a document
+/// read in parts.
+fn split_codes(values: &mut Vec<u32>, codes: &mut Vec<u8>) {
+    codes.clear();
+    let mut kept = 0;
+    for at in 0..values.len() {
+        let (slot, code) = (values[at] >> 4, (values[at] & 15) as u8);
+        if kept > 0 && values[kept - 1] == slot {
+            codes[kept - 1] = counts::join(codes[kept - 1], code);
+        } else {
+            values[kept] = slot;
+            codes.push(code);
+            kept += 1;
+        }
+    }
+    values.truncate(kept);
+}
+
+/// The count section, set aside until the sections before it are written.
+struct Counts {
+    writer: counts::Writer,
+    records: Spool,
+}
+impl Counts {
+    fn new(source: &mut impl WordGroups, slots: u64, scratch: &mut Scratch) -> Result<Self> {
+        if slots > counts::MAX_SLOTS {
+            return Err(Error::Invalid("word dictionary slot count".into()));
+        }
+        let lengths = source.lengths(slots as usize)?;
+        if lengths.len() as u64 != slots {
+            return Err(Error::Corrupt("word dictionary length count".into()));
+        }
+        Ok(Self {
+            writer: counts::Writer::new(lengths),
+            records: scratch.spool(MEMORY),
+        })
+    }
+    fn push(&mut self, slots: &[u32], codes: &[u8]) -> Result<()> {
+        self.writer.push(slots, codes)?;
+        if self.writer.out.len() >= 32 * 1024 {
+            self.flush()?;
+        }
+        Ok(())
+    }
+    fn flush(&mut self) -> Result<()> {
+        self.records.write_all(&self.writer.out)?;
+        self.writer.take();
+        Ok(())
+    }
+    /// Appends the section; its length.
+    fn finish(mut self, out: &mut impl Write, blocks: &mut Blocks) -> Result<u64> {
+        self.flush()?;
+        let mut len = 0;
+        self.records.reader(READ_BUFFER)?.chunks(|chunk| {
+            len += chunk.len() as u64;
+            blocks.feed(chunk);
+            out.write_all(chunk)?;
+            Ok(())
+        })?;
+        for part in self.writer.finish()? {
+            len += part.len() as u64;
+            blocks.feed(&part);
+            out.write_all(&part)?;
+        }
+        Ok(len)
     }
 }
 
@@ -1205,6 +1313,12 @@ impl<S: WordGroups, K: WordSink> WordGroups for Collecting<S, K> {
     fn slots(&self) -> &[u32] {
         self.inner.slots()
     }
+    fn counts(&self) -> &[u8] {
+        self.inner.counts()
+    }
+    fn lengths(&mut self, slots: usize) -> Result<Vec<u16>> {
+        self.inner.lengths(slots)
+    }
 }
 
 /// Words and slot lists only, written straight into `path` for a run that
@@ -1234,6 +1348,7 @@ pub(crate) struct PendingRecords {
     slots: u64,
     off_text: u64,
     off_blocks: u64,
+    off_counts: u64,
     data_end: u64,
     table_crc: u32,
     stats: WordBuildStats,
@@ -1264,6 +1379,15 @@ pub(crate) fn write_records(
             files: Vec::new(),
         }
         .spool(MEMORY);
+        let mut counts = Counts::new(
+            source,
+            slots,
+            &mut Scratch {
+                base: temporary_for(path)?,
+                next: 0,
+                files: Vec::new(),
+            },
+        )?;
         let mut words = Vec::new();
         let mut encoder = BlockEncoder::default();
         let mut table = Vec::new();
@@ -1288,6 +1412,7 @@ pub(crate) fn write_records(
             blocks.feed(&record);
             out.write_all(&record)?;
             postings_len += record.len() as u64;
+            counts.push(run_slots, source.counts())?;
             words.clear();
             encoder.push(token, record.len() as u64, &mut words, &mut table)?;
             text.write_all(&words)?;
@@ -1303,7 +1428,8 @@ pub(crate) fn write_records(
         out.write_all(&table)?;
         let off_text = HEADER + postings_len;
         let off_blocks = off_text + text_len;
-        let data_end = off_blocks + table.len() as u64;
+        let off_counts = off_blocks + table.len() as u64;
+        let data_end = off_counts + counts.finish(&mut out, &mut blocks)?;
         let table = blocks.finish();
         out.write_all(&table)?;
         stats.bytes = data_end + table.len() as u64;
@@ -1313,6 +1439,7 @@ pub(crate) fn write_records(
             slots,
             off_text,
             off_blocks,
+            off_counts,
             data_end,
             table_crc: crc(&table),
             stats,
@@ -1366,10 +1493,11 @@ impl PendingRecords {
             h[56..64].copy_from_slice(&self.stats.tokens.to_le_bytes());
             h[72..80].copy_from_slice(&self.off_text.to_le_bytes());
             h[80..88].copy_from_slice(&self.off_blocks.to_le_bytes());
-            h[88..96].copy_from_slice(&self.data_end.to_le_bytes());
-            h[96..104].copy_from_slice(&self.data_end.to_le_bytes());
+            h[88..96].copy_from_slice(&self.off_counts.to_le_bytes());
+            h[96..104].copy_from_slice(&self.off_counts.to_le_bytes());
             h[104..112].copy_from_slice(&self.data_end.to_le_bytes());
             h[112..116].copy_from_slice(&self.table_crc.to_le_bytes());
+            h[116..124].copy_from_slice(&self.off_counts.to_le_bytes());
             let header_crc = crc(&h[..124]);
             h[124..128].copy_from_slice(&header_crc.to_le_bytes());
             self.file.seek(SeekFrom::Start(0))?;
@@ -1414,6 +1542,7 @@ fn write_groups(
     // in memory; trigram pairs for the gram lists.
     let (_, postings_file) = scratch.create()?;
     let (_, text_file) = scratch.create()?;
+    let mut counts = Counts::new(source, binding.slots, &mut scratch)?;
     let mut word_postings = BufWriter::with_capacity(READ_BUFFER, postings_file);
     let mut word_text = BufWriter::with_capacity(READ_BUFFER, text_file);
     let mut table = Vec::new();
@@ -1443,6 +1572,7 @@ fn write_groups(
         put_slot_list(&mut buffer, slots);
         word_postings.write_all(&buffer)?;
         slots_len += buffer.len() as u64;
+        counts.push(slots, source.counts())?;
         encoder.push(token, buffer.len() as u64, &mut word_text, &mut table)?;
         if with_grams {
             for_each_gram(text, &mut bounds, &mut windows, |g| {
@@ -1478,7 +1608,7 @@ fn write_groups(
     let off_blocks = off_text + text_len;
     let off_gram_postings = off_blocks + table.len() as u64;
     let off_gram_directory = off_gram_postings + postings_len;
-    let data_end = off_gram_directory + stats.grams * GRAM_ENTRY + fences.len() as u64;
+    let off_counts = off_gram_directory + stats.grams * GRAM_ENTRY + fences.len() as u64;
 
     stats.phase_us[3] = phase.elapsed().as_micros() as u64;
     let phase = std::time::Instant::now();
@@ -1503,6 +1633,7 @@ fn write_groups(
         copy_spool(&mut directory, &mut out, &mut blocks)?;
         blocks.feed(&fences);
         out.write_all(&fences)?;
+        let data_end = off_counts + counts.finish(&mut out, &mut blocks)?;
         let table = blocks.finish();
         out.write_all(&table)?;
         let mut h = [0u8; HEADER as usize];
@@ -1524,6 +1655,7 @@ fn write_groups(
         h[96..104].copy_from_slice(&off_gram_directory.to_le_bytes());
         h[104..112].copy_from_slice(&data_end.to_le_bytes());
         h[112..116].copy_from_slice(&crc(&table).to_le_bytes());
+        h[116..124].copy_from_slice(&off_counts.to_le_bytes());
         let header_crc = crc(&h[..124]);
         h[124..128].copy_from_slice(&header_crc.to_le_bytes());
         let mut file = out.into_inner().map_err(|e| Error::Io(e.into_error()))?;
@@ -1575,11 +1707,16 @@ struct Entry {
     last: u32,
     head: u32,
     tail: u32,
+    /// Occurrences in document `last` (`counts::IN_TITLE`). That document
+    /// joins the lists when the next one comes: a word met again only counts.
+    count: u32,
 }
 
-/// Slots of `e` in insertion order.
+/// Slots of `e`, with their codes, in insertion order.
 fn entry_slots(pool: &[u32], e: &Entry, out: &mut Vec<u32>) {
-    out.push(e.first);
+    if e.first != NO_ENTRY {
+        out.push(e.first);
+    }
     let mut block = e.head;
     while block != NO_ENTRY {
         let at = block as usize * POOL_BLOCK;
@@ -1587,6 +1724,7 @@ fn entry_slots(pool: &[u32], e: &Entry, out: &mut Vec<u32>) {
         out.extend_from_slice(&pool[at + 2..at + 2 + n]);
         block = pool[at];
     }
+    out.push(with_code(e.last, e.count));
 }
 
 /// Words of the documents of one commit, collected while its run index is
@@ -1603,6 +1741,8 @@ pub(crate) struct WordPairs {
     /// Open addressing over `entries`; `NO_ENTRY` is free.
     table: Vec<u32>,
     bytes: usize,
+    /// Words of each document, and of its title.
+    lengths: Vec<(u32, u32)>,
     spills: Vec<PathBuf>,
     scratch: Scratch,
 }
@@ -1636,6 +1776,7 @@ impl WordPairs {
             pool: Vec::new(),
             table: Vec::new(),
             bytes: 0,
+            lengths: Vec::new(),
             spills: Vec::new(),
             scratch: Scratch {
                 base,
@@ -1650,18 +1791,35 @@ impl WordPairs {
     /// Parts of one document arrive together, and a repeated word adds its
     /// slot once per table. The table spills whenever it is over budget, in
     /// the middle of a large document too; a word of that document can then
-    /// be in two spill files, and `MappedGroups` drops the repeated slot.
+    /// be in two spill files, and `MappedGroups` joins the repeated slot; its
+    /// count is then only close.
     pub(crate) fn add_part(&mut self, title: &str, text: &str, slot: u32) -> Result<()> {
-        for word in super::words::words_of(title).chain(super::words::words_of(text)) {
-            self.insert(word.as_bytes(), slot)?;
+        // One less: `NO_ENTRY` is no slot with its code.
+        if u64::from(slot) >= counts::MAX_SLOTS - 1 {
+            return Err(Error::Invalid("commit word slot".into()));
         }
+        let (mut in_title, mut in_text) = (0u32, 0u32);
+        for word in super::words::words_of(title) {
+            self.insert(word.as_bytes(), slot, counts::IN_TITLE | 1)?;
+            in_title += 1;
+        }
+        for word in super::words::words_of(text) {
+            self.insert(word.as_bytes(), slot, 1)?;
+            in_text += 1;
+        }
+        if self.lengths.len() <= slot as usize {
+            self.lengths.resize(slot as usize + 1, (0, 0));
+        }
+        let length = &mut self.lengths[slot as usize];
+        length.0 = length.0.saturating_add(in_title).saturating_add(in_text);
+        length.1 = length.1.saturating_add(in_title);
         if self.bytes > COMMIT_WORDS_BUDGET {
             self.spill()?;
         }
         Ok(())
     }
 
-    fn insert(&mut self, word: &[u8], slot: u32) -> Result<()> {
+    fn insert(&mut self, word: &[u8], slot: u32, add: u32) -> Result<()> {
         if self.entries.len() * 2 >= self.table.len() {
             self.grow();
         }
@@ -1677,30 +1835,35 @@ impl WordPairs {
             if entry.hash == hash
                 && &self.arena[entry.at as usize..(entry.at + entry.len) as usize] == word
             {
-                // Slots arrive in document order: one check removes repeats.
-                if entry.last != slot {
-                    entry.last = slot;
-                    let tail = entry.tail;
-                    let full =
-                        tail == NO_ENTRY || self.pool[tail as usize * POOL_BLOCK + 1] == POOL_SLOTS;
-                    if full {
-                        let block = u32::try_from(self.pool.len() / POOL_BLOCK)
-                            .map_err(|_| Error::Invalid("commit word pool".into()))?;
-                        self.pool
-                            .extend_from_slice(&[NO_ENTRY, 0, 0, 0, 0, 0, 0, 0]);
-                        if tail == NO_ENTRY {
-                            entry.head = block;
-                        } else {
-                            self.pool[tail as usize * POOL_BLOCK] = block;
-                        }
-                        entry.tail = block;
-                        self.bytes += POOL_BLOCK * 4;
-                    }
-                    let at = entry.tail as usize * POOL_BLOCK;
-                    let n = self.pool[at + 1];
-                    self.pool[at + 2 + n as usize] = slot;
-                    self.pool[at + 1] = n + 1;
+                // Slots arrive in document order: one check finds repeats.
+                if entry.last == slot {
+                    entry.count = counts::add(entry.count, add);
+                    return Ok(());
                 }
+                let value = with_code(entry.last, entry.count);
+                (entry.last, entry.count) = (slot, add);
+                if entry.first == NO_ENTRY {
+                    entry.first = value;
+                    return Ok(());
+                }
+                let tail = entry.tail;
+                if tail == NO_ENTRY || self.pool[tail as usize * POOL_BLOCK + 1] == POOL_SLOTS {
+                    let block = u32::try_from(self.pool.len() / POOL_BLOCK)
+                        .map_err(|_| Error::Invalid("commit word pool".into()))?;
+                    self.pool
+                        .extend_from_slice(&[NO_ENTRY, 0, 0, 0, 0, 0, 0, 0]);
+                    if tail == NO_ENTRY {
+                        entry.head = block;
+                    } else {
+                        self.pool[tail as usize * POOL_BLOCK] = block;
+                    }
+                    entry.tail = block;
+                    self.bytes += POOL_BLOCK * 4;
+                }
+                let at = entry.tail as usize * POOL_BLOCK;
+                let n = self.pool[at + 1];
+                self.pool[at + 2 + n as usize] = value;
+                self.pool[at + 1] = n + 1;
                 return Ok(());
             }
             at = (at + 1) & mask;
@@ -1713,10 +1876,11 @@ impl WordPairs {
             at: start,
             len: word.len() as u32,
             hash,
-            first: slot,
+            first: NO_ENTRY,
             last: slot,
             head: NO_ENTRY,
             tail: NO_ENTRY,
+            count: add,
         });
         // The entry, its word and its share of a half-full table.
         self.bytes += word.len() + std::mem::size_of::<Entry>() + 8;
@@ -1818,6 +1982,8 @@ impl WordPairs {
             ids,
             word: Vec::new(),
             slots: Vec::new(),
+            counts: Vec::new(),
+            lengths: std::mem::take(&mut self.lengths),
             _scratch: self.scratch,
         })
     }
@@ -1887,6 +2053,8 @@ pub(crate) struct MappedGroups<'a> {
     ids: &'a [u32],
     word: Vec<u8>,
     slots: Vec<u32>,
+    counts: Vec<u8>,
+    lengths: Vec<(u32, u32)>,
     /// Keeps the spill files until the stream is dropped.
     _scratch: Scratch,
 }
@@ -1897,9 +2065,11 @@ impl MappedGroups<'_> {
             self.slots.push(
                 *self
                     .ids
-                    .get(slot as usize)
+                    .get(slot as usize >> 4)
                     .filter(|id| **id != u32::MAX)
-                    .ok_or_else(|| Error::Corrupt("commit word slot".into()))?,
+                    .ok_or_else(|| Error::Corrupt("commit word slot".into()))?
+                    << 4
+                    | slot & 15,
             );
         }
         Ok(())
@@ -1949,7 +2119,7 @@ impl WordGroups for MappedGroups<'_> {
         // Builder slots are in intake order, record IDs in key order. A
         // document split over spill files gives its slot more than once.
         self.slots.sort_unstable();
-        self.slots.dedup();
+        split_codes(&mut self.slots, &mut self.counts);
         Ok(true)
     }
     fn word(&self) -> &[u8] {
@@ -1957,6 +2127,20 @@ impl WordGroups for MappedGroups<'_> {
     }
     fn slots(&self) -> &[u32] {
         &self.slots
+    }
+    fn counts(&self) -> &[u8] {
+        &self.counts
+    }
+    fn lengths(&mut self, slots: usize) -> Result<Vec<u16>> {
+        let mut out = vec![0; slots];
+        for (at, &n) in self.lengths.iter().enumerate() {
+            if let Some(&id) = self.ids.get(at).filter(|id| **id != u32::MAX) {
+                *(out.get_mut(id as usize))
+                    .ok_or_else(|| Error::Corrupt("commit word slot".into()))? =
+                    counts::document_code(n.0, n.1);
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -1967,6 +2151,7 @@ pub(crate) struct MergedWords<'a> {
     inputs: Vec<MergeInput<'a>>,
     word: Vec<u8>,
     slots: Vec<u32>,
+    counts: Vec<u8>,
 }
 
 struct MergeInput<'a> {
@@ -1980,7 +2165,7 @@ struct MergeInput<'a> {
 
 impl MergeInput<'_> {
     fn read(&mut self) -> Result<()> {
-        let Some((word, slots)) = self.records.next()? else {
+        let Some((word, slots, counts)) = self.records.next_counted()? else {
             self.live = false;
             return Ok(());
         };
@@ -1990,13 +2175,13 @@ impl MergeInput<'_> {
         self.word.clear();
         self.word.extend_from_slice(word);
         self.slots.clear();
-        for &slot in slots {
+        for (&slot, &code) in slots.iter().zip(counts) {
             let id = *self
                 .map
                 .get(slot as usize)
                 .ok_or_else(|| Error::Corrupt("merge word slot".into()))?;
             if id != u32::MAX {
-                self.slots.push(id);
+                self.slots.push(id << 4 | u32::from(code));
             }
         }
         Ok(())
@@ -2018,6 +2203,7 @@ impl<'a> MergedWords<'a> {
                 .collect(),
             word: Vec::new(),
             slots: Vec::new(),
+            counts: Vec::new(),
         };
         for input in &mut merged.inputs {
             input.read()?;
@@ -2048,7 +2234,12 @@ impl WordGroups for MergedWords<'_> {
             for n in 0..self.inputs.len() {
                 let input = &mut self.inputs[n];
                 if input.live && input.word == self.word {
-                    self.slots.extend_from_slice(&input.slots);
+                    if contributors == 0 {
+                        // `read` starts its list afresh.
+                        std::mem::swap(&mut self.slots, &mut input.slots);
+                    } else {
+                        self.slots.extend_from_slice(&input.slots);
+                    }
                     contributors += 1;
                     input.read()?;
                 }
@@ -2060,10 +2251,11 @@ impl WordGroups for MergedWords<'_> {
             // One input's mapped slots are already ascending.
             if contributors > 1 {
                 self.slots.sort_unstable();
-                if self.slots.windows(2).any(|w| w[0] == w[1]) {
+                if self.slots.windows(2).any(|w| w[0] >> 4 == w[1] >> 4) {
                     return Err(Error::Corrupt("merge word duplicate slot".into()));
                 }
             }
+            split_codes(&mut self.slots, &mut self.counts);
             return Ok(true);
         }
     }
@@ -2072,6 +2264,21 @@ impl WordGroups for MergedWords<'_> {
     }
     fn slots(&self) -> &[u32] {
         &self.slots
+    }
+    fn counts(&self) -> &[u8] {
+        &self.counts
+    }
+    fn lengths(&mut self, slots: usize) -> Result<Vec<u16>> {
+        let mut out = vec![0; slots];
+        for input in &self.inputs {
+            for (&id, code) in input.map.iter().zip(input.records.lengths()?) {
+                if id != u32::MAX {
+                    *(out.get_mut(id as usize))
+                        .ok_or_else(|| Error::Corrupt("merge word slot".into()))? = code;
+                }
+            }
+        }
+        Ok(out)
     }
 }
 

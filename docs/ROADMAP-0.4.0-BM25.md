@@ -8,21 +8,21 @@ Kod yazılmadı, hiçbir maliyet ölçülmedi. Ayrıntılı tasarım ayrıca ona
 0.4.0'ın ikinci hedefi hafif WAL katmanını varsayılan yapmaktı.
 
 22 Aralık güncellemesi (kullanıcı kararı): aralık filtresi 0.3.6'ya, hafif
-WAL'in varsayılan olması 0.4.1'e ayrıldı. 0.4.0'da hafif WAL DLL seçeneğidir.
+WAL'in varsayılan olması 24 Aralık'ta yeniden 0.4.0'a alındı (beta.1).
 
 ## Uygulama planı (23 Aralık)
 
 | # | İş | Durum |
 | --- | --- | --- |
-| 1 | DLL seçenekleri (C ABI 7): hafif yazma ve başlık saklama | Kod yazıldı, C ABI testleri Windows'ta geçti (27); [yama](drafts/0.4.0-c-abi-7.patch), dala alınmadı. Süreç öldürme testi ve DLL hız ölçümü eksik |
-| 2 | İki kelimelik aramada hız | Sürüyor (aşağıda) |
-| 3 | Dosya biçimi: sayılar `words.idx` içinde, ~%5 ek disk, başlık ayrı puan | Ölçüldü; **kullanıcı onayı bekliyor**, 2 bitince sorulacak |
-| 4 | Asıl kod: yazma, birleştirme, onarım; sürüm ve bozulma testleri | 3'ten sonra |
-| 5 | `Sort::Relevance`; filtre, silinmiş belge, üç ve daha çok kelime, dizinsiz son kısım (hafif yazma) | 3'ten sonra |
-| 6 | DLL alaka bayrağı, `tick` yolu, testler | 5'ten sonra |
+| 1 | DLL seçenekleri (C ABI 7): hafif yazma ve başlık saklama | Kod `0.4.0` dalında. Hafif yazmada süreç öldürme testi eklendi: 12 öldürme, onaylanan 327 çağrının hepsi yerinde (Windows). Standart paket iki modda geçti (24 Aralık) |
+| 2 | İki kelimelik aramada hız | Başlık + metinde Tantivy geçildi (1 milyon yapay belge, deneme kodu); başlıksızda ve "ol ka" / "k t" gibi iki kısa parçada hâlâ yavaş (aşağıda) |
+| 3 | Dosya biçimi: sayılar `words.idx` içinde, ~%5 ek disk, başlık ayrı puan; tam kelime varsa yalnız o puanlanır | **Kullanıcı onayladı (23 Aralık)** |
+| 4 | Asıl kod: yazma, birleştirme, onarım; sürüm ve bozulma testleri | Kod yazıldı (SWWRD006, `src/segment/counts.rs`). Standart paket son kodda geçti (24 Aralık; [Linux](benchmarks/suite/20261224-0424-55f4fab5-worktree/status.txt), [Windows](benchmarks/suite/20261224-0424-55f4fab5-worktree-windows/status.txt)): Linux 480 test, süreç öldürme, dolu disk, doğruluk, yük, 20/20 zorla kapatma; Windows 10/10. `long` koşmadı |
+| 5 | `Sort::Relevance`; filtre, silinmiş belge, üç ve daha çok kelime, dizinsiz son kısım (hafif yazma) | Kod yazıldı ve hızlandırıldı (`src/engine/relevance.rs`, `src/segment/words/relevance.rs`). Bağımsız modelle aynı sıra; Linux tam test son kodda geçti (480, 0 kalan) |
+| 6 | DLL alaka bayrağı, `tick` yolu, testler | `SW_ORDER_RELEVANCE` eklendi, testler Linux ve Windows'ta geçti. DLL ile (Azure Windows, 50 bin gerçek belge, sıcak, sorgu başına ortancaların ortancası / en yavaşı): alt dize 0,45 / 1,57 ms, kelime başı 0,25 / 0,48, tam kelime 0,23 / 0,40 ([tablo](benchmarks/bm25-engine-20261223/dll/table.txt)) |
 | 7 | Bağımsız modelle doğrulama, Tantivy ve SQLite kıyası, standart paket, sürüm | Son |
 
-Hafif yazma (WAL) 0.4.0'da yalnız seçenektir; varsayılan olması 0.4.1'de.
+Hafif yazma (WAL) 0.4.0'da varsayılan olur (24 Aralık kararı).
 
 ## Amaç
 
@@ -40,7 +40,7 @@ sonuçlar yalnız anahtara veya bir tamsayı alanına (ör. `mtime`) göre sıra
 | Kelime parçası | Karar (22 Kasım) | Tam kelime yüksek, kelime parçası düşük puanla listede kalır |
 | API | Plan (22 Kasım) | `Sort::Relevance`; varsayılan sıra değişmez |
 | Eşleşme | Öneri | Yine bütün kelimeler gerekir; yalnız sıra değişir |
-| Tarih | Öneri | Puan yalnız alaka; eşit puanda yeni belge önce. Tarihe göre ek puan sonra ayrı seçenek |
+| Tarih | Öneri | Puan yalnız alaka; eşit puanda anahtar sırası (önceki öneri "yeni belge önce" idi: eşit puanlı her belgenin sürümünü okumak gerekirdi). Tarihe göre ek puan sonra ayrı seçenek |
 | Başlık | Öneri | Metinden yüksek ağırlık. C ABI başlığı boş saklıyor, ayrıca ele alınacak |
 | Saklama | Öneri | Yeni bilgiler türetilmiş önbellekte; `.fdb` biçimi değişmez |
 
@@ -279,9 +279,133 @@ sıcak, ilk 10, belgeler dahil, üç turun ortancası, ms
 - **Kalan:** hiçbir terimin yaygın tam hâli yoksa ("ol ka", "ol ka mi", "kull olm").
   Bugünkü tarih sıralı arama aynı sorgularda 13,9 / 16,4 / 2,3 ms. 1 milyon belgede yeni kod ölçülmedi.
 
+**1 milyon yapay belge (23 Aralık, Linux, sıcak, ilk 10, ortanca ms).** Ham veri:
+[ilk koşu](benchmarks/bm25-engine-20261223/1m/two-words-1m.txt), en iyi blok önce:
+[başlıklı](benchmarks/bm25-engine-20261223/1m/best-first-titles-1m.txt),
+[başlıksız](benchmarks/bm25-engine-20261223/1m/best-first-no-titles-1m.txt).
+
+| Arama | Başlıklı: önceki → en iyi blok önce | Başlıksız: önceki → en iyi blok önce | Tantivy, başlık + metin | Tantivy, yalnız metin |
+| --- | ---: | ---: | ---: | ---: |
+| ve bir | 17,5 → 17,1 | 18,8 → 20,0 | 16,6 | 1,12 |
+| fatura rapor | 11,8 → 13,9 | 9,8 → 9,2 | 8,0 | 0,72 |
+| istanbul fatura | 11,2 → 10,1 | 6,5 → 5,0 | 10,9 | 0,40 |
+| ve k1at | 3,7 → 2,6 | 2,7 → 1,8 | 3,9 | 0,15 |
+| ve bir fatura | 17,3 → 18,9 | 8,5 → 6,3 | 17,9 | 0,37 |
+| fatura rapor istanbul | 16,6 → 19,9 | 12,1 → 13,2 | 13,6 | 1,42 |
+| ol ka | 37,4 → 37,6 | 39,8 → 39,7 | – | – |
+| k t | 75 → 76 | 55 → 55 | – | – |
+
+- "En iyi blok önce" karışık sonuç verdi, işi çözmedi. Başlıksızda bile Tantivy'nin
+  yalnız metin araması 9–18 kat hızlı. Oradaki aramalar kayıtların çoğunu okuyor ("ve bir":
+  823–937 bin kayıt): blokların üst sınırı neredeyse hiçbir bloğu elemiyor.
+- Bunun nedeni aşağıda bulundu ve denemede düzeltildi.
+
+**Neden bulundu, denemede düzeltildi (23 Aralık akşamı).** Aynı makine, aynı 1 milyon
+yapay belge, sıcak, ilk 10, belgeler dahil, ortanca ms; üç dönüşümlü tur, Tantivy
+aynı oturumda. Ham veri: [klasör](benchmarks/bm25-engine-20261223/1m/exact-bounds),
+kod `code/*-3.rs`.
+
+1. Blok sınırı bir bayta yukarı yuvarlanıyordu. Sık kelimelerde puanlar birbirine
+   çok yakın olduğu için yuvarlanmış sınır hep "belki girer" diyordu. Artık sınır
+   tam sayı olarak (4 bayt) saklanıyor: kelime dosyası +%0,5–0,7.
+2. Blokların çoğu gerekiyorsa liste tek seferde okunuyor; blok açma hızlandı.
+3. Puanı eşit belgelerde sıra belli (belge numarası büyük olan önce); sayfa en
+   yüksek puanla dolunca arama duruyor. İlk hâli eşit puanlı belgeleri rastgele
+   düşürüyordu; oracle artık belge sırasını da karşılaştırıyor ve o hatayı yakalıyor.
+   Asıl kodda numara yerine "yeni belge önce" kuralı gerekecek.
+
+| Arama | Başlıklı: önce → şimdi | Tantivy, başlık + metin | Başlıksız: önce → şimdi | Tantivy, yalnız metin |
+| --- | ---: | ---: | ---: | ---: |
+| ve | 5,2 → 0,46 | 5,6 | 8,7 → 0,46 | 3,0 |
+| bir | 8,0 → 0,81 | 5,2 | 10,1 → 0,68 | 3,0 |
+| ve bir | 17,3 → 6,1 | 17,2 | 19,9 → 4,5 | 1,11 |
+| fatura rapor | 14,0 → 5,9 | 8,1 | 9,2 → 3,8 | 0,71 |
+| istanbul fatura | 10,2 → 4,8 | 11,1 | 5,1 → 3,2 | 0,35 |
+| ve k1at | 2,8 → 2,5 | 3,9 | 1,9 → 1,8 | 0,18 |
+| k1at ve bir | 5,7 → 4,3 | 7,3 | 3,5 → 2,5 | 0,40 |
+| ve bir fatura | 19,0 → 8,0 | 18,3 | 6,3 → 3,6 | 0,37 |
+| fatura rapor istanbul | 19,9 → 9,0 | 14,0 | 13,2 → 6,2 | 1,41 |
+| ol ka | 38 → 31 | – | 39 → 35 | – |
+| k t | 76 → 57 | – | 56 → 38 | – |
+
+- Başlık + metin aramasında dokuz sorgunun dokuzunda Tantivy'den hızlı.
+- **Kalan:** başlıksız iki–üç kelimede Tantivy'nin yalnız metin araması hâlâ 4–10
+  kat hızlı (Tantivy yalnız tam kelimeye bakar, bizim arama kelime devamlarına da). "ol ka" ve "k t" hâlâ 31–57 ms.
+- Ölçülmedi: gerçek 50 bin belgede bu hâli, Windows, soğuk açılış, yazma sürerken arama.
+
 Hedef (öneri, kullanıcı onaylamadı): iki tam kelimede Tantivy'nin en çok 1,5 katı;
 "bir futbolcu" ≤ 0,5 ms; iki kısa parçada ("ol ka", "k t") bugünkü tarih sıralı
 aramadan yavaş değil. Üç kelime de burada ölçülür.
+
+**Biçimin bedeli (23 Aralık, 0.3.6'ya karşı, Linux, dönüşümlü üç tur;
+[ham veri](benchmarks/bm25-engine-20261223/format-cost)).** 50 bin gerçek belge:
+yükleme ortancası 7,4 → 8,2 sn, disk +%5, words.idx 23,7 → 29,9 MB. 1 milyon yapay
+belge: yükleme ortalaması 51,3 → 57,1 sn (+%11, sınır +%10, turlar oynak), tepe
+RAM 65,3 → 67,6 MB, disk +%5. Eski sıralamalar 50 binde çoğunlukla aynı; "ve bir"
+7,3 → 7,8 ms.
+
+**Son kod (24 Aralık; [ham veri](benchmarks/bm25-engine-20261223/engine/load-final.txt)).**
+50 bin gerçek belge, altı dönüşümlü tur, ortanca: yükleme 6,74 → 7,03 sn (+%4), CPU
+23,5 → 25,2 sn (+%7), disk +%5. Eski anahtar sırasında "ve" / "bir" aynı parça
+düzeninde ~%3 yavaş; parça düzeni şansa göre bundan çok daha fazla oynatıyor.
+
+**Alaka sırasının hızı (24 Aralık, Linux, sıcak, ilk 10, belgeler dahil, ms;
+[tablo](benchmarks/bm25-engine-20261223/engine/table.txt)).** Tantivy başlık + metinde
+ve yalnız tam kelime arar; Siftwake kelimeyi içeren kelimeleri de arar.
+
+| Sorgu | Siftwake | Tantivy |
+| --- | --- | --- |
+| 1 milyon yapay: ve | 0,67 | 5,40 |
+| 1 milyon yapay: ve bir | 6,1 | 18,0 |
+| 1 milyon yapay: fatura rapor | 5,4 | 8,3 |
+| 1 milyon yapay: ol ka | 38 | tam kelime yok |
+| 1 milyon yapay: k t | 75 | tam kelime yok |
+| 50 bin gerçek: ve | 0,27 | 0,46 |
+| 50 bin gerçek: ve bir | 0,42 | 1,35 |
+| 50 bin gerçek: türkiye cumhuriyeti | 0,64 | 0,36 |
+| 50 bin gerçek: bir futbolcu | 0,73 | 0,39 |
+| 50 bin gerçek: ol ka | 11,6 | 0,03 |
+
+İlk 50'de bazı sorgularda geride: "bir futbolcu" 3,6 / 0,4; "bir ka" 9,4 / 0,3;
+yapayda "k1at ve bir" 12,5 / 7,6 ve "fatura rapor istanbul" 25,7 / 14,4 ms.
+Tantivy'nin yalnız metin araması çok kelimede yine 4–10 kat önde. Bir aramada
+tepe RSS 1 milyonda 8 → 16 MB. Soğuk ve yazma altındaki ölçüm hemen aşağıda.
+
+### Soğuk ve yazma altında (24 Aralık)
+
+1 milyon yapay belge, Linux VM (ağ diski), ilk 10 sonuç, belgelerle; Tantivy
+başlık + metin. [Tablo ve ham veri](benchmarks/bm25-engine-20261223/cold-writes/table.txt).
+
+| Arama | Sıcak: Siftwake / Tantivy / FTS5 tam kelime | Soğuk: Siftwake / Tantivy | Yazar yanında p50: Siftwake / Tantivy | p99 |
+| --- | ---: | ---: | ---: | ---: |
+| ve | 0,62 / 5,5 / 1.044 | 99 / 25 | 2,3 / 7,1 | 10,8 / 11,2 |
+| ve bir | 6,3 / 16,7 / 955 | 198 / 40 | 12,2 / 20,3 | 25 / 29 |
+| fatura rapor | 5,8 / 8,2 / 153 | 167 / 32 | 11,6 / 9,8 | 23 / 13 |
+| fatura rapor istanbul | 8,8 / 13,7 / 190 | 222 / 40 | 16,6 / 16,4 | 31 / 22 |
+| k t | 78 / tam kelime yok / ölçülmedi | 1.592 / – | – | – |
+
+- **Soğukta 4–6 kat gerideyiz.** Sayfa önbelleği boşaltılıp veritabanı yeni
+  açıldı. Açılış süresi ayrıca 87–99 ms (Tantivy 6–8). `strace`: "ve" için
+  birinci sorguya kadar `words.idx`ten 512 ayrı okuma, 144'ü diskten; 14
+  koşunun her biri sırayla okunuyor, her okuma ağ diskinde ~0,65 ms. Diğer
+  sıralarda da büyük veride soğuk okuma yavaş; bu sürüme özgü değil.
+- **Yazarken** süre yaklaşık iki katına çıkıyor (Tantivy ~1,2 kat). Yazar 50'şer
+  yeni belge ekledi; commit ortancası 13 ms, Tantivy'de 29. Tek okuyucu.
+- **Okumalar yan yana (24 Aralık, kullanıcı 0.4.0'a ekledi; `src/engine/ahead.rs`).**
+  Bir koşunun işi 1 ms'yi aşarsa kalan koşular en çok 7 yardımcı iş
+  parçacığıyla (bütün süreçte 16) okunur: mühürlü açılış, alaka aramasının
+  sözlük ve liste okumaları, sonuç belgeleri. Aynı makinede önce → sonra,
+  ortanca: açılış 70 → 18 ms; açılış + ilk arama "ve" 161 → 73, "ve bir"
+  235 → 126, "fatura rapor" 213 → 106 ms. Sıcak süreler, tepe RSS ve yazar
+  yanındaki p50/p99 gürültü içinde aynı. 15 yardımcı daha hızlı değildi.
+  "k t" (1,2 → 1,1 s) ve "ol ka" (361 → 320 ms) az değişti: orada süre
+  belgeleri tek tek okumakta. [Veri](benchmarks/bm25-engine-20261223/read-ahead/table.txt).
+  Açık: tam test ve standart paket bu kodla koşmadı; Windows ölçülmedi;
+  anahtar ve tarih sırasındaki ilk arama yalnız açılıştan kazandı.
+- **Kısa parçalar (24 Aralık).** Yapay belgede "k t" 78 ms ama gerçek 50 bin
+  belgede 1,8 ms, "ol ka" 9,9 ms (ilk 10). Belge okumayı kısmak yapayı hızlandırıp
+  gerçeği yavaşlattı ("k t" 30 ms); ayar değişmedi ([ölçüm](benchmarks/search-speed-20261224/summary.txt)).
+- Koşmayan: Windows'ta soğuk, yazar yanında C ABI, gerçek derlemde soğuk.
 
 ### 0.4.0'dan ayrılanlar (22 Aralık, kullanıcı kararı)
 
@@ -289,7 +413,7 @@ aramadan yavaş değil. Üç kelime de burada ölçülür.
   farklı değer için ayrı liste toplanmasından ve bunun kelimeden önce
   yapılmasından. `Options::sorted_fields` alanlarının belge başına değeri
   bugün `order.idx` / `sort-….idx` içinde duruyor.
-- **Hafif WAL varsayılanı 0.4.1'e.** 0.4.0'da DLL seçeneği olarak gelir. İki
+- **Hafif WAL varsayılanı 0.4.1'e** (24 Aralık'ta geri alındı, 0.4.0'da)**.** 0.4.0'da DLL seçeneği olarak gelir. İki
   büyük değişiklik aynı sürümde olursa bir gerilemenin kaynağı zor ayrılır;
   0.3.5'te bunu yaşadık.
 

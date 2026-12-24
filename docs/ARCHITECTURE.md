@@ -1071,6 +1071,25 @@ bakımda yeniden kurulur. Kelime numaraları ve `grams.idx` (SWGRM001) değişme
   önekteki eşleşmeyi taşır ve yalnız yeni kısmı arar.
   [Ölçüm](WORD-BLOCKS-50K-20261214.md).
 
+### Kelime sözlüğü: SWWRD006 sayı bölümü ve alaka sırası (0.4.0)
+
+SWWRD005 düzenine bir bölüm eklendi; eski sözlükler yok sayılır, bakımda
+yeniden kurulur. Bölümü yalnız `Sort::Relevance` okur (`src/segment/counts.rs`).
+
+- **İçerik:** kelime başına, her belgede kaç kez geçtiği (sekiz basamak) ve
+  başlıkta olup olmadığı; 128 belgeden uzun listelerde blok başına en yüksek
+  puan; kelimenin en yüksek puanı (1 bayt); belge uzunluğu (2 bayt). Puan
+  formülü dosyadaki sınırlara girer: formül değişirse sözlük sürümü de artar.
+- **Puan:** BM25; başlık ayrı ve iki kat ağır. Belgede aranan kelimenin tamamı
+  varsa yalnız o, yoksa onu içeren kelimeler 0,3 ağırlıkla sayılır. Puanlar tam
+  sayıya çevrilir; toplama sırası sonucu değiştirmez. Eşit puanda anahtar sırası.
+- **Arama (`src/engine/relevance.rs`):** en iyi puanı yüksek bloklardan başlar;
+  kalan blokların sınırı sayfadaki son puanın altına inince durur.
+- **Sözlüğü olmayan belgeler** (hafif WAL katmanı, bozuk önbellek) metinden
+  okunup puanlanır. Kelime ağırlıkları yalnız var olan sözlüklerden gelir:
+  sözlük eksikken çok kelimeli aramada sıra, onarılana kadar biraz değişebilir.
+  [Ölçüm](benchmarks/bm25-engine-20261223/engine/table.txt).
+
 ## Deneysel commit sync kontrolü
 
 `experimental-wal-sync-control` altında `Database::set_wal_sync(false)` yalnız
@@ -1394,8 +1413,8 @@ guard'lar önceki sürümlerle doğrulanır; aynı anahtar iki kez değiştirile
 Geçerli işlem bir sequence alır, günlükte tek frame olarak yazılır ve
 sync_all sonrası RAM delta/index güncellenir. Başarılı yanıt kalıcı yazma
 sonrasındadır. Yayından önceki I/O hatası commit'i reddeder: dosyaları silinir,
-motor açık kalır. Yalnız yayının taşıma adımı (ve hafif WAL'de günlüğe ekleme)
-hata verirse motor poisoned olur; yeniden açıp sürümü sorgulayın
+motor açık kalır. Yalnız yayının taşıma adımı (hafif WAL'de günlüğün
+sync'i ya da yarım eklemenin geri alınması) hata verirse motor poisoned olur; yeniden açıp sürümü sorgulayın
 ([rapor](DISK-FAULTS-20261219.md)).
 
 Tam denetim (`engine/integrity.rs`) host isteyince başlar, bakım adımlarıyla
@@ -1735,6 +1754,24 @@ yerine geçmediği için kalıcı binary format tasarımı veya disk tasarrufu s
 belge uyuşmazlığı reddedilir, normal reopen otomatik olarak JSON yolunu kullanır.
 
 [Gerçek motor sonuçları ve reddedilen geçici overlay kapısı](ENGINE-BINARY-VALIDATION-20261011.md).
+### Yan yana okuma ve kayıt listeleri (0.4.0)
+
+- **Yan yana okuma (`src/engine/ahead.rs`):** bir koşunun işi 1 ms'yi aşarsa
+  (disk bekleniyor demektir) kalanları en çok 7 yardımcı iş parçacığı okur;
+  bütün süreçte sınır 16. Mühürlü açılış, alaka aramasının sözlük ve liste
+  okumaları ve sonuç belgeleri kullanır. Bellekteki veride yardımcı başlamaz.
+- **Çok kelimenin kayıtları (`words.rs`, `sort_slots`):** kayıt numaraları koşunun
+  1/32'sini bulunca sıralanmaz, bit kümesinde işaretlenir; küme listeden çok
+  bellek tutmaz. Bir kelimenin tarih sırasındaki yürüyüşü, kelimenin olmadığı
+  kayıtları tek döngüde geçer
+  ([ölçüm](benchmarks/search-speed-20261224/summary.txt)).
+
+### Eski dosyaların silinmesi (0.4.0)
+
+Commit'in gereksiz bıraktığı dosyalar Windows'ta `fdb-after` iş parçacığında
+silinir; commit beklemez. Veritabanı başına aynı anda tek silme çalışır, bekleyenin
+yerine yenisi geçer, kapanış sonuncuyu bekler. Linux'ta commit içinde silinir.
+
 ## İsteğe bağlı okunabilir snapshot — 26 Ekim 2026
 
 `Database::snapshot_reader()` kanalını açan yazıcı başarılı commit/flush/install
@@ -1759,6 +1796,12 @@ cache bekleme sınıflaması, contention anında görülen mutex sahibini örnek
 tüm OS scheduler/disk kuyruğunun nedeni bu sayaçlardan çıkarılamaz. Normal
 Drop aynı temizliği yapar; explicit release hatayı ve maliyeti raporlar.
 ## Küçük streamed WAL katmanı — Adım3 /26 Ekim2026
+
+> **0.4.0 (24 Aralık 2026):** katman varsayılan olarak açıktır; sınırlar artık commit
+> başına 128 değişiklik ve 8 MiB, arka plan boşaltması 256 anahtar ya da 8 MiB'de.
+> Dolu disk gibi bir ekleme hatası geri alınır, tutamak açık kalır. Eşit yazma
+> hızında [bedeli](benchmarks/light-default-20261224/summary.txt). Aşağısı ilk
+> tasarımın kaydıdır.
 
 `set_streamed_wal_layer(true)` yeni küçük yazma yolunu açıkça etkinleştirir;
 varsayılan kapalıdır. Küçük çağrı synced mevcut-codec WAL frame'i ve adresli

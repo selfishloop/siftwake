@@ -34,7 +34,7 @@ pub struct DamagedDocument {
 pub struct CheckReport {
     /// The check has read everything.
     pub finished: bool,
-    /// Source and index bytes read, of those present when the check began.
+    /// Source, index and log bytes read, of those present when the check began.
     pub checked_bytes: u64,
     pub total_bytes: u64,
     /// Damaged documents: the live ones, then those already replaced or
@@ -160,6 +160,8 @@ impl Database {
                 bytes,
             });
         }
+        // The log is read last, in one step.
+        report.total_bytes += self.log.metadata()?.len();
         if !self.publication_is_sound() {
             report.damaged_sources += 1;
         }

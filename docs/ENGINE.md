@@ -44,7 +44,7 @@ ones ([report](BACKUP-RECOVERY-20261221.md)).
 Sources and the WAL use FDBLOG04; new runs store document bodies of
 128 B to 256 KiB compressed with LZ4 (OFZ1) when that makes them smaller. New runs write
 SEG06 packed postings without text trigrams; SEG05 runs still open. Derived
-caches are MET04 record pages, seals (v3), word dictionaries (SWWRD004; older
+caches are MET04 record pages, seals (v3), word dictionaries (SWWRD006; older
 files are ignored and rebuilt by maintenance), gram files (SWGRM001), mtime
 order (SWORD001) and field order (SWSRT001). On Windows, hot files are read
 through read-only mapped views. Product version changes are
@@ -65,7 +65,8 @@ physical disk does with its own cache.
 A write refused by a full disk or a device error is not applied, its files are
 removed and the handle stays usable; only an error of the publishing rename
 itself closes it until a reopen ([report](DISK-FAULTS-20261219.md)). With the
-light WAL layer an error while appending closes the handle too.
+light WAL layer a failed append is taken back; the handle closes only when
+that, or the sync of the log, fails.
 Readers acquire a committed sequence and pin the associated storage. Background
 work builds immutable outputs, and the owner publishes ready work.
 
@@ -84,7 +85,8 @@ application access path.
 | Sorted fields | `["mtime"]` |
 | Derived caches | Built by maintenance in the background |
 | WAL sync | Enabled in ordinary builds |
-| Small streamed WAL layer | Opt-in at open (`Options::streamed_wal_layer`) |
+| Light WAL layer | On (`Options::streamed_wal_layer`; C ABI: `SW_OPEN_DIRECT_COMMITS` turns it off): a commit of at most 128 mutations and 8 MiB is one synced log append, readable at once; a background flush writes runs from 256 keys or 8 MiB on |
+| Removal of obsolete files | After the commit; on Windows on a background thread, finished before the database closes |
 | Revision reclamation | Enabled with background planning and rewrite |
 | Maintenance publication | Owner commits or explicit maintenance polling |
 
@@ -113,6 +115,7 @@ them.
 | `offset + limit` | 4,096 (cancellable and first-page paths) |
 | Exact filters / ranges per query | 256 / 32 |
 | `Sort::Field` | Fields listed in `Options::sorted_fields`: at most 8, names 1–256 bytes; integer values only; offset 0, `Count::Fast` |
+| `Sort::Relevance` | Limit 1–1,000, offset + limit at most 4,096; equal scores in key order |
 | Text matching | Terms combined with AND over title and text; `Prefix` (default), `Word` or `Substring`. `Prefix` and `Word` terms of two or more characters come from the word dictionary; one-character terms, and `Substring` terms shorter than 3 characters, are verified document by document (slower) |
 
 **Large documents (above a few MiB).** They are accepted up to the limit,

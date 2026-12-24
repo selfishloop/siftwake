@@ -76,10 +76,12 @@ fn check_runs(db: &Database, dir: &Path) -> usize {
         .unwrap();
         let expected = crate::segment::words::WordIndex::load(&reference, binding).unwrap();
         let (mut got, mut want) = (words.records(), expected.records());
+        assert_eq!(got.lengths().unwrap(), want.lengths().unwrap());
         let mut n = 0;
         loop {
-            let a = got.next().unwrap().map(|(w, s)| (w.to_vec(), s.to_vec()));
-            let b = want.next().unwrap().map(|(w, s)| (w.to_vec(), s.to_vec()));
+            let all = |(w, s, c): (&[u8], &[u32], &[u8])| (w.to_vec(), s.to_vec(), c.to_vec());
+            let a = got.next_counted().unwrap().map(all);
+            let b = want.next_counted().unwrap().map(all);
             assert_eq!(a, b, "run {} record {n}", run.source.id);
             if a.is_none() {
                 break;

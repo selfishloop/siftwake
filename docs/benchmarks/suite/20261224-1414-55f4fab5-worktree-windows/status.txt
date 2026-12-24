@@ -1,0 +1,20 @@
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+14:16:45 fmt PASS
+14:17:10 clippy PASS
+14:33:53 tests PASS
+14:37:53 build-harness PASS
+14:39:31 build-dll-new PASS
+14:40:58 build-dll-base PASS
+14:42:08 build-bench PASS
+14:43:06 kill-default PASS
+14:45:15 correct-default PASS
+14:45:50 kill-light PASS
+14:48:05 correct-light PASS
+14:48:06 dll new 70FAF1B650B2 base 2F4E02CB7371
+14:49:31 dll-compare PASS
+15:19:51 soak-default PASS
+15:50:14 soak-light PASS
+FINISHED PASS
+resets 10 of 10 PASS

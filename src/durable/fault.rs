@@ -130,7 +130,14 @@ impl File {
         self.inner.sync_all()
     }
     pub(crate) fn set_len(&self, len: u64) -> io::Result<()> {
-        self.check(Operation::Allocate, "set_len")?;
+        // A full disk still lets a file shrink.
+        let shrinks = self.inner.metadata()?.len() >= len;
+        let operation = if shrinks {
+            Operation::Name
+        } else {
+            Operation::Allocate
+        };
+        self.check(operation, "set_len")?;
         self.inner.set_len(len)
     }
     /// The positional read the engine uses goes through here.

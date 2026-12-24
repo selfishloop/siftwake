@@ -1,13 +1,15 @@
-//! Word dictionary (SWWRD005) for one immutable run. Commits and merges write
-//! it with the words and their slot lists only; maintenance builds a complete
-//! one with the gram lists.
+//! Word dictionary (SWWRD006) for one immutable run. Commits and merges write
+//! it with the words, their slot lists and counts only; maintenance builds a
+//! complete one with the gram lists.
 //!
 //! Words are stored in blocks of `WORDS_PER_BLOCK`, front-coded against the
 //! previous word of the block; the first word of a block is whole, so a block
 //! decodes on its own. Each word carries the byte length of its slot list.
 //! The slot lists sit in their own section in word order, and one table
 //! entry per block gives the block's text offset and its first slot list.
-//! Word-only reads (searches by text, gram builds) never touch slot lists. A fence table holds the first gram of every 128-entry
+//! Word-only reads (searches by text, gram builds) never touch slot lists. The
+//! last section says how often each word is in each document (`counts.rs`);
+//! only merges and searches by relevance read it. A fence table holds the first gram of every 128-entry
 //! directory chunk, so one positional read finds a gram. Other versions are
 //! ignored and rebuilt.
 //!
@@ -22,7 +24,7 @@
 //! (Prefix) exactly when some word starts with it, is a word (Word) when some
 //! word equals it, and occurs in the text (Substring) exactly when it occurs
 //! inside one word. Any other term stays on the trigram path.
-use super::{DiskIndex, Error, File, Path, Result, read_at};
+use super::{DiskIndex, Error, File, Path, Result, counts, read_at};
 use crate::access::TrackedMutex as Mutex;
 use crate::format::crc;
 #[cfg(test)]
@@ -30,8 +32,10 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::io::Write;
 
-pub(super) const MAGIC: &[u8; 8] = b"SWWRD005";
-pub(super) const VERSION: u32 = 5;
+pub(crate) mod relevance;
+
+pub(super) const MAGIC: &[u8; 8] = b"SWWRD006";
+pub(super) const VERSION: u32 = 6;
 /// Words per front-coded block.
 pub(super) const WORDS_PER_BLOCK: u32 = 16;
 /// Block table entry: text offset and slot-list offset, u32 each.
@@ -195,6 +199,12 @@ struct Header {
     off_blocks: u64,
     off_gram_postings: u64,
     off_gram_directory: u64,
+    /// Count records from here to `off_starts`, their starts to `off_best`,
+    /// the best scores to `off_lengths`, length codes to `data_end`.
+    off_counts: u64,
+    off_starts: u64,
+    off_best: u64,
+    off_lengths: u64,
     data_end: u64,
 }
 
@@ -299,36 +309,59 @@ fn read_sorted(
     if count > (bytes.len().saturating_sub(*at)) as u64 {
         return Err(Error::Corrupt("word dictionary varint bounds".into()));
     }
-    out.reserve(count as usize);
     let mut value = varint(bytes, at)?;
     if value >= limit {
         return Err(bounds());
     }
-    out.push(value as u32);
+    let start = out.len();
+    out.resize(start + count as usize, 0);
+    out[start] = value as u32;
     let mut pos = *at;
-    for _ in 1..count {
-        // Most gaps fit one byte.
-        let gap = match bytes.get(pos) {
-            Some(&b) if b < 0x80 => {
-                pos += 1;
-                u64::from(b)
+    for slots in out[start + 1..].chunks_mut(8) {
+        // Dense lists: eight one-byte gaps at once. Everything else, errors
+        // included, is left to the loop below.
+        if let (Ok(slots), Some(gaps)) = (
+            <&mut [u32; 8]>::try_from(&mut *slots),
+            bytes.get(pos..).and_then(|b| b.first_chunk::<8>()),
+        ) {
+            const ONES: u64 = 0x0101_0101_0101_0101;
+            let word = u64::from_le_bytes(*gaps);
+            // No byte of 128 or more, and none that is zero.
+            let short = (word | word.wrapping_sub(ONES)) & (ONES << 7) == 0;
+            let sum: u64 = gaps.iter().map(|&g| u64::from(g)).sum();
+            if short && value.saturating_add(sum) < limit {
+                for (slot, &gap) in slots.iter_mut().zip(gaps) {
+                    value += u64::from(gap);
+                    *slot = value as u32;
+                }
+                pos += 8;
+                continue;
             }
-            _ => {
-                *at = pos;
-                let gap = varint(bytes, at)?;
-                pos = *at;
-                gap
+        }
+        for slot in slots {
+            // Most gaps fit one byte.
+            let gap = match bytes.get(pos) {
+                Some(&b) if b < 0x80 => {
+                    pos += 1;
+                    u64::from(b)
+                }
+                _ => {
+                    *at = pos;
+                    let gap = varint(bytes, at)?;
+                    pos = *at;
+                    gap
+                }
+            };
+            if gap == 0 {
+                return Err(Error::Corrupt("word dictionary posting order".into()));
             }
-        };
-        if gap == 0 {
-            return Err(Error::Corrupt("word dictionary posting order".into()));
+            // `value < limit`, so a sum past `u64::MAX` is out of bounds too.
+            value = value.saturating_add(gap);
+            if value >= limit {
+                return Err(bounds());
+            }
+            *slot = value as u32;
         }
-        // `value < limit`, so a sum past `u64::MAX` is out of bounds too.
-        value = value.saturating_add(gap);
-        if value >= limit {
-            return Err(bounds());
-        }
-        out.push(value as u32);
     }
     *at = pos;
     Ok(())
@@ -404,6 +437,30 @@ fn put_sorted(out: &mut Vec<u8>, values: &[u32]) {
     }
 }
 
+/// Sorts `slots`, all below `limit`, and drops the repeated ones. Many lists
+/// of common words together hold most slots: marking them in a bitset, which
+/// then takes no more memory than `slots` do, costs far less than a sort.
+fn sort_slots(slots: &mut Vec<u32>, limit: usize) {
+    if slots.is_sorted_by(|a, b| a < b) {
+        return;
+    }
+    if slots.len() < limit / 32 {
+        slots.sort_unstable();
+        slots.dedup();
+        return;
+    }
+    let mut bits = vec![0u64; limit.div_ceil(64)];
+    for slot in slots.drain(..) {
+        bits[slot as usize / 64] |= 1 << (slot % 64);
+    }
+    for (n, mut word) in bits.into_iter().enumerate() {
+        while word != 0 {
+            slots.push(n as u32 * 64 + word.trailing_zeros());
+            word &= word - 1;
+        }
+    }
+}
+
 /// Words of a folded field: maximal runs of letters and digits.
 pub(super) fn words_of(folded: &str) -> impl Iterator<Item = &str> {
     folded
@@ -453,6 +510,13 @@ impl WordIndex {
         if flags & !FLAG_GRAMS != 0 {
             return Err(Error::Corrupt("word dictionary flags".into()));
         }
+        let (tokens, slots, data_end) = (u64_at(&h, 56), u64_at(&h, 48), u64_at(&h, 104));
+        // Sizes that do not fit give 0, which `ordered` refuses.
+        let before = |end: u64, len: Option<u64>| len.and_then(|l| end.checked_sub(l)).unwrap_or(0);
+        let off_lengths = before(data_end, slots.checked_mul(2));
+        let off_best = before(off_lengths, Some(tokens));
+        let starts = tokens.div_ceil(counts::GROUP).checked_add(1);
+        let off_starts = before(off_best, starts.and_then(|n| n.checked_mul(4)));
         let header = Header {
             grams_built: flags & FLAG_GRAMS != 0,
             table_crc: u32_at(&h, 112),
@@ -461,15 +525,19 @@ impl WordIndex {
                 end: u64_at(&h, 24),
                 checksum: u32_at(&h, 32),
                 sequence: u64_at(&h, 40),
-                slots: u64_at(&h, 48),
+                slots,
             },
-            tokens: u64_at(&h, 56),
+            tokens,
             grams: u64_at(&h, 64),
             off_text: u64_at(&h, 72),
             off_blocks: u64_at(&h, 80),
             off_gram_postings: u64_at(&h, 88),
             off_gram_directory: u64_at(&h, 96),
-            data_end: u64_at(&h, 104),
+            off_counts: u64_at(&h, 116),
+            off_starts,
+            off_best,
+            off_lengths,
+            data_end,
         };
         if header.binding != binding {
             return Err(Error::Corrupt("word dictionary run binding".into()));
@@ -493,7 +561,10 @@ impl WordIndex {
                 .checked_mul(GRAM_ENTRY)
                 .and_then(|d| d.checked_add(header.grams.div_ceil(CHUNK) * FENCE_ENTRY))
                 .and_then(|d| header.off_gram_directory.checked_add(d))
-                == Some(header.data_end)
+                == Some(header.off_counts)
+            && header.off_counts <= header.off_starts
+            && header.off_starts - header.off_counts <= u64::from(u32::MAX)
+            && header.binding.slots <= counts::MAX_SLOTS
             && header.off_text - HEADER <= u64::from(u32::MAX)
             && header.off_blocks - header.off_text <= u64::from(u32::MAX);
         let blocks = (header.data_end - HEADER).div_ceil(BLOCK);
@@ -1386,8 +1457,7 @@ impl WordIndex {
             self.read_slots(&picks, cancel, &mut buffer, &mut slots)?;
             first = last;
         }
-        slots.sort_unstable();
-        slots.dedup();
+        sort_slots(&mut slots, self.header.binding.slots as usize);
         Ok(Some(slots))
     }
 
@@ -1788,6 +1858,10 @@ impl WordIndex {
             window: Vec::new(),
             window_start: 0,
             slots: Vec::new(),
+            count_window: Vec::new(),
+            count_start: 0,
+            count_at: 0,
+            codes: Vec::new(),
         }
     }
 }
@@ -1803,7 +1877,16 @@ pub(crate) struct Records<'a> {
     window: Vec<u8>,
     window_start: u64,
     slots: Vec<u32>,
+    /// Count records from `count_start`, and where the next one is; both
+    /// relative to their section.
+    count_window: Vec<u8>,
+    count_start: u64,
+    count_at: u64,
+    codes: Vec<u8>,
 }
+
+/// A word, its slots and the count code of each.
+pub(crate) type Counted<'a> = (&'a [u8], &'a [u32], &'a [u8]);
 
 /// Blocks decoded and slot-list bytes read per refill.
 const RECORDS_BLOCKS: u32 = 4096 / WORDS_PER_BLOCK;
@@ -1851,6 +1934,52 @@ impl Records<'_> {
         self.index.slot_list(bytes, &mut self.slots)?;
         Ok(Some((self.decoded.word(k), &self.slots)))
     }
+
+    /// The length code of every run slot.
+    pub(crate) fn lengths(&self) -> Result<Vec<u16>> {
+        let mut bytes = vec![0; self.index.header.binding.slots as usize * 2];
+        self.index.read(self.index.header.off_lengths, &mut bytes)?;
+        let codes = bytes.as_chunks::<2>().0.iter();
+        Ok(codes.map(|b| u16::from_le_bytes(*b)).collect())
+    }
+
+    /// `next` with the count code of each slot. For a stream read with this
+    /// alone: the count records go along with the words.
+    pub(crate) fn next_counted(&mut self) -> Result<Option<Counted<'_>>> {
+        if self.next()?.is_none() {
+            return Ok(None);
+        }
+        // The length takes five bytes at most.
+        let mut at = self.count_bytes(5, true)?;
+        let from = at;
+        let len = varint(&self.count_window, &mut at)?;
+        self.count_at += (at - from) as u64;
+        let at = self.count_bytes(len, false)?;
+        let data = &self.count_window[at..at + len as usize];
+        counts::read_record(data, self.slots.len(), &mut self.codes)?;
+        self.count_at += len;
+        let k = self.next - 1 - self.decoded.first;
+        Ok(Some((self.decoded.word(k), &self.slots, &self.codes)))
+    }
+    /// Place in `count_window` of the `len` bytes from `count_at`, or of what
+    /// the section still has of them.
+    fn count_bytes(&mut self, len: u64, fewer: bool) -> Result<usize> {
+        let header = &self.index.header;
+        let left = (header.off_starts - header.off_counts).saturating_sub(self.count_at);
+        if len > left && !fewer {
+            return Err(Error::Corrupt("word dictionary count bounds".into()));
+        }
+        let len = len.min(left);
+        let window_end = self.count_start + self.count_window.len() as u64;
+        if self.count_at < self.count_start || self.count_at + len > window_end {
+            let read = left.min(len.max(RECORDS_WINDOW));
+            self.count_window.resize(read as usize, 0);
+            let at = header.off_counts + self.count_at;
+            self.index.read(at, &mut self.count_window)?;
+            self.count_start = self.count_at;
+        }
+        Ok((self.count_at - self.count_start) as usize)
+    }
 }
 
 pub(crate) fn build(index: &DiskIndex, path: &Path, binding: Binding) -> Result<WordBuildStats> {
@@ -1876,6 +2005,8 @@ pub(crate) fn build_in_memory(
     }
     let mut stats = WordBuildStats::default();
     let mut words: HashMap<String, Vec<u32>> = HashMap::new();
+    let mut times: HashMap<(String, u32), u32> = HashMap::new();
+    let mut lengths = vec![0; index.len()];
     let mut folded = String::new();
     for id in 0..index.len() as u32 {
         if index.deleted(id) {
@@ -1883,9 +2014,16 @@ pub(crate) fn build_in_memory(
         }
         let stored = index.read_document(id)?;
         stats.documents += 1;
-        for field in [&stored.document.title, &stored.document.text] {
+        let mut length = [0u32; 2];
+        for (n, field) in [&stored.document.title, &stored.document.text]
+            .into_iter()
+            .enumerate()
+        {
             crate::index::fold_into(field, &mut folded);
             for token in words_of(&folded) {
+                length[n] += 1;
+                let times = times.entry((token.to_owned(), id)).or_default();
+                *times = (*times + 1) | if n == 0 { counts::IN_TITLE } else { 0 };
                 let slots = words.entry_ref_or_insert(token);
                 if slots.last() != Some(&id) {
                     slots.push(id);
@@ -1893,6 +2031,7 @@ pub(crate) fn build_in_memory(
                 }
             }
         }
+        lengths[id as usize] = counts::document_code(length[0] + length[1], length[0]);
     }
     let mut tokens: Vec<(String, Vec<u32>)> = words.into_iter().collect();
     tokens.sort_unstable_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
@@ -1903,7 +2042,12 @@ pub(crate) fn build_in_memory(
     let mut encoder = BlockEncoder::default();
     let mut list = Vec::new();
     let mut grams: BTreeMap<Vec<u8>, Vec<u32>> = BTreeMap::new();
+    let mut writer = counts::Writer::new(lengths);
     for (t, (word, slots)) in tokens.iter().enumerate() {
+        let codes = slots
+            .iter()
+            .map(|&s| counts::code(times[&(word.clone(), s)]));
+        writer.push(slots, &codes.collect::<Vec<_>>())?;
         list.clear();
         put_slot_list(&mut list, slots);
         postings.extend_from_slice(&list);
@@ -1948,7 +2092,12 @@ pub(crate) fn build_in_memory(
         fence[..1 + MAX_GRAM_BYTES].copy_from_slice(&chunk[..1 + MAX_GRAM_BYTES]);
         fences.extend_from_slice(&fence);
     }
-    let data_end = off_gram_directory + directory.len() as u64 + fences.len() as u64;
+    let off_counts = off_gram_directory + directory.len() as u64 + fences.len() as u64;
+    let count_records = writer.out.clone();
+    writer.take();
+    let [starts, best, lengths] = writer.finish()?;
+    let count_parts = [&count_records, &starts, &best, &lengths];
+    let data_end = off_counts + count_parts.iter().map(|p| p.len() as u64).sum::<u64>();
 
     let mut table = Vec::new();
     let mut block = Vec::with_capacity(BLOCK as usize);
@@ -1959,6 +2108,10 @@ pub(crate) fn build_in_memory(
         &gram_postings,
         &directory,
         &fences,
+        &count_records,
+        &starts,
+        &best,
+        &lengths,
     ] {
         let mut rest: &[u8] = section;
         while !rest.is_empty() {
@@ -1993,6 +2146,7 @@ pub(crate) fn build_in_memory(
     h[96..104].copy_from_slice(&off_gram_directory.to_le_bytes());
     h[104..112].copy_from_slice(&data_end.to_le_bytes());
     h[112..116].copy_from_slice(&crc(&table).to_le_bytes());
+    h[116..124].copy_from_slice(&off_counts.to_le_bytes());
     let header_crc = crc(&h[..124]);
     h[124..128].copy_from_slice(&header_crc.to_le_bytes());
 
@@ -2024,6 +2178,10 @@ pub(crate) fn build_in_memory(
             &gram_postings,
             &directory,
             &fences,
+            &count_records,
+            &starts,
+            &best,
+            &lengths,
             &table,
         ] {
             output.write_all(section)?;
@@ -2196,6 +2354,23 @@ mod format_tests {
         fn slots(&self) -> &[u32] {
             &self.items[self.at].1
         }
+        fn counts(&self) -> &[u8] {
+            const CODES: [u8; 160] = {
+                let mut codes = [0; 160];
+                let mut n = 0;
+                while n < 160 {
+                    codes[n] = if n % 3 == 1 { (n % 16) as u8 } else { 0 };
+                    n += 1;
+                }
+                codes
+            };
+            &CODES[..self.slots().len()]
+        }
+        fn lengths(&mut self, slots: usize) -> Result<Vec<u16>> {
+            Ok((0..slots as u32)
+                .map(|n| counts::document_code(n * 9, n % 4))
+                .collect())
+        }
     }
 
     const BINDING: Binding = Binding {
@@ -2284,6 +2459,64 @@ mod format_tests {
         bytes[112..116].copy_from_slice(&table.to_le_bytes());
         let h = crc(&bytes[..124]);
         bytes[124..128].copy_from_slice(&h.to_le_bytes());
+    }
+
+    #[test]
+    fn slots_sorted_by_marking_equal_a_plain_sort() {
+        let mut state = 7u64;
+        for limit in [1usize, 63, 64, 65, 1000, 40_000] {
+            for count in [0, 1, 2, limit / 32, limit / 32 + 1, limit, limit * 3] {
+                let mut slots: Vec<u32> = (0..count)
+                    .map(|_| {
+                        state = state
+                            .wrapping_mul(6_364_136_223_846_793_005)
+                            .wrapping_add(1);
+                        ((state >> 33) % limit as u64) as u32
+                    })
+                    .collect();
+                slots.extend(slots.last().copied());
+                let mut plain = slots.clone();
+                plain.sort_unstable();
+                plain.dedup();
+                sort_slots(&mut slots, limit);
+                assert_eq!(slots, plain, "{limit} {count}");
+                sort_slots(&mut slots, limit);
+                assert_eq!(slots, plain, "{limit} {count}");
+            }
+        }
+    }
+    #[test]
+    fn dense_sorted_lists_are_the_same_at_every_length_and_wide_gap() {
+        for count in 1..40usize {
+            for wide in 0..=count {
+                // A gap of two bytes at `wide`, one byte everywhere else.
+                let mut values = Vec::new();
+                let mut value = 3u32;
+                for n in 0..count {
+                    value += if n == wide { 200 } else { 1 + n as u32 % 127 };
+                    values.push(value);
+                }
+                let mut bytes = Vec::new();
+                put_sorted(&mut bytes, &values);
+                let read = |bytes: &[u8], limit: u32| {
+                    let (mut at, mut out) = (0, Vec::new());
+                    read_sorted(bytes, &mut at, count as u64, limit.into(), &mut out)
+                        .map(|()| (at, out))
+                };
+                assert_eq!(read(&bytes, value + 1).unwrap(), (bytes.len(), values));
+                // The last value is out of bounds, the list is cut, or two
+                // values are the same.
+                assert!(read(&bytes, value).is_err());
+                assert!(read(&bytes[..bytes.len() - 1], value + 1).is_err());
+                for n in 1..bytes.len() {
+                    if bytes[n] < 0x80 && bytes[n - 1] < 0x80 {
+                        let gap = std::mem::replace(&mut bytes[n], 0);
+                        assert!(read(&bytes, value + 1).is_err());
+                        bytes[n] = gap;
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -2593,8 +2826,9 @@ mod format_tests {
                 };
                 let mut failed = false;
                 let mut records = w.records();
+                records.lengths().unwrap();
                 loop {
-                    match records.next() {
+                    match records.next_counted() {
                         Ok(Some(_)) => {}
                         Ok(None) => break,
                         Err(_) => {
@@ -2617,6 +2851,7 @@ mod format_tests {
                             Err(_) => failed = true,
                         }
                     }
+                    failed |= read_relevance(&w, term).is_err();
                 }
                 refused += usize::from(failed);
             }
@@ -2626,6 +2861,36 @@ mod format_tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Every read of a search by relevance; slots stay below the run's.
+    fn read_relevance(w: &WordIndex, term: &str) -> Result<()> {
+        use relevance::{Parts, ShortLists};
+        let slots = w.slots() as u32;
+        let mut lengths = w.document_lengths();
+        for parts in [Parts::Start, Parts::Inside] {
+            let words = w.term_words(term, parts)?;
+            let bests = w.part_bests(&words)?;
+            let mut lists = w.part_lists(term, &words, &bests, |_| true)?;
+            lists.extend(words.whole);
+            let mut each = |slot: u32, code: u8| {
+                assert!(slot < slots && code < 16);
+                lengths.of(slot);
+            };
+            for list in &lists {
+                let mut postings = w.open_list(list)?;
+                postings.hold(postings.blocks())?;
+                for b in 0..postings.blocks() {
+                    postings.block(b, &mut each)?;
+                }
+            }
+            let mut reader = ShortLists::default();
+            lists.sort_unstable_by_key(|l| l.place());
+            for list in lists.iter().filter(|l| l.is_short()) {
+                reader.read(w, list, |slot| slot < slots, &mut each)?;
+            }
+        }
+        lengths.check()
+    }
+
     /// A dictionary of the previous version is ignored, so the run is
     /// rebuilt; nothing reads its layout.
     #[test]
@@ -2633,8 +2898,8 @@ mod format_tests {
         let dir = scratch("word-blocks-version");
         let path = write(&dir, "full.words.idx", true);
         let mut bytes = std::fs::read(&path).unwrap();
-        bytes[..8].copy_from_slice(b"SWWRD004");
-        bytes[8..12].copy_from_slice(&4u32.to_le_bytes());
+        bytes[..8].copy_from_slice(b"SWWRD005");
+        bytes[8..12].copy_from_slice(&5u32.to_le_bytes());
         reseal(&mut bytes);
         std::fs::write(&path, &bytes).unwrap();
         assert!(matches!(

@@ -66,16 +66,26 @@ fn put(d: Document) -> Mutation {
     }
 }
 
-/// A commit writes a run: no committed content stays resident in memory.
+/// A direct commit writes a run, a light one a log frame: no committed content
+/// stays resident in memory.
 #[test]
 fn committed_content_is_not_resident() {
+    for light in [false, true] {
+        content_is_not_resident(light);
+    }
+}
+fn content_is_not_resident(light: bool) {
     let temp = Temp::new();
-    let mut db = Database::open(&temp.0).unwrap();
+    let options = Options {
+        streamed_wal_layer: light,
+        ..Options::default()
+    };
+    let mut db = Database::open_with_options(&temp.0, options).unwrap();
     db.commit(vec![put(doc("a", &"teknoloji ".repeat(100_000)))])
         .unwrap();
     let stats = db.stats().unwrap();
-    assert_eq!(stats.delta_keys, 0);
-    assert!(stats.disk_posting_entries > 0);
+    assert_eq!(stats.delta_keys, usize::from(light));
+    assert_eq!(stats.disk_posting_entries > 0, !light);
     assert_eq!(
         db.get(&doc("a", "").key)
             .unwrap()
@@ -358,19 +368,20 @@ fn v01_checkpoint_fixture_opens_without_rewriting_authoritative_bytes() {
     db.compact().unwrap();
     db.wait_for_compaction().unwrap();
     // Once a published merge contains every version, this copied legacy
-    // generation is obsolete and may be reclaimed. The fixture is untouched.
+    // generation is obsolete and is removed, at the latest by the close. The
+    // fixture is untouched.
+    drop(db);
     assert!(!log.exists());
     assert_eq!(
         fs::read("tests/fixtures/v1/checkpoint.fdb").unwrap(),
         original
     );
-    drop(db);
     let db = Database::open(&temp.0).unwrap();
     assert_eq!(db.stats().unwrap().documents, 5);
     assert_eq!(db.search(&exact_count(&q)).unwrap().total.count(), 2);
 }
 
-/// Streamed commits: each large commit is its own published run.
+/// Each large commit is flushed to its own published run.
 #[test]
 fn killing_compaction_before_publication_preserves_acknowledged_data() {
     use std::io::{BufRead, BufReader, Write};
@@ -392,28 +403,39 @@ fn killing_compaction_before_publication_preserves_acknowledged_data() {
         let mutations: Vec<_> = (0..8)
             .map(|n| put(doc(&(round * 8 + n).to_string(), &"x".repeat(200_000))))
             .collect();
-        writeln!(input, "{}", json!({"op":"commit", "mutations":mutations})).unwrap();
-        input.flush().unwrap();
-        let mut line = String::new();
-        reader.read_line(&mut line).unwrap();
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&line).unwrap()["ok"],
-            true
-        );
+        for request in [
+            json!({"op":"commit", "mutations":mutations}),
+            json!({"op":"flush"}),
+        ] {
+            writeln!(input, "{request}").unwrap();
+            input.flush().unwrap();
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&line).unwrap()["ok"],
+                true
+            );
+        }
     }
     let files = |suffix: &str| -> std::collections::BTreeMap<String, Vec<u8>> {
         fs::read_dir(&temp.0)
             .unwrap()
             .map(|e| e.unwrap().path())
             .filter(|p| p.to_str().unwrap().ends_with(suffix))
-            .map(|p| {
-                (
-                    p.file_name().unwrap().to_str().unwrap().to_owned(),
-                    fs::read(&p).unwrap(),
-                )
+            // An obsolete file can go between the listing and the read.
+            .filter_map(|p| {
+                let name = p.file_name().unwrap().to_str().unwrap().to_owned();
+                Some((name, fs::read(&p).ok()?))
             })
             .collect()
     };
+    // Two runs and the log: what the commits made obsolete is removed beside
+    // them on Windows.
+    let settling = Instant::now();
+    while files(".fdb").len() > 3 || files(".ready").len() > 1 {
+        assert!(settling.elapsed() < Duration::from_secs(5), "files left");
+        std::thread::sleep(Duration::from_millis(1));
+    }
     let published = files(".fdb");
     let ready = files(".ready");
     assert_eq!(

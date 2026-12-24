@@ -1,0 +1,14 @@
+{"after_open":{"anon":0.5,"fds":7,"file":5.7,"peak":6.2,"private_dirty":0.5,"pss":4.2,"rss":6.2,"threads":1.0}}
+{"k":10,"mode":"word","ms":1044.083916,"n":10,"q":"ve"}
+{"k":10,"mode":"start","ms":1910.227822,"n":10,"q":"ve"}
+{"k":10,"mode":"word","ms":807.28139,"n":10,"q":"bir"}
+{"k":10,"mode":"start","ms":1097.321534,"n":10,"q":"bir"}
+{"k":10,"mode":"word","ms":955.1908569999999,"n":10,"q":"ve bir"}
+{"k":10,"mode":"start","ms":1963.043071,"n":10,"q":"ve bir"}
+{"k":10,"mode":"word","ms":152.648088,"n":10,"q":"fatura rapor"}
+{"k":10,"mode":"start","ms":257.870447,"n":10,"q":"fatura rapor"}
+{"k":10,"mode":"word","ms":294.00728799999996,"n":10,"q":"istanbul fatura"}
+{"k":10,"mode":"start","ms":488.984358,"n":10,"q":"istanbul fatura"}
+{"k":10,"mode":"word","ms":189.80925000000002,"n":10,"q":"fatura rapor istanbul"}
+{"k":10,"mode":"start","ms":425.062064,"n":10,"q":"fatura rapor istanbul"}
+{"commit_max":null,"commit_p50":null,"cpu":9.58,"disk_mb":1693.827072,"documents":1000000,"engine":"sql","kinds":{"":1693.827072},"maintenance_s":0.0,"memory":{"anon":30.4,"fds":4,"file":6.1,"peak":116.6,"private_dirty":30.4,"pss":34.3,"rss":36.5,"threads":1.0},"seconds":9.591342116,"what":"query","written_mb":21.245952}

@@ -13,6 +13,7 @@ pub(crate) mod block_check;
 mod checked_page;
 pub(crate) mod checksum;
 mod compact;
+pub(crate) mod counts;
 mod covering;
 pub(crate) mod first;
 #[allow(dead_code)]
@@ -2057,6 +2058,24 @@ impl DiskIndex {
         }
         let (scope, collection, id) = self.key_parts(id);
         Ok(Key::new(scope, collection, id))
+    }
+    /// The first slot whose key is not before `key`.
+    pub(crate) fn first_from(&self, key: &Key) -> Result<u32> {
+        let around = match &self.paged {
+            Some(paged) => paged.around(key),
+            None => 0..self.len() as u32,
+        };
+        let (mut lo, mut hi) = (around.start, around.end);
+        let mut cursor = KeyCursor::default();
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if self.snapshot_key(mid, &mut cursor)? < *key {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        Ok(lo)
     }
     pub fn version(&self, key: &Key) -> Result<Option<u64>> {
         match self.find(key)? {

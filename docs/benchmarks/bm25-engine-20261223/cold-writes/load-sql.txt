@@ -1,0 +1,1 @@
+{"commit_max":123.35046600000001,"commit_p50":44.514368999999995,"cpu":92.13,"disk_mb":1693.827072,"documents":1000000,"engine":"sql","kinds":{"":1693.827072},"maintenance_s":12.705617586,"memory":{"anon":35.6,"fds":4,"file":6.3,"peak":43.2,"private_dirty":35.6,"pss":39.6,"rss":41.8,"threads":1.0},"seconds":91.91863563999999,"what":"load","written_mb":10074.07104}

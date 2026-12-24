@@ -50,6 +50,7 @@ fn main() {
             arg(4, 60),
             arg(5, 0) == 1,
             arg(6, 1) == 1,
+            arg(7, 0),
         ),
         other => Err(format!("unknown mode {other:?}").into()),
     };

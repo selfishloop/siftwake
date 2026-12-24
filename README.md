@@ -32,6 +32,9 @@
 > The current release is **0.3.6** ([notes](docs/RELEASE-0.3.6.md)). It is
 > pre-1.0: APIs and the on-disk format may still change between releases.
 > Back up the database folder before upgrading.
+>
+> **0.4.0-beta.1** ([notes](docs/RELEASE-0.4.0-beta.1.md)) is a pre-release:
+> relevance ranking and faster small commits.
 
 ---
 

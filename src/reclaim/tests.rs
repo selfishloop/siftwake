@@ -324,6 +324,7 @@ fn corrupt_active_wal_or_changed_root_rejects_explicit_reclaim_without_unlinks()
     for change_root in [false, true] {
         let t = Temp::new();
         let mut db = seed(&t);
+        db.syncers.closed();
         garbage(&t.0);
         let path = t.0.join(if change_root {
             "generation-0000000000000005.ready"

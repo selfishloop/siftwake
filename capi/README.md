@@ -87,8 +87,17 @@ Error strings are diagnostic UTF-8. Use the numeric status for control flow.
 
 A document uses scope `frunner`, collection `files` and a lowercase,
 16-digit hex encoding of its unsigned document ID. The path stays with the
-caller. Each document stores both 64-bit metadata fields and an empty title.
-The supplied title is checked as UTF-8.
+caller. Each document stores both 64-bit metadata fields. The supplied
+title is checked as UTF-8 and stored only by a session opened with
+`SW_OPEN_STORE_TITLES`; otherwise the stored title is empty.
+
+`sw_content_open_with` takes these flags (ABI version 7); they hold for that
+session only:
+
+| Flag | Effect |
+| --- | --- |
+| `SW_OPEN_DIRECT_COMMITS` | Every commit writes its own index files before it returns. Without the flag small commits go to one synced log and are indexed later: just as durable, several times faster. A folder opens either way |
+| `SW_OPEN_STORE_TITLES` | Titles are stored and searched like the text. `SW_CONTENT_ONLY` then returns `SW_INVALID_ARG` |
 
 `upsert_batch` is a single streamed atomic commit. The little-endian packet
 starts with a `u32 count`. For each of its 1–10,000 entries write
@@ -121,10 +130,14 @@ ABI version 2):
 | `SW_MATCH_WORD` | A term matches a whole word |
 | `SW_ORDER_MTIME_DESC` | Newest `mtime` first, ties by document ID |
 | `SW_ORDER_MTIME_ASC` | Oldest `mtime` first, ties by document ID |
-| `SW_CONTENT_ONLY` | Accepted; search always covers the text only |
+| `SW_ORDER_RELEVANCE` | Best matches first, ties by document ID (ABI version 7) |
+| `SW_CONTENT_ONLY` | Accepted without stored titles, where search covers the text only |
 
-One matching flag and one order flag may be combined. Both flags of a pair,
-or an unknown bit, return `SW_INVALID_ARG`. A word is a run of letters and
+One matching flag and one order flag may be combined. Two matching flags, two
+order flags or an unknown bit return `SW_INVALID_ARG`. By relevance, rare
+terms, frequent use in a document, short documents and titles count more, and
+a whole word counts more than a part of one; `score` in the hits stays 0.
+Titles count only where they are stored (`SW_OPEN_STORE_TITLES`). A word is a run of letters and
 digits in the folded text. Substring terms shorter than three Unicode scalar
 values fail with `SW_TERM_TOO_SHORT`; word and prefix terms may be shorter.
 Word and prefix terms are answered from per-run word dictionaries; substring

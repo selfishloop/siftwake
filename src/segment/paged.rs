@@ -372,6 +372,21 @@ impl PagedRecords {
         })?;
         self.page(&leaf, |bytes| decode_leaf(bytes, slot as usize % LEAF))
     }
+    /// Slots between which the first key not before `key` lies, from the
+    /// fences in memory; empty when they already say where.
+    pub fn around(&self, key: &Key) -> std::ops::Range<u32> {
+        let count = self.count as u32;
+        if self.last.as_ref().is_none_or(|last| key > last) {
+            return count..count;
+        }
+        match self.roots.partition_point(|f| &f.key <= key) {
+            0 => 0..0,
+            n => {
+                let root = (LEAF * FANOUT) as u32;
+                (n as u32 - 1) * root..(n as u32 * root).min(count)
+            }
+        }
+    }
     pub fn find(&self, key: &Key) -> Result<Option<u32>> {
         if self.roots.first().is_none_or(|first| key < &first.key)
             || self.last.as_ref().is_none_or(|last| key > last)

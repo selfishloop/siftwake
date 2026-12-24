@@ -1,0 +1,33 @@
+{"cold_ms":33.315632,"n":10,"open_ms":32.280125,"q":"ve","round":0}
+{"cold_ms":27.942761,"n":10,"open_ms":6.774735,"q":"bir","round":0}
+{"cold_ms":42.337019,"n":10,"open_ms":6.970409,"q":"ve bir","round":0}
+{"cold_ms":35.578085,"n":10,"open_ms":6.134551,"q":"fatura rapor","round":0}
+{"cold_ms":35.403194,"n":10,"open_ms":6.773336,"q":"istanbul fatura","round":0}
+{"cold_ms":29.26896,"n":10,"open_ms":6.595655,"q":"ve k1at","round":0}
+{"cold_ms":36.973386,"n":10,"open_ms":6.7953220000000005,"q":"k1at ve bir","round":0}
+{"cold_ms":46.720065999999996,"n":10,"open_ms":7.446225,"q":"ve bir fatura","round":0}
+{"cold_ms":41.071473999999995,"n":10,"open_ms":8.261845000000001,"q":"fatura rapor istanbul","round":0}
+{"cold_ms":3.109931,"n":0,"open_ms":6.971406,"q":"ol ka","round":0}
+{"cold_ms":2.902145,"n":0,"open_ms":6.756609999999999,"q":"k t","round":0}
+{"cold_ms":25.339962,"n":10,"open_ms":6.260982,"q":"ve","round":1}
+{"cold_ms":25.403978000000002,"n":10,"open_ms":7.3071459999999995,"q":"bir","round":1}
+{"cold_ms":37.669649,"n":10,"open_ms":5.821362,"q":"ve bir","round":1}
+{"cold_ms":30.704355999999997,"n":10,"open_ms":6.749116,"q":"fatura rapor","round":1}
+{"cold_ms":32.42055,"n":10,"open_ms":6.653995999999999,"q":"istanbul fatura","round":1}
+{"cold_ms":27.691158,"n":10,"open_ms":6.284908,"q":"ve k1at","round":1}
+{"cold_ms":34.118619,"n":10,"open_ms":7.309875000000001,"q":"k1at ve bir","round":1}
+{"cold_ms":44.449712000000005,"n":10,"open_ms":7.417483,"q":"ve bir fatura","round":1}
+{"cold_ms":40.15776,"n":10,"open_ms":7.160222,"q":"fatura rapor istanbul","round":1}
+{"cold_ms":3.1243030000000003,"n":0,"open_ms":6.271434999999999,"q":"ol ka","round":1}
+{"cold_ms":2.866927,"n":0,"open_ms":6.400688,"q":"k t","round":1}
+{"cold_ms":23.925405,"n":10,"open_ms":6.236492,"q":"ve","round":2}
+{"cold_ms":25.099241000000003,"n":10,"open_ms":6.863059000000001,"q":"bir","round":2}
+{"cold_ms":39.73931,"n":10,"open_ms":7.51879,"q":"ve bir","round":2}
+{"cold_ms":31.537851999999997,"n":10,"open_ms":7.629287000000001,"q":"fatura rapor","round":2}
+{"cold_ms":34.656298,"n":10,"open_ms":6.876352,"q":"istanbul fatura","round":2}
+{"cold_ms":27.550738000000003,"n":10,"open_ms":7.8455580000000005,"q":"ve k1at","round":2}
+{"cold_ms":33.14334,"n":10,"open_ms":7.391454,"q":"k1at ve bir","round":2}
+{"cold_ms":43.89438,"n":10,"open_ms":7.695439,"q":"ve bir fatura","round":2}
+{"cold_ms":39.967249,"n":10,"open_ms":7.580018,"q":"fatura rapor istanbul","round":2}
+{"cold_ms":3.512332,"n":0,"open_ms":7.195113,"q":"ol ka","round":2}
+{"cold_ms":3.130286,"n":0,"open_ms":7.431705,"q":"k t","round":2}
