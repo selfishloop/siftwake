@@ -106,10 +106,7 @@ them.
 | Fields per document | 256; names 1–256 bytes |
 | Links per document | 1,024, same scope |
 | Key components (`scope`, `collection`, `id`) | 1–1,024 bytes, no control characters |
-| Mutations per commit | 1–10,000, one per key |
-| Commit (WAL frame) | 64 MiB encoded |
-| Commit key bytes | 1 MiB of key strings (about 340 keys at the 3 × 1,024-byte maximum; ordinary keys reach the 10,000-mutation limit first) |
-| Commit index estimate | 24 MiB; ordinary documents reach the 10,000-mutation limit first |
+| Mutations per commit | At least one, one per key; no upper limit. One run takes 10,000 mutations, 64 MiB encoded, 1 MiB of key strings and an index estimate of 12 MiB; a larger commit is written as several runs that one manifest publishes, all or nothing |
 | Query text | 4,096 bytes |
 | Query `limit` | Key order: 1–1,000. First page (`Count::Fast`, offset 0) and `Sort::Field`: 1–200 |
 | `offset + limit` | 4,096 (cancellable and first-page paths) |
@@ -142,8 +139,7 @@ and remain readable by earlier releases.
 
 ## Bounds and lifecycle
 
-Atomic batches are subject to 10,000 mutations, 64 MiB frame capacity, key
-allowance and builder admission. Total process RAM also includes caller data,
+Atomic batches have no size limit; each run they write is bounded (above). Total process RAM also includes caller data,
 readers, returned documents, allocator capacity and background work.
 
 Snapshots retain old source files until their pins are released. Retained disk

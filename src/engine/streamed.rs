@@ -8,7 +8,32 @@ const INPUT_ENTRY_LIMIT: usize = crate::MAX_DOCUMENT_BYTES + 64;
 const KEY_ALLOWANCE: usize = 1024 * 1024;
 /// Entries above this are large documents, indexed as they are staged.
 const LARGE_ENTRY: usize = 256 * 1024;
-/// Estimated index-builder bytes of one commit. The 64 MiB frame holds at
+/// Most documents of one run of a commit. A longer commit, or one over a
+/// limit below, is written as several (`parts`).
+const PART_ROWS: usize = 10_000;
+#[cfg(not(test))]
+pub(super) fn part_rows() -> usize {
+    PART_ROWS
+}
+#[cfg(test)]
+thread_local! {
+    static TEST_PART_ROWS: std::cell::Cell<usize> = const { std::cell::Cell::new(PART_ROWS) };
+}
+#[cfg(test)]
+pub(super) fn part_rows() -> usize {
+    TEST_PART_ROWS.get()
+}
+/// Databases opened on this thread within `f` write runs of `rows`.
+#[cfg(test)]
+pub(super) fn with_part_rows<T>(rows: usize, f: impl FnOnce() -> T) -> T {
+    let before = TEST_PART_ROWS.replace(rows);
+    let result = f();
+    TEST_PART_ROWS.set(before);
+    result
+}
+/// Estimated index-builder bytes from which a commit goes on in another run.
+const PART_INDEX: usize = 12 * 1024 * 1024;
+/// Estimated index-builder bytes of one run of a commit. The 64 MiB frame holds at
 /// most two 32 MiB documents (2 x 6.7 MiB measured).
 const INDEX_CEILING: usize = 24 * 1024 * 1024;
 /// The estimate walks the whole index, so it is taken once per this many
@@ -18,6 +43,8 @@ const HEADER: usize = 24;
 /// Staged entry bytes collected before one write to the stage file; the
 /// buffer never grows past it. Larger entries are written on their own.
 const STAGE_WRITE: usize = 128 * 1024;
+/// Staged bytes from which documents are compressed on a second thread.
+const ENCODER_BYTES: usize = if cfg!(test) { 16 * 1024 } else { 1024 * 1024 };
 /// Largest commit the WAL layer takes as a WAL frame.
 const WAL_LAYER_BYTES: usize = 8 * 1024 * 1024;
 static TEMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -41,6 +68,7 @@ struct Stage {
     index: Index,
     /// `rows` and `length` at the last index estimate.
     estimated: (usize, usize),
+    index_bytes: usize,
     filters: BTreeMap<Key, Arc<super::light::LightFilter>>,
     build_filters: bool,
     /// Large documents indexed as they were staged, inside the small-commit
@@ -51,6 +79,9 @@ struct Stage {
     /// The last entries, not written to the file yet: they end at
     /// `HEADER + length`. Written before the file is read.
     pending: Vec<u8>,
+    /// Compresses the documents of a commit past `ENCODER_BYTES`; until
+    /// `settle` the rows of those it holds are not final.
+    encoder: Option<super::stage_encoder::Encoder>,
 }
 impl Stage {
     fn new(dir: &Path) -> Result<Self> {
@@ -73,11 +104,13 @@ impl Stage {
             length: 5,
             index: Index::default(),
             estimated: (0, 0),
+            index_bytes: 0,
             filters: BTreeMap::new(),
             build_filters: false,
             indexed: Default::default(),
             sequence: 0,
             pending: Vec::new(),
+            encoder: None,
         };
         (stage.file.as_mut().unwrap()).write_all(&[0; HEADER + 5])?;
         Ok(stage)
@@ -94,6 +127,44 @@ impl Stage {
         file.write_all(&self.pending)?;
         self.pending.clear();
         Ok(())
+    }
+    /// Write the documents the encoder has finished; with `all`, wait for
+    /// every one.
+    fn settle(&mut self, all: bool) -> Result<()> {
+        while let Some(encoder) = &mut self.encoder
+            && let Some(batch) = encoder.take(all)?
+        {
+            self.write_pending()?;
+            let mut at = (HEADER + self.length) as u64;
+            let file = self.file.as_mut().unwrap();
+            file.seek(SeekFrom::Start(at))?;
+            file.write_all(&batch.bytes)?;
+            self.length += batch.bytes.len();
+            for e in batch.entries {
+                let row = (self.rows.get_mut(&e.key))
+                    .ok_or_else(|| Error::Invalid("staged document row".into()))?;
+                (row.0, row.1, row.2, row.4) = (at, e.len, e.checksum, e.payload);
+                at += e.len as u64;
+            }
+        }
+        Ok(())
+    }
+    /// Bytes of the frame so far, at most.
+    fn reserved(&self) -> usize {
+        self.length + self.encoder.as_ref().map_or(0, |e| e.waiting())
+    }
+    /// Whether `item` goes into this run of the commit; the first one always
+    /// does.
+    fn fits(&self, item: Item<'_>, rows: usize) -> Result<bool> {
+        let (key, length) = match item {
+            Item::Put(d) => (d.key, crate::binary_batch::put_entry_len(d)?),
+            Item::Delete(key) => (key, 5 + 12 + key_bytes(key)),
+        };
+        Ok(self.rows.is_empty()
+            || self.rows.len() < rows
+                && self.reserved() + length <= format::MAX_FRAME
+                && self.key_bytes + key_bytes(key) <= KEY_ALLOWANCE
+                && self.index_bytes <= PART_INDEX)
     }
     #[cfg(test)]
     fn push_change(&mut self, change: &Change) -> Result<()> {
@@ -121,10 +192,11 @@ impl Stage {
         if length > INPUT_ENTRY_LIMIT {
             return Err(crate::document_too_large(key, length - 5));
         }
-        if self.length + length > format::MAX_FRAME {
+        self.settle(false)?;
+        if self.reserved() + length > format::MAX_FRAME {
             return Err(Error::Invalid(format!(
                 "commit is over {} MiB encoded at {}/{}/{}; the limit per commit is {} MiB",
-                (self.length + length) / (1024 * 1024),
+                (self.reserved() + length) / (1024 * 1024),
                 key.scope,
                 key.collection,
                 key.id,
@@ -134,7 +206,7 @@ impl Stage {
         // Key string bytes of one commit. The per-row map cost is bounded by
         // the 10,000-mutation limit, not by this allowance. Admission, not an
         // allocator/RSS measurement; caller-created input is outside it.
-        let cost = key.scope.len() + key.collection.len() + key.id.len();
+        let cost = key_bytes(key);
         if self.key_bytes + cost > KEY_ALLOWANCE {
             return Err(Error::Invalid("streamed transaction key allowance".into()));
         }
@@ -171,10 +243,11 @@ impl Stage {
             self.index.add_view(d)?;
         }
         let index = if self.rows.len() >= self.estimated.0 + ESTIMATE_ROWS
-            || self.length + length > self.estimated.1 + LARGE_ENTRY
+            || self.reserved() + length > self.estimated.1 + LARGE_ENTRY
         {
-            self.estimated = (self.rows.len(), self.length + length);
-            self.index.builder_memory_bytes()
+            self.estimated = (self.rows.len(), self.reserved() + length);
+            self.index_bytes = self.index.builder_memory_bytes();
+            self.index_bytes
         } else {
             0
         };
@@ -187,6 +260,21 @@ impl Stage {
                 key.id,
                 INDEX_CEILING / (1024 * 1024)
             )));
+        }
+        // The rows before `deferred` are read back by the replay above.
+        if let Item::Put(d) = item
+            && length - 5 < crate::payload::COMPRESS_MAX
+            && self.rows.len() >= deferred
+            && self.length >= ENCODER_BYTES
+        {
+            if self.encoder.is_none() {
+                self.encoder = Some(super::stage_encoder::Encoder::start()?);
+            }
+            self.encoder.as_mut().unwrap().put(version, d)?;
+            // `settle` fills in the place and the checksums.
+            self.rows.insert(key.clone(), (0, 0, 0, false, 0, mtime));
+            self.key_bytes += cost;
+            return Ok(());
         }
         let start = (HEADER + self.length) as u64;
         if let Item::Put(d) = item
@@ -250,6 +338,8 @@ impl Stage {
     }
     fn finish(&mut self, sequence: u64) -> Result<()> {
         self.sequence = sequence;
+        self.settle(true)?;
+        self.encoder = None;
         self.write_pending()?;
         let file = self.file.as_mut().unwrap();
         file.seek(SeekFrom::Start(HEADER as u64))?;
@@ -276,6 +366,27 @@ impl Stage {
         file.seek(SeekFrom::Start(0))?;
         file.write_all(&header)?;
         Ok(())
+    }
+    /// The finished word table. The index is complete after this.
+    fn take_words(&mut self) -> Result<Option<crate::segment::words_build::WordPairs>> {
+        // Large/fallback transactions still reuse the staged inverted index.
+        if self.rows.len() <= if self.build_filters { 128 } else { 32 } {
+            let mut index = std::mem::take(&mut self.index);
+            for change in self.changes()? {
+                if let Change::Put { stored } = change? {
+                    index.add_builder(&stored)?;
+                }
+            }
+            self.index = index;
+        }
+        // Join the word thread before the WAL frame: a dictionary error fails
+        // the commit before anything is durable.
+        let _step = super::profile::step("stream.words_finish");
+        self.index
+            .words
+            .take()
+            .map(crate::index::Words::finish)
+            .transpose()
     }
     /// Appends the frame; it is not a commit before `wal` is synced.
     fn append(&mut self, wal: &mut File) -> Result<()> {
@@ -320,6 +431,9 @@ impl Stage {
                 Ok(change)
             }))
     }
+}
+fn key_bytes(key: &Key) -> usize {
+    key.scope.len() + key.collection.len() + key.id.len()
 }
 /// A staged entry copied into the run source as stored: the payload bytes
 /// (OFF1 or OFZ1) are not decoded or compressed again.
@@ -494,6 +608,125 @@ impl Database {
         &mut self,
         mutations: impl IntoIterator<Item = Result<M>>,
     ) -> Result<u64> {
+        let mut parts = super::parts::Parts::default();
+        let result = self.commit_in_parts(mutations, &mut parts);
+        if result.is_err()
+            && let Some(first) = parts.first()
+        {
+            // The files are closed first.
+            drop(parts);
+            self.discard_unpublished(first..self.next_id);
+            // Bytes that read back different, as below.
+            self.poisoned |= matches!(result, Err(Error::Corrupt(_)));
+        }
+        result
+    }
+    fn new_stage(&self) -> Result<Stage> {
+        let mut stage = Stage::new(&self.dir)?;
+        if !self.derived.disabled {
+            // The word dictionary is built on its own threads while intake goes on.
+            stage.index.words = Some(crate::index::Words::thread(&self.dir)?);
+        }
+        stage.build_filters = self.streamed_wal_layer;
+        Ok(stage)
+    }
+    /// Before a commit writes a run: finished workers are installed and the
+    /// earlier commits' delta is published, so that its runs come after them.
+    fn make_way_for_run(&mut self) -> Result<()> {
+        {
+            let _phase = super::profile::phase(
+                self.write_profile.is_some(),
+                "stream.worker_drain",
+                self.sequence,
+                self.active.id,
+            );
+            let preempted = self.preempt_revision_work().map(|()| true);
+            self.beside_commit(preempted)?;
+            self.drain_for_large_commit()?;
+        }
+        {
+            let _phase = super::profile::phase(
+                self.write_profile.is_some(),
+                "stream.delta_flush",
+                self.sequence,
+                self.active.id,
+            );
+            // The commit reclaims once after its own publication.
+            self.flush_with(false)?;
+        }
+        {
+            let _phase = super::profile::phase(
+                self.write_profile.is_some(),
+                "stream.post_flush_drain",
+                self.sequence,
+                self.active.id,
+            );
+            self.drain_for_large_commit()?;
+        }
+        Ok(())
+    }
+    /// One full part of a commit as an unpublished run, durable on return.
+    fn write_part(
+        &mut self,
+        mut stage: Stage,
+        sequence: u64,
+        parts: &mut super::parts::Parts,
+    ) -> Result<()> {
+        let run = {
+            let _intake = crate::write_budget::WorkingScope::streamed()?;
+            let words = stage.take_words()?;
+            let together = crate::durable::Together::begin(&mut self.syncers)?;
+            let run = self.write_stage(&stage, words, sequence)?;
+            crate::durable::settle()?;
+            drop(together);
+            run
+        };
+        drop(stage);
+        self.add_part(parts, run)
+    }
+    /// The staged documents as an unpublished run.
+    fn write_stage(
+        &mut self,
+        stage: &Stage,
+        words: Option<crate::segment::words_build::WordPairs>,
+        sequence: u64,
+    ) -> Result<Run> {
+        let id = self.allocate()?;
+        let _phase = super::profile::phase(
+            self.write_profile.is_some(),
+            "stream.run_write",
+            self.sequence,
+            self.active.id,
+        );
+        let records = stage
+            .rows
+            .keys()
+            .enumerate()
+            .map(|(id, key)| (key.clone(), id as u32))
+            .collect();
+        // The mtime order columns from the staged values: an mtime-ranked
+        // query stops early on the new run instead of opening every hit.
+        let order = self.writer_order().then(|| {
+            crate::segment::order::OrderIndex::from_slots(
+                stage.rows.values().map(|r| (!r.3).then_some(r.5)),
+            )
+        });
+        super::write_commit_run(
+            &self.dir,
+            id,
+            sequence,
+            stage.copied()?,
+            &stage.index,
+            words,
+            &records,
+            order,
+        )
+    }
+    fn commit_in_parts<M: crate::ViewMutation>(
+        &mut self,
+        mutations: impl IntoIterator<Item = Result<M>>,
+        parts: &mut super::parts::Parts,
+    ) -> Result<u64> {
         let _writer = crate::access::WriterScope::enter();
         let _profile = super::profile::Scope::enter(&self.write_profile, self.sequence);
         self.healthy()?;
@@ -532,21 +765,11 @@ impl Database {
             self.sequence,
             self.active.id,
         );
-        let intake = crate::write_budget::reserve_working(6 * 1024 * 1024)?;
-        let mut stage = Stage::new(&self.dir)?;
-        if !self.derived.disabled {
-            // The word dictionary is built on its own thread while intake goes on.
-            stage.index.words = Some(crate::index::Words::thread(&self.dir)?);
-        }
-        stage.build_filters = self.streamed_wal_layer;
+        let mut intake = crate::write_budget::reserve_working(6 * 1024 * 1024)?;
+        let mut stage = self.new_stage()?;
         let mut count = self.count;
         let mut large = false;
         for mutation in mutations {
-            if stage.rows.len() == 10_000 {
-                return Err(Error::Invalid(
-                    "batch must contain 1..10000 mutations".into(),
-                ));
-            }
             let mutation = mutation?;
             let view = mutation.view();
             let (key, guard) = match view {
@@ -572,17 +795,30 @@ impl Database {
                 crate::MutationView::Delete(..) if old.is_some() => count -= 1,
                 _ => {}
             }
-            stage.push(
-                match view {
-                    crate::MutationView::Put(document, _) => Item::Put(document),
-                    crate::MutationView::Delete(key, _) => Item::Delete(key),
-                },
-                sequence,
-            )?;
+            let item = match view {
+                crate::MutationView::Put(document, _) => Item::Put(document),
+                crate::MutationView::Delete(key, _) => Item::Delete(key),
+            };
+            if !stage.fits(item, self.part_rows)? {
+                stage.finish(sequence)?;
+                drop(intake);
+                if parts.is_empty() {
+                    if large {
+                        self.mark_large_documents()?;
+                    }
+                    // Nothing else is published from here on.
+                    self.make_way_for_run()?;
+                    parts.begin(self.next_id);
+                }
+                self.write_part(stage, sequence, parts)?;
+                intake = crate::write_budget::reserve_working(6 * 1024 * 1024)?;
+                stage = self.new_stage()?;
+            }
+            stage.push(item, sequence)?;
         }
         if stage.rows.is_empty() {
             return Err(Error::Invalid(
-                "batch must contain 1..10000 mutations".into(),
+                "batch must contain at least one mutation".into(),
             ));
         }
         if large {
@@ -590,7 +826,7 @@ impl Database {
         }
         stage.finish(sequence)?;
         drop(stage_profile);
-        {
+        if parts.is_empty() {
             let _phase = super::profile::phase(
                 self.write_profile.is_some(),
                 "stream.revision_schedule",
@@ -605,6 +841,7 @@ impl Database {
             }
         }
         if self.streamed_wal_layer
+            && parts.is_empty()
             && stage.rows.len() <= 128
             && stage.length <= WAL_LAYER_BYTES
             && self.shadow.len() + stage.rows.len() <= 2048
@@ -716,36 +953,14 @@ impl Database {
             return Ok(sequence);
         }
         drop(intake);
-        {
-            let _phase = super::profile::phase(
-                self.write_profile.is_some(),
-                "stream.worker_drain",
-                self.sequence,
-                self.active.id,
-            );
-            let preempted = self.preempt_revision_work().map(|()| true);
-            self.beside_commit(preempted)?;
-            self.drain_for_large_commit()?;
-        }
-        {
-            let _phase = super::profile::phase(
-                self.write_profile.is_some(),
-                "stream.delta_flush",
-                self.sequence,
-                self.active.id,
-            );
-            // The commit reclaims once after its own publication.
-            self.flush_with(false)?;
-        }
-        {
-            let _phase = super::profile::phase(
-                self.write_profile.is_some(),
-                "stream.post_flush_drain",
-                self.sequence,
-                self.active.id,
-            );
-            self.drain_for_large_commit()?;
-        }
+        let mut stage = if parts.is_empty() {
+            self.make_way_for_run()?;
+            Some(stage)
+        } else {
+            self.write_part(stage, sequence, parts)?;
+            self.finish_parts(parts)?;
+            None
+        };
         let intake = {
             let _phase = super::profile::phase(
                 self.write_profile.is_some(),
@@ -755,78 +970,20 @@ impl Database {
             );
             crate::write_budget::WorkingScope::streamed()?
         };
-        // Large/fallback transactions still reuse the staged inverted index.
-        if stage.rows.len() <= if stage.build_filters { 128 } else { 32 } {
-            let mut index = std::mem::take(&mut stage.index);
-            for change in stage.changes()? {
-                if let Change::Put { stored } = change? {
-                    index.add_builder(&stored)?;
-                }
-            }
-            stage.index = index;
-        }
-        // Intake is complete; only key/location and index-only metadata remain.
-        // The same working scope includes the following source/builder phase.
-        // Existing normal commits may have populated a delta. Publish that delta
-        // first; the validated streamed transaction still has the next sequence.
-        {
-            let _phase = super::profile::phase(
-                self.write_profile.is_some(),
-                "stream.pre_publish_flush",
-                self.sequence,
-                self.active.id,
-            );
-            // The commit reclaims once after its own publication.
-            self.flush_with(false)?;
-            self.drain_for_large_commit()?;
-        }
-        // Join the word thread before the WAL frame: a dictionary error fails
-        // the commit before anything is durable.
-        let step = super::profile::step("stream.words_finish");
-        let words = stage
-            .index
-            .words
-            .take()
-            .map(crate::index::Words::finish)
-            .transpose()?;
-        drop(step);
+        let words = match &mut stage {
+            Some(stage) => stage.take_words()?,
+            None => None,
+        };
         // No WAL frame: the run source and index are synced before the
         // manifest that publishes them, and that publication is the commit
         // boundary. An unpublished run is collected at the next open.
         let first = self.next_id;
         let together = crate::durable::Together::begin(&mut self.syncers)?;
         let result = (|| {
-            let id = self.allocate()?;
-            let run_phase = super::profile::phase(
-                self.write_profile.is_some(),
-                "stream.run_write",
-                self.sequence,
-                self.active.id,
-            );
-            let records = stage
-                .rows
-                .keys()
-                .enumerate()
-                .map(|(id, key)| (key.clone(), id as u32))
-                .collect();
-            // The mtime order columns from the staged values: an mtime-ranked
-            // query stops early on the new run instead of opening every hit.
-            let order = self.writer_order().then(|| {
-                crate::segment::order::OrderIndex::from_slots(
-                    stage.rows.values().map(|r| (!r.3).then_some(r.5)),
-                )
-            });
-            let run = super::write_commit_run(
-                &self.dir,
-                id,
-                sequence,
-                stage.copied()?,
-                &stage.index,
-                words,
-                &records,
-                order,
-            )?;
-            drop(run_phase);
+            let mut new = parts.take();
+            if let Some(stage) = &stage {
+                new.push(self.write_stage(stage, words, sequence)?);
+            }
             let id = self.allocate()?;
             let new_active = super::profile::phase(
                 self.write_profile.is_some(),
@@ -837,7 +994,7 @@ impl Database {
             let (log, active) = self.new_active_wal(id, sequence)?;
             drop(new_active);
             let mut runs = self.descriptors();
-            runs.push(run.source.clone());
+            runs.extend(new.iter().map(|r| r.source.clone()));
             self.publish(
                 id,
                 &Manifest {
@@ -848,7 +1005,7 @@ impl Database {
             )?;
             crate::durable::close(std::mem::replace(&mut self.log, log));
             self.active = active;
-            self.runs.push(run);
+            self.runs.extend(new);
             self.sequence = sequence;
             self.count = count;
             Ok(sequence)
@@ -1118,16 +1275,17 @@ mod tests {
             }
         };
         let mut stage = Stage::new(&path).unwrap();
-        let mut expected = vec![0u8; HEADER + 5];
+        let mut expected = BTreeMap::new();
         for n in 0..120 {
             let entry = crate::binary_batch::entry(&change(n)).unwrap();
             if n == 20 {
                 assert!(entry.len() >= STAGE_WRITE);
             }
-            expected.extend_from_slice(&entry);
             stage.push_change(&change(n)).unwrap();
+            expected.insert(Key::new("shared", "texts", &format!("k{n:04}")), entry);
         }
-        assert!(expected.len() > 4 * STAGE_WRITE);
+        assert!(expected.values().map(Vec::len).sum::<usize>() > 4 * STAGE_WRITE);
+        assert!(stage.encoder.is_some());
         // Every Put past the small allowance is in the index, the earlier ones read back.
         let puts = (0..120).filter(|n| n % 17 != 5).count();
         let records = stage
@@ -1140,7 +1298,20 @@ mod tests {
         assert_eq!(ids.map().len(), puts);
         stage.finish(3).unwrap();
         let bytes = std::fs::read(&stage.path).unwrap();
-        assert_eq!(&bytes[HEADER + 5..bytes.len() - 8], &expected[HEADER + 5..]);
+        // Entries compressed on the second thread follow later ones: every row
+        // names its own bytes, and together they fill the frame.
+        let mut at = HEADER + 5;
+        let mut rows: Vec<_> = stage.rows.iter().collect();
+        rows.sort_by_key(|(_, row)| row.0);
+        for (key, &(offset, len, checksum, _, payload, _)) in rows {
+            assert_eq!(offset as usize, at);
+            let entry = &bytes[at..at + len];
+            assert_eq!(entry, &expected[key][..]);
+            assert_eq!(checksum, format::crc(entry));
+            assert_eq!(payload, format::crc(&entry[5..]));
+            at += len;
+        }
+        assert_eq!(at, bytes.len() - 8);
         // Entry 20 is large: indexed as it was staged, so the replay skips it.
         assert!(stage.indexed.iter().map(|k| k.id.as_str()).eq(["k0020"]));
         let replayed = (0..120).filter(|&n| n != 20);

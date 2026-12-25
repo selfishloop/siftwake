@@ -135,19 +135,19 @@ fn sizes_up_to_the_limit_are_accepted_and_one_byte_more_is_refused() {
     assert_eq!(db.stats().unwrap().sequence, before);
     assert_eq!(text_len(&db, "small"), None);
     assert_eq!(text_len(&db, "over"), None);
-    // Two near-limit documents overflow the 64 MiB commit frame.
-    let frame = db.commit([
+    // Three near-limit documents are more than one run takes: still one commit.
+    db.commit([
         put(doc("f1", "x".repeat(MAX_DOCUMENT_BYTES - 4096))),
         put(doc("f2", "x".repeat(MAX_DOCUMENT_BYTES - 4096))),
         put(doc("f3", "x".repeat(MAX_DOCUMENT_BYTES - 4096))),
-    ]);
-    assert!(
-        matches!(frame, Err(Error::Invalid(ref m)) if m.contains("64 MiB")),
-        "{frame:?}"
-    );
-    assert_eq!(db.stats().unwrap().sequence, before);
+    ])
+    .unwrap();
+    assert_eq!(db.stats().unwrap().sequence, before + 1);
     drop(db);
     let db = Database::open(&t.0).unwrap();
+    for id in ["f1", "f2", "f3"] {
+        assert_eq!(text_len(&db, id), Some(largest));
+    }
     assert_eq!(text_len(&db, "largest"), Some(largest));
     assert_eq!(hits(&db, "enbuyukx"), ["largest"]);
 }

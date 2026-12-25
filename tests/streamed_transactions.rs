@@ -836,8 +836,8 @@ fn substring_query(scope: &str) -> siftwake::Query {
 }
 
 /// 10,000 documents of 1 KB with fields, a link and words of their own are one
-/// commit: the index estimate limit once stopped them near 8,000. One over the
-/// limit is refused and leaves nothing behind.
+/// commit: the index estimate limit once stopped them near 8,000. One far over
+/// the limit of a run is written as several and is one commit all the same.
 #[test]
 fn a_commit_takes_ten_thousand_documents_with_fields_and_links() {
     let t = Temp::new();
@@ -862,22 +862,17 @@ fn a_commit_takes_ten_thousand_documents_with_fields_and_links() {
     let before = db.stats().unwrap();
     assert_eq!(before.documents, 10_000);
     // Field values of 4 KB are kept whole in the index: over 24 MiB.
-    let error = db
-        .commit((10_000..20_000).map(|n| put(n, 4096)).collect::<Vec<_>>())
-        .unwrap_err();
-    assert!(
-        error.to_string().contains("commit index estimate"),
-        "{error}"
-    );
+    db.commit((10_000..20_000).map(|n| put(n, 4096)).collect::<Vec<_>>())
+        .unwrap();
     let after = db.stats().unwrap();
     assert_eq!(
         (after.documents, after.sequence),
-        (before.documents, before.sequence)
+        (20_000, before.sequence + 1)
     );
     drop(db);
     let db = Database::open(&t.0).unwrap();
-    assert_eq!(db.stats().unwrap().documents, 10_000);
-    for n in [0, 7_999, 9_999] {
+    assert_eq!(db.stats().unwrap().documents, 20_000);
+    for n in [0, 7_999, 9_999, 10_000, 14_321, 19_999] {
         let found = db.search(&Query {
             text: format!("own{n}"),
             matching: siftwake::Match::Word,
@@ -887,10 +882,10 @@ fn a_commit_takes_ten_thousand_documents_with_fields_and_links() {
     }
 }
 
-/// One commit takes the documented 10,000 mutations with ordinary keys. The
-/// key allowance counts key string bytes (1 MiB), so only long keys reach it.
+/// Neither the documents of one run (10,000) nor its key string bytes (1 MiB)
+/// limit a commit.
 #[test]
-fn a_commit_takes_ten_thousand_mutations_and_bounds_key_bytes() {
+fn a_commit_takes_more_mutations_and_key_bytes_than_a_run() {
     let t = Temp::new();
     let mut db = Database::open(&t.0).unwrap();
     let small = |n: usize| Document {
@@ -910,11 +905,13 @@ fn a_commit_takes_ten_thousand_mutations_and_bounds_key_bytes() {
     };
     db.commit(puts(0..10_000)).unwrap();
     assert_eq!(db.stats().unwrap().documents, 10_000);
+    db.commit(puts(5_000..25_001)).unwrap();
+    assert_eq!(db.stats().unwrap().documents, 25_001);
     assert!(matches!(
-        db.commit(puts(10_000..20_001)),
+        db.commit(Vec::<Mutation>::new()),
         Err(Error::Invalid(_))
     ));
-    // 1,100 keys of 1,000 id bytes are over the 1 MiB key allowance.
+    // 1,100 keys of 1,000 id bytes are over the 1 MiB of a run.
     let long = (0..1_100)
         .map(|n| {
             let mut d = small(n);
@@ -926,10 +923,10 @@ fn a_commit_takes_ten_thousand_mutations_and_bounds_key_bytes() {
         })
         .collect::<Vec<_>>();
     let before = db.stats().unwrap();
-    assert!(matches!(db.commit(long), Err(Error::Invalid(_))));
+    db.commit(long).unwrap();
     let after = db.stats().unwrap();
     assert_eq!(
-        (after.documents, after.sequence, after.log_bytes),
-        (before.documents, before.sequence, before.log_bytes)
+        (after.documents, after.sequence),
+        (before.documents + 1_100, before.sequence + 1)
     );
 }

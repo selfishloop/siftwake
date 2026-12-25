@@ -1,0 +1,23 @@
+800000 37.3s {"anon":62.8,"fds":107,"file":25.3,"peak":89.7,"private_dirty":62.8,"pss":85.7,"rss":88.1,"threads":8.0}
+killed: 85 files 816 MB
+{"after_open":{"anon":0.4,"fds":6,"file":5.3,"peak":5.7,"private_dirty":0.4,"pss":3.7,"rss":5.6,"threads":1.0}}
+{"ids_ms":0.0007120000000000001,"k":10,"ms":0.000732,"n":0,"q":"ve","round":0}
+after open: 83 files 804 MB
+100000 3.9s {"anon":26.5,"fds":46,"file":12.8,"peak":44.5,"private_dirty":26.5,"pss":36.9,"rss":39.1,"threads":8.0}
+200000 8.6s {"anon":37.7,"fds":53,"file":13.1,"peak":62.7,"private_dirty":37.7,"pss":48.4,"rss":50.8,"threads":8.0}
+300000 13.2s {"anon":50.6,"fds":60,"file":13.1,"peak":69.5,"private_dirty":50.6,"pss":61.3,"rss":63.7,"threads":8.0}
+400000 17.8s {"anon":54.1,"fds":65,"file":13.0,"peak":75.1,"private_dirty":54.1,"pss":64.7,"rss":67.1,"threads":9.0}
+500000 22.5s {"anon":56.6,"fds":74,"file":13.0,"peak":83.2,"private_dirty":56.6,"pss":67.2,"rss":69.6,"threads":8.0}
+600000 27.2s {"anon":61.6,"fds":77,"file":13.0,"peak":85.0,"private_dirty":61.6,"pss":72.2,"rss":74.6,"threads":9.0}
+700000 31.8s {"anon":59.8,"fds":86,"file":13.0,"peak":89.2,"private_dirty":59.8,"pss":70.5,"rss":72.8,"threads":9.0}
+800000 36.4s {"anon":64.3,"fds":92,"file":13.1,"peak":89.2,"private_dirty":64.3,"pss":75.0,"rss":77.4,"threads":9.0}
+900000 41.1s {"anon":66.4,"fds":100,"file":12.9,"peak":90.1,"private_dirty":66.4,"pss":77.0,"rss":79.4,"threads":9.0}
+1000000 45.8s {"anon":62.0,"fds":107,"file":13.1,"peak":91.6,"private_dirty":62.0,"pss":72.7,"rss":75.1,"threads":9.0}
+{"commit_max":47597.061011,"commit_p50":47597.061011,"cpu":147.17,"disk_mb":941.960617,"documents":1000000,"engine":"sift","kinds":{"":0.0,"fdb":549.182203,"grams.idx":132.0978,"idx":14.203098,"masks.idx":0.000456,"order.idx":12.000960000000001,"ready":0.000958,"records04.idx":17.506892999999998,"seal.idx":0.7823000000000001,"vfy":0.0006000000000000001,"words.idx":216.18534899999997},"maintenance_s":2.63075538,"memory":{"anon":24.3,"fds":4,"file":7.3,"peak":91.6,"private_dirty":24.3,"pss":29.2,"rss":31.6,"threads":1.0},"seconds":47.607917118,"what":"one","written_mb":4656.975872}
+{"commit_max":56723.019348999995,"commit_p50":56723.019348999995,"cpu":114.56,"disk_mb":808.449929,"documents":1000000,"engine":"tan","kinds":{"fast":0.0013109999999999999,"fieldnorm":2.0010149999999998,"idx":108.29533799999999,"json":0.001733,"managed.json":0.00221,"pos":0.000999,"store":589.899849,"tantivy-meta.lock":0.0,"tantivy-writer.lock":0.0,"term":108.24747399999998},"maintenance_s":0.0,"memory":{"anon":62.9,"fds":4,"file":6.5,"peak":400.0,"private_dirty":62.9,"pss":67.1,"rss":69.3,"threads":1.0},"seconds":56.739068055,"what":"one","written_mb":1398.255616}
+b "commit_max":978.3813329999999,"commit_p50":949.402569,"cpu":11.04,"dis "peak":68.7 "seconds":4.754155338 
+c "commit_max":785.768696,"commit_p50":735.930704,"cpu":12.37,"dis "peak":74.3 "seconds":3.6932487279999995 
+b "commit_max":961.2818530000001,"commit_p50":939.811194,"cpu":10.86,"dis "peak":73.6 "seconds":4.695695552 
+c "commit_max":762.494467,"commit_p50":752.9749,"cpu":12.38,"dis "peak":72.2 "seconds":3.7271069800000007 
+b "commit_max":970.291697,"commit_p50":926.7134590000001,"cpu":10.86,"dis "peak":68.5 "seconds":4.684909441 
+c "commit_max":782.746806,"commit_p50":747.409075,"cpu":12.57,"dis "peak":74.6 "seconds":3.771330374 

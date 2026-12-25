@@ -2,20 +2,15 @@ use crate::{Failure, Result, code, key, utf8};
 use siftwake::{DocumentRef, Guard, MutationRef};
 use std::collections::BTreeMap;
 
-pub(crate) const MAX_RECORDS: u32 = 10_000;
 /// Title and text of one document: the engine limit with room for its key
 /// and fields.
 pub(crate) const MAX_ENTRY_BYTES: usize = siftwake::MAX_DOCUMENT_BYTES - 4096;
 
 pub(crate) fn count(n: u32) -> Result<()> {
-    match n {
-        0 => Err(Failure::arg("empty batch")),
-        n if n > MAX_RECORDS => Err(Failure::new(
-            code::LIMIT_EXCEEDED,
-            "more than 10000 records",
-        )),
-        _ => Ok(()),
+    if n == 0 {
+        return Err(Failure::arg("empty batch"));
     }
+    Ok(())
 }
 
 /// A put that borrows the caller's text: the engine writes it from the

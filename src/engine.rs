@@ -40,7 +40,9 @@ mod profile;
 pub use light::{ChunkedCommit, ChunkedCommitError};
 pub use profile::{WriteFrame, WritePhase, WriteTrace};
 mod first;
+mod parts;
 mod relevance;
+mod stage_encoder;
 mod streamed;
 use crate::durable::{File, OpenOptions};
 use std::cmp::Reverse;
@@ -575,6 +577,8 @@ pub struct Database {
     small_job: Option<Job>,
     /// `LARGE_MERGE`; tests make it small.
     large_merge: MergeSize,
+    /// `streamed::part_rows`.
+    part_rows: usize,
     background_revision: background_revision::State,
     revision_reclamation: bool,
     revision_responsive: bool,
@@ -1778,6 +1782,7 @@ impl Database {
             job: None,
             small_job: None,
             large_merge: LARGE_MERGE,
+            part_rows: streamed::part_rows(),
             // The measured prototype retains its disk win, but its read-p95
             // acceptance gate is still open. Explicit opt-in until resolved.
             background_revision: background_revision::State::default(),
@@ -2490,13 +2495,22 @@ impl Database {
         if self.poisoned || ids.contains(&self.generation) {
             return;
         }
+        self.remove_files_of(|id| ids.contains(&id));
+    }
+    /// The same for runs a commit wrote and merged before publishing any.
+    fn discard_sources(&self, sources: &[Source]) {
+        self.remove_files_of(|id| sources.iter().any(|s| s.id == id));
+    }
+    fn remove_files_of(&self, ids: impl Fn(u64) -> bool) {
+        // Windows does not remove a file whose source handle is still open.
+        self.syncers.closed();
         let Ok(entries) = fs::read_dir(&self.dir) else {
             return;
         };
         for entry in entries.flatten() {
             let name = entry.file_name();
             let unpublished = (name.to_str().and_then(crate::reclaim::owned))
-                .is_some_and(|(_, id, suffix)| ids.contains(&id) && suffix != "ready");
+                .is_some_and(|(_, id, suffix)| ids(id) && suffix != "ready");
             if unpublished {
                 let _ = crate::durable::remove(&entry.path());
             }
@@ -2711,7 +2725,9 @@ impl Database {
         Ok(true)
     }
     fn spawn_merge(&mut self, (start, end): (usize, usize), lane: Lane) -> Result<Job> {
-        let inputs = self.runs[start..end].to_vec();
+        self.spawn_merge_of(self.runs[start..end].to_vec(), lane)
+    }
+    fn spawn_merge_of(&mut self, inputs: Vec<Run>, lane: Lane) -> Result<Job> {
         let shared = payload_dict::shared(&self.runs);
         let descriptors = inputs.iter().map(|r| r.source.clone()).collect();
         let dir = self.dir.clone();
@@ -3205,6 +3221,8 @@ mod compressed_tests;
 mod disk_fault_tests;
 #[cfg(test)]
 mod integrity_tests;
+#[cfg(test)]
+mod parts_tests;
 #[cfg(test)]
 mod power_loss_tests;
 #[cfg(test)]

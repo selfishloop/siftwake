@@ -438,28 +438,27 @@ fn large_batch_text_is_committed_from_the_packet() {
     );
 }
 
-/// The largest batch the ABI takes is one engine commit, words of its own in
-/// each record; one record more is refused.
+/// A batch of more records than one engine run (10,000) is one commit, words
+/// of its own in each record; a bad record at its end leaves nothing of it.
 #[test]
-fn a_batch_takes_ten_thousand_records() {
+fn a_batch_takes_more_records_than_a_run() {
     let dir = Temp::new();
     let h = Handle::open(&dir.0);
-    let texts: Vec<String> = (0..=10_000)
+    let texts: Vec<String> = (0..25_000)
         .map(|n| format!("kendi{n} {}", "ortak kelimeler burada ".repeat(45)))
         .collect();
-    let records: Vec<_> = (texts.iter().enumerate())
+    let mut records: Vec<_> = (texts.iter().enumerate())
         .map(|(n, text)| (n as u64 + 1, n as i64, text.as_bytes()))
         .collect();
+    records.push((1, 0, b"ayni kimlik"));
     assert_ne!(upsert_batch(h.0, &packet(&records)).0, code::OK);
     assert_eq!(stats(h.0, false).document_count, 0);
-    assert_eq!(
-        upsert_batch(h.0, &packet(&records[..10_000])),
-        (code::OK, 10_000)
-    );
+    records.pop();
+    assert_eq!(upsert_batch(h.0, &packet(&records)), (code::OK, 25_000));
     drop(h);
     let h = Handle::open(&dir.0);
-    assert_eq!(stats(h.0, false).document_count, 10_000);
-    for n in [0, 8_500, 9_999] {
+    assert_eq!(stats(h.0, false).document_count, 25_000);
+    for n in [0, 8_500, 9_999, 10_000, 24_999] {
         let word = format!("kendi{n}");
         assert_eq!(
             search_flags(h.0, &word, 0, MATCH_WORD, 0).1,

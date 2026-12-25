@@ -176,6 +176,13 @@ fn attempt(
 }
 
 fn faults(options: Options, kind: Kind) {
+    faults_with(options, kind, super::streamed::part_rows());
+}
+/// `faults` with commits written as runs of `rows`.
+fn faults_with(options: Options, kind: Kind, rows: usize) {
+    let attempt = |options: &Options, steps, kind, at| {
+        super::streamed::with_part_rows(rows, || attempt(options, steps, kind, at))
+    };
     let (clean, seen, _) = attempt(&options, ordinary(), kind, usize::MAX);
     clean.unwrap();
     let step = if std::env::var_os("FDB_DISK_FAULT_ALL").is_some() {
@@ -235,6 +242,12 @@ fn a_failed_write_loses_nothing() {
 #[test]
 fn a_failed_read_is_reported_as_one() {
     faults(Options::default(), Kind::Read);
+}
+#[test]
+fn disk_faults_during_commits_of_many_parts_lose_nothing() {
+    for kind in [Kind::Full, Kind::Write, Kind::Read] {
+        faults_with(Options::default(), kind, 2);
+    }
 }
 #[test]
 fn disk_faults_with_the_light_wal_layer_lose_nothing() {
@@ -422,6 +435,11 @@ fn a_failed_light_flush_does_not_refuse_commits() {
 /// Commits refused by a full disk must not use up what is left of it.
 #[test]
 fn refused_commits_leave_no_files() {
+    refused_commit(1);
+    // In parts, some merged before the publication.
+    super::streamed::with_part_rows(2, || refused_commit(12));
+}
+fn refused_commit(documents: usize) {
     let temp = Temp::new();
     let mut db = Database::open_with_options(&temp.0, Options::default()).unwrap();
     let dir = temp.0.canonicalize().unwrap();
@@ -437,7 +455,8 @@ fn refused_commits_leave_no_files() {
     let mut refused = 0;
     for at in 0.. {
         fault::set(&dir, Kind::Full, at);
-        let result = db.commit(vec![super::power_loss_tests::put(1, 0, 20)]);
+        let batch = (1..=documents).map(|n| super::power_loss_tests::put(n, 0, 20));
+        let result = db.commit(batch.collect::<Vec<_>>());
         fault::clear(&dir);
         if result.is_ok() {
             break;

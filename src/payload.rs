@@ -177,11 +177,16 @@ pub(crate) fn store_view_into(version: u64, d: DocView<'_>, out: &mut Vec<u8>) -
     // Only payloads in the compressed range are moved out (never a large one).
     if (COMPRESS_MIN..COMPRESS_MAX).contains(&(out.len() - start)) {
         let raw = out.split_off(start);
-        if !compress_into(&raw, None, out) {
-            out.extend_from_slice(&raw);
-        }
+        store_encoded_into(&raw, out);
     }
     Ok(())
+}
+
+/// The stored form of an OFF1 payload.
+pub(crate) fn store_encoded_into(raw: &[u8], out: &mut Vec<u8>) {
+    if !compress_into(raw, None, out) {
+        out.extend_from_slice(raw);
+    }
 }
 
 /// Whether stored payload bytes are compressed.

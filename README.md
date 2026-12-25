@@ -33,8 +33,8 @@
 > pre-1.0: APIs and the on-disk format may still change between releases.
 > Back up the database folder before upgrading.
 >
-> **0.4.0-beta.1** ([notes](docs/RELEASE-0.4.0-beta.1.md)) is a pre-release:
-> relevance ranking and faster small commits.
+> **0.4.0-beta.2** ([notes](docs/RELEASE-0.4.0-beta.2.md)) is a pre-release:
+> relevance ranking, smaller files, faster loads and commits of any size.
 
 ---
 
@@ -103,8 +103,8 @@ commits · [0.3.4](docs/RELEASE-0.3.4.md) backup, full check and recovery ·
   links, with whole documents or keys only in the results.
 
 ### Storage
-- **Atomic, durable writes.** Each commit is one synced WAL frame with up to
-  10,000 puts and deletes, with optional "missing" or version guards.
+- **Atomic, durable writes.** A commit of any number of puts and deletes
+  is there whole or not at all, with optional "missing" or version guards.
 - **Consistent readers.** Snapshots keep a committed view while new commits
   and background maintenance continue.
 - **Crash-safe by construction.** Checksummed source records, WAL replay and

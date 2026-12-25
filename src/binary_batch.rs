@@ -42,6 +42,16 @@ pub(crate) fn put_entry(version: u64, d: crate::DocView<'_>) -> Result<Vec<u8>> 
     Ok(out)
 }
 
+/// `put_entry` of a payload already encoded as OFF1.
+pub(crate) fn put_encoded_entry(raw: &[u8], out: &mut Vec<u8>) -> Result<()> {
+    let start = out.len();
+    out.extend_from_slice(&[0; 5]);
+    crate::payload::store_encoded_into(raw, out);
+    let len = u32::try_from(out.len() - start - 5).map_err(|_| invalid())?;
+    out[start + 1..start + 5].copy_from_slice(&len.to_le_bytes());
+    Ok(())
+}
+
 pub(crate) fn entry(change: &Change) -> Result<Vec<u8>> {
     let mut bytes = Vec::with_capacity(entry_len(change)?);
     write_entry(&mut bytes, change)?;

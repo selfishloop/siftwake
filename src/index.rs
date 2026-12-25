@@ -616,19 +616,27 @@ thread_local! {
         const { std::cell::Cell::new(0) };
 }
 
-/// Text bytes handed to the word thread and not yet indexed.
+/// Text bytes handed to the word threads and not yet indexed.
 #[derive(Default)]
 struct InFlight {
-    bytes: std::sync::Mutex<usize>,
+    /// Of each worker.
+    bytes: std::sync::Mutex<[usize; WORD_WORKERS]>,
     done: std::sync::Condvar,
 }
 
-/// The word dictionary of a run being built: in this thread, or on a word
-/// thread fed by the commit thread so that folding and the word table run
+/// Most word threads of one commit.
+const WORD_WORKERS: usize = 2;
+
+/// Text waiting for the first word thread that starts the second: a commit
+/// whose words keep up, or a small one, has one thread and one table.
+const SECOND_WORKER: usize = if cfg!(test) { 1024 } else { 1024 * 1024 };
+
+/// The word dictionary of a run being built: in this thread, or on word
+/// threads fed by the commit thread so that folding and the word table run
 /// while the next documents are read and encoded.
 pub(crate) enum Words {
     Inline(crate::segment::words_build::WordPairs),
-    Thread(WordThread),
+    Thread(WordThreads),
 }
 
 /// Slot, title and a piece of the text.
@@ -638,66 +646,29 @@ type WordJob = (u32, String, String);
 #[cfg(test)]
 pub(crate) const WORD_THREAD_FAILURE: &str = "__siftwake_word_thread_failure__";
 
-/// The word thread of one commit. Dropped without `finish` (an abandoned
-/// commit), it closes the channel and waits, so the worker's scratch files
+struct WordWorker {
+    sender: std::sync::mpsc::Sender<WordJob>,
+    handle: std::thread::JoinHandle<crate::Result<crate::segment::words_build::WordPairs>>,
+}
+
+/// The word threads of one commit; each document goes to one of them, and
+/// `finish` joins their tables. Dropped without `finish` (an abandoned
+/// commit), it closes the channels and waits, so the workers' scratch files
 /// are gone when the commit returns.
-pub(crate) struct WordThread {
-    sender: Option<std::sync::mpsc::Sender<WordJob>>,
-    handle: Option<std::thread::JoinHandle<crate::Result<crate::segment::words_build::WordPairs>>>,
+pub(crate) struct WordThreads {
+    dir: std::path::PathBuf,
+    workers: Vec<WordWorker>,
+    /// The worker of the document being handed over.
+    current: usize,
     flight: Arc<InFlight>,
 }
 
-impl WordThread {
-    /// Hand one piece to the worker, waiting while `WORDS_IN_FLIGHT` bytes
-    /// are queued. A stopped worker reports its error at `finish`.
-    fn send(&self, slot: u32, title: &str, text: &str) {
-        let len = title.len() + text.len();
-        {
-            let mut bytes = self.flight.bytes.lock().unwrap();
-            while *bytes != 0 && *bytes + len > WORDS_IN_FLIGHT {
-                bytes = self.flight.done.wait(bytes).unwrap();
-            }
-            *bytes += len;
-        }
-        #[cfg(test)]
-        LARGEST_WORD_JOB.with(|n| n.set(n.get().max(len)));
-        if let Some(s) = &self.sender
-            && s.send((slot, title.to_owned(), text.to_owned())).is_err()
-        {
-            *self.flight.bytes.lock().unwrap() -= len;
-        }
-    }
-
-    fn join(&mut self) -> crate::Result<crate::segment::words_build::WordPairs> {
-        drop(self.sender.take());
-        self.handle
-            .take()
-            .ok_or_else(|| crate::Error::Invalid("word thread joined twice".into()))?
-            .join()
-            .map_err(|_| crate::Error::Invalid("word thread panicked".into()))?
-    }
-}
-
-impl Drop for WordThread {
-    fn drop(&mut self) {
-        drop(self.sender.take());
-        if let Some(h) = self.handle.take() {
-            let _ = h.join();
-        }
-    }
-}
-
-impl Words {
-    pub(crate) fn inline(dir: &std::path::Path) -> Self {
-        Self::Inline(crate::segment::words_build::WordPairs::new(dir))
-    }
-
-    /// A word thread; `finish` joins it.
-    pub(crate) fn thread(dir: &std::path::Path) -> crate::Result<Self> {
+impl WordThreads {
+    fn start(&mut self) -> crate::Result<()> {
         let (sender, receiver) = std::sync::mpsc::channel::<WordJob>();
-        let flight = Arc::new(InFlight::default());
-        let worker_flight = flight.clone();
-        let mut pairs = crate::segment::words_build::WordPairs::new(dir);
+        let flight = self.flight.clone();
+        let at = self.workers.len();
+        let mut pairs = crate::segment::words_build::WordPairs::new(&self.dir);
         let handle = std::thread::Builder::new()
             .name("siftwake-words".into())
             .spawn(move || {
@@ -712,22 +683,105 @@ impl Words {
                     }
                     // Release the bytes even after an error, so the commit
                     // thread never waits on a stopped worker.
-                    let mut bytes = worker_flight.bytes.lock().unwrap();
-                    *bytes -= title.len() + text.len();
-                    worker_flight.done.notify_all();
+                    flight.bytes.lock().unwrap()[at] -= title.len() + text.len();
+                    flight.done.notify_all();
                 }
                 result.map(|()| pairs)
             })?;
-        Ok(Self::Thread(WordThread {
-            sender: Some(sender),
-            handle: Some(handle),
-            flight,
-        }))
+        self.workers.push(WordWorker { sender, handle });
+        Ok(())
+    }
+
+    /// Choose the worker of the next document: the one with less to do.
+    fn next_document(&mut self) -> crate::Result<()> {
+        let waiting = *self.flight.bytes.lock().unwrap();
+        if self.workers.len() < WORD_WORKERS && waiting[0] >= SECOND_WORKER {
+            self.start()?;
+        }
+        self.current = (0..self.workers.len())
+            .min_by_key(|&at| waiting[at])
+            .unwrap_or(0);
+        Ok(())
+    }
+
+    /// Hand one piece to the document's worker, waiting while
+    /// `WORDS_IN_FLIGHT` bytes are queued. A stopped worker reports its
+    /// error at `finish`.
+    fn send(&self, slot: u32, title: &str, text: &str) {
+        let len = title.len() + text.len();
+        {
+            let mut bytes = self.flight.bytes.lock().unwrap();
+            loop {
+                let queued: usize = bytes.iter().sum();
+                if queued == 0 || queued + len <= WORDS_IN_FLIGHT {
+                    break;
+                }
+                bytes = self.flight.done.wait(bytes).unwrap();
+            }
+            bytes[self.current] += len;
+        }
+        #[cfg(test)]
+        LARGEST_WORD_JOB.with(|n| n.set(n.get().max(len)));
+        let job = (slot, title.to_owned(), text.to_owned());
+        if self.workers[self.current].sender.send(job).is_err() {
+            self.flight.bytes.lock().unwrap()[self.current] -= len;
+        }
+    }
+
+    /// The table of every document. All workers are joined, also after an
+    /// error of one.
+    fn join(&mut self) -> crate::Result<crate::segment::words_build::WordPairs> {
+        let (senders, handles): (Vec<_>, Vec<_>) = (self.workers.drain(..))
+            .map(|w| (w.sender, w.handle))
+            .unzip();
+        drop(senders);
+        let tables: Vec<_> = handles
+            .into_iter()
+            .map(|h| {
+                h.join()
+                    .map_err(|_| crate::Error::Invalid("word thread panicked".into()))?
+            })
+            .collect();
+        let mut tables = tables.into_iter();
+        let mut all = tables
+            .next()
+            .ok_or_else(|| crate::Error::Invalid("word thread joined twice".into()))??;
+        for table in tables {
+            all.join(table?)?;
+        }
+        Ok(all)
+    }
+}
+
+impl Drop for WordThreads {
+    fn drop(&mut self) {
+        let _ = self.join();
+    }
+}
+
+impl Words {
+    pub(crate) fn inline(dir: &std::path::Path) -> Self {
+        Self::Inline(crate::segment::words_build::WordPairs::new(dir))
+    }
+
+    /// Word threads; `finish` joins them.
+    pub(crate) fn thread(dir: &std::path::Path) -> crate::Result<Self> {
+        let mut threads = WordThreads {
+            dir: dir.to_path_buf(),
+            workers: Vec::new(),
+            current: 0,
+            flight: Arc::default(),
+        };
+        threads.start()?;
+        Ok(Self::Thread(threads))
     }
 
     /// Add one document's words. The text is copied and folded a piece at a
     /// time, never whole: a large document costs no full copy of its text.
     fn add(&mut self, title: &str, text: &str, slot: u32) -> crate::Result<()> {
+        if let Self::Thread(t) = self {
+            t.next_document()?;
+        }
         let mut pieces = word_pieces(text).peekable();
         let mut title = title;
         loop {
@@ -745,7 +799,7 @@ impl Words {
         }
     }
 
-    /// The finished word table: joins the word thread.
+    /// The finished word table: joins the word threads.
     pub(crate) fn finish(self) -> crate::Result<crate::segment::words_build::WordPairs> {
         match self {
             Self::Inline(pairs) => Ok(pairs),

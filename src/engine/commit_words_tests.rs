@@ -615,6 +615,69 @@ fn maintenance_builds_gram_files_and_a_damaged_one_never_changes_results() {
     }
 }
 
+/// A commit large enough for two word threads and the document encoder:
+/// what is stored and what is indexed equal the documents given.
+#[test]
+fn a_commit_staged_on_several_threads_equals_its_documents() {
+    let temp = Temp::new();
+    let mut db = Database::open(&temp.0).unwrap();
+    db.commit(
+        (0..300)
+            .map(|n| put(&format!("{n:04}"), "eski", "silinecek", n))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let mut state = 23u64;
+    let mut documents = std::collections::BTreeMap::new();
+    let mut batch = Vec::new();
+    for n in 0..4000usize {
+        let id = format!("{:04}", n * 7 % 4000);
+        if n % 40 == 39 {
+            batch.push(Mutation::Delete {
+                key: Key::new("shared", "files", &id),
+                guard: Guard::Any,
+            });
+            continue;
+        }
+        // Two are too large to compress; some are too small.
+        let words = match n {
+            1000 | 3000 => 50_000,
+            _ => n % 300,
+        };
+        let m = put(
+            &id,
+            &text(&mut state, 2),
+            &text(&mut state, words),
+            n as i64,
+        );
+        if let Mutation::Put { document, .. } = &m {
+            documents.insert(id, document.clone());
+        }
+        batch.push(m);
+    }
+    db.commit(batch).unwrap();
+    assert!(scratch_files(&temp.0).is_empty());
+    let check = |db: &Database| {
+        for n in 0..4000 {
+            let id = format!("{n:04}");
+            let got = db.get(&Key::new("shared", "files", &id)).unwrap();
+            assert_eq!(
+                got.as_ref().map(|s| &s.document),
+                documents.get(&id),
+                "{id}"
+            );
+        }
+    };
+    check(&db);
+    assert!(check_runs(&db, &temp.0) >= 1);
+    drop(db);
+    let mut db = Database::open(&temp.0).unwrap();
+    check(&db);
+    db.maintain_idle().unwrap();
+    check(&db);
+    assert!(check_runs(&db, &temp.0) >= 1);
+}
+
 fn scratch_files(dir: &Path) -> Vec<String> {
     std::fs::read_dir(dir)
         .unwrap()

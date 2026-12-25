@@ -2012,6 +2012,23 @@ impl WordPairs {
         Ok(())
     }
 
+    /// Add the words of `other`, a table of other documents.
+    pub(crate) fn join(&mut self, mut other: Self) -> Result<()> {
+        // Both go to scratch files, which the groups merge.
+        self.spill()?;
+        other.spill()?;
+        self.spills.append(&mut other.spills);
+        self.scratch.files.append(&mut other.scratch.files);
+        if self.lengths.len() < other.lengths.len() {
+            self.lengths.resize(other.lengths.len(), (0, 0));
+        }
+        for (all, one) in self.lengths.iter_mut().zip(&other.lengths) {
+            all.0 = all.0.saturating_add(one.0);
+            all.1 = all.1.saturating_add(one.1);
+        }
+        Ok(())
+    }
+
     /// Sorted groups with slots replaced by `ids[slot]`.
     pub(crate) fn into_groups(mut self, ids: &[u32]) -> Result<MappedGroups<'_>> {
         let source = if self.spills.is_empty() {

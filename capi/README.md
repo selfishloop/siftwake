@@ -100,13 +100,14 @@ session only:
 | `SW_OPEN_STORE_TITLES` | Titles are stored and searched like the text. `SW_CONTENT_ONLY` then returns `SW_INVALID_ARG` |
 
 `upsert_batch` is a single streamed atomic commit. The little-endian packet
-starts with a `u32 count`. For each of its 1–10,000 entries write
+starts with a `u32 count`. For each of its entries (one or more) write
 `[u64 doc_id][i64 mtime][u64 size][u32 title_len][u32 text_len][title][text]`.
 Lengths are UTF-8 bytes. Title and text of one document together are at
 most 32 MiB minus 4 KiB (the engine limit with room for the key and
 fields); a larger one returns `SW_LIMIT_EXCEEDED` and nothing of the batch
 is written.
-Frame, key and index workspace budgets also apply. Duplicate IDs, count
+There is no limit on the entries of a batch: past 10,000 documents or 64 MiB
+the engine writes several files and publishes them at once. Duplicate IDs, count
 mismatches and trailing bytes fail the batch. An error raised while a record
 is being parsed includes the zero-based record index in the error message.
 A successful remove is idempotent for an absent document.

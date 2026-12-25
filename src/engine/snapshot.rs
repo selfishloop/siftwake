@@ -828,6 +828,7 @@ impl Database {
             options: self.options.clone(),
             job: None,
             small_job: None,
+            part_rows: self.part_rows,
             large_merge: self.large_merge,
             background_revision: background_revision::State::default(),
             revision_reclamation: false,

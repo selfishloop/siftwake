@@ -277,6 +277,21 @@ fn power_loss_with_the_light_wal_layer_keeps_acknowledged_commits() {
     }
 }
 
+/// Commits written as several runs, some merged before the publication.
+#[test]
+fn power_loss_during_commits_of_many_parts_keeps_them_whole() {
+    super::streamed::with_part_rows(2, || {
+        for names in [Names::Journal, Names::Posix] {
+            assert_clean(Case {
+                options: Options::default(),
+                names,
+                ignored: None,
+                steps: ordinary(),
+            });
+        }
+    });
+}
+
 #[test]
 fn power_loss_around_a_large_document_keeps_acknowledged_commits() {
     assert_clean(Case {
