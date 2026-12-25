@@ -19,6 +19,8 @@ engine. The Cargo package, Rust crate and executable are named `siftwake`.
 | [Brand guide](BRAND.md) | Positioning, logo, colors and typography |
 | [Brand files](../assets/brand/README.md) | SVG, PNG, ICO and size-specific icons |
 | [Versioning](VERSIONING.md) | Public version and historical local tag mapping |
+| [Release notes 0.4.0-beta.2](RELEASE-0.4.0-beta.2.md) | Pre-release: smaller files, faster loads and searches, commits of any size |
+| [Release notes 0.4.0-beta.1](RELEASE-0.4.0-beta.1.md) | Pre-release: relevance ranking, light commits by default, C ABI 7 |
 | [Release notes 0.3.6](RELEASE-0.3.6.md) | Steadier writes, faster hard searches, less memory while open, C ABI 6 |
 | [Release notes 0.3.5](RELEASE-0.3.5.md) | Faster small commits, far fewer long pauses while writing |
 | [Release notes 0.3.4](RELEASE-0.3.4.md) | Pre-release: safer after power loss and on full disks, backup, recovery, full check, C ABI 5 |
@@ -28,7 +30,7 @@ engine. The Cargo package, Rust crate and executable are named `siftwake`.
 | [Release notes 0.3.0](RELEASE-0.3.0.md) | Changes since 0.2.0, measured results and limits |
 | [Validation 0.3.0](VALIDATION-0.3.0.md) | Build, tests and checks for this release |
 | [Release notes 0.2.0](RELEASE-0.2.0.md) | Changes since the preview |
-| [Three engines, 50k](THREE-ENGINE-50K-20261223.md) | Siftwake, Tantivy and SQLite FTS5 in one session and harness |
+| [Three engines, 50k](THREE-ENGINE-50K-20261225.md) | Siftwake, Tantivy and SQLite FTS5 in one session and harness |
 | [Preview release notes](RELEASE-0.1.5-preview.md) | Identity, interfaces and limits of 0.1.5-preview |
 
 ## Engineering evidence

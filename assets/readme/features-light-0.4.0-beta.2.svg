@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="288" viewBox="0 0 960 288" role="img" aria-labelledby="ft">
+<title id="ft">Search as you type: Word start by default: kitap finds kitaplarımızdan. Word and substring too. Turkish-aware: Unicode lowercase plus İ/ı → i, ş → s, ğ → g on text and queries. Fast first pages: Returns as soon as the page is full, with a proved “50+” lower bound. Atomic, crash-safe: One synced WAL frame per commit, checksummed sources, WAL replay. Snapshot readers: Readers keep a committed view while commits and maintenance continue. Small memory: ~1 MiB idle, ~30 MiB peak while ingesting 50,000 documents.</title>
+<rect x="0.5" y="0.5" width="303" height="131" rx="14" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="0.5" y="0.5" width="303" height="4" rx="2" fill="#257de0"/>
+<rect x="20" y="24" width="44" height="44" rx="12" fill="#257de0" fill-opacity="0.12"/>
+<g transform="translate(30 34)" fill="none" stroke="#257de0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></g>
+<text x="78" y="52" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#0B244B">Search as you type</text>
+<text x="20" y="94" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">Word start by default: kitap finds</text>
+<text x="20" y="114" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">kitaplarımızdan. Word and substring too.</text>
+<rect x="328.5" y="0.5" width="303" height="131" rx="14" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="328.5" y="0.5" width="303" height="4" rx="2" fill="#00b894"/>
+<rect x="348" y="24" width="44" height="44" rx="12" fill="#00b894" fill-opacity="0.12"/>
+<g transform="translate(358 34)" fill="none" stroke="#00b894" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19 9 5l5 14M5.8 14h6.4"/><path d="M17 9v10M17 6v.01"/></g>
+<text x="406" y="52" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#0B244B">Turkish-aware</text>
+<text x="348" y="94" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">Unicode lowercase plus İ/ı → i,</text>
+<text x="348" y="114" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">ş → s, ğ → g on text and queries.</text>
+<rect x="656.5" y="0.5" width="303" height="131" rx="14" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="656.5" y="0.5" width="303" height="4" rx="2" fill="#f2a600"/>
+<rect x="676" y="24" width="44" height="44" rx="12" fill="#f2a600" fill-opacity="0.12"/>
+<g transform="translate(686 34)" fill="none" stroke="#f2a600" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></g>
+<text x="734" y="52" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#0B244B">Fast first pages</text>
+<text x="676" y="94" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">Returns as soon as the page is full,</text>
+<text x="676" y="114" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">with a proved “50+” lower bound.</text>
+<rect x="0.5" y="156.5" width="303" height="131" rx="14" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="0.5" y="156.5" width="303" height="4" rx="2" fill="#6a4ce2"/>
+<rect x="20" y="180" width="44" height="44" rx="12" fill="#6a4ce2" fill-opacity="0.12"/>
+<g transform="translate(30 190)" fill="none" stroke="#6a4ce2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></g>
+<text x="78" y="208" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#0B244B">Atomic, crash-safe</text>
+<text x="20" y="250" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">One synced WAL frame per commit,</text>
+<text x="20" y="270" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">checksummed sources, WAL replay.</text>
+<rect x="328.5" y="156.5" width="303" height="131" rx="14" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="328.5" y="156.5" width="303" height="4" rx="2" fill="#ee7fac"/>
+<rect x="348" y="180" width="44" height="44" rx="12" fill="#ee7fac" fill-opacity="0.12"/>
+<g transform="translate(358 190)" fill="none" stroke="#ee7fac" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></g>
+<text x="406" y="208" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#0B244B">Snapshot readers</text>
+<text x="348" y="250" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">Readers keep a committed view while</text>
+<text x="348" y="270" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">commits and maintenance continue.</text>
+<rect x="656.5" y="156.5" width="303" height="131" rx="14" fill="#f6f8fb" stroke="#d8e0ea"/>
+<rect x="656.5" y="156.5" width="303" height="4" rx="2" fill="#f47230"/>
+<rect x="676" y="180" width="44" height="44" rx="12" fill="#f47230" fill-opacity="0.12"/>
+<g transform="translate(686 190)" fill="none" stroke="#f47230" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></g>
+<text x="734" y="208" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#0B244B">Small memory</text>
+<text x="676" y="250" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">~1 MiB idle, ~30 MiB peak while</text>
+<text x="676" y="270" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" fill="#4a5a72">ingesting 50,000 documents.</text>
+</svg>

@@ -1,5 +1,18 @@
 # Siftwake açık işler
 
+## 0.4.0-beta.2 sonucu (25 Aralık)
+
+Standart paket iki commit modunda geçti: Linux 505 ve Windows 513 test, 50 zorla
+kapatma, 0 kayıp ([sürüm notları](RELEASE-0.4.0-beta.2.md)). 2 ve 8 saatlik yük
+koşulmadı. C ABI: yüzey aynı, DLL'de altı arama türü de beta 1'den hızlı.
+Üç motor 50 bin belge ölçümü: [rapor](THREE-ENGINE-50K-20261225.md).
+
+Yeni açık kalanlar:
+
+- [ ] **Aralık filtresi bazı veritabanlarında +0,3 ms.** Sonucu az ya da hiç olmayan filtre 100 bin belgede 0,01 → 0,30 ms (aynı koşudaki beta 1 veritabanı 0,008); 500 bin ve 1 milyonda yok, başka 1 milyonluk veritabanlarında var (0,42–0,48). 0.3.6'nın bir koşusunda da görülmüş (0,33), yani beta 2'nin gerilemesi değil; dosya düzenine bağlı görünüyor. Nedeni bulunmadı.
+- [ ] **Bellek 0.3.6'ya göre arttı** (Windows, private commit): yükleme tepesi 23–25 → 27–30 MiB, büyük belge sonrası bakım 5,6 → 9,6 MiB. İkincisi beta 3'ün bakım RAM'i işinde.
+- [ ] **Çok okuyuculu yükte en yavaş aramalar:** 64 okuyucu, 4 çekirdek: ortanca 2,5 → 0,15 ms, saniyede arama 13.900 → 20.200, p99 23 → 46 ms. Beta 1 başka (daha hızlı) bir makinedeydi; neden incelenmedi, aramaların artık sistem çağrısı yapmadan sırasını uzun tutması olabilir.
+
 ## 0.3.6 sonucu (23 Aralık)
 
 Standart paket son kodda geçti: Linux ve Windows, 30 zorla kapatma, 0 kayıp
@@ -112,10 +125,13 @@ sıcak, tek iş parçacığı, tek koşu.
 - **Başlığı bozuk önbellek uyarısı: kod yazıldı, standart paket geçti** (23 Aralık, kullanıcı kararı: 0.3.6'dan önce). `words`/`grams`/`order` dosyasının başlığı bozuk ya da dosya kesikse açılış bunu hasar sayıyor: host `INDEX_DAMAGED`, kurulunca `INDEX_REPAIRED` alıyor. Eksik dosya ve başka parçanın ya da sürümün sağlam başlıklı dosyası uyarı vermiyor. Alan sıralama dosyaları (`sort-*`) kapsam dışı: bozuksa sessizce yeniden kuruluyor.
 
 - **Sınırsız toplu yükleme** (21 Aralık, kullanıcı kararı: 0.3.4'ten sonra). Tek atomik commit en çok 10.000 işlem, 64 MiB kodlanmış veri, 1 MiB anahtar metni ve 24 MiB dizin tahmini alıyor (sonuncusu 0.3.4 adayında 4 MiB'tan çıkarıldı; ölçümü sürüyor). Rakiplerde sabit belge sınırı bilmiyoruz. Fikir: büyük commit'in koşularını parça parça diske yazıp hepsini son adımda tek seferde yayınlamak; RAM düşük kalır. Gereken: sürümün hepsinde aynı olması, 10.000'den fazla anahtarda tekrar ve guard denetimi, yarım kalan parçaların açılışta temizliği, C ABI yolu (tek paket sınırı da 10.000), kesinti/öldürme/dolu disk testleri. Kapanış ölçütü: 1M belge tek commit'te, tepe RAM sınırlı, kesintide ya hepsi ya hiçbiri.
-  - **25 Aralık: kodu yazıldı, commit edilmedi.** Bir parçayı aşan commit yayımlanmamış birkaç koşu olarak yazılır, tek manifest hepsini birden yayımlar; dosya biçimi değişmedi. C ABI toplu ekleme ve silmedeki 10.000 sınırı da kalktı (yüzey aynı; 25.000 kayıtla denendi).
+  - **25 Aralık: kodu yazıldı, standart paket geçti.** Bir parçayı aşan commit yayımlanmamış birkaç koşu olarak yazılır, tek manifest hepsini birden yayımlar; dosya biçimi değişmedi. C ABI toplu ekleme ve silmedeki 10.000 sınırı da kalktı (yüzey aynı; 25.000 kayıtla denendi).
   - Ölçüm ([ham veri](benchmarks/beta2-20261225/one-commit/results.txt); Linux, 4 çekirdek, 1 milyon yapay belge, tek commit, tek koşu): 47,6 s, tepe RSS 92 MB, diske yazılan 4.657 MB, son boyut 942 MB. Tantivy (tek yazma iş parçacığı, 50 MB bellek ayarı) 56,7 s, 400 MB, 1.398 MB, 808 MB. Eşleşmenin bedeli: 3,3 kat fazla yazma, %28 fazla CPU.
   - 800 bin belgede zorla kapatıldı: açılışta belge yok. Artık parçalar (~800 MB) sonraki yayına kadar diskte kalır (test: `parts_of_a_crashed_commit_go_with_the_next_publication`).
-  - Linux testleri 502 geçti, 1 kaldı (eski 64 MiB sınırını bekliyordu; güncellendi, o dosya Linux'ta yeniden geçti). Windows ve standart paket bu kodla koşulmadı. Ölçülmedi: gerçek belgeler, 1 milyondan büyük commit, DLL üzerinden.
+  - Linux testleri 502 geçti, 1 kaldı (eski 64 MiB sınırını bekliyordu; güncellendi, o dosya Linux'ta yeniden geçti). Sonra standart paket Linux ve Windows'ta geçti. Ölçülmedi: gerçek belgeler, 1 milyondan büyük commit, DLL üzerinden.
+- [x] **Linux: başarısız açılıştan hemen sonra veritabanı "zaten açık" diye reddedilebiliyordu** (25 Aralık, standart pakette bir disk hatası testinde çıktı; en az 0.3.4'ten beri var). Program o sırada başka bir süreç başlatıyorsa, yarıda kalan açılışın kilidi o süreç çalışana kadar kalıyordu. Kilit artık her hata yolunda açıkça bırakılıyor. Test: `a_failed_open_does_not_keep_the_directory_locked`; önce 3.000 denemede ~2.500 ret, şimdi 0. C ABI: aynı açılış yolu, yüzey değişmedi.
+- [ ] **0.4.0'dan sonra: başka programlardan salt okunur erişim** (25 Aralık, kullanıcı kararı). Klasör kilidi bütün veritabanını tek programa ayırıyor; ikinci program okumak için bile açamıyor. Tantivy ve SQLite'ta yazan varken başka programlar okuyabiliyor. Zor yanı: arka plandaki dosya silme başka programın okuduğu dosyaları bilmiyor; okuyucuların kaydı (çöken okuyucu dahil) gerekir. C ABI'ye de salt okunur açılış eklenir.
+- [ ] **0.4.0'dan sonra: `siftwake-server`** (25 Aralık, kullanıcı kararı). Veritabanını tek başına açan, HTTP/JSON ile arama, okuma, ekleme ve silme sunan ayrı paket; motor paketine bağımlılık eklenmez. Öneri: axum; aramalar `spawn_blocking` içinde kendi okuyucusuyla, yazmalar tek yazıcıya sırayla (küçükler tek commit'te toplanabilir), boşta bakım. Giriş, yetki ve TLS'in kapsamı henüz belirlenmedi.
 - **Açık dosya sayısı veritabanıyla büyüyor** (0.4.0-beta.3'te; 25 Aralık, kullanıcı kararı. Aynı gün bulundu; bu sürümün değişikliği değil). 1 milyon belge ~97 açık dosya tutuyor, çünkü koşular 100 bin belge veya 64 MiB'ta durup her biri ~9 dosya açıyor. Linux'ta yaygın 1.024 sınırında ~10 milyon belgede veritabanının açılamayacağı hesaplanıyor (denenmedi). `ulimit -n 64` ile 1 milyonluk veritabanı `TooManyOpenFiles` ile açılmıyor; o sınırda büyük commit temiz reddediliyor. Bakılacak yollar: daha büyük koşular, dosyaları gerektiğinde açmak.
 
 - **Dağınık silmelerden sonra alt dize 8–12 ms'de kalabiliyor** (18 Aralık, 50k; normal ~1 ms). Bakım bitse de, yeniden açılsa da sürüyor; sonuçlar doğru, önek/kelime normal. 0.3.2'de de aynı, gerileme değil. Nedeni bulunmadı; kurulamayan önbellek olmadığı görüldü ([rapor](DELETE-KILL-50K-20261218.md#yan-bulgu-dağınık-silmeden-sonra-alt-dize-812-ms)). Tekrarı: `delete-kill` bench'i, `BENCH_KILL_REFILL=1`, tur 23/26/29.

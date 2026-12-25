@@ -667,3 +667,35 @@ fn cli_format_probe_reads_without_opening() {
     let (ok, _) = probe(&tmp.0.join("missing"));
     assert!(!ok, "a missing folder exits with an error");
 }
+
+/// An open that fails releases the directory at once, even while the host
+/// starts processes: each holds copies of all handles until its `exec`.
+#[cfg(unix)]
+#[test]
+fn a_failed_open_does_not_keep_the_directory_locked() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let tmp = Temp::new();
+    drop(Database::open(&tmp.0).unwrap());
+    let marker = std::fs::read_dir(&tmp.0)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|e| e == "ready"))
+        .unwrap();
+    std::fs::write(marker, b"damaged").unwrap();
+    let stop = AtomicBool::new(false);
+    let locked = std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
+                    std::process::Command::new("true").status().unwrap();
+                }
+            });
+        }
+        let locked = (0..3000)
+            .filter(|_| matches!(Database::open(&tmp.0), Err(Error::Locked)))
+            .count();
+        stop.store(true, Ordering::Relaxed);
+        locked
+    });
+    assert_eq!(locked, 0);
+}

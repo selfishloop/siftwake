@@ -1,0 +1,23 @@
+﻿{
+    "utc_start":  "2026-12-25T18:30:13.2910505+00:00",
+    "match":  "word",
+    "arms":  [
+                 "fdb",
+                 "tantivy",
+                 "sqlite"
+             ],
+    "blocks":  2,
+    "samples":  12,
+    "source_sha256":  "881756DA400952500BA871F6C7BA8FF8D17E5348E5975420BC5CD90952A7CF12",
+    "catalog_sha256":  "1191BC106279D1C330C37BF0634EBE11369168A4CB0D3797280608098741CD96",
+    "binary_sha256":  "ECED6188C54A6BA3E5BD0D1917DC688EB3934FF891641E4A29FCDC0F7290D924",
+    "tantivy_binary_sha256":  "D64F14D2EA3DD99C5497FF9CE337F68E0E746431FFF9753B57D218C2B2EDCB9A",
+    "engine_head":  "0.4.0-beta.2 (f7954ccd + lock fix)",
+    "logical_processors":  4,
+    "slots":  {
+                  "fdb":  "C:\\te\\data\\benchmark-work\\fdb\\large-comparison",
+                  "tantivy":  "C:\\te\\data\\benchmark-work\\tantivy",
+                  "sqlite":  "C:\\te\\data\\benchmark-work\\sqlite\\large-comparison",
+                  "fdb-layer":  "C:\\te\\data\\benchmark-work\\fdb\\large-comparison"
+              }
+}

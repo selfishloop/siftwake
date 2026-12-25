@@ -1,0 +1,7 @@
+kill-default PASS
+kill-light PASS
+correct-default PASS
+correct-light PASS
+soak-default PASS
+soak-light PASS
+resets 10 of 10 PASS

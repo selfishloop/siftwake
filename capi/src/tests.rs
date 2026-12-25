@@ -1491,6 +1491,11 @@ fn ticked_batches_with_a_reader_find_every_batch_and_clean_up() {
         assert!(most <= 3, "{most} WALs left after cleanup");
     });
     assert_eq!(sw_content_flush(h.0), code::OK);
+    // On Windows the cleanup pass runs on a thread of its own.
+    let start = Instant::now();
+    while wals() != 1 && start.elapsed() < Duration::from_secs(10) {
+        thread::sleep(Duration::from_millis(1));
+    }
     assert_eq!(wals(), 1);
 }
 

@@ -1623,6 +1623,8 @@ impl Database {
             std::fs::TryLockError::WouldBlock => Error::Locked,
             std::fs::TryLockError::Error(e) => Error::Io(e),
         })?;
+        // From here on: an open that fails below releases it as well.
+        let lock = Arc::new(DirLock(lock));
         let (latest, maximum) = manifest::inventory(&dir)?;
         let mut next_id = maximum
             .checked_add(1)
@@ -1767,7 +1769,7 @@ impl Database {
         let derived_disabled = !options.derived_indexes;
         let mut db = Self {
             dir,
-            _lock: Arc::new(DirLock(lock)),
+            _lock: lock,
             log,
             active,
             generation,

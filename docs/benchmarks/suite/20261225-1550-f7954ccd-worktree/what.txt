@@ -1,0 +1,4 @@
+engine f7954ccd-worktree
+base d128bf60
+levels safety speed-memory soak-light
+smoke 0

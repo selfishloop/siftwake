@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="318" viewBox="0 0 960 318" role="img" aria-labelledby="t d">
+<title id="t">Siftwake 0.4.0-beta.2 against Tantivy 0.27.0 and SQLite FTS5, 50,000 documents</title>
+<desc id="d">Lower is better. First 50 results, 41 queries (ms): Siftwake beta 2 20.7, Tantivy 0.27.0 47.8, SQLite FTS5 68.2. Committing a 32 MiB document (MiB, engine's share): Siftwake beta 2 18.2–18.3, Tantivy 0.27.0 249.8–250.5, SQLite FTS5 141.3–142.0. Disk after maintenance (MB): Siftwake beta 2 132.7–134.1, Tantivy 0.27.0 128.4, SQLite FTS5 223.3.</desc>
+<text x="0" y="22" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#e6edf3">50,000 Turkish Wikipedia documents · lower is better</text>
+<text x="0" y="44" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#9198a1">Siftwake 0.4.0-beta.2, one session, one harness, warm cache, Windows x64. Every result page checked against an independent model.</text>
+<text x="0" y="72" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#e6edf3">First 50 results,</text>
+<text x="0" y="89" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#e6edf3">41 queries (ms)</text>
+<rect x="0" y="100" width="290.9" height="24" rx="12" fill="#34d399" fill-opacity="0.16"/>
+<text x="10" y="116.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#6ee7b7">2.3× faster than Tantivy · 3.3× than SQLite</text>
+<line x1="112" y1="146" x2="112" y2="246" stroke="#30363d" stroke-width="1"/>
+<text x="104" y="166.5" text-anchor="end" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Siftwake beta 2</text>
+<path d="M112 152h34.243401759530784a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-34.243401759530784z" fill="#338ced"/>
+<text x="156.2434017595308" y="166.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">20.7</text>
+<text x="104" y="200.5" text-anchor="end" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">Tantivy 0.27.0</text>
+<path d="M112 186h84.31085043988269a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-84.31085043988269z" fill="#e76624"/>
+<text x="206.3108504398827" y="200.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">47.8</text>
+<text x="104" y="234.5" text-anchor="end" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">SQLite FTS5</text>
+<path d="M112 220h122a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-122z" fill="#00a888"/>
+<text x="244" y="234.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">68.2</text>
+<text x="320" y="72" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#e6edf3">Committing a 32 MiB document</text>
+<text x="320" y="89" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#e6edf3">(MiB, engine's share)</text>
+<rect x="320" y="100" width="272" height="24" rx="12" fill="#34d399" fill-opacity="0.16"/>
+<text x="330" y="116.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#6ee7b7">14× less than Tantivy · 7.8× than SQLite</text>
+<line x1="432" y1="146" x2="432" y2="246" stroke="#30363d" stroke-width="1"/>
+<text x="424" y="166.5" text-anchor="end" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Siftwake beta 2</text>
+<path d="M432 152h5.192484509294422a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-5.192484509294422z" fill="#338ced"/>
+<text x="447.19248450929445" y="166.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">18.2–18.3</text>
+<text x="424" y="200.5" text-anchor="end" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">Tantivy 0.27.0</text>
+<path d="M432 186h122a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-122z" fill="#e76624"/>
+<text x="564" y="200.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">249.8–250.5</text>
+<text x="424" y="234.5" text-anchor="end" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">SQLite FTS5</text>
+<path d="M432 220h67.34879072556465a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-67.34879072556465z" fill="#00a888"/>
+<text x="509.34879072556464" y="234.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">141.3–142.0</text>
+<text x="640" y="72" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#e6edf3">Disk after maintenance</text>
+<text x="640" y="89" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#e6edf3">(MB)</text>
+<rect x="640" y="100" width="265.7" height="24" rx="12" fill="#30363d" fill-opacity="0.5"/>
+<text x="650" y="116.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#9198a1">1.04× Tantivy, substring index included</text>
+<line x1="752" y1="146" x2="752" y2="246" stroke="#30363d" stroke-width="1"/>
+<text x="744" y="166.5" text-anchor="end" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">Siftwake beta 2</text>
+<path d="M752 152h71.27272727272725a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-71.27272727272725z" fill="#338ced"/>
+<text x="833.2727272727273" y="166.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#e6edf3">132.7–134.1</text>
+<text x="744" y="200.5" text-anchor="end" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">Tantivy 0.27.0</text>
+<path d="M752 186h68.45141065830721a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-68.45141065830721z" fill="#e76624"/>
+<text x="830.4514106583072" y="200.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">128.4</text>
+<text x="744" y="234.5" text-anchor="end" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">SQLite FTS5</text>
+<path d="M752 220h122a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-122z" fill="#00a888"/>
+<text x="884" y="234.5" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" fill="#e6edf3">223.3</text>
+<text x="0" y="310" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9198a1">Ranges are min–max over two blocks per engine; bars sit at their midpoint. Source: docs/THREE-ENGINE-50K-20261225.md</text>
+</svg>

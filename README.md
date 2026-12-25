@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/readme/hero-0.3.6.svg" alt="Siftwake: an embedded document database with full-text search, written in Rust. The query kitap finds kitaplarımızdan; first page 2× faster than Tantivy; 14× less memory on a 32 MiB commit; about 1 MiB idle." width="100%" />
+  <img src="assets/readme/hero-0.4.0-beta.2.svg" alt="Siftwake: an embedded document database with full-text search, written in Rust. The query kitap finds kitaplarımızdan; first page 2.3× faster than Tantivy; 14× less memory on a 32 MiB commit; about 1 MiB idle." width="100%" />
 
   <p>
     <a href="https://github.com/selfishloop/siftwake/releases/tag/v0.3.6"><img src="https://img.shields.io/badge/version-0.3.6-1d6ff2?style=flat-square" alt="Version 0.3.6" /></a>
@@ -23,18 +23,19 @@
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark-0.3.6.svg">
-    <img src="assets/readme/benchmark-light-0.3.6.svg" alt="Benchmark: first 50 results over 41 queries — Siftwake 23.5 ms, Tantivy 47.2 ms, SQLite FTS5 78.7 ms; committing a 32 MiB document — Siftwake 18.2–18.6 MiB, Tantivy 250.0–250.5 MiB, SQLite 141.4 MiB; disk after maintenance — Siftwake 134.0 MB, Tantivy 128.4 MB, SQLite 223.3 MB" width="920" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark-0.4.0-beta.2.svg">
+    <img src="assets/readme/benchmark-light-0.4.0-beta.2.svg" alt="Benchmark: first 50 results over 41 queries — Siftwake 0.4.0-beta.2 20.7 ms, Tantivy 47.8 ms, SQLite FTS5 68.2 ms; committing a 32 MiB document — Siftwake 18.2–18.3 MiB, Tantivy 249.8–250.5 MiB, SQLite 141.3–142.0 MiB; disk after maintenance — Siftwake 132.7–134.1 MB, Tantivy 128.4 MB, SQLite 223.3 MB" width="920" />
   </picture>
 </div>
 
 > [!IMPORTANT]
-> The current release is **0.3.6** ([notes](docs/RELEASE-0.3.6.md)). It is
+> The current stable release is **0.3.6** ([notes](docs/RELEASE-0.3.6.md)). It is
 > pre-1.0: APIs and the on-disk format may still change between releases.
 > Back up the database folder before upgrading.
 >
-> **0.4.0-beta.2** ([notes](docs/RELEASE-0.4.0-beta.2.md)) is a pre-release:
-> relevance ranking, smaller files, faster loads and commits of any size.
+> **0.4.0-beta.2** ([notes](https://github.com/selfishloop/siftwake/blob/v0.4.0-beta.2/docs/RELEASE-0.4.0-beta.2.md)) is the newest
+> pre-release: relevance ranking, smaller files, faster loads and commits of
+> any size. **The measurements on this page are of this version.**
 
 ---
 
@@ -47,34 +48,36 @@ your process, with one durable commit path. Writes stay atomic, readers keep
 a consistent snapshot while maintenance runs in the background, and the
 memory it holds stays small.
 
-| At a glance (50,000 Turkish Wikipedia documents, warm cache) | Siftwake 0.3.6 |
+| At a glance (50,000 Turkish Wikipedia documents, warm cache) | Siftwake 0.4.0-beta.2 |
 | --- | --- |
-| **First page, 41 queries** (sum of medians) | `23.5 ms` · Tantivy 47.2 ms · SQLite FTS5 78.7 ms |
-| **Load and maintenance** | `15.3–15.8 s` · Tantivy 19.3–20.2 s · SQLite FTS5 20.3–20.9 s |
-| **Peak memory while ingesting** (private commit) | `24.1–24.3 MiB` |
-| **Idle after open** (private commit) | `1.0 MiB` |
-| **Committing a 32 MiB document** (engine's share) | `18.2–18.6 MiB` |
-| **Disk after maintenance**, substring index included | `134.0 MB` |
+| **First page, 41 queries** (sum of medians) | `20.7 ms` · Tantivy 47.8 ms · SQLite FTS5 68.2 ms |
+| **Best matches first, 600 queries** (median, with documents) | `0.11 ms` · Tantivy 0.21 ms |
+| **Load and maintenance** | `12.2–12.3 s` · Tantivy 19.6 s · SQLite FTS5 19.4–19.7 s |
+| **Peak memory while ingesting** (private commit) | `26.6–29.7 MiB` |
+| **Idle after open** (private commit) | `1.2–1.3 MiB` |
+| **Committing a 32 MiB document** (engine's share) | `18.2–18.3 MiB` |
+| **Disk after maintenance**, substring index included | `132.7–134.1 MB` |
 
 ---
 
-## What's new in 0.3.6
+## What's new in the 0.4.0 betas
 
-- **Steadier writes.** Under half an hour of steady load on Linux the longest
-  commit takes about 0.1 s; it was up to 2.9 s.
-- **Fast range filters.** A word with a range over a number field: 0.1–1.6 ms
-  instead of 105–175 ms at 1 million documents. Parts of an id and very short
-  substrings are 6 to 170 times faster.
-- **Less memory while open**: 7 MB instead of 17 MB at 1 million documents,
-  and opening takes 12 ms instead of 655 ms.
-- **A damaged document no longer stops a search**: it is left out and
-  reported (C ABI version 6).
-- **The cost:** newest-first searches for words with 100 to 1,000 results are
-  slower (0.4 → 1.5 ms at 1 million documents).
+- **Best matches first** (beta 1). `Sort::Relevance` ranks by BM25: rare
+  terms, frequent use, short documents and titles count more.
+- **Small commits are light by default** (beta 1): one synced append to the
+  log, searchable at once and as durable as before.
+- **Commits of any size** (beta 2). 1 million generated documents in one
+  commit: 48 s with a peak of 92 MB; it is there whole or not at all.
+- **Smaller files** (beta 2): 1,120 MB instead of about 1,415 MB for 1
+  million generated documents.
+- **Faster loads and searches** (beta 2): on the same Windows machine 50,000
+  documents load in 12.2–12.3 s, 15.2–15.5 s with 0.3.6.
 
-Measured on Linux in the cloud. Full list: [release notes](docs/RELEASE-0.3.6.md).
+Release notes: [0.4.0-beta.2](https://github.com/selfishloop/siftwake/blob/v0.4.0-beta.2/docs/RELEASE-0.4.0-beta.2.md) ·
+[0.4.0-beta.1](https://github.com/selfishloop/siftwake/blob/v0.4.0-beta.2/docs/RELEASE-0.4.0-beta.1.md).
 
-Earlier: [0.3.5](docs/RELEASE-0.3.5.md) shorter pauses and faster small
+Earlier: [0.3.6](docs/RELEASE-0.3.6.md) steadier writes, less memory while
+open · [0.3.5](docs/RELEASE-0.3.5.md) shorter pauses and faster small
 commits · [0.3.4](docs/RELEASE-0.3.4.md) backup, full check and recovery ·
 [0.3.3](docs/RELEASE-0.3.3.md) faster search while writing.
 
@@ -83,8 +86,8 @@ commits · [0.3.4](docs/RELEASE-0.3.4.md) backup, full check and recovery ·
 ## Key features
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features-dark-0.3.6.svg">
-  <img src="assets/readme/features-light-0.3.6.svg" alt="Search as you type, Turkish-aware folding, fast first pages, atomic crash-safe commits, snapshot readers, small memory" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features-dark-0.4.0-beta.2.svg">
+  <img src="assets/readme/features-light-0.4.0-beta.2.svg" alt="Search as you type, Turkish-aware folding, fast first pages, atomic crash-safe commits, snapshot readers, small memory" width="100%" />
 </picture>
 
 <details>
@@ -99,6 +102,8 @@ commits · [0.3.4](docs/RELEASE-0.3.4.md) backup, full check and recovery ·
 - **Fast first pages.** A first page returns as soon as it is full, with a
   proved lower bound on the total ("50+"). Exact counts, key order or an
   integer field such as `mtime`, and cancellation are part of the query.
+- **Best matches first** (0.4.0 beta): BM25 ranking over title and text, also
+  for terms that match only the start of a word.
 - **Filters and links.** Exact JSON field values, integer ranges and reverse
   links, with whole documents or keys only in the results.
 
@@ -110,7 +115,7 @@ commits · [0.3.4](docs/RELEASE-0.3.4.md) backup, full check and recovery ·
 - **Crash-safe by construction.** Checksummed source records, WAL replay and
   immutable runs. Indexes are derived from those sources, and an intact
   index never vouches for a damaged source.
-- **Small memory footprint.** About 24 MiB peak while ingesting 50,000
+- **Small memory footprint.** About 30 MiB peak while ingesting 50,000
   documents, about 1 MiB idle, about 18 MiB to commit a 32 MiB document
   (the largest allowed).
 
@@ -135,6 +140,7 @@ Add the dependency (Rust 1.89 or newer):
 ```toml
 [dependencies]
 siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.3.6" }
+# or the pre-release: tag = "v0.4.0-beta.2"
 ```
 
 Store a document and search it:
@@ -199,45 +205,48 @@ declared integer field.
 
 ## Benchmarks
 
+Siftwake 0.4.0-beta.2 with its default settings, measured on 25 December 2026.
+
 ### 50,000 Wikipedia documents
 
-Siftwake 0.3.6, Tantivy 0.27.0 and SQLite FTS5, measured on 23 December 2026
-in one session with one harness on the same 50,000 Turkish Wikipedia
-documents, 500 per commit, warm cache, two blocks per engine (the second in
-reverse order), on a cloud machine with Windows Server 2022 and 4 logical
-processors. Every result page of every engine was checked against an
-independent model.
+Siftwake, Tantivy 0.27.0 and SQLite FTS5 in one session with one harness on
+the same 50,000 Turkish Wikipedia documents, 500 per commit, warm cache, two
+blocks per engine (the second in reverse order), on a cloud machine with
+Windows Server 2022 and 4 logical processors. Results are in key order, not
+ranked. Every result page of every engine was checked against an independent
+model.
 
-| | Siftwake 0.3.6 | Tantivy 0.27.0 | SQLite FTS5 |
+| | Siftwake 0.4.0-beta.2 | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
-| 41 queries, first 50 results (sum of medians) | **23.5 ms** | 47.2 ms | 78.7 ms |
-| 41 queries, exact count + 50 results | **27.9 ms** | 51.6 ms | 117.1 ms |
-| Same as the first row, with 2–32 MiB documents in the results | **461 ms** | 1,549 ms | 1,367 ms |
-| Whole-word matching, first 50 results | **18.5 ms** | 39.2 ms | 39.9 ms |
-| Load + maintenance | **15.3–15.8 s** | 19.3–20.2 s | 20.3–20.9 s |
-| Commit of 500 documents (p50) | **107–110 ms** | 182–192 ms | 175–176 ms |
-| Disk after maintenance | 134.0 MB | **128.4 MB** | 223.3 MB |
-| Open to first result (p50) | 5.5 ms | 5.8 ms | 5.7 ms |
-| Single update until searchable (p50) | 59.9 ms, 6.4 ms with the light WAL | 112.8 ms | **5.2 ms** |
-| Maintenance after 2–32 MiB documents | 978–979 ms | **4 ms** ¹ | 1,155–1,205 ms |
+| 41 queries, first 50 results (sum of medians) | **20.7 ms** | 47.8 ms | 68.2 ms |
+| 41 queries, exact count + 50 results | **22.1 ms** | 50.1 ms | 104.0 ms |
+| Same as the first row, with 2–32 MiB documents in the results | **444 ms** | 1,422 ms | 1,298 ms |
+| Whole-word matching, first 50 results ¹ | **16.5 ms** | 39.9 ms | 39.4 ms |
+| Load + maintenance | **12.2–12.3 s** | 19.6 s | 19.4–19.7 s |
+| Commit of 500 documents (p50) | **105–108 ms** | 187–191 ms | 171 ms |
+| Disk after maintenance | 132.7–134.1 MB | **128.4 MB** | 223.3 MB |
+| Open to first result (p50) | 6.4 ms | 5.7 ms | **5.3 ms** |
+| Single update until searchable (p50) | 5.8 ms ² | 107.3 ms | **5.4 ms** |
+| Maintenance after 2–32 MiB documents | 755–767 ms | **4 ms** ³ | 1,089–1,098 ms |
 
 Memory, private commit of the benchmark process (MiB):
 
-| | Siftwake 0.3.6 | Tantivy 0.27.0 | SQLite FTS5 |
+| | Siftwake 0.4.0-beta.2 | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
-| Peak while loading 50,000 documents | 24.1–24.3 | 41.3–42.3 | **17.7** |
-| Idle after open | 1.0 | 1.0 | **0.7** |
-| After the 41-query run | **47.5–47.6** | 53.4–53.5 | 48.9–49.3 |
-| Committing an 8 MiB document (engine's share) | **10.3** | 77.2–77.3 | 45.4–45.8 |
-| Committing a 32 MiB document (engine's share) | **18.2–18.6** | 250.0–250.5 | 141.4 |
-| Maintenance after 2–32 MiB documents: peak | 6.0 | **3.4–3.5** | **3.4** |
+| Peak while loading 50,000 documents | 26.6–29.7 | 43.0–43.8 | **17.7–17.8** |
+| Idle after open | 1.2–1.3 | 1.0 | **0.7** |
+| After the 41-query run | **47.5–48.1** | 52.6–53.8 | 48.7–49.1 |
+| Committing an 8 MiB document (engine's share) | **14.3–14.7** | 78.3–78.4 | 45.8–45.9 |
+| Committing a 32 MiB document (engine's share) | **18.2–18.3** | 249.8–250.5 | 141.3–142.0 |
+| Maintenance after 2–32 MiB documents: peak | 9.6 | 3.4–3.5 | **3.4** |
 
-- Siftwake returned the fastest first page in all 41 queries, with word-start
-  and with whole-word matching (one word-start query was a near tie with
-  Tantivy).
-- Compare engines within one session only. Earlier releases were measured on
-  another, faster machine, so their times are not comparable with these.
-- ¹ Tantivy had no merge left to run at this step; SQLite runs `optimize`.
+- Siftwake returned the first page fastest, or level with the fastest, in all
+  41 queries, with word-start and with whole-word matching.
+- Compare engines within one session only; other pages and earlier releases
+  were measured on other machines or days.
+- ¹ Measured with direct commits (`streamed_wal_layer: false`), ² 57.9 ms with
+  them. The setting concerns small commits.
+- ³ Tantivy had no merge left to run at this step; SQLite runs `optimize`.
 - Siftwake also keeps a substring index (trigrams over its dictionary words),
   so the same database answers substring queries; the Tantivy and SQLite
   indexes in this run hold words only.
@@ -245,87 +254,104 @@ Memory, private commit of the benchmark process (MiB):
   commit is its peak minus the memory after the document was built.
   Cold-cache performance was not measured.
 
-[Full report](docs/THREE-ENGINE-50K-20261223.md) ·
-[Raw logs](docs/benchmarks/three-engine-20261223/)
+[Full report](https://github.com/selfishloop/siftwake/blob/v0.4.0-beta.2/docs/THREE-ENGINE-50K-20261225.md) ·
+[Raw logs](https://github.com/selfishloop/siftwake/tree/v0.4.0-beta.2/docs/benchmarks/three-engine-20261225)
+
+### Best matches first
+
+600 random queries of one to three terms on the same 50,000 documents, first
+10 by BM25, Linux, 4 CPU cores, warm cache, median. Tantivy searches whole
+words in all three rows.
+
+| | Siftwake 0.4.0-beta.2 | Tantivy 0.27.0 | Siftwake faster in |
+| --- | ---: | ---: | ---: |
+| Whole words, with documents | **0.11 ms** | 0.21 ms | 583 of 600 |
+| Words that start with the term, with documents | **0.15 ms** | 0.21 ms | 370 of 600 |
+| Whole words, keys only | 0.04 ms | **0.03 ms** | 180 of 600 |
+
+Tantivy is faster for word starts with three terms (0.25 against 0.29 ms) and
+with terms taken from titles (0.10 against 0.15 ms).
+[Raw data](https://github.com/selfishloop/siftwake/tree/v0.4.0-beta.2/docs/benchmarks/beta2-20261225/mixed-600)
 
 ### 1 million documents
 
-0.3.6 in the cloud: Linux, 4 CPU cores, generated documents of about 1,000
-bytes, 1,000 per commit, one run per engine, warm cache. Searches are medians
-for the first 50 results unless a row says otherwise. The engines ran one after another on one machine.
+Linux, 4 CPU cores, generated documents of about 1,000 bytes, 1,000 per
+commit, one run per engine, one after another on one machine, warm cache.
+Searches return keys, not documents, and are not ranked; they are medians for
+the first 50 results unless a row says otherwise.
 
-| | Siftwake 0.3.6 | Tantivy 0.27.0 | SQLite FTS5 |
+| | Siftwake 0.4.0-beta.2 | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
-| Load | **95 s** | 110 s | 196 s |
-| Maintenance after the load | **9 s** | 37 s | 12 s |
-| Longest commit | **0.22 s** | 0.42 s | 0.87 s |
-| Peak resident memory during the load | 79 MB | 265 MB | **50 MB** |
-| Disk after maintenance | 1,367 MB | **1,035 MB** | 1,979 MB |
-| First 100 results, a word in half of the documents | 1.0 ms | 9.3 ms | **0.02 ms** |
-| Newest first, a word in 1,000 documents | 1.5 ms | 4.7 ms | **0.9 ms** |
-| Newest first, a word in half of the documents | **2.4 ms** | 12.5 ms | 945 ms |
-| Exact count, a word in 1,000 documents | 0.23 ms | 4.6 ms | **0.06 ms** |
-| Exact count, a word in half of the documents | 8.7 ms | **7.2 ms** | 23.2 ms |
-| Start of a word, in half of the documents | **1.6 ms** | 11.0 ms | 17.6 ms |
+| Load | **94 s** | 114 s | 224 s |
+| Maintenance after the load | **6 s** | 40 s | 13 s |
+| Longest commit | **0.20 s** | 0.43 s | 0.86 s |
+| Peak resident memory during the load | 101 MB | 261 MB | **50 MB** |
+| Disk after maintenance | 1,120 MB | **1,035 MB** | 1,979 MB |
+| First 100 results, a word in half of the documents | 1.2 ms | 11.9 ms | **0.02 ms** |
+| Newest first, a word in 1,000 documents | **0.5 ms** | 6.3 ms | 0.9 ms |
+| Newest first, a word in half of the documents | **2.2 ms** | 13.6 ms | 967 ms |
+| Exact count, a word in 1,000 documents | 0.16 ms | 6.1 ms | **0.07 ms** |
+| Exact count, a word in half of the documents | **7.7 ms** | 8.9 ms | 24.8 ms |
+| Start of a word, in half of the documents | **1.6 ms** | 12.7 ms | 16.1 ms |
 
 SQLite is also faster for words in few documents, and Tantivy when only one
-result is asked for. Raw data:
-[scale.jsonl](docs/benchmarks/suite/20261223-1531-6747c56-worktree/default/scale.jsonl).
+result is asked for and the word is common. Raw data:
+[scale.jsonl](https://github.com/selfishloop/siftwake/blob/v0.4.0-beta.2/docs/benchmarks/suite/20261225-1520-f7954ccd/default/scale.jsonl).
 
 <details>
 <summary>Per-query results, 50,000 documents — first 50 results, median in milliseconds</summary>
 
 | Query | Siftwake | Tantivy 0.27.0 | SQLite FTS5 |
 | --- | ---: | ---: | ---: |
-| olduğu | **1.00** | 1.40 | 3.31 |
-| büyük | **1.02** | 1.71 | 3.65 |
-| ayrıca | **0.80** | 1.32 | 2.92 |
-| arasında | **0.93** | 1.39 | 3.19 |
-| birlikte | **0.82** | 1.63 | 2.79 |
-| sanat | **0.91** | 1.64 | 2.68 |
-| görenler | **0.45** | 0.75 | 1.16 |
-| millî | **0.56** | 1.06 | 1.68 |
-| ikinci | **0.82** | 1.60 | 2.70 |
-| toplam | **0.80** | 1.61 | 2.33 |
-| isimli | **0.63** | 1.38 | 1.78 |
-| öldürür | **0.75** | 1.70 | 2.17 |
-| ölümü | **0.69** | 1.48 | 1.99 |
-| akarsu | **0.56** | 1.12 | 1.48 |
-| demokratik | **0.55** | 1.09 | 1.36 |
-| çalışmalarıyla | **0.63** | 1.39 | 1.70 |
-| üreticisi | **0.52** | 1.04 | 1.11 |
-| joseph | **0.58** | 1.17 | 1.55 |
-| leyla | **0.55** | 0.93 | 1.31 |
-| protest | **0.80** | 1.81 | 2.25 |
-| furlong | **0.09** | 0.10 | 0.16 |
-| korkaklığa | **0.10** | 0.23 | 0.28 |
-| ormanların | **0.68** | 1.49 | 1.94 |
-| yanıklarda | **0.10** | 0.18 | 0.24 |
-| külliyatı | **0.48** | 1.16 | 1.38 |
-| timmy | **0.23** | 0.41 | 0.50 |
-| yüklük | **0.13** | 0.26 | 0.28 |
-| ilçesine köyleri | **0.43** | 0.64 | 1.16 |
-| geldiği buldu | **1.38** | 3.35 | 4.27 |
-| chicago studio | **0.67** | 1.23 | 1.53 |
-| kısım dişli | **0.44** | 0.92 | 1.38 |
-| güzeli zafer | **0.39** | 0.62 | 1.13 |
-| İnternetten hazinem | 0.05 | 0.05 | 0.10 |
-| oyuncudur atlanta | **0.19** | 0.29 | 0.42 |
-| kendisine çıkacağını | **0.40** | 0.93 | 1.35 |
-| ve | **1.25** | 3.84 | 12.94 |
-| if | **0.81** | 1.72 | 2.36 |
-| id | **1.06** | 1.98 | 3.40 |
-| zx | **0.27** | 0.44 | 0.65 |
-| qzxkvwnever | **0.02** | 0.03 | 0.05 |
-| transubstantiationz | **0.02** | 0.04 | 0.03 |
+| olduğu | **0.64** | 1.38 | 2.83 |
+| büyük | **0.75** | 1.68 | 3.18 |
+| ayrıca | **0.61** | 1.28 | 2.47 |
+| arasında | **0.62** | 1.43 | 2.75 |
+| birlikte | **0.68** | 1.75 | 2.38 |
+| sanat | **0.69** | 1.62 | 2.43 |
+| görenler | **0.40** | 0.93 | 1.11 |
+| millî | **0.49** | 0.98 | 1.41 |
+| ikinci | **0.67** | 1.54 | 2.38 |
+| toplam | **0.68** | 1.62 | 2.14 |
+| isimli | **0.58** | 1.31 | 1.70 |
+| öldürür | **0.67** | 1.70 | 1.76 |
+| ölümü | **0.60** | 1.40 | 1.86 |
+| akarsu | **0.51** | 1.14 | 1.16 |
+| demokratik | **0.50** | 1.01 | 1.09 |
+| çalışmalarıyla | **0.58** | 1.46 | 1.45 |
+| üreticisi | **0.47** | 1.35 | 1.02 |
+| joseph | **0.55** | 1.11 | 1.28 |
+| leyla | **0.50** | 1.38 | 0.98 |
+| protest | **0.75** | 1.85 | 1.98 |
+| furlong | **0.08** | 0.09 | 0.10 |
+| korkaklığa | **0.10** | 0.20 | 0.21 |
+| ormanların | **0.64** | 1.59 | 1.59 |
+| yanıklarda | **0.10** | 0.19 | 0.19 |
+| külliyatı | **0.45** | 1.08 | 1.13 |
+| timmy | **0.23** | 0.44 | 0.36 |
+| yüklük | **0.13** | 0.23 | 0.25 |
+| ilçesine köyleri | **0.39** | 0.60 | 0.91 |
+| geldiği buldu | **1.27** | 3.36 | 3.95 |
+| chicago studio | **0.63** | 1.22 | 1.48 |
+| kısım dişli | **0.41** | 0.88 | 1.14 |
+| güzeli zafer | **0.37** | 0.62 | 0.84 |
+| İnternetten hazinem | 0.06 | **0.05** | 0.06 |
+| oyuncudur atlanta | **0.19** | 0.36 | 0.39 |
+| kendisine çıkacağını | **0.39** | 0.85 | 1.11 |
+| ve | **1.53** | 3.80 | 11.37 |
+| if | **0.71** | 1.83 | 2.20 |
+| id | **0.80** | 1.97 | 3.04 |
+| zx | **0.24** | 0.44 | 0.40 |
+| qzxkvwnever | **0.03** | **0.03** | 0.04 |
+| transubstantiationz | **0.02** | 0.03 | 0.03 |
 
 </details>
 
 ## How it works
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/architecture-dark-0.3.6.svg">
-  <img src="assets/readme/architecture-light-0.3.6.svg" alt="Write path: your app commits one synced WAL frame, which becomes an immutable run (LZ4 documents, word dictionary, field postings); background maintenance merges runs, builds the gram index and order caches and reclaims old revisions. Read path: search and snapshot readers read a consistent snapshot of the published runs, verified on open and as they are read." width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/architecture-dark-0.4.0-beta.2.svg">
+  <img src="assets/readme/architecture-light-0.4.0-beta.2.svg" alt="Write path: your app commits one synced WAL frame, which becomes an immutable run (LZ4 documents, word dictionary, field postings); background maintenance merges runs, builds the gram index and order caches and reclaims old revisions. Read path: search and snapshot readers read a consistent snapshot of the published runs, verified on open and as they are read." width="100%" />
 </picture>
 
 Each commit is written to a checksummed write-ahead log and then to an
@@ -344,21 +370,22 @@ application.
 
 ## Status
 
-Known limits of 0.3.6:
+Known limits of 0.4.0-beta.2 (for the stable version see the
+[0.3.6 notes](docs/RELEASE-0.3.6.md#known-limits)):
 
-- On Windows a single commit can still take 150–300 ms under steady updates
-  ([details](docs/RELEASE-0.3.6.md#known-limits)). On Linux with glibc the
-  allocator also keeps more memory under such a load.
-- There is no relevance ranking yet; it is planned for 0.4.0.
-- Maintenance after very large documents takes ~1 s against Tantivy's ~4 ms.
-- The disk footprint is 1.04× Tantivy's word index (134.0 against 128.4 MB),
-  with the substring index included.
-- Mapped reads (fewer system calls) are used on Windows only.
+- On Windows a single commit can still take 150–300 ms under steady updates.
+- Open files grow with the database: about 97 at 1 million documents. By
+  calculation about 10 million documents reach the common Linux limit of
+  1,024; raise it with `ulimit -n`.
+- Relevance with substring matching is slow for terms of one or two letters.
+- Maintenance after very large documents takes ~0.8 s against Tantivy's ~4 ms.
+- The disk footprint is 1.03–1.04× Tantivy's word index (132.7–134.1 against
+  128.4 MB), with the substring index included.
+- On Linux only the search files are memory-mapped, not the documents.
 - Substring search slows down while commits pile up without maintenance, and
   can stay at 8–12 ms instead of about 1 ms after scattered deletes of many
   documents.
 - Open index files are protected against other writers on Windows only.
-- The light WAL layer for very fast single updates is opt-in.
 - One process owns a database directory; other processes use the JSON Lines
   interface of that process.
 

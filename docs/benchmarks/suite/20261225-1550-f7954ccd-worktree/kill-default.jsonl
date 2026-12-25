@@ -1,0 +1,1 @@
+{"failed":0,"in_flight_batch_kept":9,"killed_in_phase":{"a":1,"b":6,"c":59,"d":4,"m":23,"o":6,"p":5},"light_wal":false,"mode":"kill","open_ms":{"max":57.435252,"p50":18.47193},"phase_names":{"a":"between","b":"backup","c":"commit","d":"derived caches","m":"maintenance","o":"open/recovery","p":"tick"},"rounds":104,"status":"PASS"}

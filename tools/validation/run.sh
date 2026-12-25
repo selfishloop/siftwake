@@ -13,7 +13,11 @@ export ENV=${ENV:-$here/local.env}; . "$ENV"
 pack() { # REF
   cd "$root"
   if [ "$1" = WORKTREE ]; then
-    { git ls-files -- . ':!docs/benchmarks'; git ls-files -o --exclude-standard -- src tests capi examples; ls tools/validation/*.* tools/validation/src/* | grep -v 'local.*\.env$\|\.lock$'; } | sort -u | tar c -T -
+    # Through a temporary index, so that line endings are those of a commit.
+    local index; index=$(mktemp); cp "$(git rev-parse --git-path index)" "$index"
+    GIT_INDEX_FILE=$index git add -u -- . ':!docs/benchmarks' 2> /dev/null
+    GIT_INDEX_FILE=$index git add -- src tests capi examples tools/validation 2> /dev/null
+    git -c core.autocrlf=false archive "$(GIT_INDEX_FILE=$index git write-tree)" -- . ':!docs/benchmarks'; rm -f "$index"
   else git -c core.autocrlf=false archive "$1" -- . ':!docs/benchmarks'; fi
 }
 name() { [ "$1" = WORKTREE ] && echo "$(git -C "$root" rev-parse --short HEAD)-worktree" || git -C "$root" rev-parse --short "$1"; }
