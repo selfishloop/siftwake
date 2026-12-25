@@ -2,7 +2,7 @@
 //   hero.svg                         banner (one file, dark on both themes)
 //   features-{light,dark}.svg        six feature cards
 //   architecture-{light,dark}.svg    write and read path
-// Numbers come from docs/THREE-ENGINE-50K-20261223.md (0.3.6).
+// Numbers come from docs/THREE-ENGINE-50K-20261225.md (0.4.0-beta.2).
 // Run: node assets/readme/make-readme-art.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // In the file names: browsers keep showing a cached picture of the same name.
-const version = '0.3.6';
+const version = '0.4.0-beta.2';
 const font = `font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif"`;
 const mono = `font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace"`;
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -29,7 +29,7 @@ function hero() {
   const o = [];
   o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="ht hd">`);
   o.push(`<title id="ht">Siftwake — embedded document database with full-text search, written in Rust</title>`);
-  o.push(`<desc id="hd">Search typed as you go: the query kitap finds kitaplarımızdan. First page 2 times faster than Tantivy, 14 times less memory committing a 32 MiB document, about 1 MiB idle.</desc>`);
+  o.push(`<desc id="hd">Search typed as you go: the query kitap finds kitaplarımızdan. First page 2.3 times faster than Tantivy, 14 times less memory committing a 32 MiB document, about 1 MiB idle.</desc>`);
   o.push(`<defs>
   <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06122a"/><stop offset="0.55" stop-color="#0B244B"/><stop offset="1" stop-color="#0d3470"/></linearGradient>
   <radialGradient id="glow" cx="0.78" cy="0.35" r="0.55"><stop offset="0" stop-color="#0663EB" stop-opacity="0.55"/><stop offset="1" stop-color="#0663EB" stop-opacity="0"/></radialGradient>
@@ -57,7 +57,7 @@ function hero() {
   o.push(`<text x="64" y="254" ${font} font-size="25" font-weight="600" fill="#F7FAFF">search, written in Rust. No server, no engine to run.</text>`);
   // Stat pills.
   const pills = [
-    ['2×', 'faster first page', 'than Tantivy', '#38bdf8'],
+    ['2.3×', 'faster first page', 'than Tantivy', '#38bdf8'],
     ['14×', 'less memory on a', '32 MiB commit', '#34d399'],
     ['~1 MiB', 'idle after open', 'private commit', '#fbbf24'],
   ];
@@ -139,7 +139,7 @@ function features(t) {
     ['bolt', '#f2a600', 'Fast first pages', ['Returns as soon as the page is full,', 'with a proved “50+” lower bound.']],
     ['shield', '#6a4ce2', 'Atomic, crash-safe', ['One synced WAL frame per commit,', 'checksummed sources, WAL replay.']],
     ['layers', '#ee7fac', 'Snapshot readers', ['Readers keep a committed view while', 'commits and maintenance continue.']],
-    ['chip', '#f47230', 'Small memory', ['~1 MiB idle, ~24 MiB peak while', 'ingesting 50,000 documents.']],
+    ['chip', '#f47230', 'Small memory', ['~1 MiB idle, ~30 MiB peak while', 'ingesting 50,000 documents.']],
   ];
   const W = 960;
   const cw = 304;
