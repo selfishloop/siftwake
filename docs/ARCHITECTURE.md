@@ -1071,9 +1071,10 @@ bakımda yeniden kurulur. Kelime numaraları ve `grams.idx` (SWGRM001) değişme
   önekteki eşleşmeyi taşır ve yalnız yeni kısmı arar.
   [Ölçüm](WORD-BLOCKS-50K-20261214.md).
 
-### Kelime sözlüğü: SWWRD006 sayı bölümü ve alaka sırası (0.4.0)
+### Kelime sözlüğü: SWWRD007 sayı bölümü ve alaka sırası (0.4.0)
 
-SWWRD005 düzenine bir bölüm eklendi; eski sözlükler yok sayılır, bakımda
+SWWRD005 düzenine sayı bölümü eklendi (006), belge listeleri paketlendi (007:
+128 belgelik bloklar, sabit genişlik, varint veya bit kümesi); eski sözlükler yok sayılır, bakımda
 yeniden kurulur. Bölümü yalnız `Sort::Relevance` okur (`src/segment/counts.rs`).
 
 - **İçerik:** kelime başına, her belgede kaç kez geçtiği (sekiz basamak) ve
@@ -1084,7 +1085,10 @@ yeniden kurulur. Bölümü yalnız `Sort::Relevance` okur (`src/segment/counts.r
   varsa yalnız o, yoksa onu içeren kelimeler 0,3 ağırlıkla sayılır. Puanlar tam
   sayıya çevrilir; toplama sırası sonucu değiştirmez. Eşit puanda anahtar sırası.
 - **Arama (`src/engine/relevance.rs`):** en iyi puanı yüksek bloklardan başlar;
-  kalan blokların sınırı sayfadaki son puanın altına inince durur.
+  kalan blokların sınırı sayfadaki son puanın altına inince durur. Önce bütün
+  terimler tam kelimeyle aranır; iki terimde kelime parçaları kademe kademe,
+  ikiden çok terimde veya sayfa dolmadıysa hepsi birden, en seyrek terimin
+  belgeleri üzerinden daraltılarak aranır.
 - **Sözlüğü olmayan belgeler** (hafif WAL katmanı, bozuk önbellek) metinden
   okunup puanlanır. Kelime ağırlıkları yalnız var olan sözlüklerden gelir:
   sözlük eksikken çok kelimeli aramada sıra, onarılana kadar biraz değişebilir.
@@ -1532,7 +1536,18 @@ okunur dosya görünümünden okur (`segment/mapped.rs`):
 Gerekçe: Windows'ta konumlu okuma, cache'teki veri için bile ~4–5 µs'lik bir
 sistem çağrısıdır; kelime aramasının ~%33'ü buydu
 ([SEARCH-REGRESSION-50K-20261202.md](SEARCH-REGRESSION-50K-20261202.md)). Linux'ta
-eşlenmiş dosyanın kesilmesi süreci düşürdüğü için orada positional I/O kalır.
+eşlenmiş dosyanın kesilmesi süreci düşürdüğü için orada positional I/O kalmıştı.
+
+**25 Aralık 2026 kullanıcı kararı — Linux'ta türetilmiş dosyalar da eşlenir:**
+`words.idx`, `grams.idx` ve `records04.idx` 64-bit Unix'te de `mmap` ile okunur
+(aynı 64 okuma eşiği, aynı ham kopya). Kaynak gövdeleri (`.fdb`) Linux'ta
+positional okunur (`LazyView::of_source`). Kalan risk: başka bir program eşlenmiş
+`.idx` dosyasını yerinde kısaltırsa ya da disk o sayfayı okuyamazsa süreç SIGBUS
+ile kapanır. Motor bu dosyaları kısaltmaz, yeniden adlandırmayla değiştirir.
+Kaynağın değişmediğini ve sonraki açılışın doğru yanıt verdiğini
+`tests/word_dictionary.rs` (`a_cache_shortened_under_a_reader_costs_the_process_not_the_data`)
+denetler. Eşlenen sayfalar RSS'te görünür ama özel bellek değildir; sistem
+gerektiğinde geri alır.
 Kayıp/bozuk/eski .idx sağlam kaynak replay'iyle yeniden üretilir; cache kaynak değildir.
 
 0.3.1'de disk dizini açıldıktan sonra RAM'de paketlenir: scope/collection

@@ -3,8 +3,8 @@ use siftwake::diag::*;
 use siftwake::{Database, Document, IndexCacheLayout as Layout, Key, Mutation};
 use std::{collections::BTreeMap, path::PathBuf};
 
-/// Header and footer magic of a native index written today: SEG06.
-const NATIVE: (&[u8; 8], &[u8; 8]) = (b"FDBSEG06", b"FDBEND06");
+/// Header and footer magic of a native index written today: SEG07.
+const NATIVE: (&[u8; 8], &[u8; 8]) = (b"FDBSEG07", b"FDBEND07");
 struct Temp(PathBuf);
 impl Temp {
     fn new() -> Self {
@@ -126,7 +126,7 @@ fn assert_references(path: &std::path::Path) {
     assert_eq!(&bytes[directory..directory + 8], b"FDBDIC01");
     assert_eq!(bytes[directory + 8], 1);
     // The entire data area consists of posting IDs (u32, or packed in
-    // SEG06), no OFF1 payload copy.
+    // SEG07), no OFF1 payload copy.
     if !true {
         assert_eq!((directory - 28) % 4, 0);
     }
@@ -147,7 +147,7 @@ fn default_flush_rebuild_and_merge_write_source_references_without_conversion() 
     let old = std::fs::read(t.index()).unwrap();
     t.verify();
     assert_eq!(std::fs::read(t.index()).unwrap(), old);
-    // Missing old cache is rebuilt directly as SEG05.
+    // Missing old cache is rebuilt directly as SEG07.
     std::fs::remove_file(t.index()).unwrap();
     t.verify();
     assert_references(&t.index());

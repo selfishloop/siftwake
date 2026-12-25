@@ -1,4 +1,4 @@
-//! Checked temporary dictionary entries; drains to JSON or SEG05. An entry is
+//! Checked temporary dictionary entries; drains to JSON or SEG07. An entry is
 //! its front-coded term, then the offset after the end of the posting before
 //! it, the count and the encoded length as varints.
 use super::*;
@@ -58,23 +58,17 @@ impl Postings {
     pub fn count(&self) -> usize {
         self.count
     }
-    /// Write SEG05/06 entries; `each` sees every entry with its encoded bytes
-    /// before they are written.
+    /// Write SEG07 entries; `each` sees every entry with its encoded bytes, and
+    /// whether it starts a page, before they are written.
     pub fn write_binary(
         &mut self,
         output: &mut impl Write,
-        packed: bool,
-        mut each: impl FnMut(&Term, &Posting, &[u8]) -> Result<()>,
+        mut each: impl FnMut(bool, &Term, &Posting, &[u8]) -> Result<()>,
     ) -> Result<()> {
-        let mut encoded = Vec::new();
+        let (mut encoded, mut terms) = (Vec::new(), super::compact::FrontTerms::default());
         self.drain(|_, bytes, posting| {
-            if !packed && posting.len != posting.count.wrapping_mul(4) {
-                return Err(Error::Corrupt("posting spool length".into()));
-            }
-            encoded.clear();
-            encoded.extend_from_slice(bytes);
-            super::compact::write_place(&mut encoded, posting, packed)?;
-            each(&decode_term(bytes)?, &posting, &encoded)?;
+            let starts = terms.encode(bytes, posting, &mut encoded);
+            each(starts, &decode_term(bytes)?, &posting, &encoded)?;
             output.write_all(&encoded)?;
             Ok(())
         })

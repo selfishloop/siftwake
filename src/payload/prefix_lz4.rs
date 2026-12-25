@@ -181,12 +181,22 @@ pub(super) fn decode_with_dict(
     raw: usize,
     out: &mut Vec<u8>,
 ) -> Option<()> {
-    PREFIXED.with(|cell| {
-        let mut state = cell.borrow_mut();
-        let body = state.decode_with_dict(input, dict, dict_crc, raw)?;
+    lend_with_dict(input, dict, dict_crc, raw, |body| {
         out.clear();
         out.extend_from_slice(body);
-        Some(())
+    })
+}
+/// `decode_with_dict` that lends the bytes; `take` must not decode others.
+pub(super) fn lend_with_dict<T>(
+    input: &[u8],
+    dict: &[u8],
+    dict_crc: u32,
+    raw: usize,
+    take: impl FnOnce(&[u8]) -> T,
+) -> Option<T> {
+    PREFIXED.with(|cell| {
+        let mut state = cell.borrow_mut();
+        state.decode_with_dict(input, dict, dict_crc, raw).map(take)
     })
 }
 

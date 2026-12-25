@@ -44,10 +44,10 @@ ones ([report](BACKUP-RECOVERY-20261221.md)).
 Sources and the WAL use FDBLOG04; new runs store document bodies of
 128 B to 256 KiB compressed with LZ4 (OFZ1) when that makes them smaller. New runs write
 SEG06 packed postings without text trigrams; SEG05 runs still open. Derived
-caches are MET04 record pages, seals (v3), word dictionaries (SWWRD006; older
+caches are MET04 record pages, seals (v3), word dictionaries (SWWRD007; older
 files are ignored and rebuilt by maintenance), gram files (SWGRM001), mtime
-order (SWORD001) and field order (SWSRT001). On Windows, hot files are read
-through read-only mapped views. Product version changes are
+order (SWORD001) and field order (SWSRT001). Hot derived
+files are read through read-only mapped views; sources only on Windows. Product version changes are
 independent of storage format identifiers.
 
 ## Publication and readers

@@ -1,11 +1,11 @@
-//! Word dictionary (SWWRD006) for one immutable run. Commits and merges write
+//! Word dictionary (SWWRD007) for one immutable run. Commits and merges write
 //! it with the words, their slot lists and counts only; maintenance builds a
 //! complete one with the gram lists.
 //!
 //! Words are stored in blocks of `WORDS_PER_BLOCK`, front-coded against the
 //! previous word of the block; the first word of a block is whole, so a block
 //! decodes on its own. Each word carries the byte length of its slot list.
-//! The slot lists sit in their own section in word order, and one table
+//! The slot lists (`slot_lists.rs`) sit in their own section in word order, and one table
 //! entry per block gives the block's text offset and its first slot list.
 //! Word-only reads (searches by text, gram builds) never touch slot lists. The
 //! last section says how often each word is in each document (`counts.rs`);
@@ -24,18 +24,18 @@
 //! (Prefix) exactly when some word starts with it, is a word (Word) when some
 //! word equals it, and occurs in the text (Substring) exactly when it occurs
 //! inside one word. Any other term stays on the trigram path.
-use super::{DiskIndex, Error, File, Path, Result, counts, read_at};
-use crate::access::TrackedMutex as Mutex;
+use super::{DiskIndex, Error, File, Path, Result, counts, read_at, slot_lists};
 use crate::format::crc;
 #[cfg(test)]
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) mod relevance;
 
-pub(super) const MAGIC: &[u8; 8] = b"SWWRD006";
-pub(super) const VERSION: u32 = 6;
+pub(super) const MAGIC: &[u8; 8] = b"SWWRD007";
+pub(super) const VERSION: u32 = 7;
 /// Words per front-coded block.
 pub(super) const WORDS_PER_BLOCK: u32 = 16;
 /// Block table entry: text offset and slot-list offset, u32 each.
@@ -82,7 +82,7 @@ const SCATTER_BYTE_GAP: u64 = 4 * 1024;
 
 /// Prefix-range searches finish in one window once at most this many
 /// tokens remain.
-const WINDOW_TOKENS: u32 = 1024;
+const WINDOW_TOKENS: u32 = 128;
 const WINDOW_BLOCKS: u32 = WINDOW_TOKENS / WORDS_PER_BLOCK;
 /// Word-text bytes per prefix-range window, and windows per search.
 const PROBE_WINDOW: u64 = 32 * 1024;
@@ -218,19 +218,25 @@ pub(crate) struct GramEntry {
 type Decision = (Vec<String>, Option<usize>, crate::Match, Vec<bool>);
 const DECISIONS: usize = 16;
 
+/// One word, once it was read.
+type Probe = std::sync::OnceLock<Box<[u8]>>;
+
 pub(crate) struct WordIndex {
     file: File,
     view: super::mapped::LazyView,
     header: Header,
     crcs: Vec<u32>,
-    checked: Mutex<Vec<bool>>,
+    checked: Checked,
     /// Recent per-query choices, so verification reuses the candidate
     /// generator's planning. A miss recomputes the same deterministic result.
     decisions: std::sync::Mutex<Vec<Decision>>,
     /// First gram of each directory chunk, read and checked on first use.
     fences: std::sync::OnceLock<Vec<Box<[u8]>>>,
-    /// Token texts by id, from the top levels of the prefix-range search.
-    probes: Mutex<HashMap<u32, Box<[u8]>>>,
+    /// Words of the top levels of a search over the whole dictionary: those
+    /// after the one at `n` are at `2n` and `2n + 1`.
+    probes: std::sync::OnceLock<Box<[Probe]>>,
+    /// Length codes of every slot, once a search by relevance read them all.
+    lengths: std::sync::OnceLock<Box<[u16]>>,
     /// Gram lists in their own file, for a dictionary without them.
     gram_file: Option<GramFile>,
     /// `file` denies writers itself.
@@ -589,10 +595,11 @@ impl WordIndex {
             view: Default::default(),
             header,
             crcs,
-            checked: Mutex::new(vec![false; blocks as usize]),
+            checked: unchecked(blocks),
             decisions: std::sync::Mutex::new(Vec::new()),
             fences: std::sync::OnceLock::new(),
-            probes: Mutex::new(HashMap::new()),
+            probes: Default::default(),
+            lengths: std::sync::OnceLock::new(),
             gram_file: None,
             denies_writers: true,
             bytes: size,
@@ -1070,6 +1077,37 @@ impl WordIndex {
         Ok(())
     }
 
+    /// `decode` of the slot-list places alone, not the words.
+    fn decode_postings(&self, blocks: std::ops::Range<u32>, out: &mut Decoded) -> Result<()> {
+        let count = self.load_blocks(blocks, None, out)?;
+        let corrupt = || Error::Corrupt("word dictionary word block".into());
+        let base = out.text_at(0);
+        for b in 0..count {
+            let block = u64::from(out.block + b);
+            let words = (self.header.tokens - block * u64::from(WORDS_PER_BLOCK))
+                .min(u64::from(WORDS_PER_BLOCK));
+            let raw = (out.text_at(b) - base) as usize..(out.text_at(b + 1) - base) as usize;
+            let (mut posting, end) = (out.post_at(b), out.post_at(b + 1));
+            let raw = &out.raw[raw];
+            let mut at = 0;
+            for _ in 0..words {
+                varint(raw, &mut at)?;
+                let suffix = usize::try_from(varint(raw, &mut at)?).unwrap_or(usize::MAX);
+                at = (at.checked_add(suffix).filter(|&at| at < raw.len())).ok_or_else(corrupt)?;
+                let len = varint(raw, &mut at)?;
+                out.postings.push(posting);
+                posting = (posting.checked_add(len))
+                    .filter(|&p| len > 0 && p <= end)
+                    .ok_or_else(corrupt)?;
+            }
+            if at != raw.len() || posting != end {
+                return Err(corrupt());
+            }
+        }
+        out.postings.push(out.post_at(count));
+        Ok(())
+    }
+
     /// First word of loaded block `b`, read from the loaded text.
     fn loaded_first_word<'a>(&self, out: &'a Decoded, b: u32) -> Result<&'a [u8]> {
         let base = out.text_at(0);
@@ -1188,6 +1226,14 @@ impl WordIndex {
         Ok(decoded.posting(token - decoded.first))
     }
 
+    fn probes(&self) -> &[Probe] {
+        self.probes.get_or_init(|| {
+            let ends = self.block_count() / WINDOW_BLOCKS + 1;
+            let most = 1 << CACHED_PROBE_LEVELS;
+            let nodes = ends.next_power_of_two().min(most);
+            (0..nodes).map(|_| Default::default()).collect()
+        })
+    }
     /// Lowest token in `lo..hi` for which `before` is false; `before` must
     /// hold for a prefix of the sorted list. Single probes on block first
     /// words until at most `WINDOW_BLOCKS` blocks remain; then up to
@@ -1201,7 +1247,9 @@ impl WordIndex {
         before: &dyn Fn(&[u8]) -> bool,
     ) -> Result<u32> {
         let mut text = Vec::new();
-        let mut level = 0;
+        let whole = lo == 0 && u64::from(hi) == self.header.tokens;
+        let probes: &[_] = if whole { self.probes() } else { &[] };
+        let mut node = 1;
         let mut windows = PROBE_WINDOWS;
         while lo < hi {
             let (blo, bhi) = (lo / WORDS_PER_BLOCK, (hi - 1) / WORDS_PER_BLOCK + 1);
@@ -1217,24 +1265,20 @@ impl WordIndex {
             }
             // At least two blocks: the middle one starts after `lo`.
             let mid = blo + (bhi - blo) / 2;
-            let cached = self
-                .probes
-                .lock()
-                .ok()
-                .and_then(|p| p.get(&mid).map(|t| t.to_vec()));
-            match cached {
-                Some(t) => text = t,
+            let slot = probes.get(node);
+            let word = match slot.and_then(|s| s.get()) {
+                Some(word) => &**word,
                 None => {
                     self.first_word(mid, &mut text)?;
-                    if level < CACHED_PROBE_LEVELS
-                        && let Ok(mut p) = self.probes.lock()
-                    {
-                        p.insert(mid, text.as_slice().into());
+                    match slot {
+                        Some(slot) => &**slot.get_or_init(|| text.as_slice().into()),
+                        None => text.as_slice(),
                     }
                 }
-            }
-            level += 1;
-            if before(&text) {
+            };
+            let after = before(word);
+            node = 2 * node + usize::from(after);
+            if after {
                 lo = mid * WORDS_PER_BLOCK + 1;
             } else {
                 hi = mid * WORDS_PER_BLOCK;
@@ -1552,27 +1596,13 @@ impl WordIndex {
             buffer.resize((picks[j - 1].1 - base) as usize, 0);
             self.read(HEADER + base, buffer)?;
             for &(start, end) in &picks[i..j] {
-                self.slot_list(
+                slot_lists::read(
                     &buffer[(start - base) as usize..(end - base) as usize],
+                    self.header.binding.slots,
                     slots,
                 )?;
             }
             i = j;
-        }
-        Ok(())
-    }
-
-    /// Appends one slot list: its length, then the ascending slots as gaps.
-    fn slot_list(&self, bytes: &[u8], slots: &mut Vec<u32>) -> Result<()> {
-        let limit = self.header.binding.slots;
-        let mut at = 0;
-        let count = varint(bytes, &mut at)?;
-        if count == 0 || count > limit {
-            return Err(Error::Corrupt("word dictionary document frequency".into()));
-        }
-        read_sorted(bytes, &mut at, count, limit, slots)?;
-        if at != bytes.len() {
-            return Err(Error::Corrupt("word dictionary slot list length".into()));
         }
         Ok(())
     }
@@ -1644,28 +1674,39 @@ impl BlockEncoder {
     }
 }
 
-/// One slot list: its length, then the ascending slots as gaps.
-pub(super) fn put_slot_list(out: &mut Vec<u8>, slots: &[u32]) {
-    put_varint(out, slots.len() as u64);
-    let mut previous = None;
-    for &v in slots {
-        put_varint(
-            out,
-            previous.map_or(u64::from(v), |p: u32| u64::from(v - p)),
-        );
-        previous = Some(v);
-    }
-}
-
 /// Build from the run's own checked documents and publish atomically,
 /// with bounded memory.
+/// Which blocks of a file matched their checksum. Two readers may both check
+/// one; the flags guard no other memory.
+type Checked = Box<[AtomicBool]>;
+fn unchecked(blocks: u64) -> Checked {
+    (0..blocks).map(|_| AtomicBool::new(false)).collect()
+}
+#[cold]
+fn check_block(
+    file: &File,
+    view: &super::mapped::LazyView,
+    want: u32,
+    n: usize,
+    data_end: u64,
+) -> Result<()> {
+    let start = HEADER + n as u64 * BLOCK;
+    let mut bytes = vec![0; (data_end - start).min(BLOCK) as usize];
+    view.read(file, start, &mut bytes)?;
+    if crc(&bytes) != want {
+        return Err(Error::Corrupt(
+            "word dictionary block checksum mismatch".into(),
+        ));
+    }
+    Ok(())
+}
 /// Positional read of a block-checked file (`HEADER`, 64 KiB blocks, a CRC
 /// table); every touched block is checked once per handle.
 fn checked_read(
     file: &File,
     view: &super::mapped::LazyView,
     crcs: &[u32],
-    checked: &Mutex<Vec<bool>>,
+    checked: &Checked,
     data_end: u64,
     offset: u64,
     buffer: &mut [u8],
@@ -1677,27 +1718,12 @@ fn checked_read(
     if buffer.is_empty() {
         return Ok(());
     }
-    {
-        let mut checked = checked
-            .lock()
-            .map_err(|_| Error::Corrupt("word dictionary mutex poisoned".into()))?;
-        let first = (offset - HEADER) / BLOCK;
-        let last = (end - 1 - HEADER) / BLOCK;
-        let mut scratch = Vec::new();
-        for n in first..=last {
-            let n = n as usize;
-            if checked[n] {
-                continue;
-            }
-            let start = HEADER + n as u64 * BLOCK;
-            scratch.resize((data_end - start).min(BLOCK) as usize, 0);
-            view.read(file, start, &mut scratch)?;
-            if crc(&scratch) != crcs[n] {
-                return Err(Error::Corrupt(
-                    "word dictionary block checksum mismatch".into(),
-                ));
-            }
-            checked[n] = true;
+    let first = (offset - HEADER) / BLOCK;
+    let last = (end - 1 - HEADER) / BLOCK;
+    for n in first as usize..=last as usize {
+        if !checked[n].load(Ordering::Relaxed) {
+            check_block(file, view, crcs[n], n, data_end)?;
+            checked[n].store(true, Ordering::Relaxed);
         }
     }
     view.read(file, offset, buffer)
@@ -1711,7 +1737,7 @@ pub(crate) struct GramFile {
     file: File,
     view: super::mapped::LazyView,
     crcs: Vec<u32>,
-    checked: Mutex<Vec<bool>>,
+    checked: Checked,
     grams: u64,
     off_postings: u64,
     off_directory: u64,
@@ -1779,7 +1805,7 @@ impl GramFile {
             file,
             view: Default::default(),
             crcs,
-            checked: Mutex::new(vec![false; blocks as usize]),
+            checked: unchecked(blocks),
             grams,
             off_postings,
             off_directory,
@@ -1931,7 +1957,7 @@ impl Records<'_> {
         self.slots.clear();
         let bytes =
             &self.window[(start - self.window_start) as usize..(end - self.window_start) as usize];
-        self.index.slot_list(bytes, &mut self.slots)?;
+        slot_lists::read(bytes, self.index.header.binding.slots, &mut self.slots)?;
         Ok(Some((self.decoded.word(k), &self.slots)))
     }
 
@@ -2040,18 +2066,22 @@ pub(crate) fn build_in_memory(
     let mut postings = Vec::new();
     let (mut text, mut blocks) = (Vec::new(), Vec::new());
     let mut encoder = BlockEncoder::default();
-    let mut list = Vec::new();
+    let mut list = slot_lists::Writer::default();
     let mut grams: BTreeMap<Vec<u8>, Vec<u32>> = BTreeMap::new();
     let mut writer = counts::Writer::new(lengths);
     for (t, (word, slots)) in tokens.iter().enumerate() {
         let codes = slots
             .iter()
             .map(|&s| counts::code(times[&(word.clone(), s)]));
-        writer.push(slots, &codes.collect::<Vec<_>>())?;
-        list.clear();
-        put_slot_list(&mut list, slots);
-        postings.extend_from_slice(&list);
-        encoder.push(word.as_bytes(), list.len() as u64, &mut text, &mut blocks)?;
+        list.put(slots);
+        writer.push(slots, &list.starts, &codes.collect::<Vec<_>>())?;
+        postings.extend_from_slice(&list.bytes);
+        encoder.push(
+            word.as_bytes(),
+            list.bytes.len() as u64,
+            &mut text,
+            &mut blocks,
+        )?;
         for g in token_grams(word) {
             grams.entry(g.into_bytes()).or_default().push(t as u32);
         }
@@ -2883,7 +2913,6 @@ mod format_tests {
                 }
             }
             let mut reader = ShortLists::default();
-            lists.sort_unstable_by_key(|l| l.place());
             for list in lists.iter().filter(|l| l.is_short()) {
                 reader.read(w, list, |slot| slot < slots, &mut each)?;
             }
@@ -2898,8 +2927,8 @@ mod format_tests {
         let dir = scratch("word-blocks-version");
         let path = write(&dir, "full.words.idx", true);
         let mut bytes = std::fs::read(&path).unwrap();
-        bytes[..8].copy_from_slice(b"SWWRD005");
-        bytes[8..12].copy_from_slice(&5u32.to_le_bytes());
+        bytes[..8].copy_from_slice(b"SWWRD006");
+        bytes[8..12].copy_from_slice(&6u32.to_le_bytes());
         reseal(&mut bytes);
         std::fs::write(&path, &bytes).unwrap();
         assert!(matches!(

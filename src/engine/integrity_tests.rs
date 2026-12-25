@@ -216,11 +216,21 @@ fn damage_bytes(part: usize, parts: usize) -> [usize; 3] {
 /// it again instead of trusting its seal.
 #[test]
 fn a_damaged_index_is_reported_and_rebuilt_by_the_next_open() {
-    for suffix in ["idx", "records04.idx"] {
+    // Every open checks two blocks of 256 KiB of the index: enough documents
+    // that it has others.
+    for (suffix, count) in [("idx", 8000), ("records04.idx", 3000)] {
         let temp = Temp::new();
         let mut db = open(&temp.0).unwrap();
-        db.commit((0..3000).map(|n| put(n, 0)).collect::<Vec<_>>())
-            .unwrap();
+        let batch = (0..count).map(|n| {
+            let mut put = put(n, 0);
+            if let Mutation::Put { document, .. } = &mut put {
+                let start = (n as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                let hash = format!("{start:016x}{n:080}");
+                document.fields.insert("hash".into(), hash.into());
+            }
+            put
+        });
+        db.commit(batch.collect::<Vec<_>>()).unwrap();
         tick(&mut db);
         let path = db.runs[0].source.path(&temp.0, suffix);
         drop(db);
@@ -241,7 +251,7 @@ fn a_damaged_index_is_reported_and_rebuilt_by_the_next_open() {
             let mut db = open(&temp.0).unwrap();
             let report = db.check_now().unwrap();
             assert!(report.is_sound(), "{suffix} {part}: {report:?}");
-            for n in (0..3000).step_by(100) {
+            for n in (0..count).step_by(count / 30) {
                 assert!(db.get(&key(n)).unwrap().is_some());
             }
         }

@@ -11,9 +11,9 @@ use std::{
 };
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
-/// Header and footer magic of a native index written today: SEG06.
+/// Header and footer magic of a native index written today: SEG07.
 #[allow(dead_code)]
-const NATIVE: (&[u8; 8], &[u8; 8]) = (b"FDBSEG06", b"FDBEND06");
+const NATIVE: (&[u8; 8], &[u8; 8]) = (b"FDBSEG07", b"FDBEND07");
 struct Temp(PathBuf);
 impl Temp {
     fn new() -> Self {

@@ -1,5 +1,5 @@
-//! SEG06 packed postings: mixed SEG05/SEG06 runs, damaged SEG06 caches, and
-//! a build without the feature meeting a SEG06 cache. `.fdb`/`.ready` stay
+//! SEG07 packed postings: mixed SEG05/SEG07 runs, damaged SEG07 caches, and
+//! a build without the feature meeting such a cache. `.fdb`/`.ready` stay
 //! the source of truth throughout; `.idx` is only ever rebuilt from them.
 use siftwake::Error;
 #[allow(unused_imports)]
@@ -168,11 +168,11 @@ fn refresh_crcs(bytes: &mut [u8]) {
     bytes[footer + 28..].copy_from_slice(&checksum.to_le_bytes());
 }
 
-/// SEG05 runs left by an earlier build, new SEG06 runs on top, then merges
+/// SEG05 runs left by an earlier build, new SEG07 runs on top, then merges
 /// that read both: results equal the model at every step and the merged
-/// output is SEG06.
+/// output is SEG07.
 #[test]
-fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
+fn seg05_runs_and_new_seg07_runs_merge_to_seg07_with_equal_results() {
     let t = Temp::new();
     let mut model = Model::new();
     {
@@ -187,7 +187,7 @@ fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
         commit_round(&mut db, &mut model, 0, 0..300);
         commit_round(&mut db, &mut model, 1, 150..400);
     }
-    assert!(run_indexes(&t.0).iter().all(|p| &magic(p) == b"FDBSEG06"));
+    assert!(run_indexes(&t.0).iter().all(|p| &magic(p) == b"FDBSEG07"));
     // Turn every run into SEG05, as a database written without the feature.
     Database::open_with_options(
         &t.0,
@@ -215,7 +215,7 @@ fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
     );
     assert_model(&Database::open(&t.0).unwrap(), &model);
 
-    // New writes: overwrites, deletes and new documents land in SEG06 runs.
+    // New writes: overwrites, deletes and new documents land in SEG07 runs.
     {
         let mut db = Database::open(&t.0).unwrap();
         commit_round(&mut db, &mut model, 2, 350..520);
@@ -231,7 +231,7 @@ fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
         db.commit(batch).unwrap();
         db.flush().unwrap();
         let magics: BTreeSet<_> = run_indexes(&t.0).iter().map(|p| magic(p)).collect();
-        assert!(magics.contains(b"FDBSEG05") && magics.contains(b"FDBSEG06"));
+        assert!(magics.contains(b"FDBSEG05") && magics.contains(b"FDBSEG07"));
         assert_model(&db, &model);
         let mut source = sources(&t.0);
         // A run a background merge is still writing: its header after the
@@ -269,12 +269,12 @@ fn seg05_runs_and_new_seg06_runs_merge_to_seg06_with_equal_results() {
         live.iter().all(|p| !old.contains(p)),
         "old runs were merged"
     );
-    assert!(live.iter().all(|p| &magic(p) == b"FDBSEG06"), "{live:?}");
+    assert!(live.iter().all(|p| &magic(p) == b"FDBSEG07"), "{live:?}");
     assert_model(&Database::open(&t.0).unwrap(), &model);
 }
 
 /// One run of 200 documents: "ortak" has two packed blocks and a table.
-fn single_seg06_run(t: &Temp) -> (Model, PathBuf, Vec<u8>) {
+fn single_seg07_run(t: &Temp) -> (Model, PathBuf, Vec<u8>) {
     let mut model = Model::new();
     // No word dictionary, so probes read the run's postings.
     let mut db = Database::open_with_options(
@@ -291,7 +291,7 @@ fn single_seg06_run(t: &Temp) -> (Model, PathBuf, Vec<u8>) {
     let index = run_indexes(&t.0);
     assert_eq!(index.len(), 1);
     let bytes = std::fs::read(&index[0]).unwrap();
-    assert_eq!(&bytes[..8], b"FDBSEG06");
+    assert_eq!(&bytes[..8], b"FDBSEG07");
     (model, index[0].clone(), bytes)
 }
 
@@ -303,13 +303,13 @@ fn quick_probes(model: &Model) -> Vec<(String, BTreeSet<String>)> {
         .collect()
 }
 
-/// Torn or bit-flipped SEG06 cache: strict open rebuilds it from the source
+/// Torn or bit-flipped SEG07 cache: strict open rebuilds it from the source
 /// and returns the model; sealed open either returns the model or reports
 /// `Corrupt` from the read that reaches the damage. Sources never change.
 #[test]
-fn torn_or_flipped_seg06_cache_is_rebuilt_or_reported_never_wrong() {
+fn torn_or_flipped_seg07_cache_is_rebuilt_or_reported_never_wrong() {
     let t = Temp::new();
-    let (model, path, original) = single_seg06_run(&t);
+    let (model, path, original) = single_seg07_run(&t);
     // Leave a seal so the default open is a sealed open.
     drop(Database::open(&t.0).unwrap());
     let probes = quick_probes(&model);
@@ -377,7 +377,7 @@ fn torn_or_flipped_seg06_cache_is_rebuilt_or_reported_never_wrong() {
 #[test]
 fn crc_valid_packed_posting_damage_fails_closed() {
     let t = Temp::new();
-    let (model, path, original) = single_seg06_run(&t);
+    let (model, path, original) = single_seg07_run(&t);
     let probes = quick_probes(&model);
     let source = sources(&t.0);
     let footer = original.len() - 32;

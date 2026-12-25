@@ -2,13 +2,18 @@
 //! documents with their counts a block at a time. Every slot handed out is
 //! below the run's slot count, also from a damaged file with valid checksums.
 use super::*;
-use counts::{ENTRY, GROUP, MOST, Scores};
+use counts::{Codes, ENTRY, GROUP, MOST, Scores};
 
 /// Documents of one block.
 pub(crate) const LIST: usize = counts::BLOCK;
 /// Bytes one read holds of a whole list.
 const HELD: u64 = 1 << 20;
+/// Bytes that take about as long to copy as one more read takes: a system
+/// call where files are not mapped.
+const READ_COST: u64 = 4096;
 const LENGTHS_PAGE: usize = 1024;
+/// Most slots whose lengths stay in memory: 2 MiB for one dictionary.
+const LENGTHS_KEPT: usize = 1 << 20;
 
 /// Which words other than the term itself count for it, at a lower weight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,14 +44,10 @@ pub(crate) struct WordList {
     span: (u64, u64),
 }
 impl WordList {
-    /// Neighbours in the file have neighbouring places.
-    pub(crate) fn place(&self) -> u32 {
-        self.id
-    }
     pub(crate) fn bytes(&self) -> u64 {
         self.span.1 - self.span.0
     }
-    /// At most `LIST` documents: every one takes a byte.
+    /// At most `LIST` documents: a list of more takes more bytes.
     pub(crate) fn is_short(&self) -> bool {
         self.bytes() <= LIST as u64
     }
@@ -90,44 +91,15 @@ impl TermWords {
 fn corrupt() -> Error {
     Error::Corrupt("word dictionary counted list".into())
 }
-/// Slots of a list from its gaps, after slot `from`; the bytes read.
-fn slots_of(gaps: &[u8], from: u32, out: &mut [u32]) -> Result<usize> {
-    let mut slot = u64::from(from);
-    let mut at = 0;
-    for eight in out.chunks_mut(8) {
-        if let (Ok(eight), Some(short)) = (
-            <&mut [u32; 8]>::try_from(&mut *eight),
-            gaps.get(at..).and_then(|g| g.first_chunk::<8>()),
-        ) && u64::from_le_bytes(*short) & 0x8080_8080_8080_8080 == 0
-        {
-            for (out, &gap) in eight.iter_mut().zip(short) {
-                slot += u64::from(gap);
-                *out = slot as u32;
-            }
-            at += 8;
-            continue;
-        }
-        for out in eight {
-            let gap = varint(gaps, &mut at)?;
-            slot = slot.checked_add(gap).ok_or_else(corrupt)?;
-            *out = slot as u32;
-        }
-        if slot > u64::from(u32::MAX) {
-            return Err(corrupt());
-        }
-    }
-    // Slots only grow: the last one bounds them all.
-    if slot > u64::from(u32::MAX) {
-        return Err(corrupt());
-    }
-    Ok(at)
-}
-
 impl WordIndex {
     /// The words of `term`, which is letters and digits only.
     pub(crate) fn term_words(&self, term: &str, parts: Parts) -> Result<TermWords> {
         let mut decoded = Decoded::default();
-        let range = self.prefix_range_in(term, &mut decoded)?;
+        let range = if parts == Parts::Start {
+            self.prefix_range_in(term, &mut decoded)?
+        } else {
+            self.exact_word_in(term, &mut decoded)?
+        };
         let mut found = TermWords {
             whole: None,
             documents: 0,
@@ -140,9 +112,10 @@ impl WordIndex {
             let k = range.start - decoded.first;
             if decoded.word(k) == term.as_bytes() {
                 let mut head = [0; 5];
-                let len = (span.1 - span.0).min(5) as usize;
+                let bytes = span.1 - span.0;
+                let len = bytes.min(5) as usize;
                 self.read(HEADER + span.0, &mut head[..len])?;
-                found.documents = varint(&head, &mut 0)? as u32;
+                found.documents = slot_lists::count(&head[..len], bytes)?.0 as u32;
                 let mut best = [0];
                 self.read(self.header.off_best + u64::from(range.start), &mut best)?;
                 found.whole = Some(WordList {
@@ -193,10 +166,12 @@ impl WordIndex {
             Ok(())
         };
         let lengths = self.header.off_lengths;
-        touch(lengths, lengths + self.header.binding.slots * 2)?;
+        if self.lengths.get().is_none() {
+            touch(lengths, lengths + self.header.binding.slots * 2)?;
+        }
         for term in terms {
             if let Some(whole) = &term.whole {
-                let counts = self.count_record(whole.id)?;
+                let (counts, _) = self.count_record(whole.id)?;
                 let from = HEADER + whole.span.0;
                 touch(from, from + whole.bytes().min(HELD))?;
                 touch(counts.0, counts.0 + (counts.1 - counts.0).min(HELD))?;
@@ -222,7 +197,7 @@ impl WordIndex {
         }
         Ok(bests)
     }
-    /// The parts of `term` whose best score `keep` takes, best first.
+    /// The parts of `term` whose best score `keep` takes, in word order.
     pub(crate) fn part_lists(
         &self,
         term: &str,
@@ -256,13 +231,16 @@ impl WordIndex {
             while block(end - 1) > last {
                 end -= 1;
             }
-            self.decode(first..last + 1, None, &mut decoded)?;
+            let listed = matches!(words.parts, Ids::Listed(_));
+            if listed {
+                self.decode(first..last + 1, None, &mut decoded)?;
+            } else {
+                self.decode_postings(first..last + 1, &mut decoded)?;
+            }
             for n in (at..end).filter(|&n| keep(n)) {
                 let id = words.part(n);
                 let k = id - decoded.first;
-                if matches!(words.parts, Ids::Listed(_))
-                    && !word_matches(decoded.word(k), term, crate::Match::Substring)?
-                {
+                if listed && !word_matches(decoded.word(k), term, crate::Match::Substring)? {
                     continue;
                 }
                 out.push(WordList {
@@ -273,11 +251,11 @@ impl WordIndex {
             }
             at = end;
         }
-        out.sort_unstable_by(|a, b| b.best.total_cmp(&a.best).then(b.bytes().cmp(&a.bytes())));
         Ok(out)
     }
-    /// Start and end of the word's count record.
-    fn count_record(&self, id: u32) -> Result<(u64, u64)> {
+    /// Start and end of the word's count record, and the bytes read around
+    /// its start.
+    fn count_record(&self, id: u32) -> Result<((u64, u64), Ahead)> {
         let mut starts = [0; 8];
         let group = u64::from(id) / GROUP * 4;
         self.read(self.header.off_starts + group, &mut starts)?;
@@ -305,32 +283,43 @@ impl WordIndex {
                 return Err(corrupt());
             }
             if skip == 0 {
-                return Ok((at, at + len));
+                return Ok((
+                    (at, at + len),
+                    Ahead {
+                        start,
+                        bytes: window,
+                    },
+                ));
             }
             skip -= 1;
             at += len;
         }
     }
     pub(crate) fn open_list(&self, list: &WordList) -> Result<Postings<'_>> {
-        let counts = self.count_record(list.id)?;
-        let mut head = [0; 5];
-        let len = list.bytes().min(5) as usize;
-        self.read(HEADER + list.span.0, &mut head[..len])?;
-        let mut start = 0;
-        let count = varint(&head, &mut start)?;
-        // Every document takes a byte of the list.
-        if count == 0 || count > list.bytes() || count > self.header.binding.slots {
+        let (counts, mut near) = self.count_record(list.id)?;
+        // A short list is read whole at once.
+        let short = list.bytes() <= READ_COST && counts.1 - counts.0 <= READ_COST;
+        let len = if short {
+            list.bytes()
+        } else {
+            list.bytes().min(5)
+        };
+        let mut slot_bytes = vec![0; len as usize];
+        self.read(HEADER + list.span.0, &mut slot_bytes)?;
+        let (count, start) = slot_lists::count(&slot_bytes, list.bytes())?;
+        if count as u64 > self.header.binding.slots {
             return Err(corrupt());
         }
         let mut out = Postings {
             index: self,
-            count: count as usize,
+            count,
             slots: (HEADER + list.span.0, HEADER + list.span.1),
             counts,
             blocks: Vec::new(),
-            slot_bytes: Vec::new(),
+            slot_bytes,
             count_bytes: Vec::new(),
-            held: false,
+            held: short,
+            single: 0,
         };
         if out.count <= LIST {
             out.blocks.push(Block {
@@ -339,6 +328,10 @@ impl WordIndex {
                 counts: 0,
                 best: list.best,
             });
+            if short {
+                let bytes = near.get(self, counts.0, counts.1 - counts.0, counts.1)?;
+                out.count_bytes.extend_from_slice(bytes);
+            }
             return Ok(out);
         }
         let blocks = out.count.div_ceil(LIST);
@@ -346,7 +339,14 @@ impl WordIndex {
         if table.len() as u64 > counts.1 - counts.0 {
             return Err(corrupt());
         }
-        self.read(counts.0, &mut table)?;
+        if short {
+            let bytes = near.get(self, counts.0, counts.1 - counts.0, counts.1)?;
+            let (head, codes) = bytes.split_at(table.len());
+            table.copy_from_slice(head);
+            out.count_bytes.extend_from_slice(codes);
+        } else {
+            self.read(counts.0, &mut table)?;
+        }
         out.counts.0 += table.len() as u64;
         out.blocks.reserve_exact(blocks);
         for entry in table.as_chunks::<ENTRY>().0 {
@@ -375,8 +375,11 @@ impl WordIndex {
         let slots = self.header.binding.slots as usize;
         Lengths {
             index: self,
-            codes: vec![0; slots],
-            pages: vec![false; slots.div_ceil(LENGTHS_PAGE)],
+            kept: self.lengths.get().map(|all| &**all),
+            slots,
+            codes: Vec::new(),
+            pages: Vec::new(),
+            single: 0,
             failed: None,
         }
     }
@@ -402,6 +405,8 @@ pub(crate) struct Postings<'a> {
     count_bytes: Vec<u8>,
     /// The two hold the whole list.
     held: bool,
+    /// Blocks read one by one.
+    single: u64,
 }
 impl Postings<'_> {
     pub(crate) fn blocks(&self) -> usize {
@@ -429,10 +434,10 @@ impl Postings<'_> {
     /// About `blocks` will be read: a good part of a list is cheaper to read
     /// at once.
     pub(crate) fn hold(&mut self, blocks: usize) -> Result<()> {
-        let (slots, counts) = (self.slots.1 - self.slots.0, self.counts.1 - self.counts.0);
-        if self.held || blocks < 2 || blocks < self.blocks.len() / 16 || slots + counts > HELD {
+        if self.held || blocks < 2 || !self.worth(blocks as u64) {
             return Ok(());
         }
+        let (slots, counts) = (self.slots.1 - self.slots.0, self.counts.1 - self.counts.0);
         self.slot_bytes.resize(slots as usize, 0);
         self.index.read(self.slots.0, &mut self.slot_bytes)?;
         self.count_bytes.resize(counts as usize, 0);
@@ -440,22 +445,112 @@ impl Postings<'_> {
         self.held = true;
         Ok(())
     }
+    /// Whether `blocks` read one by one cost as much as the whole list.
+    fn worth(&self, blocks: u64) -> bool {
+        let bytes = self.slots.1 - self.slots.0 + self.counts.1 - self.counts.0;
+        bytes <= HELD.min(blocks * 2 * READ_COST)
+    }
     /// Every document of block `b`, in slot order, with its count code.
     #[inline(always)]
     pub(crate) fn block(&mut self, b: usize, mut each: impl FnMut(u32, u8)) -> Result<()> {
-        let (mut slots, mut codes) = ([0u32; LIST], [0u8; LIST]);
-        let n = self.decode(b, &mut slots, &mut codes)?;
-        for (&slot, &code) in slots[..n].iter().zip(&codes[..n]) {
+        let (mut slots, mut all) = ([0u32; LIST], [0u8; LIST]);
+        let (list, codes) = self.load(b)?;
+        let n = self.slots(b, list, &mut slots)?;
+        self.codes(codes, n)?.all(&mut all);
+        for (&slot, &code) in slots[..n].iter().zip(&all[..n]) {
             each(slot, code);
         }
         Ok(())
     }
-    fn decode(
+    /// The documents of block `b` that `keep` takes, with their count codes.
+    #[inline(always)]
+    pub(crate) fn block_of(
         &mut self,
         b: usize,
-        slots: &mut [u32; LIST],
-        codes: &mut [u8; LIST],
-    ) -> Result<usize> {
+        mut keep: impl FnMut(u32) -> bool,
+        mut each: impl FnMut(u32, u8),
+    ) -> Result<()> {
+        let mut slots = [0u32; LIST];
+        let (list, codes) = self.load(b)?;
+        let n = self.slots(b, list, &mut slots)?;
+        let codes = self.codes(codes, n)?;
+        for (at, &slot) in slots[..n].iter().enumerate() {
+            if keep(slot) {
+                each(slot, codes.at(at));
+            }
+        }
+        Ok(())
+    }
+    /// Which of `wanted`, in slot order, block `b` has: their places there,
+    /// with the count codes.
+    pub(crate) fn meet(
+        &mut self,
+        b: usize,
+        wanted: &[(u32, i32)],
+        found: &mut Vec<(u32, u8)>,
+    ) -> Result<()> {
+        found.clear();
+        let (list, codes) = self.load(b)?;
+        let n = self.documents(b);
+        let last = self.blocks[b].last;
+        let set = if self.blocks.len() > 1 {
+            slot_lists::Set::new(
+                &self.slot_bytes[list.clone()],
+                self.count,
+                self.from(b),
+                n,
+                last,
+            )?
+        } else {
+            None
+        };
+        if let Some(set) = set {
+            let codes = self.codes(codes, n)?;
+            for (i, &(slot, _)) in (0..).zip(wanted) {
+                if let Some(at) = set.place(slot) {
+                    found.push((i, codes.at(at)));
+                }
+            }
+            return Ok(());
+        }
+        let mut slots = [0u32; LIST];
+        self.slots(b, list, &mut slots)?;
+        let codes = self.codes(codes, n)?;
+        let slots = &slots[..n];
+        let few = wanted.len() < 16;
+        let mut at = 0;
+        for (i, &(slot, _)) in (0..).zip(wanted) {
+            if few {
+                at += slots[at..].partition_point(|&s| s < slot);
+            } else {
+                while at < n && slots[at] < slot {
+                    at += 1;
+                }
+            }
+            if at == n {
+                break;
+            }
+            if slots[at] == slot {
+                found.push((i, codes.at(at)));
+            }
+        }
+        Ok(())
+    }
+    /// Documents of block `b`.
+    fn documents(&self, b: usize) -> usize {
+        (self.count - b * LIST).min(LIST)
+    }
+    /// Where the slots and the codes of block `b` are in the bytes held.
+    fn load(&mut self, b: usize) -> Result<(Range, Range)> {
+        // Which blocks a search needs shows only as it goes. Once those read
+        // cost as much as the whole list, it is read: at most twice the cost
+        // of the better way.
+        if !self.held && self.blocks.len() > 1 {
+            self.single += 1;
+            if self.worth(self.single) {
+                self.hold(self.blocks.len())?;
+            }
+        }
         let block = self.blocks[b];
         let next = self.blocks.get(b + 1);
         let (slots_end, counts_end) = (self.slots.1 - self.slots.0, self.counts.1 - self.counts.0);
@@ -472,11 +567,16 @@ impl Postings<'_> {
             list = 0..list.end - list.start;
             counts = 0..counts.end - counts.start;
         }
-        let list = &self.slot_bytes[list.start as usize..list.end as usize];
-        let counts = &self.count_bytes[counts.start as usize..counts.end as usize];
-        let n = (self.count - b * LIST).min(LIST);
-        let from = if b == 0 { 0 } else { self.blocks[b - 1].last };
-        let read = slots_of(list, from, &mut slots[..n])?;
+        Ok((
+            list.start as usize..list.end as usize,
+            counts.start as usize..counts.end as usize,
+        ))
+    }
+    /// The slots of block `b` from its bytes; how many.
+    fn slots(&self, b: usize, list: Range, slots: &mut [u32; LIST]) -> Result<usize> {
+        let (list, block) = (&self.slot_bytes[list], self.blocks[b]);
+        let n = self.documents(b);
+        let read = slot_lists::read_block(list, self.count, self.from(b), &mut slots[..n])?;
         let last = slots[n - 1];
         let as_listed = if self.blocks.len() > 1 {
             last == block.last
@@ -486,14 +586,17 @@ impl Postings<'_> {
         if read != list.len() || !as_listed {
             return Err(corrupt());
         }
-        if counts.is_empty() && self.blocks.len() == 1 {
-            codes[..n].fill(0);
-        } else if counts::read_codes(counts, &mut codes[..n])? != counts.len() {
-            return Err(corrupt());
-        }
         Ok(n)
     }
+    /// The codes of a block of `n` documents.
+    fn codes(&self, codes: Range, n: usize) -> Result<Codes<'_>> {
+        if codes.is_empty() && self.blocks.len() == 1 {
+            return Ok(Codes::once());
+        }
+        Codes::new(&self.count_bytes[codes], n)
+    }
 }
+type Range = std::ops::Range<usize>;
 
 /// File bytes read ahead: lists of neighbouring words lie side by side.
 #[derive(Default)]
@@ -538,17 +641,23 @@ impl ShortLists {
         let h = &index.header;
         let at = HEADER + list.span.0;
         let bytes = self.slots.get(index, at, list.bytes(), h.off_text)?;
-        let mut start = 0;
-        let n = varint(bytes, &mut start)? as usize;
-        let mut slots = [0u32; LIST];
-        if n == 0 || n > LIST {
-            return Err(corrupt());
-        }
-        let read = slots_of(&bytes[start..], 0, &mut slots[..n])?;
+        let (n, start) = slot_lists::count(bytes, list.bytes())?;
+        let mut one = [0u32; 1];
+        let mut more;
+        // Most words are in one document.
+        let slots = match n {
+            1 => &mut one[..],
+            2..=LIST => {
+                more = [0u32; LIST];
+                &mut more[..n]
+            }
+            _ => return Err(corrupt()),
+        };
+        let read = slot_lists::read_block(&bytes[start..], n, 0, slots)?;
         if start + read != bytes.len() || u64::from(slots[n - 1]) >= h.binding.slots {
             return Err(corrupt());
         }
-        if !slots[..n].iter().any(|&s| keep(s)) {
+        if !slots.iter().any(|&s| keep(s)) {
             return Ok(());
         }
         let group = u64::from(list.id) / GROUP;
@@ -582,7 +691,7 @@ impl ShortLists {
         if !data.is_empty() && counts::read_codes(data, &mut codes[..n])? != data.len() {
             return Err(corrupt());
         }
-        for (&slot, &code) in slots[..n].iter().zip(&codes[..n]) {
+        for (&slot, &code) in slots.iter().zip(&codes) {
             if keep(slot) {
                 each(slot, code);
             }
@@ -594,46 +703,154 @@ impl ShortLists {
 /// Length codes of the run's documents, read a page at a time when asked for.
 pub(crate) struct Lengths<'a> {
     index: &'a WordIndex,
+    /// All of them, when the dictionary has them in memory.
+    kept: Option<&'a [u16]>,
+    slots: usize,
     codes: Vec<u16>,
     pages: Vec<bool>,
+    /// Pages read one by one.
+    single: u64,
     failed: Option<Error>,
 }
 impl Lengths<'_> {
     pub(crate) fn len(&self) -> usize {
-        self.codes.len()
+        self.slots
     }
     /// 0 after a failed read, which `check` then reports.
     #[inline(always)]
     pub(crate) fn of(&mut self, slot: u32) -> u16 {
-        if !self.pages[slot as usize / LENGTHS_PAGE] {
-            self.page(slot as usize / LENGTHS_PAGE);
+        if let Some(kept) = self.kept {
+            return kept[slot as usize];
         }
-        self.codes[slot as usize]
+        let slot = slot as usize;
+        if self.pages.get(slot / LENGTHS_PAGE) == Some(&true) {
+            return self.codes[slot];
+        }
+        self.page(slot)
     }
     pub(crate) fn check(&mut self) -> Result<()> {
         self.failed.take().map_or(Ok(()), Err)
     }
     #[cold]
-    fn page(&mut self, page: usize) {
-        self.pages[page] = true;
-        let from = page * LENGTHS_PAGE;
-        let to = (from + LENGTHS_PAGE).min(self.codes.len());
-        let mut bytes = [0; LENGTHS_PAGE * 2];
-        let bytes = &mut bytes[..(to - from) * 2];
-        let at = self.index.header.off_lengths + from as u64 * 2;
-        if let Err(e) = self.index.read(at, bytes) {
+    fn page(&mut self, slot: usize) -> u16 {
+        let page = slot / LENGTHS_PAGE;
+        self.codes.resize(self.slots, 0);
+        self.pages.resize(self.slots.div_ceil(LENGTHS_PAGE), false);
+        // As for a list: all of them once the pages read cost as much.
+        self.single += 1;
+        let all = self.slots as u64 * 2 <= self.single * 2 * READ_COST;
+        let pages = if all {
+            0..self.pages.len()
+        } else {
+            page..page + 1
+        };
+        let from = pages.start * LENGTHS_PAGE;
+        let to = (pages.end * LENGTHS_PAGE).min(self.slots);
+        self.pages[pages].fill(true);
+        if let Err(e) = self.read(from, to) {
             self.failed.get_or_insert(e);
-            return;
+        } else if all && self.slots <= LENGTHS_KEPT {
+            let codes = std::mem::take(&mut self.codes);
+            self.kept = Some(self.index.lengths.get_or_init(|| codes.into()));
+            return self.of(slot as u32);
         }
-        for (code, b) in self.codes[from..to]
-            .iter_mut()
-            .zip(bytes.as_chunks::<2>().0)
-        {
-            *code = u16::from_le_bytes(*b);
+        self.codes[slot]
+    }
+    fn read(&mut self, from: usize, to: usize) -> Result<()> {
+        let mut bytes = [0; LENGTHS_PAGE * 2 * 8];
+        let mut at = self.index.header.off_lengths + from as u64 * 2;
+        for codes in self.codes[from..to].chunks_mut(LENGTHS_PAGE * 8) {
+            let bytes = &mut bytes[..codes.len() * 2];
+            self.index.read(at, bytes)?;
+            for (code, b) in codes.iter_mut().zip(bytes.as_chunks::<2>().0) {
+                *code = u16::from_le_bytes(*b);
+            }
+            at += bytes.len() as u64;
         }
+        Ok(())
     }
 }
 
+/// Calls `each` with the words of a folded text that count for a term. The
+/// words between them are only looked at where the term's first letters are.
+fn words_with<'t>(text: &'t str, (term, parts): (&str, Parts), mut each: impl FnMut(&'t str)) {
+    let (bytes, wanted) = (text.as_bytes(), term.as_bytes());
+    let Some(&first) = wanted.first() else {
+        return;
+    };
+    const ONES: u64 = 0x0101_0101_0101_0101;
+    let second = wanted.get(1).copied();
+    let mut done = 0;
+    let mut look = |at: usize| {
+        if at < done || !bytes[at..].starts_with(wanted) {
+            return;
+        }
+        let before = text[..at].chars().rev();
+        let start = at
+            - before
+                .take_while(|c| c.is_alphanumeric())
+                .map(char::len_utf8)
+                .sum::<usize>();
+        if start != at && parts != Parts::Inside {
+            return;
+        }
+        let rest = &text[at..];
+        let end = at
+            + rest
+                .find(|c: char| !c.is_alphanumeric())
+                .unwrap_or(rest.len());
+        let word = &text[start..end];
+        if word == term || parts.take(word, term) {
+            done = end;
+            each(word);
+        }
+    };
+    // Eight places at a time: those that may have the first two bytes.
+    let mut at = 0;
+    while let Some(eight) = bytes.get(at..).and_then(|b| b.first_chunk::<8>()) {
+        let mut other = u64::from_le_bytes(*eight) ^ (ONES * u64::from(first));
+        if let (Some(second), Some(next)) = (second, bytes[at + 1..].first_chunk::<8>()) {
+            other |= u64::from_le_bytes(*next) ^ (ONES * u64::from(second));
+        }
+        let mut found = other.wrapping_sub(ONES) & !other & ONES << 7;
+        while found != 0 {
+            look(at + found.trailing_zeros() as usize / 8);
+            found &= found - 1;
+        }
+        at += 8;
+    }
+    (at..bytes.len()).for_each(look);
+}
+/// `document_scores` of a document whose length code is known.
+pub(crate) fn text_scores(
+    document: u16,
+    title: &str,
+    text: &str,
+    terms: &[(&str, Parts)],
+) -> Vec<TermScore> {
+    let scores = Scores::new();
+    let mut found: HashMap<&str, u32> = HashMap::new();
+    let score = |term: &(&str, Parts)| {
+        found.clear();
+        for (part, add) in [(title, counts::IN_TITLE | 1), (text, 1)] {
+            words_with(part, *term, |word| {
+                let count = found.entry(word).or_default();
+                *count = counts::add(*count, add);
+            });
+        }
+        let mut best = (0f32, 0f32);
+        for (word, &count) in &found {
+            let s = scores.of(document, counts::code(count));
+            if *word == term.0 {
+                best.0 = s;
+            } else {
+                best.1 = best.1.max(s);
+            }
+        }
+        best
+    };
+    terms.iter().map(score).collect()
+}
 /// How a document answers a term: the score of the whole word, and the best
 /// of its parts. 0 without one.
 pub(crate) type TermScore = (f32, f32);
@@ -668,4 +885,53 @@ pub(crate) fn document_scores(title: &str, text: &str, terms: &[(&str, Parts)]) 
         best
     };
     terms.iter().map(score).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scores_with_and_without_reading_every_word_are_equal() {
+        let pieces = [
+            "bir", "bi", "b", "r", "i", "ş", "birbir", "ğ", "x", "7", " ", " ", " ", "-", ".",
+            "\n", "é", "日本", "ka", "a", "k", "ibir",
+        ];
+        let names = [
+            "b",
+            "bi",
+            "bir",
+            "ka",
+            "k",
+            "ş",
+            "é",
+            "日",
+            "birbirbir",
+            "r7",
+        ];
+        let mut seed = 5u64;
+        let mut next = |below: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (seed >> 33) as usize % below
+        };
+        let mut hits = 0;
+        for _ in 0..3_000 {
+            let mut some = |most: usize| -> String {
+                (0..next(most))
+                    .map(|_| pieces[next(pieces.len())])
+                    .collect()
+            };
+            let (title, text) = (some(8), some(120));
+            let words = |t| words_of(t).count() as u32;
+            let document = counts::document_code(words(&title) + words(&text), words(&title));
+            for parts in [Parts::None, Parts::Start, Parts::Inside] {
+                let terms: Vec<_> = names.iter().map(|&n| (n, parts)).collect();
+                let want = document_scores(&title, &text, &terms);
+                hits += want.iter().filter(|s| s.0 + s.1 > 0.0).count();
+                let got = text_scores(document, &title, &text, &terms);
+                assert_eq!(got, want, "{title:?} {text:?} {parts:?}");
+            }
+        }
+        assert!(hits > 10_000);
+    }
 }

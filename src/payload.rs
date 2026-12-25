@@ -289,6 +289,27 @@ pub(crate) fn inflated_with<'a>(
     })
 }
 
+/// `take` of the OFF1 form of stored payload bytes, without a copy of them.
+/// It must not inflate other bytes.
+pub(crate) fn with_inflated<T>(
+    bytes: &[u8],
+    dict: Option<&Dict>,
+    take: impl FnOnce(&[u8]) -> Result<T>,
+) -> Result<T> {
+    let Some((true, raw)) = compressed_head(bytes)? else {
+        return take(&inflated_with(bytes, dict)?);
+    };
+    let dict = matching_dict(bytes, dict)?;
+    let (input, prefix, crc) = (&bytes[12..], dict.bytes(), dict.crc());
+    prefix_lz4::lend_with_dict(input, prefix, crc, raw, |out| {
+        if !out.starts_with(MAGIC) {
+            return Err(failure("compressed content"));
+        }
+        take(out)
+    })
+    .ok_or_else(|| failure("compressed block"))?
+}
+
 /// Legacy parsing is confined to replay/cache reads; new writes always use OFF1.
 pub(crate) fn decode(bytes: &[u8]) -> Result<StoredDocument> {
     decode_with(bytes, None)

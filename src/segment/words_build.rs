@@ -1,4 +1,4 @@
-//! Bounded-memory builder for the SWWRD006 word dictionary.
+//! Bounded-memory builder for the SWWRD007 word dictionary.
 //!
 //! (token, slot) pairs collect in a fixed buffer, are sorted and spilled to
 //! scratch files, then merged as a stream. Each merged token writes its slot
@@ -7,11 +7,12 @@
 //! aside, in memory while small, and copied into the file with the block table
 //! computed on the way. The output is byte-identical to the in-memory
 //! builder. Scratch files use the `.build-…` family strict open removes.
+use super::slot_lists;
+use super::words::BlockEncoder;
 use super::words::{
     BLOCK, Binding, CHUNK, FENCE_ENTRY, FLAG_GRAMS, GRAM_ENTRY, GRAMS_MAGIC, GRAMS_VERSION, HEADER,
     MAGIC, MAX_GRAM_BYTES, VERSION, WordBuildStats, put_varint,
 };
-use super::words::{BlockEncoder, put_slot_list};
 use super::{DiskIndex, Error, Path, Result, counts};
 use crate::durable::{File, OpenOptions};
 use crate::format::crc;
@@ -79,6 +80,46 @@ const SORT_MEMORY: usize = 256 * 1024;
 
 /// A spill lists its pairs in order: (value gap << 1) under the key before,
 /// or (value << 1 | 1) and the front-coded new key.
+struct Spill {
+    spool: Spool,
+    bytes: Vec<u8>,
+    front: Front,
+}
+impl Spill {
+    /// At most `memory` bytes of it stay in memory.
+    fn new(scratch: &mut Scratch, memory: usize) -> Self {
+        Self {
+            spool: scratch.spool(memory),
+            bytes: Vec::with_capacity(READ_BUFFER),
+            front: Front::default(),
+        }
+    }
+    /// The first pair of a key.
+    fn key(&mut self, key: &[u8], value: u32) -> Result<()> {
+        put_varint(&mut self.bytes, u64::from(value) << 1 | 1);
+        self.front.encode(key, &mut self.bytes);
+        self.passed()
+    }
+    /// The next pair of the same key.
+    fn gap(&mut self, gap: u32) -> Result<()> {
+        put_varint(&mut self.bytes, u64::from(gap) << 1);
+        self.passed()
+    }
+    fn passed(&mut self) -> Result<()> {
+        if self.bytes.len() >= READ_BUFFER / 2 {
+            self.spool.write_all(&self.bytes)?;
+            self.bytes.clear();
+        }
+        Ok(())
+    }
+    fn finish(mut self) -> Result<Spool> {
+        self.spool.write_all(&self.bytes)?;
+        // Many spills: none keeps its file open.
+        self.spool.close()?;
+        Ok(self.spool)
+    }
+}
+
 struct Sorter {
     budget: usize,
     arena: Vec<u8>,
@@ -150,30 +191,17 @@ impl Sorter {
             return Ok(());
         }
         self.sort();
-        let mut spool = scratch.spool(self.memory);
-        let mut bytes = Vec::with_capacity(READ_BUFFER);
-        let mut front = Front::default();
+        let mut spill = Spill::new(scratch, self.memory);
         let mut last: Option<(&[u8], u32)> = None;
         for &(_, at, len, value) in &self.items {
             let key = &self.arena[at as usize..(at + len) as usize];
             match last {
-                Some((old, from)) if old == key => {
-                    put_varint(&mut bytes, u64::from(value - from) << 1);
-                }
-                _ => {
-                    put_varint(&mut bytes, u64::from(value) << 1 | 1);
-                    front.encode(key, &mut bytes);
-                }
+                Some((old, from)) if old == key => spill.gap(value - from)?,
+                _ => spill.key(key, value)?,
             }
             last = Some((key, value));
-            if bytes.len() >= READ_BUFFER / 2 {
-                spool.write_all(&bytes)?;
-                bytes.clear();
-            }
         }
-        spool.write_all(&bytes)?;
-        // Many spills: none keeps its file open.
-        spool.close()?;
+        let spool = spill.finish()?;
         self.memory -= spool.in_memory();
         self.spills.push(spool);
         self.arena.clear();
@@ -195,36 +223,9 @@ impl Sorter {
             // Readers reuse small buffers; the sort buffer is released here.
             self.arena = Vec::new();
             self.items = Vec::new();
-            for spool in &mut self.spills {
-                sources.push(Source::Spill(spool.reader(MERGE_READ_BUFFER)?));
-            }
+            return Merger::of_spills(self.spills);
         }
-        let mut cursors = Vec::with_capacity(sources.len());
-        for source in sources {
-            let mut c = Cursor {
-                source,
-                prefix: 0,
-                key: Vec::new(),
-                value: 0,
-                live: true,
-            };
-            c.advance()?;
-            if c.live {
-                cursors.push(c);
-            }
-        }
-        let mut merger = Merger {
-            heap: (0..cursors.len()).collect(),
-            cursors,
-            _spills: self.spills,
-            current: Vec::new(),
-            previous: Vec::new(),
-            previous_value: None,
-        };
-        for at in (0..merger.heap.len() / 2).rev() {
-            merger.sift_down(at);
-        }
-        Ok(merger)
+        Merger::new(sources, self.spills)
     }
 }
 
@@ -294,6 +295,41 @@ struct Merger {
     previous_value: Option<u32>,
 }
 impl Merger {
+    fn of_spills(mut spills: Vec<Spool>) -> Result<Self> {
+        let mut sources = Vec::with_capacity(spills.len());
+        for spool in &mut spills {
+            sources.push(Source::Spill(spool.reader(MERGE_READ_BUFFER)?));
+        }
+        Self::new(sources, spills)
+    }
+    fn new(sources: Vec<Source>, spills: Vec<Spool>) -> Result<Self> {
+        let mut cursors = Vec::with_capacity(sources.len());
+        for source in sources {
+            let mut c = Cursor {
+                source,
+                prefix: 0,
+                key: Vec::new(),
+                value: 0,
+                live: true,
+            };
+            c.advance()?;
+            if c.live {
+                cursors.push(c);
+            }
+        }
+        let mut merger = Merger {
+            heap: (0..cursors.len()).collect(),
+            cursors,
+            _spills: spills,
+            current: Vec::new(),
+            previous: Vec::new(),
+            previous_value: None,
+        };
+        for at in (0..merger.heap.len() / 2).rev() {
+            merger.sift_down(at);
+        }
+        Ok(merger)
+    }
     fn less(&self, a: usize, b: usize) -> bool {
         let (x, y) = (&self.cursors[a], &self.cursors[b]);
         (x.prefix, x.key.as_slice(), x.value) < (y.prefix, y.key.as_slice(), y.value)
@@ -659,8 +695,8 @@ impl Counts {
             records: scratch.spool(MEMORY),
         })
     }
-    fn push(&mut self, slots: &[u32], codes: &[u8]) -> Result<()> {
-        self.writer.push(slots, codes)?;
+    fn push(&mut self, slots: &[u32], starts: &[u32], codes: &[u8]) -> Result<()> {
+        self.writer.push(slots, starts, codes)?;
         if self.writer.out.len() >= 32 * 1024 {
             self.flush()?;
         }
@@ -721,12 +757,11 @@ pub(crate) fn write_sorted(
 /// Gram lists of a sorter fed (gram, word id) pairs: the postings written to
 /// `postings`, the directory, the fence table and the postings length.
 fn gram_sections<W: Write>(
-    grams: Sorter,
+    mut merged: Merger,
     postings: W,
     scratch: &mut Scratch,
     stats: &mut WordBuildStats,
 ) -> Result<(W, Spool, Vec<u8>, u64)> {
-    let mut merged = grams.finish(scratch)?;
     // Each gram's list goes to the postings file as it is merged; a common
     // gram's list is never held whole.
     let mut out = GramSections::new(postings, scratch);
@@ -877,9 +912,11 @@ struct MemoryGrams {
     /// The last word each gram was counted for: a gram that occurs twice in
     /// one word is listed once.
     last: Vec<u32>,
-    /// Gram numbers in word order; `ends[w]`: the end of word w's.
+    /// Gram numbers in word order; `ends[w]`: the end of those of word
+    /// `first + w`.
     occurrences: Vec<u32>,
     ends: Vec<u32>,
+    first: u32,
 }
 
 impl MemoryGrams {
@@ -920,8 +957,19 @@ impl MemoryGrams {
         Ok(())
     }
 
-    /// Every gram's list in gram byte order.
-    fn write<W: Write>(&self, out: &mut GramSections<W>, stats: &mut WordBuildStats) -> Result<()> {
+    /// Empties it for the words from `first` on; the buffers stay.
+    fn clear(&mut self, first: u32) {
+        self.numbers.clear();
+        self.keys.clear();
+        self.counts.clear();
+        self.last.clear();
+        self.occurrences.clear();
+        self.ends.clear();
+        self.first = first;
+    }
+
+    /// Every gram and its list, in gram byte order.
+    fn lists(&self, mut each: impl FnMut(&[u8], &[u32]) -> Result<()>) -> Result<()> {
         let mut order: Vec<u32> = (0..self.keys.len() as u32).collect();
         order.sort_unstable_by_key(|&n| self.keys[n as usize]);
         // Where each gram's list starts in `ids`, in output order.
@@ -936,7 +984,7 @@ impl MemoryGrams {
         for (word, &end) in self.ends.iter().enumerate() {
             for &number in &self.occurrences[start..end as usize] {
                 let slot = &mut at[number as usize];
-                ids[*slot as usize] = word as u32;
+                ids[*slot as usize] = self.first + word as u32;
                 *slot += 1;
             }
             start = end as usize;
@@ -946,7 +994,7 @@ impl MemoryGrams {
             let count = self.counts[n as usize] as usize;
             let bytes = self.keys[n as usize].to_be_bytes();
             let len = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
-            out.add(&bytes[..len], &ids[from..from + count], stats)?;
+            each(&bytes[..len], &ids[from..from + count])?;
             from += count;
         }
         Ok(())
@@ -981,17 +1029,18 @@ impl std::hash::Hasher for KeyHasher {
     }
 }
 
-/// Gram lists of a dictionary, fed its words in order. A small dictionary
-/// keeps them in memory: each list grows in word ID order and only the
-/// distinct grams are sorted. A larger one goes through sorted spills. Both
-/// write the same bytes.
+/// Gram lists of a dictionary, fed its words in order. They are kept in
+/// memory: each list grows in word ID order and only the distinct grams are
+/// sorted. Past `most` pairs of a larger dictionary, the lists so far are
+/// spilled and merged at the end. Both ways write the same bytes.
 pub(crate) struct GramCollector {
-    memory: Option<MemoryGrams>,
-    sorter: Sorter,
+    grams: MemoryGrams,
+    most: usize,
+    spills: Vec<Spool>,
+    /// Spill bytes that may still stay in memory.
+    memory: usize,
     scratch: Scratch,
     temporary: PathBuf,
-    bounds: Vec<usize>,
-    windows: Vec<(usize, usize)>,
     next: u32,
 }
 
@@ -1003,16 +1052,21 @@ impl GramCollector {
     fn with_limit(path: &Path, budget: usize, words: u64, memory_tokens: u64) -> Result<Self> {
         let temporary = temporary_for(path)?;
         Ok(Self {
-            memory: (words <= memory_tokens).then(MemoryGrams::default),
-            sorter: Sorter::new(budget),
+            grams: MemoryGrams::default(),
+            // Four bytes for each pair, and as many to order them.
+            most: if words <= memory_tokens {
+                usize::MAX
+            } else {
+                budget / 8
+            },
+            spills: Vec::new(),
+            memory: SORT_MEMORY,
             scratch: Scratch {
                 base: temporary.clone(),
                 next: 0,
                 files: Vec::new(),
             },
             temporary,
-            bounds: Vec::new(),
-            windows: Vec::new(),
             next: 0,
         })
     }
@@ -1021,19 +1075,28 @@ impl GramCollector {
         let text = std::str::from_utf8(token)
             .map_err(|_| Error::Corrupt("word dictionary token UTF-8".into()))?;
         let id = self.next;
-        match &mut self.memory {
-            Some(memory) => memory.word(text, id)?,
-            None => {
-                let (sorter, scratch) = (&mut self.sorter, &mut self.scratch);
-                for_each_gram(text, &mut self.bounds, &mut self.windows, |g| {
-                    sorter.push(scratch, g, id)
-                })?;
-            }
+        if self.grams.occurrences.len() >= self.most {
+            self.spill()?;
         }
+        self.grams.word(text, id)?;
         self.next = self
             .next
             .checked_add(1)
             .ok_or_else(|| Error::Invalid("word dictionary token count".into()))?;
+        Ok(())
+    }
+    fn spill(&mut self) -> Result<()> {
+        let mut spill = Spill::new(&mut self.scratch, self.memory);
+        self.grams.lists(|gram, words| {
+            spill.key(gram, words[0])?;
+            words
+                .windows(2)
+                .try_for_each(|pair| spill.gap(pair[1] - pair[0]))
+        })?;
+        let spool = spill.finish()?;
+        self.memory -= spool.in_memory();
+        self.spills.push(spool);
+        self.grams.clear(self.next);
         Ok(())
     }
     /// Write the gram file of the dictionary that `binding`, `tokens` and
@@ -1071,16 +1134,16 @@ impl GramCollector {
                     table: Vec::new(),
                 },
             };
-            let (out, mut directory, fences, postings_len) = match self.memory.take() {
-                Some(memory) => {
-                    let mut out = GramSections::new(out, &mut self.scratch);
-                    memory.write(&mut out, &mut stats)?;
-                    out.finish()?
-                }
-                None => {
-                    let sorter = std::mem::replace(&mut self.sorter, Sorter::new(0));
-                    gram_sections(sorter, out, &mut self.scratch, &mut stats)?
-                }
+            let (out, mut directory, fences, postings_len) = if self.spills.is_empty() {
+                let mut out = GramSections::new(out, &mut self.scratch);
+                self.grams
+                    .lists(|gram, words| out.add(gram, words, &mut stats))?;
+                out.finish()?
+            } else {
+                self.spill()?;
+                self.grams = MemoryGrams::default();
+                let merged = Merger::of_spills(std::mem::take(&mut self.spills))?;
+                gram_sections(merged, out, &mut self.scratch, &mut stats)?
             };
             let Checked {
                 mut out,
@@ -1392,7 +1455,7 @@ pub(crate) fn write_records(
         let mut encoder = BlockEncoder::default();
         let mut table = Vec::new();
         let mut postings_len = 0u64;
-        let mut record = Vec::new();
+        let mut list = slot_lists::Writer::default();
         let mut previous: Vec<u8> = Vec::new();
         while source.advance()? {
             let (token, run_slots) = (source.word(), source.slots());
@@ -1407,14 +1470,13 @@ pub(crate) fn write_records(
             previous.clear();
             previous.extend_from_slice(token);
             stats.word_postings += run_slots.len() as u64;
-            record.clear();
-            put_slot_list(&mut record, run_slots);
-            blocks.feed(&record);
-            out.write_all(&record)?;
-            postings_len += record.len() as u64;
-            counts.push(run_slots, source.counts())?;
+            list.put(run_slots);
+            blocks.feed(&list.bytes);
+            out.write_all(&list.bytes)?;
+            postings_len += list.bytes.len() as u64;
+            counts.push(run_slots, &list.starts, source.counts())?;
             words.clear();
-            encoder.push(token, record.len() as u64, &mut words, &mut table)?;
+            encoder.push(token, list.bytes.len() as u64, &mut words, &mut table)?;
             text.write_all(&words)?;
             stats.tokens += 1;
             if stats.tokens >= u64::from(u32::MAX) {
@@ -1549,7 +1611,7 @@ fn write_groups(
     let mut encoder = BlockEncoder::default();
     let mut grams = Sorter::new(budget);
     let mut slots_len = 0u64;
-    let mut buffer = Vec::new();
+    let mut list = slot_lists::Writer::default();
     let (mut bounds, mut windows) = (Vec::new(), Vec::new());
     let mut token_id = 0u32;
     let mut previous: Vec<u8> = Vec::new();
@@ -1568,12 +1630,11 @@ fn write_groups(
         previous.clear();
         previous.extend_from_slice(token);
         stats.word_postings += slots.len() as u64;
-        buffer.clear();
-        put_slot_list(&mut buffer, slots);
-        word_postings.write_all(&buffer)?;
-        slots_len += buffer.len() as u64;
-        counts.push(slots, source.counts())?;
-        encoder.push(token, buffer.len() as u64, &mut word_text, &mut table)?;
+        list.put(slots);
+        word_postings.write_all(&list.bytes)?;
+        slots_len += list.bytes.len() as u64;
+        counts.push(slots, &list.starts, source.counts())?;
+        encoder.push(token, list.bytes.len() as u64, &mut word_text, &mut table)?;
         if with_grams {
             for_each_gram(text, &mut bounds, &mut windows, |g| {
                 grams.push(&mut scratch, g, token_id)
@@ -1599,7 +1660,7 @@ fn write_groups(
     let (_, postings_file) = scratch.create()?;
     let postings = BufWriter::with_capacity(READ_BUFFER, postings_file);
     let (postings, mut directory, fences, postings_len) =
-        gram_sections(grams, postings, &mut scratch, stats)?;
+        gram_sections(grams.finish(&mut scratch)?, postings, &mut scratch, stats)?;
     let mut postings = postings
         .into_inner()
         .map_err(|e| Error::Io(e.into_error()))?;

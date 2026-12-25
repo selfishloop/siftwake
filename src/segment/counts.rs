@@ -145,9 +145,6 @@ fn put_varint(out: &mut Vec<u8>, mut value: u32) {
     }
     out.push(value as u8);
 }
-fn varint_len(value: u32) -> u32 {
-    (32 - (value | 1).leading_zeros()).div_ceil(7)
-}
 
 /// Writes the records of one dictionary; buffers are kept from word to word.
 pub(super) struct Writer {
@@ -179,8 +176,9 @@ impl Writer {
         }
     }
     /// The next word's ascending slots, all below the run's, with their codes.
-    pub(super) fn push(&mut self, slots: &[u32], codes: &[u8]) -> Result<()> {
-        if slots.len() != codes.len() || slots.is_empty() {
+    /// `starts`: where each block of its slot list starts.
+    pub(super) fn push(&mut self, slots: &[u32], starts: &[u32], codes: &[u8]) -> Result<()> {
+        if slots.len() != codes.len() || starts.len() != slots.len().div_ceil(BLOCK) {
             return Err(Error::Corrupt("word dictionary count input".into()));
         }
         if self.words.is_multiple_of(GROUP) {
@@ -203,17 +201,14 @@ impl Writer {
         }
         self.codes.clear();
         self.entries.clear();
-        let (mut list, mut previous, mut best) = (varint_len(slots.len() as u32), 0, 0f32);
-        for (slots, codes) in slots.chunks(BLOCK).zip(codes.chunks(BLOCK)) {
-            let (list_start, start) = (list, self.codes.len());
+        let mut best = 0f32;
+        let blocks = slots.chunks(BLOCK).zip(codes.chunks(BLOCK));
+        for ((slots, codes), list_start) in blocks.zip(starts) {
+            let start = self.codes.len();
             let mut block_best = 0f32;
             self.codes.resize(start + slots.len().div_ceil(8), 0);
             let mut half = false;
             for (i, (&slot, &code)) in slots.iter().zip(codes).enumerate() {
-                if long {
-                    list += varint_len(slot - previous);
-                    previous = slot;
-                }
                 let score = self.scores.of(self.document(slot)?, code);
                 if score > block_best {
                     block_best = score;
@@ -230,7 +225,7 @@ impl Writer {
             }
             best = best.max(block_best);
             if long {
-                for v in [previous, list_start, start as u32] {
+                for v in [slots[slots.len() - 1], *list_start, start as u32] {
                     self.entries.extend_from_slice(&v.to_le_bytes());
                 }
                 self.entries.extend_from_slice(&block_best.to_le_bytes());
@@ -288,6 +283,80 @@ pub(super) fn read_codes(data: &[u8], out: &mut [u8]) -> Result<usize> {
         }
     }
     Ok(bits.len() + read.div_ceil(2))
+}
+
+/// The codes of one block, each looked up when it is asked for.
+pub(super) struct Codes<'a> {
+    bits: [u64; 2],
+    /// Bits set in the first word.
+    first: u32,
+    codes: &'a [u8],
+}
+impl<'a> Codes<'a> {
+    /// `data` is all of `count` slots, at most `BLOCK`.
+    pub(super) fn new(data: &'a [u8], count: usize) -> Result<Self> {
+        let bad = || Error::Corrupt("word dictionary count codes".into());
+        let (head, codes) = data.split_at_checked(count.div_ceil(8)).ok_or_else(bad)?;
+        let mut bytes = [0; BLOCK / 8];
+        bytes
+            .get_mut(..head.len())
+            .ok_or_else(bad)?
+            .copy_from_slice(head);
+        let all = u128::from_le_bytes(bytes);
+        let ones = all.count_ones();
+        if codes.len() != ones.div_ceil(2) as usize || count < BLOCK && all >> count != 0 {
+            return Err(bad());
+        }
+        let bits = [all as u64, (all >> 64) as u64];
+        Ok(Self {
+            bits,
+            first: bits[0].count_ones(),
+            codes,
+        })
+    }
+    /// Every slot once, in the text.
+    pub(super) fn once() -> Self {
+        Self {
+            bits: [0; 2],
+            first: 0,
+            codes: &[],
+        }
+    }
+    /// The code of the slot at `n`, below `BLOCK`.
+    #[inline(always)]
+    pub(super) fn at(&self, n: usize) -> u8 {
+        let (word, bit) = (self.bits[n / 64 % 2], n % 64);
+        if word >> bit & 1 == 0 {
+            return 0;
+        }
+        let before = if n >= 64 { self.first } else { 0 };
+        let k = (before + (word & ((1 << bit) - 1)).count_ones()) as usize;
+        self.codes
+            .get(k / 2)
+            .map_or(0, |pair| pair >> (k % 2 * 4) & 15)
+    }
+    /// All of them.
+    pub(super) fn all(&self, out: &mut [u8; BLOCK]) {
+        // The codes one after another, then each to its slot: the same few
+        // steps for every slot, without a branch to guess.
+        let mut each = [0u8; 2 * BLOCK];
+        for (two, &pair) in each.as_chunks_mut::<2>().0.iter_mut().zip(self.codes) {
+            *two = [pair & 15, pair >> 4];
+        }
+        let mut k = 0usize;
+        for (out, bits) in out.as_chunks_mut::<64>().0.iter_mut().zip(self.bits) {
+            if bits == 0 {
+                out.fill(0);
+                continue;
+            }
+            for (n, out) in out.iter_mut().enumerate() {
+                let bit = (bits >> n & 1) as u8;
+                // At most `BLOCK` bits come before the last one.
+                *out = each[k & (2 * BLOCK - 1)] & bit.wrapping_neg();
+                k += usize::from(bit);
+            }
+        }
+    }
 }
 
 /// The codes of a whole record of `count` slots.
@@ -356,6 +425,54 @@ mod tests {
     }
 
     #[test]
+    fn codes_of_a_block_are_the_same_one_by_one_and_refuse_every_cut() {
+        let mut seed = 3u64;
+        for count in (1..=BLOCK).chain([BLOCK; 200]) {
+            for share in [0u64, 1, 8, 32, 60, 64] {
+                let codes: Vec<u8> = (0..count)
+                    .map(|_| {
+                        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                        let code = (seed >> 40) as u8 % 15 + 1;
+                        if seed >> 58 < share { code } else { 0 }
+                    })
+                    .collect();
+                let mut data = vec![0; count.div_ceil(8)];
+                let mut half = false;
+                for (n, &code) in codes.iter().enumerate().filter(|x| *x.1 != 0) {
+                    data[n / 8] |= 1 << (n % 8);
+                    if half {
+                        *data.last_mut().unwrap() |= code << 4;
+                    } else {
+                        data.push(code);
+                    }
+                    half = !half;
+                }
+                let read = Codes::new(&data, count).unwrap();
+                let mut all = [9; BLOCK];
+                read.all(&mut all);
+                assert_eq!(all[..count], codes);
+                assert!((0..count).all(|n| read.at(n) == codes[n]));
+                let mut old = vec![0; count];
+                assert_eq!(read_codes(&data, &mut old).unwrap(), data.len());
+                assert_eq!(old, codes);
+                for cut in 0..data.len() {
+                    assert!(Codes::new(&data[..cut], count).is_err());
+                }
+                data.push(0);
+                assert!(Codes::new(&data, count).is_err());
+                if !count.is_multiple_of(8) {
+                    data.pop();
+                    data[count / 8] |= 1 << (count % 8);
+                    data.push(0);
+                    let odd = codes.iter().filter(|c| **c != 0).count() % 2 == 1;
+                    data.truncate(data.len() - usize::from(odd));
+                    assert!(Codes::new(&data, count).is_err());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn records_read_back_and_refuse_every_cut() {
         for count in [1usize, 2, 7, 8, 9, 127, 128, 129, 256, 300] {
             for pattern in 0..4u32 {
@@ -372,7 +489,9 @@ mod tests {
                     .map(|n| document_code(n, n % 5))
                     .collect();
                 let mut writer = Writer::new(lengths);
-                writer.push(&slots, &codes).unwrap();
+                let mut list = crate::segment::slot_lists::Writer::default();
+                list.put(&slots);
+                writer.push(&slots, &list.starts, &codes).unwrap();
                 let mut at = 0;
                 let out = writer.out.clone();
                 let mut len = 0usize;

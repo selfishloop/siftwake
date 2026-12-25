@@ -1,0 +1,2 @@
+a order.idx=12.0 records04.idx=19.0 words.idx=248.3 idx=65.0 grams.idx=136.0 fdb=659.6 seal.idx=4.9
+b order.idx=12.0 records04.idx=19.0 words.idx=219.7 idx=64.9 grams.idx=136.0 fdb=659.3 seal.idx=4.9

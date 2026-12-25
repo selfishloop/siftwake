@@ -6,8 +6,8 @@ use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 use std::sync::OnceLock;
 
-const PAGE_BYTES: usize = 16 * 1024;
-const PAGE_TERMS: usize = 128;
+pub(super) const PAGE_BYTES: usize = 16 * 1024;
+pub(super) const PAGE_TERMS: usize = 128;
 const CACHE_BYTES: usize = 1024 * 1024;
 // Hot descriptors share the existing allowance; no document/text cache is added.
 const LOOKUP_BYTES: usize = 64 * 1024;
@@ -56,10 +56,24 @@ pub(super) fn push_fence(
     end: u64,
     count: u32,
 ) -> Result<()> {
+    let starts = pages.len().checked_sub(1).is_none_or(|n| {
+        let p = pages.page(n);
+        p.count >= PAGE_TERMS || end - p.offset > PAGE_BYTES as u64
+    });
+    push_entry(pages, starts, term, (start, end), count)
+}
+/// An entry from `start` to `end`, on a page of its own or on the last one.
+pub(super) fn push_entry(
+    pages: &mut Fences,
+    starts: bool,
+    term: &Term,
+    (start, end): (u64, u64),
+    count: u32,
+) -> Result<()> {
     let length =
         |from| usize::try_from(end - from).map_err(|_| Error::Corrupt("term page length".into()));
     match pages.len().checked_sub(1).map(|n| pages.page(n)) {
-        Some(p) if p.count < PAGE_TERMS && end - p.offset <= PAGE_BYTES as u64 => {
+        Some(p) if !starts => {
             let len = length(p.offset)?;
             pages.grow(term, |p| {
                 p.len = len;
@@ -79,7 +93,7 @@ pub(super) fn push_fence(
         }
     }
 }
-/// Term pages of a SEG05/06 directory as a builder writes it: the same
+/// Term pages of a SEG07 directory as a builder writes it: the same
 /// fences, collections and bloom a directory parse derives, with each page's
 /// CRC taken from the bytes written instead of read back from the file.
 #[derive(Default)]
@@ -92,16 +106,17 @@ pub(super) struct Written {
 }
 impl Written {
     /// One directory entry written at `start`.
-    pub fn push(&mut self, term: &Term, start: u64, bytes: &[u8], count: u32) -> Result<()> {
-        let pages = self.fences.len();
-        push_fence(
-            &mut self.fences,
-            term,
-            start,
-            start + bytes.len() as u64,
-            count,
-        )?;
-        if self.fences.len() != pages {
+    pub fn push(
+        &mut self,
+        starts: bool,
+        term: &Term,
+        start: u64,
+        bytes: &[u8],
+        count: u32,
+    ) -> Result<()> {
+        let place = (start, start + bytes.len() as u64);
+        push_entry(&mut self.fences, starts, term, place, count)?;
+        if starts {
             self.states.push(!0);
         }
         let state = self.states.last_mut().unwrap();
@@ -221,9 +236,8 @@ fn strings(term: &Term) -> usize {
     }
 }
 pub(super) struct Pages {
-    binary: bool,
-    /// SEG06 page entries carry each posting's byte length.
-    packed: bool,
+    /// None: a JSON directory.
+    layout: Option<super::compact::Layout>,
     file: File,
     fences: Fences,
     pub collections: Vec<(String, String)>,
@@ -285,9 +299,8 @@ impl Pages {
             return Err(Error::Corrupt("term directory page checksum".into()));
         }
         raw[p.len + 1] = b']';
-        let binary = self.binary;
-        let values: Vec<(Term, Posting)> = if binary {
-            super::compact::decode_page(&raw[1..p.len + 1], p.count, self.packed)?
+        let values: Vec<(Term, Posting)> = if let Some(layout) = self.layout {
+            super::compact::decode_page(&raw[1..p.len + 1], p.count, layout)?
         } else {
             serde_json::from_slice(&raw).map_err(|e| Error::Corrupt(e.to_string()))?
         };
@@ -461,15 +474,10 @@ impl Pages {
     ) -> Result<Self> {
         fences.shrink_to_fit();
         let count = fences.pages().map(|p| p.count).sum();
-        let (binary, packed) = {
-            let mut magic = [0; 8];
-            read_at(file, 0, &mut magic)?;
-            let layout = super::compact::layout(&magic);
-            (layout.is_some(), layout == Some(true))
-        };
+        let mut magic = [0; 8];
+        read_at(file, 0, &mut magic)?;
         Ok(Self {
-            binary,
-            packed,
+            layout: super::compact::layout(&magic),
             file: file.try_clone()?,
             fences,
             collections,

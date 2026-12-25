@@ -24,9 +24,12 @@ mod skipped;
 pub(crate) use checked_page::CheckedPage;
 pub(crate) use covering::SourceLease;
 mod fences;
+#[cfg(test)]
+mod front_tests;
 pub(crate) mod order;
 mod posting_spool;
 pub(crate) mod seal;
+mod slot_lists;
 mod term_pages;
 pub(crate) mod words;
 pub(crate) mod words_build;
@@ -1054,7 +1057,7 @@ struct Directory {
 
 pub(crate) struct Builder {
     source_references: bool,
-    /// Writes SEG06 packed postings (source-referencing layout only).
+    /// Writes packed postings (source-referencing layout, SEG07, only).
     packed: bool,
     temporary: PathBuf,
     target: PathBuf,
@@ -1104,10 +1107,8 @@ impl Builder {
             .open(&temporary)?;
         let mut writer = BufWriter::with_capacity(8 * 1024, file);
         let packed = source_references;
-        let magic = if packed {
-            compact::PACKED_MAGIC
-        } else if source_references {
-            compact::MAGIC
+        let magic = if source_references {
+            compact::FRONT_MAGIC
         } else {
             MAGIC
         };
@@ -1333,7 +1334,7 @@ impl Builder {
             live += usize::from(!record.deleted);
             Ok(())
         };
-        // SEG05/06: the term pages are collected as they are written, so
+        // SEG07: the term pages are collected as they are written, so
         // the new index opens without parsing its directory again.
         let mut written = self.source_references.then(term_pages::Written::default);
         let encoded: Result<()> = (|| {
@@ -1346,9 +1347,9 @@ impl Builder {
                 )?;
                 self.records.write_binary_with(&mut sink, Some(&mut feed))?;
                 let mut position = directory_offset + sink.written as u64;
-                postings.write_binary(&mut sink, self.packed, |term, posting, bytes| {
+                postings.write_binary(&mut sink, |starts, term, posting, bytes| {
                     if let Some(written) = written.as_mut() {
-                        written.push(term, position, bytes, posting.count)?;
+                        written.push(starts, term, position, bytes, posting.count)?;
                     }
                     position += bytes.len() as u64;
                     Ok(())
@@ -1377,7 +1378,7 @@ impl Builder {
         // prefix_crc changed the file position; flush already completed above.
         writer.get_mut().seek(SeekFrom::Start(end))?;
         let footer_magic = if self.source_references {
-            compact::footer(self.packed)
+            compact::FRONT_FOOTER
         } else {
             FOOTER
         };
@@ -1777,7 +1778,10 @@ impl DiskIndex {
         let mut header = [0; HEADER_SIZE as usize];
         read_at(&file, 0, &mut header)?;
         let layout = compact::layout(&header[..8]);
-        let (compact_directory, packed) = (layout.is_some(), layout == Some(true));
+        let (compact_directory, packed) = (
+            layout.is_some(),
+            layout.is_some_and(compact::Layout::packed),
+        );
         if &header[..8] != MAGIC && &header[..8] != LEGACY_MAGIC && !compact_directory {
             return Err(Error::Corrupt("unsupported segment format".into()));
         }
@@ -1795,8 +1799,8 @@ impl DiskIndex {
         } else {
             LEGACY_FOOTER
         };
-        let footer_magic = if compact_directory {
-            compact::footer(packed)
+        let footer_magic = if let Some(layout) = layout {
+            layout.footer()
         } else {
             footer_magic
         };
@@ -1979,6 +1983,14 @@ impl DiskIndex {
         )
     }
     /// Version of one record, from the index (no payload read).
+    /// The key and version of a slot.
+    pub(crate) fn identity(&self, id: u32) -> Result<(Key, u64)> {
+        if let Some(paged) = &self.paged {
+            let record = paged.record(id)?;
+            return Ok((record.key, record.version));
+        }
+        Ok((self.key(id)?, self.record_version(id)?))
+    }
     pub(crate) fn record_version(&self, id: u32) -> Result<u64> {
         Ok(self.metadata(id)?.version)
     }
@@ -2260,6 +2272,31 @@ impl DiskIndex {
         self.decode_document(id, &bytes)
     }
 
+    /// `take` of a slot's title and text, with the checks of `read_document`
+    /// but without copying them. It must not read other documents.
+    pub(crate) fn with_text<T>(&self, id: u32, take: impl FnOnce(&str, &str) -> T) -> Result<T> {
+        let (true, Some(paged)) = (self.binary_payload, &self.paged) else {
+            let document = self.read_document(id)?.document;
+            return Ok(take(&document.title, &document.text));
+        };
+        let record = paged.record(id)?;
+        let mut bytes = vec![0; record.len as usize];
+        self.read_payload_at(record.offset, &mut bytes)?;
+        if crc(&bytes) != record.checksum {
+            return Err(self.damaged_document(id));
+        }
+        crate::payload::with_inflated(&bytes, self.dict(), |bytes| {
+            let view = crate::payload::checked(bytes)?;
+            let key = &record.key;
+            if view.key_parts() != (key.scope.as_str(), key.collection.as_str(), key.id.as_str())
+                || view.version() != record.version
+            {
+                return Err(Error::Corrupt("segment document identity mismatch".into()));
+            }
+            Ok(take(view.title(), view.text()))
+        })
+    }
+
     /// A slot's fields with the checks of `read_document` (CRC, key, version),
     /// without copying its title and text: order caches read one field of
     /// every document, and a 32 MiB text would otherwise be held twice.
@@ -2305,8 +2342,9 @@ impl DiskIndex {
 
     fn decode_payload(&self, bytes: &[u8]) -> Result<StoredDocument> {
         if self.binary_payload {
-            crate::payload::checked(&crate::payload::inflated_with(bytes, self.dict())?)?
-                .to_document()
+            crate::payload::with_inflated(bytes, self.dict(), |bytes| {
+                crate::payload::checked(bytes)?.to_document()
+            })
         } else {
             crate::payload::decode_with(bytes, self.dict())
         }
@@ -2707,7 +2745,7 @@ impl DiskIndex {
             at: 0,
         })
     }
-    /// Every id of `p`, raw (SEG04/SEG05) or packed (SEG06), validated.
+    /// Every id of `p`, raw (SEG04/SEG05) or packed (SEG06, SEG07), validated.
     fn posting_ids(&self, p: Posting, out: &mut Vec<u32>) -> Result<()> {
         let mut bytes = vec![0; p.len as usize];
         self.read_at(p.offset, &mut bytes)?;
@@ -2871,7 +2909,7 @@ impl DiskIndex {
         if self.source_references {
             self.dictionary = crate::format::source_dictionary(&lease)?.map(std::sync::Arc::new);
             self.payload_source = Some(lease.try_clone()?);
-            self.payload_view = Some(mapped::LazyView::default());
+            self.payload_view = Some(mapped::LazyView::of_source());
         }
         self.covering.bind_source(path, lease)
     }

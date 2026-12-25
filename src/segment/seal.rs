@@ -363,7 +363,10 @@ impl DiskIndex {
         let mut header = [0; HEADER_SIZE as usize];
         read_at(&file, 0, &mut header)?;
         let layout = compact::layout(&header[..8]);
-        let (compact_directory, packed) = (layout.is_some(), layout == Some(true));
+        let (compact_directory, packed) = (
+            layout.is_some(),
+            layout.is_some_and(compact::Layout::packed),
+        );
         if &header[..8] != MAGIC && !compact_directory {
             return Err(Error::Corrupt("unsupported sealed segment format".into()));
         }

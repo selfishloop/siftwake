@@ -2,10 +2,27 @@
 //! A process-wide cache is shared by foreground readers and merge workers.
 use super::*;
 use crate::access::TrackedMutex as Mutex;
-use std::collections::VecDeque;
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
-const MAGIC: &[u8; 8] = b"FDBMET04";
+const MAGIC: &[u8; 8] = b"FDBMET05";
+/// Files of 0.3.6 and before: wider pages, still read.
+const OLD_MAGIC: &[u8; 8] = b"FDBMET04";
+#[cfg(test)]
+thread_local! {
+    /// Write MET04 files on this thread.
+    static OLD_PAGES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+fn magic() -> &'static [u8; 8] {
+    #[cfg(test)]
+    if OLD_PAGES.with(std::cell::Cell::get) {
+        return OLD_MAGIC;
+    }
+    MAGIC
+}
+fn known(magic: &[u8]) -> bool {
+    magic == MAGIC || magic == OLD_MAGIC
+}
 const END: &[u8; 8] = b"FDBMEND4";
 const LEAF: usize = 64;
 const FANOUT: usize = 32;
@@ -24,17 +41,33 @@ struct Fence {
     len: u32,
     slot: u32,
 }
+/// Where a page is.
+#[derive(Clone, Copy)]
+struct Place {
+    offset: u64,
+    len: u32,
+}
+impl Fence {
+    fn place(&self) -> Place {
+        Place {
+            offset: self.offset,
+            len: self.len,
+        }
+    }
+}
 /// Pages are shared: a reader decodes its page outside the cache lock, and
 /// an evicted page lives until its last reader drops it.
 struct CacheEntry {
-    owner: u64,
-    offset: u64,
+    /// When it was used last, in uses of the cache.
+    used: u64,
     bytes: std::sync::Arc<Vec<u8>>,
 }
 #[derive(Default)]
 struct Cache {
-    entries: VecDeque<CacheEntry>,
+    /// By owner and offset.
+    entries: HashMap<(u64, u64), CacheEntry>,
     bytes: usize,
+    uses: u64,
 }
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
 static OWNER: AtomicU64 = AtomicU64::new(1);
@@ -73,12 +106,14 @@ pub(super) struct PagedRecords {
     // This bitmap is deliberately reported; it is not a constant-memory claim.
     deleted: Vec<u64>,
     last: Option<Key>,
+    /// Where the leaf pages are, from the directory pages read so far.
+    leaves: Box<[AtomicU64]>,
 }
 impl Drop for PagedRecords {
     fn drop(&mut self) {
         if let Ok(mut cache) = cache().lock() {
-            cache.entries.retain(|entry| entry.owner != self.owner);
-            cache.bytes = cache.entries.iter().map(|entry| entry.bytes.len()).sum();
+            cache.entries.retain(|(owner, _), _| *owner != self.owner);
+            cache.bytes = cache.entries.values().map(|entry| entry.bytes.len()).sum();
         }
     }
 }
@@ -107,7 +142,7 @@ impl PagedRecords {
                 .write(true)
                 .create_new(true)
                 .open(&temporary)?;
-            file.write_all(MAGIC)?;
+            file.write_all(magic())?;
             file.write_all(&binding.0.to_le_bytes())?;
             file.write_all(&binding.1.to_le_bytes())?;
             file.write_all(&binding.2.to_le_bytes())?;
@@ -184,7 +219,7 @@ impl PagedRecords {
         }
         let mut header = [0; HEADER as usize];
         read_at(&file, 0, &mut header)?;
-        if &header[..8] != MAGIC
+        if !known(&header[..8])
             || u64::from_le_bytes(header[8..16].try_into().unwrap()) != binding.0
             || u32::from_le_bytes(header[16..20].try_into().unwrap()) != binding.1
             || u64::from_le_bytes(header[20..28].try_into().unwrap()) != binding.2
@@ -248,7 +283,7 @@ impl PagedRecords {
                 {
                     return Err(corrupt("leaf page bounds"));
                 }
-                let page = read_page(&file, None, leaf)?;
+                let page = read_page(&file, None, leaf.place())?;
                 let count = leaf_count(&page)?;
                 if count != LEAF.min(source.len().saturating_sub(slot)) {
                     return Err(corrupt("leaf count"));
@@ -291,6 +326,7 @@ impl PagedRecords {
             owner: OWNER.fetch_add(1, Ordering::Relaxed),
             deleted,
             last,
+            leaves: no_leaves(source.len()),
         })
     }
 
@@ -299,19 +335,19 @@ impl PagedRecords {
     /// writer's snapshot masks do not queue behind each other's work. Cached
     /// pages stay within BUDGET; pages in use beyond it are bounded by one
     /// page per thread reading.
-    fn page<T>(&self, fence: &Fence, decode: impl FnOnce(&[u8]) -> Result<T>) -> Result<T> {
+    fn page<T>(&self, fence: Place, decode: impl FnOnce(&[u8]) -> Result<T>) -> Result<T> {
         if fence.len as usize > BUDGET {
             return Err(corrupt("page exceeds budget"));
         }
         let lock = || cache().lock().map_err(|_| corrupt("cache lock poisoned"));
-        let same = |e: &CacheEntry| e.owner == self.owner && e.offset == fence.offset;
+        let place = (self.owner, fence.offset);
         let hit = {
             let mut cache = lock()?;
-            cache.entries.iter().position(same).map(|position| {
-                let entry = cache.entries.remove(position).unwrap();
-                let bytes = entry.bytes.clone();
-                cache.entries.push_front(entry);
-                bytes
+            cache.uses += 1;
+            let used = cache.uses;
+            cache.entries.get_mut(&place).map(|entry| {
+                entry.used = used;
+                entry.bytes.clone()
             })
         };
         let bytes = match hit {
@@ -320,20 +356,22 @@ impl PagedRecords {
                 let bytes = std::sync::Arc::new(read_page(&self.file, Some(&self.view), fence)?);
                 let mut cache = lock()?;
                 // Another thread may have read the same page meanwhile.
-                if !cache.entries.iter().any(same) {
+                if !cache.entries.contains_key(&place) {
                     while cache.bytes + bytes.len() > BUDGET {
-                        let entry = cache
-                            .entries
-                            .pop_back()
+                        // A few hundred at most, next to a page read.
+                        let oldest = cache.entries.iter().min_by_key(|(_, e)| e.used);
+                        let oldest = oldest.map(|(&place, _)| place);
+                        let entry = oldest
+                            .and_then(|place| cache.entries.remove(&place))
                             .ok_or_else(|| corrupt("cache accounting"))?;
                         cache.bytes -= entry.bytes.len();
                     }
                     cache.bytes += bytes.len();
-                    cache.entries.push_front(CacheEntry {
-                        owner: self.owner,
-                        offset: fence.offset,
+                    let entry = CacheEntry {
+                        used: cache.uses,
                         bytes: bytes.clone(),
-                    });
+                    };
+                    cache.entries.insert(place, entry);
                 }
                 bytes
             }
@@ -346,31 +384,48 @@ impl PagedRecords {
         }
         let leaf = slot / LEAF as u32;
         if cursor.owner != Some(self.owner) || cursor.leaf != Some(leaf) {
-            let root = &self.roots[slot as usize / (LEAF * FANOUT)];
-            let fence = self.page(root, |bytes| {
-                Ok(as_fence(decode_leaf(
-                    bytes,
-                    (slot as usize % (LEAF * FANOUT)) / LEAF,
-                )?))
-            })?;
-            cursor.bytes = self.page(&fence, |bytes| Ok(bytes.to_vec()))?;
+            cursor.bytes = self.page(self.leaf(slot)?, |bytes| Ok(bytes.to_vec()))?;
             cursor.owner = Some(self.owner);
             cursor.leaf = Some(leaf);
         }
         Ok(decode_leaf(&cursor.bytes, slot as usize % LEAF)?.key)
     }
+    /// The leaf page of `slot`, which is below `count`.
+    fn leaf(&self, slot: u32) -> Result<Place> {
+        const LEN: u32 = u64::BITS - 20;
+        let slot = slot as usize;
+        let known = &self.leaves[slot / LEAF];
+        let packed = known.load(Ordering::Relaxed);
+        if packed != 0 {
+            return Ok(Place {
+                offset: packed << 20 >> 20,
+                len: (packed >> LEN) as u32,
+            });
+        }
+        let root = &self.roots[slot / (LEAF * FANOUT)];
+        let place = self.page(root.place(), |bytes| {
+            let numbers = Leaf::new(bytes)?
+                .record((slot % (LEAF * FANOUT)) / LEAF)?
+                .numbers()?;
+            Ok(Place {
+                offset: numbers.offset,
+                len: numbers.len,
+            })
+        })?;
+        // A page's length is never 0 and is at most `BUDGET`.
+        if place.offset >> LEN == 0 && place.len as usize <= BUDGET {
+            let packed = u64::from(place.len) << LEN | place.offset;
+            known.store(packed, Ordering::Relaxed);
+        }
+        Ok(place)
+    }
     pub fn record(&self, slot: u32) -> Result<Record> {
         if slot as usize >= self.count {
             return Err(corrupt("slot out of bounds"));
         }
-        let root = &self.roots[slot as usize / (LEAF * FANOUT)];
-        let leaf = self.page(root, |bytes| {
-            Ok(as_fence(decode_leaf(
-                bytes,
-                (slot as usize % (LEAF * FANOUT)) / LEAF,
-            )?))
-        })?;
-        self.page(&leaf, |bytes| decode_leaf(bytes, slot as usize % LEAF))
+        self.page(self.leaf(slot)?, |bytes| {
+            decode_leaf(bytes, slot as usize % LEAF)
+        })
     }
     /// Slots between which the first key not before `key` lies, from the
     /// fences in memory; empty when they already say where.
@@ -394,7 +449,7 @@ impl PagedRecords {
             return Ok(None);
         }
         let root = &self.roots[self.roots.partition_point(|f| &f.key <= key) - 1];
-        let leaf = self.page(root, |bytes| {
+        let leaf = self.page(root.place(), |bytes| {
             let (mut lo, mut hi) = (0, leaf_count(bytes)?);
             while lo < hi {
                 let mid = lo + (hi - lo) / 2;
@@ -409,7 +464,7 @@ impl PagedRecords {
             }
             Ok(as_fence(decode_leaf(bytes, lo - 1)?))
         })?;
-        self.page(&leaf, |bytes| {
+        self.page(leaf.place(), |bytes| {
             let (mut lo, mut hi) = (0, leaf_count(bytes)?);
             while lo < hi {
                 let mid = lo + (hi - lo) / 2;
@@ -430,14 +485,7 @@ impl PagedRecords {
         if cursor.leaf != Some(leaf_id) {
             cursor.bytes = Vec::new();
             cursor.leaf = None;
-            let root = &self.roots[slot as usize / (LEAF * FANOUT)];
-            let fence = self.page(root, |bytes| {
-                Ok(as_fence(decode_leaf(
-                    bytes,
-                    (slot as usize % (LEAF * FANOUT)) / LEAF,
-                )?))
-            })?;
-            cursor.bytes = self.page(&fence, |bytes| Ok(bytes.to_vec()))?;
+            cursor.bytes = self.page(self.leaf(slot)?, |bytes| Ok(bytes.to_vec()))?;
             cursor.leaf = Some(leaf_id);
         }
         Ok(())
@@ -568,11 +616,7 @@ fn write_page(file: &mut File, key: Key, slot: u32, bytes: &[u8]) -> Result<Fenc
     })
 }
 /// One page; through `view` when the caller keeps one for `file`.
-fn read_page(
-    file: &File,
-    view: Option<&super::mapped::LazyView>,
-    fence: &Fence,
-) -> Result<Vec<u8>> {
+fn read_page(file: &File, view: Option<&super::mapped::LazyView>, fence: Place) -> Result<Vec<u8>> {
     if fence.len < 4 || fence.len as usize > BUDGET {
         return Err(corrupt("page length"));
     }
@@ -588,6 +632,12 @@ fn read_page(
     bytes.truncate(end);
     Ok(bytes)
 }
+/// For `PagedRecords::leaves`, of `count` records.
+fn no_leaves(count: usize) -> Box<[AtomicU64]> {
+    (0..count.div_ceil(LEAF))
+        .map(|_| AtomicU64::new(0))
+        .collect()
+}
 fn as_fence(record: Record) -> Fence {
     Fence {
         key: record.key,
@@ -597,7 +647,7 @@ fn as_fence(record: Record) -> Fence {
     }
 }
 fn read_directory(file: &File, fence: &Fence) -> Result<Vec<Fence>> {
-    let bytes = read_page(file, None, fence)?;
+    let bytes = read_page(file, None, fence.place())?;
     (0..leaf_count(&bytes)?)
         .map(|slot| {
             let record = decode_leaf(&bytes, slot)?;
@@ -608,7 +658,78 @@ fn read_directory(file: &File, fence: &Fence) -> Result<Vec<Fence>> {
         })
         .collect()
 }
+/// First byte of a MET05 page: this and the record count. A MET04 page starts
+/// with the count as a u32, at most `LEAF`, so a page tells which it is.
+const PAGE: u8 = 0x80;
+/// The page's record table holds u32 positions, not u16.
+const WIDE: u8 = 1;
+/// Marks of one MET05 record.
+const DELETED: u8 = 1;
+/// The scope and the collection are those of the page's first record.
+const SAME_GROUP: u8 = 2;
+/// No offset is stored: it is 0, as that of a delete in a run source.
+const NO_OFFSET: u8 = 4;
+
+/// A MET05 page: its mark and count, the width of its table, the first
+/// record's key parts and offset, a table of where the records start, and the
+/// records. A record is its marks, the key parts against the first record's,
+/// the checksum, and as varints the version, the length and the distance of
+/// its offset from the first record's. Every record decodes on its own.
 fn encode_leaf(records: &[Record]) -> Result<Vec<u8>> {
+    use crate::spool::put_varint;
+    #[cfg(test)]
+    if OLD_PAGES.with(std::cell::Cell::get) {
+        return encode_old_leaf(records);
+    }
+    let first = &records[0].key;
+    let start = records
+        .iter()
+        .map(|r| r.offset)
+        .find(|offset| *offset != 0)
+        .unwrap_or(0);
+    let (mut body, mut places) = (Vec::new(), Vec::with_capacity(records.len()));
+    for r in records {
+        places.push(body.len() as u32);
+        let same = r.key.scope == first.scope && r.key.collection == first.collection;
+        let mark = |on: bool, bit: u8| if on { bit } else { 0 };
+        body.push(
+            mark(r.deleted, DELETED) | mark(same, SAME_GROUP) | mark(r.offset == 0, NO_OFFSET),
+        );
+        let parts = [
+            (&first.scope, &r.key.scope),
+            (&first.collection, &r.key.collection),
+            (&first.id, &r.key.id),
+        ];
+        for (base, part) in &parts[if same { 2 } else { 0 }..] {
+            let (base, part) = (base.as_bytes(), part.as_bytes());
+            let shared = base.iter().zip(part).take_while(|(a, b)| a == b).count();
+            put_varint(&mut body, shared as u64);
+            put_varint(&mut body, (part.len() - shared) as u64);
+            body.extend_from_slice(&part[shared..]);
+        }
+        body.extend_from_slice(&r.checksum.to_le_bytes());
+        put_varint(&mut body, r.version);
+        put_varint(&mut body, r.len.into());
+        if r.offset != 0 {
+            put_varint(&mut body, r.offset.wrapping_sub(start));
+        }
+    }
+    let wide = body.len() > u16::MAX as usize;
+    let mut bytes = vec![PAGE | records.len() as u8, if wide { WIDE } else { 0 }];
+    for part in [&first.scope, &first.collection, &first.id] {
+        bytes.extend_from_slice(&(part.len() as u16).to_le_bytes());
+        bytes.extend_from_slice(part.as_bytes());
+    }
+    bytes.extend_from_slice(&start.to_le_bytes());
+    for place in places {
+        let place = place.to_le_bytes();
+        bytes.extend_from_slice(if wide { &place } else { &place[..2] });
+    }
+    bytes.extend_from_slice(&body);
+    Ok(bytes)
+}
+#[cfg(test)]
+fn encode_old_leaf(records: &[Record]) -> Result<Vec<u8>> {
     let first = &records[0].key;
     let mut bytes = (records.len() as u32).to_le_bytes().to_vec();
     for part in [&first.scope, &first.collection, &first.id] {
@@ -668,9 +789,26 @@ impl<'a> Cursor<'a> {
     fn u64(&mut self) -> Result<u64> {
         Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
     }
+    fn varint(&mut self) -> Result<u64> {
+        let mut value = 0;
+        for shift in (0..64).step_by(7) {
+            let byte = self.take(1)?[0];
+            value |= u64::from(byte & 0x7f) << shift;
+            if byte & 0x80 == 0 {
+                return Ok(value);
+            }
+        }
+        Err(corrupt("number"))
+    }
+    fn varint32(&mut self) -> Result<u32> {
+        u32::try_from(self.varint()?).map_err(|_| corrupt("number"))
+    }
 }
 fn leaf_count(bytes: &[u8]) -> Result<usize> {
-    let count = Cursor { bytes, position: 0 }.u32()? as usize;
+    let count = match bytes.first() {
+        Some(first) if first & PAGE != 0 => usize::from(first & !PAGE),
+        _ => Cursor { bytes, position: 0 }.u32()? as usize,
+    };
     if count == 0 || count > LEAF {
         return Err(corrupt("record count"));
     }
@@ -694,59 +832,171 @@ fn decode_text_payload(
     }
     Ok(stored)
 }
+/// The start of a page, MET05 or MET04.
+struct Leaf<'a> {
+    bytes: &'a [u8],
+    count: usize,
+    old: bool,
+    bases: [&'a [u8]; 3],
+    /// Offset that MET05 records count from.
+    start: u64,
+    table: usize,
+    wide: bool,
+}
+impl<'a> Leaf<'a> {
+    fn new(bytes: &'a [u8]) -> Result<Self> {
+        let count = leaf_count(bytes)?;
+        let old = bytes[0] & PAGE == 0;
+        let mut cursor = Cursor {
+            bytes,
+            position: if old { 4 } else { 2 },
+        };
+        let wide = match (old, bytes.get(1)) {
+            (true, _) | (_, Some(&WIDE)) => true,
+            (_, Some(0)) => false,
+            _ => return Err(corrupt("page table width")),
+        };
+        let mut bases: [&[u8]; 3] = [&[]; 3];
+        for base in &mut bases {
+            let len = cursor.u16()?;
+            if len == 0 || len > 1024 {
+                return Err(corrupt("base key length"));
+            }
+            *base = cursor.take(len)?;
+        }
+        Ok(Self {
+            bytes,
+            count,
+            old,
+            bases,
+            start: if old { 0 } else { cursor.u64()? },
+            table: cursor.position,
+            wide,
+        })
+    }
+    /// A record, read up to its key parts.
+    fn record(&self, local: usize) -> Result<LeafRecord<'a>> {
+        if local >= self.count {
+            return Err(corrupt("local slot"));
+        }
+        let width = if self.wide { 4 } else { 2 };
+        let records = self.table + self.count * width;
+        let place = |n: usize| -> Result<usize> {
+            let mut cursor = Cursor {
+                bytes: self.bytes,
+                position: self.table + n * width,
+            };
+            let at = if self.wide {
+                cursor.u32()? as usize
+            } else {
+                cursor.u16()?
+            };
+            // MET04 counts from the start of the page.
+            Ok(if self.old { at } else { records + at })
+        };
+        let offset = place(local)?;
+        let end = if local + 1 < self.count {
+            place(local + 1)?
+        } else {
+            self.bytes.len()
+        };
+        if offset < records || end <= offset || end > self.bytes.len() {
+            return Err(corrupt("record bounds"));
+        }
+        let mut cursor = Cursor {
+            bytes: &self.bytes[..end],
+            position: offset,
+        };
+        let mark = if self.old { 0 } else { cursor.take(1)?[0] };
+        if mark > DELETED | SAME_GROUP | NO_OFFSET {
+            return Err(corrupt("record marks"));
+        }
+        let mut parts: [(&[u8], &[u8]); 3] = Default::default();
+        for (n, (base, part)) in self.bases.iter().zip(&mut parts).enumerate() {
+            if n < 2 && mark & SAME_GROUP != 0 {
+                part.0 = base;
+                continue;
+            }
+            let (shared, rest) = if self.old {
+                (cursor.u16()?, cursor.u16()?)
+            } else {
+                (cursor.varint32()? as usize, cursor.varint32()? as usize)
+            };
+            if shared > base.len() || rest > 1024 || shared + rest > 1024 {
+                return Err(corrupt("key prefix"));
+            }
+            *part = (&base[..shared], cursor.take(rest)?);
+        }
+        Ok(LeafRecord {
+            cursor,
+            mark,
+            old: self.old,
+            start: self.start,
+            parts,
+        })
+    }
+}
+struct LeafRecord<'a> {
+    cursor: Cursor<'a>,
+    mark: u8,
+    old: bool,
+    start: u64,
+    /// Each key part: what it shares with the base, and the rest.
+    parts: [(&'a [u8], &'a [u8]); 3],
+}
+impl LeafRecord<'_> {
+    fn compare(&self, parts: [&str; 3]) -> std::cmp::Ordering {
+        for ((shared, rest), query) in self.parts.iter().zip(parts) {
+            let order = shared.iter().chain(*rest).copied().cmp(query.bytes());
+            if order.is_ne() {
+                return order;
+            }
+        }
+        std::cmp::Ordering::Equal
+    }
+    /// What follows the key, to the end of the record.
+    fn numbers(mut self) -> Result<PackedRecord> {
+        let cursor = &mut self.cursor;
+        let (offset, version, len, checksum, deleted);
+        if self.old {
+            offset = cursor.u64()?;
+            version = cursor.u64()?;
+            len = cursor.u32()?;
+            checksum = cursor.u32()?;
+            deleted = match cursor.take(1)?[0] {
+                0 => false,
+                1 => true,
+                _ => return Err(corrupt("record deletion")),
+            };
+        } else {
+            checksum = cursor.u32()?;
+            version = cursor.varint()?;
+            len = cursor.varint32()?;
+            offset = if self.mark & NO_OFFSET != 0 {
+                0
+            } else {
+                self.start.wrapping_add(cursor.varint()?)
+            };
+            deleted = self.mark & DELETED != 0;
+        }
+        if cursor.position != cursor.bytes.len() {
+            return Err(corrupt("record layout"));
+        }
+        Ok(PackedRecord {
+            offset,
+            version,
+            len,
+            checksum,
+            deleted,
+            group: 0,
+            id_offset: 0,
+            id_len: 0,
+        })
+    }
+}
 fn numeric_metadata(bytes: &[u8], local: usize) -> Result<PackedRecord> {
-    let count = leaf_count(bytes)?;
-    if local >= count {
-        return Err(corrupt("numeric slot"));
-    }
-    let mut cursor = Cursor { bytes, position: 4 };
-    let mut lengths = [0; 3];
-    for len in &mut lengths {
-        *len = cursor.u16()?;
-        if *len == 0 || *len > 1024 {
-            return Err(corrupt("numeric base length"));
-        }
-        cursor.take(*len)?;
-    }
-    let table = cursor.position;
-    cursor.position += local * 4;
-    let offset = cursor.u32()? as usize;
-    if offset < table + count * 4 {
-        return Err(corrupt("numeric offset"));
-    }
-    let end = if local + 1 < count {
-        cursor.u32()? as usize
-    } else {
-        bytes.len()
-    };
-    if end <= offset || end > bytes.len() {
-        return Err(corrupt("numeric bounds"));
-    }
-    cursor.position = offset;
-    for len in lengths {
-        let prefix = cursor.u16()?;
-        let suffix = cursor.u16()?;
-        if prefix > len || prefix + suffix > 1024 {
-            return Err(corrupt("numeric prefix"));
-        }
-        cursor.take(suffix)?;
-    }
-    let record = PackedRecord {
-        offset: cursor.u64()?,
-        version: cursor.u64()?,
-        len: cursor.u32()?,
-        checksum: cursor.u32()?,
-        deleted: match cursor.take(1)?[0] {
-            0 => false,
-            1 => true,
-            _ => return Err(corrupt("numeric deletion")),
-        },
-        group: 0,
-        id_offset: 0,
-        id_len: 0,
-    };
-    if cursor.position != end
-        || record.len as u64 > crate::MAX_RECORD_BYTES as u64
+    let record = Leaf::new(bytes)?.record(local)?.numbers()?;
+    if record.len as u64 > crate::MAX_RECORD_BYTES as u64
         || record.deleted != (record.len == 0)
         || record.version == 0
     {
@@ -758,107 +1008,30 @@ fn compare_leaf_key(bytes: &[u8], local: usize, key: &Key) -> Result<std::cmp::O
     compare_leaf_parts(bytes, local, [&key.scope, &key.collection, &key.id])
 }
 fn compare_leaf_parts(bytes: &[u8], local: usize, parts: [&str; 3]) -> Result<std::cmp::Ordering> {
-    let count = leaf_count(bytes)?;
-    if local >= count {
-        return Err(corrupt("local comparison slot"));
-    }
-    let mut cursor = Cursor { bytes, position: 4 };
-    let mut bases: [&[u8]; 3] = [&[]; 3];
-    for base in &mut bases {
-        let len = cursor.u16()?;
-        if len == 0 || len > 1024 {
-            return Err(corrupt("comparison key length"));
-        }
-        *base = cursor.take(len)?;
-    }
-    let table = cursor.position;
-    cursor.position += local * 4;
-    let offset = cursor.u32()? as usize;
-    if offset < table + count * 4 {
-        return Err(corrupt("comparison offset"));
-    }
-    cursor.position = offset;
-    for (base, query) in bases.into_iter().zip(parts) {
-        let prefix = cursor.u16()?;
-        let suffix = cursor.u16()?;
-        if prefix > base.len() || prefix + suffix > 1024 {
-            return Err(corrupt("comparison prefix"));
-        }
-        let suffix = cursor.take(suffix)?;
-        let order = base[..prefix]
-            .iter()
-            .chain(suffix)
-            .copied()
-            .cmp(query.bytes());
-        if order != std::cmp::Ordering::Equal {
-            return Ok(order);
-        }
-    }
-    Ok(std::cmp::Ordering::Equal)
+    Ok(Leaf::new(bytes)?.record(local)?.compare(parts))
 }
 fn decode_leaf(bytes: &[u8], local: usize) -> Result<Record> {
-    let count = leaf_count(bytes)?;
-    if local >= count {
-        return Err(corrupt("local slot"));
-    }
-    let mut cursor = Cursor { bytes, position: 4 };
-    let mut bases: [&[u8]; 3] = [&[]; 3];
-    for base in &mut bases {
-        let len = cursor.u16()?;
-        if len == 0 || len > 1024 {
-            return Err(corrupt("base key length"));
-        }
-        *base = cursor.take(len)?;
-    }
-    let table = cursor.position;
-    cursor.position += local * 4;
-    let offset = cursor.u32()? as usize;
-    if offset < table + count * 4 {
-        return Err(corrupt("record offset"));
-    }
-    let end = if local + 1 < count {
-        cursor.u32()? as usize
-    } else {
-        bytes.len()
-    };
-    if end <= offset || end > bytes.len() {
-        return Err(corrupt("record bounds"));
-    }
-    cursor.position = offset;
+    let record = Leaf::new(bytes)?.record(local)?;
     let mut parts: [String; 3] = Default::default();
-    for (base, target) in bases.into_iter().zip(&mut parts) {
-        let prefix = cursor.u16()?;
-        let suffix = cursor.u16()?;
-        if prefix > base.len() || prefix + suffix > 1024 {
-            return Err(corrupt("key prefix"));
-        }
-        let mut part = Vec::with_capacity(prefix + suffix);
-        part.extend_from_slice(&base[..prefix]);
-        part.extend_from_slice(cursor.take(suffix)?);
-        *target = String::from_utf8(part).map_err(|_| corrupt("key UTF-8"))?;
+    for ((shared, rest), part) in record.parts.iter().zip(&mut parts) {
+        *part = String::from_utf8([*shared, *rest].concat()).map_err(|_| corrupt("key UTF-8"))?;
     }
-    let deleted;
     let [scope, collection, id] = parts;
-    let record = Record {
-        key: Key {
-            scope,
-            collection,
-            id,
-        },
-        offset: cursor.u64()?,
-        version: cursor.u64()?,
-        len: cursor.u32()?,
-        checksum: cursor.u32()?,
-        deleted: {
-            deleted = cursor.take(1)?[0];
-            deleted == 1
-        },
+    let key = Key {
+        scope,
+        collection,
+        id,
     };
-    if deleted > 1 || cursor.position != end {
-        return Err(corrupt("record layout"));
-    }
-    crate::validate_key(&record.key).map_err(|e| corrupt(&e.to_string()))?;
-    Ok(record)
+    crate::validate_key(&key).map_err(|e| corrupt(&e.to_string()))?;
+    let numbers = record.numbers()?;
+    Ok(Record {
+        key,
+        offset: numbers.offset,
+        len: numbers.len,
+        checksum: numbers.checksum,
+        version: numbers.version,
+        deleted: numbers.deleted,
+    })
 }
 
 impl PagedRecords {
@@ -1001,7 +1174,7 @@ mod tests {
         assert!(cache.bytes <= BUDGET);
         assert_eq!(
             cache.bytes,
-            cache.entries.iter().map(|e| e.bytes.len()).sum::<usize>()
+            cache.entries.values().map(|e| e.bytes.len()).sum::<usize>()
         );
     }
     #[test]
@@ -1033,18 +1206,8 @@ mod tests {
         assert!(cache.bytes <= BUDGET);
         assert_eq!(
             cache.bytes,
-            cache.entries.iter().map(|e| e.bytes.len()).sum::<usize>()
+            cache.entries.values().map(|e| e.bytes.len()).sum::<usize>()
         );
-        for (n, entry) in cache.entries.iter().enumerate() {
-            assert!(
-                !cache
-                    .entries
-                    .iter()
-                    .skip(n + 1)
-                    .any(|e| e.owner == entry.owner && e.offset == entry.offset),
-                "a page is cached once"
-            );
-        }
     }
     #[test]
     fn corruption_truncation_binding_rebuild_and_runtime_error() {
@@ -1119,7 +1282,7 @@ mod tests {
         let mut bytes = read_page(
             &paged.file,
             None,
-            &read_directory(&paged.file, &paged.roots[0]).unwrap()[0],
+            read_directory(&paged.file, &paged.roots[0]).unwrap()[0].place(),
         )
         .unwrap();
         let record = numeric_metadata(&bytes, 0).unwrap();
@@ -1157,6 +1320,63 @@ mod tests {
             paged.text_document(1, &mut fresh, &source.file, None),
             Err(Error::Corrupt(_))
         ));
+    }
+    #[test]
+    fn page_records_of_every_shape_decode_and_damage_never_panics() {
+        let record = |scope: &str, id: String, offset, len, version| Record {
+            key: Key::new(scope, "東京", &id),
+            offset,
+            len,
+            checksum: 0xfedc_ba98,
+            version,
+            deleted: len == 0,
+        };
+        let long = "x".repeat(1020);
+        let page = |wide: bool| -> Vec<Record> {
+            (0..LEAF as u64)
+                .map(|n| {
+                    let scope = if n < 40 { "a" } else { "b" };
+                    let id = format!("{n:03}{}", if wide { &long } else { "" });
+                    match n % 5 {
+                        // A delete in a run source has no offset.
+                        0 => record(scope, id, 0, 0, u64::MAX),
+                        // Before the first record that has one, and far away.
+                        1 => record(scope, id, 1, 1, 1),
+                        2 => record(scope, id, u64::MAX - n, u32::MAX, n),
+                        _ => record(scope, id, 900_000 + n * 700, 700, n + 1),
+                    }
+                })
+                .collect()
+        };
+        for wide in [false, true] {
+            let records = page(wide);
+            let bytes = encode_leaf(&records).unwrap();
+            assert_eq!(bytes[1] == WIDE, wide);
+            let old = encode_old_leaf(&records).unwrap();
+            for (n, record) in records.iter().enumerate() {
+                assert_eq!(&decode_leaf(&bytes, n).unwrap(), record);
+                assert_eq!(&decode_leaf(&old, n).unwrap(), record);
+                for other in &records {
+                    let order = compare_leaf_key(&bytes, n, &other.key).unwrap();
+                    assert_eq!(order, record.key.cmp(&other.key));
+                }
+            }
+            assert!(decode_leaf(&bytes, LEAF).is_err());
+        }
+        let bytes = encode_leaf(&page(false)).unwrap();
+        for cut in 0..bytes.len() {
+            assert!(decode_leaf(&bytes[..cut], LEAF - 1).is_err(), "cut {cut}");
+        }
+        for at in 0..bytes.len() {
+            for bit in 0..8 {
+                let mut bad = bytes.clone();
+                bad[at] ^= 1 << bit;
+                for slot in [0, 1, LEAF - 1] {
+                    // The page CRC finds what still decodes.
+                    let _ = (decode_leaf(&bad, slot), numeric_metadata(&bad, slot));
+                }
+            }
+        }
     }
     #[test]
     fn maximal_keys_unicode_prefixes_empty_and_malformed_leaf() {

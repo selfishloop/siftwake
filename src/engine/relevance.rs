@@ -22,6 +22,7 @@ use crate::segment::first::{Candidates, Verifier};
 use crate::segment::words::WordIndex;
 use crate::segment::words::relevance::{
     LIST, Lengths, Parts, Postings, ShortLists, TermScore, TermWords, WordList, document_scores,
+    text_scores,
 };
 use crate::{Count, MatchTotal, Page, SearchExecution, Sort};
 
@@ -33,8 +34,15 @@ const TIERED: usize = 4;
 /// and as each of its words.
 const DOCUMENT_COST: u64 = 1000;
 const WORD_COST: u64 = 6;
-/// Documents are read instead of lists of this many times their cost.
-const READ_SHARE: u64 = 3;
+/// What to spend on reading documents before the lists of a term's parts of
+/// `bytes` in all. More for words that contain the term: those are spread over
+/// the file, and their bytes a low guess.
+fn read_budget(parts: Parts, bytes: u64) -> u64 {
+    match parts {
+        Parts::Inside => bytes * 2,
+        Parts::None | Parts::Start => bytes * 2 / 3,
+    }
+}
 
 struct Term {
     text: String,
@@ -317,7 +325,7 @@ impl<'a> Run<'a> {
             bests.iter().copied().max().unwrap_or(0),
         ))
     }
-    /// The term's lists that `keep` takes, best first.
+    /// The term's lists that `keep` takes, in word order.
     fn lists(
         &mut self,
         term: usize,
@@ -368,42 +376,44 @@ impl<'a> Run<'a> {
     }
 }
 /// Keeps the candidates (in slot order) that `list` does not have.
+#[inline(never)]
 fn without(found: &mut Vec<(u32, i32)>, list: &mut Postings) -> Result<()> {
-    let mut slots = Vec::with_capacity(LIST);
+    let mut has = Vec::with_capacity(LIST);
     let (mut i, mut kept) = (0, 0);
     while i < found.len() {
         let b = list.at(found[i].0);
         if b == list.blocks() {
             break;
         }
-        slots.clear();
-        list.block(b, |s, _| slots.push(s))?;
         let last = list.last(b);
-        let mut k = 0;
-        while i < found.len() && found[i].0 <= last {
-            while k < slots.len() && slots[k] < found[i].0 {
-                k += 1;
-            }
-            if k == slots.len() || slots[k] != found[i].0 {
-                found[kept] = found[i];
+        let end = i + found[i..].partition_point(|x| x.0 <= last);
+        list.meet(b, &found[i..end], &mut has)?;
+        let mut has = has.iter().map(|x| i + x.0 as usize).peekable();
+        for at in i..end {
+            if has.next_if_eq(&at).is_none() {
+                found[kept] = found[at];
                 kept += 1;
             }
-            i += 1;
         }
+        i = end;
     }
     let rest = found.len() - i;
     found.copy_within(i.., kept);
     found.truncate(kept + rest);
     Ok(())
 }
-/// Splits off the short lists, in word order: many are read together.
+fn best_first(lists: &mut [WordList]) {
+    lists.sort_unstable_by(|a, b| b.best.total_cmp(&a.best).then(b.bytes().cmp(&a.bytes())));
+}
+/// Splits off the short lists, in word order: many are read together. The
+/// others are left best first.
 fn split_short(lists: &mut Vec<WordList>) -> Vec<WordList> {
-    if lists.iter().filter(|l| l.is_short()).count() < 8 {
-        return Vec::new();
+    let mut short = Vec::new();
+    if lists.iter().filter(|l| l.is_short()).count() >= 8 {
+        short.extend(lists.iter().copied().filter(WordList::is_short));
+        lists.retain(|l| !l.is_short());
     }
-    let mut short: Vec<WordList> = lists.iter().copied().filter(WordList::is_short).collect();
-    lists.retain(|l| !l.is_short());
-    short.sort_unstable_by_key(WordList::place);
+    best_first(lists);
     short
 }
 
@@ -442,16 +452,26 @@ impl Database {
         } else {
             MatchTotal::Exact(top.entries.len())
         });
-        let mut places = Vec::with_capacity(q.limit);
-        for at in q.offset..top.entries.len() {
+        let entries = top.entries.get(q.offset..).unwrap_or_default();
+        let (hits, _) = super::ahead::side_by_side(entries, |e| {
             crate::cancel::check(token)?;
-            let key = top.key(at)?;
-            let e = &top.entries[at];
-            places.push((key, (e.run < self.runs.len()).then_some((e.run, e.slot))));
-        }
-        let (hits, _) = super::ahead::side_by_side(&places, |(key, place)| {
-            crate::cancel::check(token)?;
-            self.hit_at(q.hits, key, *place)
+            let index = match (self.runs.get(e.run), &e.key) {
+                (Some(run), _) => &run.index,
+                (None, Some(key)) => return self.hit_at(q.hits, key, None),
+                (None, None) => return Err(Error::Corrupt("missing search key".into())),
+            };
+            Ok(match q.hits {
+                // The document says its key.
+                crate::Hits::Full => index.read_selected_document(e.slot)?.into(),
+                crate::Hits::Keys => {
+                    let (key, version) = index.identity(e.slot)?;
+                    crate::Hit {
+                        key,
+                        version,
+                        document: None,
+                    }
+                }
+            })
         });
         let hits = hits.into_iter().collect::<Result<Vec<_>>>()?;
         Ok(Page {
@@ -657,8 +677,9 @@ impl Database {
                     break;
                 }
                 // Without a full page nothing is left out, and each list would
-                // be read for several tiers.
-                if tier != 0 && terms.len() > 2 && !top.full() {
+                // be read for several tiers; more than two terms have so many
+                // that this is dearer with a full one too.
+                if tier != 0 && (terms.len() > 2 || !top.full()) {
                     each(Tier::Every, top)?;
                     break;
                 }
@@ -677,12 +698,14 @@ enum Tier {
     Parts(usize),
 }
 
+#[inline(never)]
 fn one(r: &mut Run, part: bool, w: Weight, top: &mut Top) -> Result<()> {
     if r.best(0, part)? == 0.0 {
         return Ok(());
     }
     let need = top.need();
-    let lists = r.lists(0, part, |best| w.points(best) >= need)?;
+    let mut lists = r.lists(0, part, |best| w.points(best) >= need)?;
+    best_first(&mut lists);
     let mut hits: Vec<(u32, i32)> = Vec::new();
     for list in lists {
         if w.points(list.best) < top.need() {
@@ -811,10 +834,10 @@ fn together(
         best,
         rest,
     };
-    let bytes: u64 = (plan.order.iter().filter(|t| part(**t)))
-        .map(|&t| r.bytes(t, true))
+    let budget: u64 = (plan.order.iter().filter(|t| part(**t)))
+        .map(|&t| read_budget(r.terms[t].parts, r.bytes(t, true)))
         .sum();
-    read(r, &plan, bytes / READ_SHARE, &mut found, top)?;
+    read(r, &plan, budget, &mut found, top)?;
     if found.is_empty() {
         return Ok(());
     }
@@ -832,6 +855,7 @@ struct Plan {
 
 /// Every term by its whole word: the rarest list's blocks from the best bound
 /// down, each with the blocks of the other lists over the same documents.
+#[inline(never)]
 fn whole_words(r: &mut Run, weights: &[Weights], top: &mut Top) -> Result<()> {
     let mut order: Vec<usize> = (0..weights.len()).collect();
     order.sort_by_key(|&t| r.bytes(t, false));
@@ -877,6 +901,7 @@ fn whole_words(r: &mut Run, weights: &[Weights], top: &mut Top) -> Result<()> {
         o.hold(share.min(blocks.len()))?;
     }
     let mut hits: Vec<(u32, i32)> = Vec::with_capacity(LIST);
+    let mut both: Vec<(u32, u8)> = Vec::with_capacity(LIST);
     for (bound, b) in blocks {
         let b = b as usize;
         if !top.takes(bound, first.from(b)) {
@@ -909,17 +934,12 @@ fn whole_words(r: &mut Run, weights: &[Weights], top: &mut Top) -> Result<()> {
                     i = end;
                     continue;
                 }
-                let hits = &mut hits;
-                o.block(k, |s, code| {
-                    while i < end && hits[i].0 < s {
-                        i += 1;
-                    }
-                    if i < end && hits[i].0 == s {
-                        hits[kept] = (s, hits[i].1 + w.points(scores.of(lengths.of(s), code)));
-                        kept += 1;
-                        i += 1;
-                    }
-                })?;
+                o.meet(k, &hits[i..end], &mut both)?;
+                for &(at, code) in &both {
+                    let (s, points) = hits[i + at as usize];
+                    hits[kept] = (s, points + w.points(scores.of(lengths.of(s), code)));
+                    kept += 1;
+                }
                 i = end;
             }
             hits.truncate(kept);
@@ -941,6 +961,7 @@ fn over(list: &Postings, at: usize, to: u32) -> Option<f32> {
 }
 
 /// Documents of the first term that can still get in, in slot order.
+#[inline(never)]
 fn first(
     r: &mut Run,
     term: usize,
@@ -1034,6 +1055,7 @@ impl Gathered {
 
 /// Scores the best candidates by their own text, for no more than `budget`
 /// bytes of the other terms' lists. Leaves those that can still get in.
+#[inline(never)]
 fn read(
     r: &mut Run,
     plan: &Plan,
@@ -1065,16 +1087,19 @@ fn read(
             continue;
         }
         budget -= cost;
-        let stored = r.index.read_document(slot);
-        r.source_failed = stored.is_err();
-        let document = stored?.document;
-        if document.text.len() > crate::index::WORD_PIECE {
+        let document = r.lengths.of(slot);
+        let scores = r.index.with_text(slot, |title, text| {
+            (text.len() <= crate::index::WORD_PIECE).then(|| {
+                let title = crate::index::fold(title);
+                let text = crate::index::fold_body(text);
+                text_scores(document, &title, &text, &names)
+            })
+        });
+        r.source_failed = scores.is_err();
+        let Some(scores) = scores? else {
             left.push((slot, points));
             continue;
-        }
-        let title = crate::index::fold(&document.title);
-        let text = crate::index::fold_body(&document.text);
-        let scores = document_scores(&title, &text, &names);
+        };
         let mut all = true;
         for (&t, score) in plan.order.iter().zip(scores) {
             let part = plan.tier >> t & 1 == 1;
@@ -1101,6 +1126,7 @@ fn read(
 }
 
 /// The other terms, one after another, over the candidates.
+#[inline(never)]
 fn narrow(
     r: &mut Run,
     plan: Plan,
@@ -1136,11 +1162,12 @@ fn narrow(
                     }
                 }
                 let (lengths, scores) = (&mut r.lengths, r.scores);
-                postings.block(b, |s, code| {
-                    if room.has(s) {
-                        let points = w.points(scores.of(lengths.of(s), code));
-                        room.hit(s, points, last, top, &mut ready);
-                    }
+                // `keep` and `each` both look at the candidates.
+                let shared = std::cell::RefCell::new(&mut *room);
+                let keep = |s: u32| shared.borrow().has(s);
+                postings.block_of(b, keep, |s, code| {
+                    let points = w.points(scores.of(lengths.of(s), code));
+                    shared.borrow_mut().hit(s, points, last, top, &mut ready);
                 })?;
                 r.offer_all(top, &mut ready)?;
             }
@@ -1224,42 +1251,22 @@ fn all_words(r: &mut Run, weights: &[Weights], top: &mut Top, room: &mut Room) -
     }
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by_key(|&t| r.bytes(t, false) + r.bytes(t, true));
-    let mut found: Vec<(u32, i32)> = Vec::new();
-    for (step, t) in order.into_iter().enumerate() {
-        rest -= best[t];
-        if step == 0 {
-            let mut points = vec![0; r.lengths.len()];
-            let need = top.need() - rest;
-            every_list(r, t, weights[t], need, |s, p, part| {
-                let old = &mut points[s as usize];
-                *old = if part { p.max(*old) } else { p };
-            })?;
-            let mask = &r.mask;
-            found = (0..)
-                .zip(points)
-                .filter(|x| x.1 > 0 && !Run::is_masked(mask, x.0))
-                .collect();
-        } else {
-            room.set(r.lengths.len(), &found);
-            let high = found.iter().map(|x| x.1).max().unwrap_or(0);
-            let need = top.need() - rest - high;
-            every_list(r, t, weights[t], need, |s, p, part| {
-                if room.has(s) {
-                    let at = room.at(s);
-                    room.now[at] = if part { p.max(room.now[at]) } else { p };
-                }
-            })?;
-            let mut now = room.now.iter().copied();
-            found.retain_mut(|x| {
-                let add = now.next().unwrap_or(0);
-                x.1 += add;
-                add > 0
-            });
-        }
+    let t = order.remove(0);
+    rest -= best[t];
+    let mut found = every_document(r, t, weights[t], top.need() - rest)?;
+    for t in order {
         found.retain(|x| x.1 + rest >= top.need());
         if found.is_empty() {
             return Ok(());
         }
+        rest -= best[t];
+        every_form(r, t, weights[t], rest, &found, top, room)?;
+        let mut now = room.now.iter().copied();
+        found.retain_mut(|x| {
+            let add = now.next().unwrap_or(0);
+            x.1 += add;
+            add > 0
+        });
     }
     found.sort_unstable_by_key(|&(s, p)| (Reverse(p), s));
     for (at, (slot, points)) in found.into_iter().enumerate() {
@@ -1274,22 +1281,29 @@ fn all_words(r: &mut Run, weights: &[Weights], top: &mut Top, room: &mut Room) -
     }
     Ok(())
 }
-/// The documents of the term's parts, then every one of its whole word. Lists
-/// of parts below `need` points are left out.
-fn every_list(
+/// Every document of the term in slot order, with the points of its whole
+/// word or else the most of its parts. Lists of parts below `need` points are
+/// left out.
+fn every_document(
     r: &mut Run,
     term: usize,
     weights: Weights,
     need: i32,
-    mut hit: impl FnMut(u32, i32, bool),
-) -> Result<()> {
+) -> Result<Vec<(u32, i32)>> {
+    // In the order wanted: by slot, the whole word first, then most points.
+    const PART_BIT: u64 = 1 << 31;
+    let mut all: Vec<u64> = Vec::new();
     for part in [true, false] {
         let w = weights.of(part);
         let mut lists = r.lists(term, part, |best| w.points(best) >= need)?;
         let short = split_short(&mut lists);
-        let (lengths, scores) = (&mut r.lengths, r.scores);
+        let (lengths, mask, scores) = (&mut r.lengths, &r.mask, r.scores);
         let mut each = |s: u32, code: u8| {
-            hit(s, w.points(scores.of(lengths.of(s), code)), part);
+            if !Run::is_masked(mask, s) {
+                let points = w.points(scores.of(lengths.of(s), code));
+                let low = u64::from(i32::MAX as u32 - points as u32);
+                all.push(u64::from(s) << 32 | low | if part { PART_BIT } else { 0 });
+            }
         };
         for list in lists {
             let mut postings = r.words.open_list(&list)?;
@@ -1304,6 +1318,87 @@ fn every_list(
                 crate::cancel::check(r.token)?;
             }
             reader.read(r.words, list, |_| true, &mut each)?;
+        }
+    }
+    r.lengths.check()?;
+    all.sort_unstable();
+    all.dedup_by_key(|x| *x >> 32);
+    let points = |x: u64| i32::MAX - (x & (PART_BIT - 1)) as i32;
+    Ok(all
+        .into_iter()
+        .map(|x| ((x >> 32) as u32, points(x)))
+        .collect())
+}
+/// The term's points of each candidate into `room.now`: those of its whole
+/// word, or else the most of its parts. Parts are left out where they cannot
+/// bring a document into the page; `rest` is what the terms after this add.
+fn every_form(
+    r: &mut Run,
+    term: usize,
+    weights: Weights,
+    rest: i32,
+    found: &[(u32, i32)],
+    top: &Top,
+    room: &mut Room,
+) -> Result<()> {
+    room.set(r.lengths.len(), found);
+    let high = found.iter().map(|x| x.1).max().unwrap_or(0);
+    let w = weights.part;
+    let need = top.need() - rest - high;
+    let mut lists = r.lists(term, true, |best| w.points(best) >= need)?;
+    let short = split_short(&mut lists);
+    let (lengths, scores) = (&mut r.lengths, r.scores);
+    {
+        // `keep` and `each` both look at the candidates.
+        let shared = std::cell::RefCell::new(&mut *room);
+        let keep = |s: u32| shared.borrow().has(s);
+        let mut each = |s: u32, code: u8| {
+            let points = w.points(scores.of(lengths.of(s), code));
+            let mut room = shared.borrow_mut();
+            let at = room.at(s);
+            room.now[at] = room.now[at].max(points);
+        };
+        for list in lists {
+            let mut postings = r.words.open_list(&list)?;
+            for b in 0..postings.blocks() {
+                crate::cancel::check(r.token)?;
+                let (from, to) = (postings.from(b) as usize, postings.last(b) as usize);
+                let most = {
+                    let near = &shared.borrow().near[from / LIST..=to / LIST];
+                    near.iter().copied().max().unwrap_or(0)
+                };
+                if most == 0 || most + w.points(postings.best(b)) + rest < top.need() {
+                    continue;
+                }
+                postings.block_of(b, keep, &mut each)?;
+            }
+        }
+        let mut reader = ShortLists::default();
+        for (n, list) in short.iter().enumerate() {
+            if n.is_multiple_of(64) {
+                crate::cancel::check(r.token)?;
+            }
+            reader.read(r.words, list, keep, &mut each)?;
+        }
+    }
+    if let Some(mut whole) = r.whole(term)? {
+        let mut both = Vec::with_capacity(LIST);
+        let mut i = 0;
+        while i < found.len() {
+            let b = whole.at(found[i].0);
+            if b == whole.blocks() {
+                break;
+            }
+            crate::cancel::check(r.token)?;
+            let last = whole.last(b);
+            let end = i + found[i..].partition_point(|x| x.0 <= last);
+            whole.meet(b, &found[i..end], &mut both)?;
+            for &(at, code) in &both {
+                let at = i + at as usize;
+                let score = r.scores.of(r.lengths.of(found[at].0), code);
+                room.now[at] = weights.whole.points(score);
+            }
+            i = end;
         }
     }
     r.lengths.check()

@@ -16,7 +16,7 @@ impl DiskIndex {
             LEGACY_FOOTER
         };
         let expected_footer = if self.compact_directory {
-            compact::footer(self.packed)
+            compact::file_layout(&self.file)?.footer()
         } else {
             expected_footer
         };

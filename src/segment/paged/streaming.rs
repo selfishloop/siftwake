@@ -54,7 +54,7 @@ impl Validator {
         }
         let mut header = [0; HEADER as usize];
         read_at(&file, 0, &mut header)?;
-        if &header[..8] != MAGIC
+        if !known(&header[..8])
             || u64::from_le_bytes(header[8..16].try_into().unwrap()) != binding.0
             || u32::from_le_bytes(header[16..20].try_into().unwrap()) != binding.1
             || u64::from_le_bytes(header[20..28].try_into().unwrap()) != binding.2
@@ -86,6 +86,7 @@ impl Validator {
                 owner: OWNER.fetch_add(1, Ordering::Relaxed),
                 deleted: Vec::new(),
                 last: None,
+                leaves: no_leaves(count),
             },
             root_offset: offset,
             cursor: HEADER,
@@ -138,7 +139,7 @@ impl Validator {
             }
             // Release the old owned leaf before allocating the next page.
             self.page = Vec::new();
-            self.page = read_page(&self.paged.file, None, leaf)?;
+            self.page = read_page(&self.paged.file, None, leaf.place())?;
             if leaf_count(&self.page)? != LEAF.min(self.paged.count - self.slot) {
                 return Err(corrupt("leaf count"));
             }
@@ -226,7 +227,7 @@ impl Writer {
             count: 0,
         };
         let file = result.file.as_mut().unwrap();
-        file.write_all(MAGIC)?;
+        file.write_all(magic())?;
         file.write_all(&binding.0.to_le_bytes())?;
         file.write_all(&binding.1.to_le_bytes())?;
         file.write_all(&binding.2.to_le_bytes())?;
@@ -447,6 +448,7 @@ impl BuilderPages {
             owner: OWNER.fetch_add(1, Ordering::Relaxed),
             deleted: self.deleted,
             last: self.last,
+            leaves: no_leaves(count),
         })
     }
 }
@@ -626,6 +628,32 @@ mod tests {
                 .to_string_lossy()
                 .starts_with("stream-")
         }));
+    }
+    /// Databases of 0.3.6 keep their MET04 pages: the open checks and reads
+    /// them, it does not write new ones. New pages are far smaller.
+    #[test]
+    fn met04_files_are_read_as_they_are() {
+        for count in [1, 64, 2049] {
+            let (old, new) = (Temp::new(), Temp::new());
+            OLD_PAGES.with(|o| o.set(true));
+            drop(old.build(count));
+            OLD_PAGES.with(|o| o.set(false));
+            let reference = new.build(count);
+            let read = |t: &Temp| std::fs::read(t.path().with_extension("records04.idx")).unwrap();
+            let (before, smaller) = (read(&old), read(&new));
+            assert_eq!((&before[..8], &smaller[..8]), (&OLD_MAGIC[..], &MAGIC[..]));
+            assert!(count < 64 || smaller.len() * 2 < before.len());
+            let derived = DERIVED_WRITES.with(std::cell::Cell::get);
+            let index = DiskIndex::open(&old.path(), None).unwrap();
+            assert_eq!(DERIVED_WRITES.with(std::cell::Cell::get), derived);
+            assert_eq!(read(&old), before);
+            for slot in 0..count as u32 {
+                let record = reference.record(slot).unwrap();
+                assert_eq!(index.record(slot).unwrap(), record);
+                assert_eq!(index.find(&record.key).unwrap(), Some(slot));
+                assert_eq!(reference.find(&record.key).unwrap(), Some(slot));
+            }
+        }
     }
     #[test]
     fn intact_sidecar_cannot_hide_invalid_seg03_record_directory() {

@@ -82,14 +82,17 @@ Ayrı bir ara sürüm yok; bunlar bitmeden 0.3.6 yayınlanmaz.
 | Sürüm | İçerik | Tarih |
 | --- | --- | --- |
 | 0.4.0-beta.1 | Bu bölüm: BM25, hafif WAL varsayılanı, soğuk okuma, üç yavaşlık | Standart paket geçti (24 Aralık), yayın onayı bekliyor |
-| 0.4.0-beta.2 | Disk boyutu, büyük commit CPU'su ve yükleme hızı, sınırsız tek commit; toplam yazılan veri (öneri, onaylanmadı) | - |
-| 0.4.0-beta.3 | Büyük belge sonrası bakım süresi ve bakım RAM'i | - |
+| 0.4.0-beta.2 | Disk boyutu (bitti), alaka aramasında Tantivy farkı, büyük commit CPU'su ve yükleme hızı, sınırsız tek commit; toplam yazılan veri (öneri, onaylanmadı) | - |
+| 0.4.0-beta.3 | Büyük belge sonrası bakım süresi ve bakım RAM'i; kısa parçalı kelime içi alaka araması | - |
 | 0.4.0 | Yeni iş yok: standart paket, 2 ve 8 saatlik yük, düzeltmeler | **31 Aralık 2026** (kullanıcı kararı) |
 
 Eski beta 2 ve 3 birleştirildi (24 Aralık, kullanıcı kararı): dosya biçimi
 değişecekse **bir kez, beta 2'de** değişir. Bu yüzden disk boyutu ve sınırsız
 commit'in biçim ihtiyacı kod yazılmadan birlikte tasarlanır. Beta 3 ve son
 sürüm biçimi değiştirmez.
+
+Takvim sıkışırsa sınırsız tek commit 0.4.0'dan sonraya bırakılır (25 Aralık,
+kullanıcı kararı).
 
 Her beta standart paketten geçer.
 
@@ -114,7 +117,7 @@ Ayrıntı: [BM25 yol haritası](ROADMAP-0.4.0-BM25.md).
 
 | # | İş | Bugün (karşılaştırma) |
 | --- | --- | --- |
-| 1 | Disk boyutu | 1 milyonda 1.359 MB (Tantivy 1.035) |
+| 1 | Disk boyutu | **Yeterli** (24 Aralık, kullanıcı kararı): 1 milyonda 1.116 MB (beta 1 1.413–1.418; Tantivy 1.035). `grams.idx` küçültmesi yapılmayacak |
 | 2 | Büyük commit'te CPU ve yükleme hızı | 10.000 belgede 1,75 s CPU (0,82); 1 milyon yükleme 123 s (105) |
 | 3 | Büyük belge sonrası bakım | ~0,8 s (5 ms) |
 | 4 | Sınırsız tek commit | En çok 10.000 belge; hedef 1 milyon, RAM sınırlı, ya hepsi ya hiçbiri |

@@ -11,20 +11,43 @@ pub(super) const FOOTER: &[u8; 8] = b"FDBEND05";
 pub(super) const PACKED_MAGIC: &[u8; 8] = b"FDBSEG06";
 pub(super) const PACKED_FOOTER: &[u8; 8] = b"FDBEND06";
 
-/// `Some(packed)` for a SEG05 or SEG06 header magic.
-pub(super) fn layout(magic: &[u8]) -> Option<bool> {
-    if magic == MAGIC {
-        return Some(false);
-    }
-    if magic == PACKED_MAGIC {
-        return Some(true);
-    }
-    None
+/// SEG07: SEG06 whose directory stores only what differs from the entry
+/// before. See `write_front_record` and `FrontTerms`.
+pub(super) const FRONT_MAGIC: &[u8; 8] = b"FDBSEG07";
+pub(super) const FRONT_FOOTER: &[u8; 8] = b"FDBEND07";
+
+/// How a binary index file stores its postings and its directory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Layout {
+    /// SEG05.
+    Raw,
+    /// SEG06.
+    Packed,
+    /// SEG07.
+    Front,
 }
-pub(super) fn footer(packed: bool) -> &'static [u8; 8] {
-    if packed { PACKED_FOOTER } else { FOOTER }
+impl Layout {
+    pub(super) fn packed(self) -> bool {
+        self != Self::Raw
+    }
+    pub(super) fn footer(self) -> &'static [u8; 8] {
+        match self {
+            Self::Raw => FOOTER,
+            Self::Packed => PACKED_FOOTER,
+            Self::Front => FRONT_FOOTER,
+        }
+    }
 }
-fn file_packed(file: &File) -> Result<bool> {
+/// The layout of a SEG05, SEG06 or SEG07 header magic.
+pub(super) fn layout(magic: &[u8]) -> Option<Layout> {
+    match magic {
+        m if m == MAGIC => Some(Layout::Raw),
+        m if m == PACKED_MAGIC => Some(Layout::Packed),
+        m if m == FRONT_MAGIC => Some(Layout::Front),
+        _ => None,
+    }
+}
+pub(super) fn file_layout(file: &File) -> Result<Layout> {
     let mut magic = [0; 8];
     read_at(file, 0, &mut magic)?;
     layout(&magic).ok_or_else(bad)
@@ -68,6 +91,98 @@ pub(super) fn write_record(output: &mut impl Write, r: &Record) -> Result<()> {
     output.write_all(&r.version.to_le_bytes())?;
     output.write_all(&[u8::from(r.deleted)])?;
     Ok(())
+}
+/// A SEG07 record: its front-coded key, a byte that tells whether it is a
+/// delete, then the version and, for a document, the distance of its payload
+/// from the end of the one before, its length and its checksum.
+#[derive(Default)]
+pub(super) struct FrontRecords {
+    front: crate::spool::Front,
+    key: Vec<u8>,
+    entry: Vec<u8>,
+    end: u64,
+}
+impl FrontRecords {
+    pub(super) fn write(&mut self, output: &mut impl Write, r: &Record) -> Result<()> {
+        use crate::spool::put_varint;
+        self.key.clear();
+        key(&mut self.key, &r.key)?;
+        self.entry.clear();
+        self.front.encode(&self.key, &mut self.entry);
+        self.entry.push(u8::from(r.deleted));
+        put_varint(&mut self.entry, r.version);
+        if !r.deleted {
+            put_varint(
+                &mut self.entry,
+                r.offset.checked_sub(self.end).ok_or_else(bad)?,
+            );
+            put_varint(&mut self.entry, r.len.into());
+            self.entry.extend_from_slice(&r.checksum.to_le_bytes());
+            self.end = r.offset.checked_add(r.len.into()).ok_or_else(bad)?;
+        }
+        output.write_all(&self.entry)?;
+        Ok(())
+    }
+}
+/// The terms of a SEG07 directory. A page starts with the offset of its first
+/// posting and a whole term, so it decodes on its own; every other entry is
+/// its front-coded term, count and encoded length. Postings lie one after
+/// the other, so no other offset is stored.
+#[derive(Default)]
+pub(super) struct FrontTerms {
+    front: crate::spool::Front,
+    key: Vec<u8>,
+    page: PageRule,
+}
+impl FrontTerms {
+    /// The entry of an encoded term, in `out`, and whether it starts a page.
+    pub(super) fn encode(&mut self, term: &[u8], p: Posting, out: &mut Vec<u8>) -> bool {
+        use crate::spool::put_varint;
+        out.clear();
+        let starts = self.page.starts();
+        if starts {
+            self.front = Default::default();
+            put_varint(out, p.offset);
+        }
+        self.key.clear();
+        self.key.extend_from_slice(term);
+        turn_number(&mut self.key);
+        self.front.encode(&self.key, out);
+        put_varint(out, p.count.into());
+        put_varint(out, p.len.into());
+        self.page.add(starts, out.len());
+        starts
+    }
+}
+/// Where the pages of a SEG07 directory start: known before an entry is
+/// encoded or read.
+#[derive(Default)]
+struct PageRule {
+    count: usize,
+    len: usize,
+}
+impl PageRule {
+    fn starts(&self) -> bool {
+        self.count == 0
+            || self.count == term_pages::PAGE_TERMS
+            || self.len >= term_pages::PAGE_BYTES
+    }
+    fn add(&mut self, starts: bool, len: usize) {
+        if starts {
+            *self = Self::default();
+        }
+        self.count += 1;
+        self.len += len;
+    }
+}
+/// A numeric term ends with its value, lowest byte first. SEG07 turns it
+/// around, so that values close to each other share their start.
+fn turn_number(term: &mut [u8]) {
+    if term.first() == Some(&3)
+        && let Some(at) = term.len().checked_sub(8)
+    {
+        term[at..].reverse();
+    }
 }
 pub(super) fn write_posting(
     output: &mut impl Write,
@@ -353,6 +468,83 @@ impl<R: Read> Input<R> {
             deleted,
         })
     }
+    fn varint(&mut self) -> Result<u64> {
+        let mut value = 0;
+        for shift in (0..64).step_by(7) {
+            let byte = self.byte()?;
+            value |= u64::from(byte & 0x7f) << shift;
+            if byte & 0x80 == 0 {
+                return Ok(value);
+            }
+        }
+        Err(bad())
+    }
+    fn varint32(&mut self) -> Result<u32> {
+        u32::try_from(self.varint()?).map_err(|_| bad())
+    }
+    /// The next front-coded key, in `key`, which holds the one before.
+    fn front(&mut self, key: &mut Vec<u8>) -> Result<()> {
+        let (shared, rest) = (self.varint()?, self.varint()?);
+        if shared > key.len() as u64 || rest > self.end - self.position {
+            return Err(bad());
+        }
+        let shared = shared as usize;
+        key.resize(shared + rest as usize, 0);
+        self.reader.read_exact(&mut key[shared..]).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::UnexpectedEof {
+                bad()
+            } else {
+                Error::Io(e)
+            }
+        })?;
+        self.position += rest;
+        Ok(())
+    }
+    /// A record of `FrontRecords`; `end` is where the payload before ends.
+    fn front_record(&mut self, key: &mut Vec<u8>, end: &mut u64) -> Result<Record> {
+        self.front(key)?;
+        let deleted = match self.byte()? {
+            0 => false,
+            1 => true,
+            _ => return Err(bad()),
+        };
+        let mut r = Record {
+            key: Input::bytes(key).whole_key()?,
+            offset: 0,
+            len: 0,
+            checksum: 0,
+            version: self.varint()?,
+            deleted,
+        };
+        if !deleted {
+            r.offset = end.checked_add(self.varint()?).ok_or_else(bad)?;
+            r.len = self.varint32()?;
+            r.checksum = self.u32()?;
+            *end = r.offset.checked_add(r.len.into()).ok_or_else(bad)?;
+        }
+        Ok(r)
+    }
+    /// An entry of `FrontTerms`; `key` holds the term before and `offset` is
+    /// where its posting ends.
+    fn front_posting(
+        &mut self,
+        starts: bool,
+        key: &mut Vec<u8>,
+        offset: &mut u64,
+    ) -> Result<(Term, Posting)> {
+        if starts {
+            key.clear();
+            *offset = self.varint()?;
+        }
+        self.front(key)?;
+        turn_number(key);
+        let term = Input::bytes(key).whole_term();
+        turn_number(key);
+        let mut posting = Posting::raw(*offset, self.varint32()?);
+        posting.len = self.varint32()?;
+        *offset = offset.checked_add(posting.len.into()).ok_or_else(bad)?;
+        Ok((term?, posting))
+    }
     fn posting(&mut self, packed: bool) -> Result<(Term, Posting)> {
         let term = self.term()?;
         let mut posting = Posting::raw(self.u64()?, self.u32()?);
@@ -399,7 +591,11 @@ pub(super) fn read(
     mut accept: impl FnMut(&Record, &mut streaming::Parsed) -> Result<()>,
 ) -> Result<streaming::Parsed> {
     let refs = flags(file, offset)?;
-    let packed = file_packed(file)?;
+    let layout = file_layout(file)?;
+    let packed = layout.packed();
+    let front = layout == Layout::Front;
+    // A record and a term take at least this many bytes.
+    let (record, term) = if front { (5, 5) } else { (40, 17) };
     let mut header = [0; HEADER_SIZE as usize];
     read_at(file, 0, &mut header)?;
     let source_end = u64::from_le_bytes(header[16..24].try_into().unwrap());
@@ -414,15 +610,20 @@ pub(super) fn read(
     }
     let count = input.u32()? as usize;
     let terms = input.u32()? as usize;
-    if count as u64 > len / 40 || terms as u64 > len / 17 {
+    if count as u64 > len / record || terms as u64 > len / term {
         return Err(bad());
     }
     let mut parsed = streaming::empty();
     let mut cursor = HEADER_SIZE;
     let mut source_cursor = 42;
     let mut previous = None;
+    let (mut coded, mut end) = (Vec::new(), 0);
     for _ in 0..count {
-        let r = input.record()?;
+        let r = if front {
+            input.front_record(&mut coded, &mut end)?
+        } else {
+            input.record()?
+        };
         crate::validate_key(&r.key).map_err(|_| bad())?;
         if r.deleted != (r.len == 0)
             || r.len as u64 > crate::MAX_RECORD_BYTES as u64
@@ -460,9 +661,16 @@ pub(super) fn read(
         previous = Some(r.key);
     }
     let mut previous = None;
+    let (mut rule, mut end) = (PageRule::default(), 0);
     for _ in 0..terms {
         let start = input.position;
-        let (term, p) = input.posting(packed)?;
+        let starts = rule.starts();
+        let (term, p) = if front {
+            input.front_posting(starts, &mut coded, &mut end)?
+        } else {
+            input.posting(packed)?
+        };
+        rule.add(starts, (input.position - start) as usize);
         if p.count == 0
             || p.count as usize > count
             || p.offset != cursor
@@ -481,13 +689,12 @@ pub(super) fn read(
             parsed.collections.push((s.clone(), c.clone()));
         }
         parsed.bloom.add(&term);
-        term_pages::push_fence(
-            &mut parsed.pages,
-            &term,
-            offset + start,
-            offset + input.position,
-            p.count,
-        )?;
+        let place = (offset + start, offset + input.position);
+        if front {
+            term_pages::push_entry(&mut parsed.pages, starts, &term, place, p.count)?;
+        } else {
+            term_pages::push_fence(&mut parsed.pages, &term, place.0, place.1, p.count)?;
+        }
         previous = Some(term);
     }
     if input.position != len || cursor != offset {
@@ -500,7 +707,7 @@ pub(super) fn read(
 pub(super) fn decode_page(
     bytes: &[u8],
     count: usize,
-    packed: bool,
+    layout: Layout,
 ) -> Result<Vec<(Term, Posting)>> {
     let mut input = Input {
         reader: bytes,
@@ -508,8 +715,13 @@ pub(super) fn decode_page(
         end: bytes.len() as u64,
     };
     let mut result = Vec::with_capacity(count);
-    for _ in 0..count {
-        result.push(input.posting(packed)?);
+    let (mut key, mut end) = (Vec::new(), 0);
+    for n in 0..count {
+        result.push(if layout == Layout::Front {
+            input.front_posting(n == 0, &mut key, &mut end)?
+        } else {
+            input.posting(layout.packed())?
+        });
     }
     if input.position != input.end {
         return Err(bad());
@@ -545,7 +757,7 @@ impl DiskIndex {
         let packed = {
             let mut magic = [0; 8];
             read_at(&self.file, 0, &mut magic)?;
-            self::layout(&magic) == Some(true)
+            self::layout(&magic).is_some_and(self::Layout::packed)
         };
         let records = u32::try_from(self.len())
             .map_err(|_| Error::Invalid("SEG05 record capacity".into()))?;
@@ -896,22 +1108,25 @@ mod tests {
             write_posting(&mut bytes, term, p, false).unwrap();
         }
         assert_eq!(
-            decode_page(&bytes, values.len(), false).unwrap(),
+            decode_page(&bytes, values.len(), Layout::Raw).unwrap(),
             values.into_iter().map(|t| (t, p)).collect::<Vec<_>>()
         );
         for cut in 0..bytes.len() {
-            assert!(decode_page(&bytes[..cut], 7, false).is_err(), "cut {cut}");
+            assert!(
+                decode_page(&bytes[..cut], 7, Layout::Raw).is_err(),
+                "cut {cut}"
+            );
         }
         let mut bad = Vec::new();
         write_posting(&mut bad, &Term::Scope("a".into()), p, false).unwrap();
         bad[5] = 255;
-        assert!(decode_page(&bad, 1, false).is_err());
+        assert!(decode_page(&bad, 1, Layout::Raw).is_err());
         bad[0] = 6;
-        assert!(decode_page(&bad, 1, false).is_err());
+        assert!(decode_page(&bad, 1, Layout::Raw).is_err());
         bad[0] = 0;
         bad[1..5].copy_from_slice(&u32::MAX.to_le_bytes());
-        assert!(decode_page(&bad, 1, false).is_err());
-        assert!(decode_page(&bytes, 6, false).is_err());
+        assert!(decode_page(&bad, 1, Layout::Raw).is_err());
+        assert!(decode_page(&bytes, 6, Layout::Raw).is_err());
     }
     #[test]
     #[ignore = "subprocess helper for publication kill tests"]

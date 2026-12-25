@@ -1,4 +1,4 @@
-//! Checked temporary builder metadata; drains to JSON or a SEG05 directory. An
+//! Checked temporary builder metadata; drains to JSON or a SEG07 directory. An
 //! entry is its front-coded key, then the offset after the end of the record
 //! before it, length and version as varints, the checksum and the delete mark.
 use super::*;
@@ -81,8 +81,9 @@ impl Records {
         output: &mut impl Write,
         mut each: RecordSink<'_>,
     ) -> Result<()> {
+        let mut records = super::compact::FrontRecords::default();
         self.drain(|_, record| {
-            super::compact::write_record(output, record)?;
+            records.write(output, record)?;
             if let Some(each) = each.as_mut() {
                 each(record)?;
             }

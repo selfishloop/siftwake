@@ -483,12 +483,12 @@ fn unknown_dictionary_version_is_ignored() {
     let files = words_files(&t.0);
     for (n, path) in files.iter().enumerate() {
         let mut bytes = fs::read(path).unwrap();
-        assert_eq!(&bytes[..8], b"SWWRD006");
+        assert_eq!(&bytes[..8], b"SWWRD007");
         // Alternate between an older version and a newer version tag.
         let (magic, version) = if n % 2 == 0 {
-            (b"SWWRD005", 5u32)
+            (b"SWWRD006", 6u32)
         } else {
-            (b"SWWRD007", 7u32)
+            (b"SWWRD008", 8u32)
         };
         bytes[..8].copy_from_slice(magic);
         bytes[8..12].copy_from_slice(&version.to_le_bytes());
@@ -504,7 +504,7 @@ fn unknown_dictionary_version_is_ignored() {
     assert!(report.built.documents > 0);
     drop(db);
     for path in &files {
-        assert_eq!(&fs::read(path).unwrap()[..8], b"SWWRD006");
+        assert_eq!(&fs::read(path).unwrap()[..8], b"SWWRD007");
     }
     let db = Database::open(&t.0).unwrap();
     assert!(db.stats().unwrap().word_index_bytes > 0);
@@ -574,4 +574,77 @@ fn word_searches_read_dictionaries_through_mapped_views() {
     for file in &writers {
         assert_eq!(shrink(file), Ok(()), "{file:?}");
     }
+}
+
+/// The child of `a_cache_shortened_under_a_reader_costs_the_process_not_the_data`.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "started by its parent test"]
+fn shortened_cache_child() {
+    let Ok(dir) = std::env::var("SIFTWAKE_TEST_SHORTENED") else {
+        return;
+    };
+    let dir = PathBuf::from(dir);
+    let db = Database::open(&dir).unwrap();
+    // Enough reads for the files to be mapped.
+    let before = answers(&db);
+    for _ in 0..5 {
+        assert_eq!(answers(&db), before);
+    }
+    for path in words_files(&dir) {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_len(0)
+            .unwrap();
+    }
+    fs::write(dir.join("shortened"), b"").unwrap();
+    let after = answers(&db);
+    // Not reached; a wrong answer would be worse than the signal.
+    std::process::exit(if after == before { 0 } else { 3 });
+}
+
+/// Linux maps derived files. Another program that shortens one in place ends
+/// this process (SIGBUS); it gets no wrong answer, the sources are untouched,
+/// and the next open answers from them.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_cache_shortened_under_a_reader_costs_the_process_not_the_data() {
+    use std::os::unix::process::ExitStatusExt;
+    const SIGBUS: i32 = 7;
+    let t = Temp::new();
+    populate(&t.0, 11);
+    let mut db = Database::open(&t.0).unwrap();
+    let baseline = answers(&db);
+    db.prepare_word_indexes().unwrap();
+    drop(db);
+    let sources = || -> BTreeMap<PathBuf, Vec<u8>> {
+        fs::read_dir(&t.0)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "fdb" || e == "ready"))
+            .map(|p| (p.clone(), fs::read(p).unwrap()))
+            .collect()
+    };
+    let before = sources();
+    assert!(!before.is_empty());
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "shortened_cache_child", "--ignored"])
+        .env("SIFTWAKE_TEST_SHORTENED", &t.0)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(t.0.join("shortened").exists());
+    assert_eq!(status.signal(), Some(SIGBUS), "{status}");
+    fs::remove_file(t.0.join("shortened")).unwrap();
+    assert!(sources() == before);
+    let mut db = Database::open(&t.0).unwrap();
+    assert_eq!(answers(&db), baseline);
+    db.prepare_word_indexes().unwrap();
+    drop(db);
+    let db = Database::open(&t.0).unwrap();
+    assert!(db.stats().unwrap().word_index_bytes > 0);
+    assert_eq!(answers(&db), baseline);
 }

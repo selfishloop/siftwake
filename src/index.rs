@@ -63,43 +63,6 @@ pub(crate) fn fold(text: &str) -> String {
         .collect()
 }
 
-// Find the first non-ASCII byte eight bytes at a time without unaligned or
-// unchecked loads. The returned prefix always ends at a UTF-8 boundary.
-fn ascii_prefix_word(bytes: &[u8]) -> usize {
-    let (words, tail) = bytes.as_chunks::<8>();
-    for (n, word) in words.iter().enumerate() {
-        let high = u64::from_le_bytes(*word) & 0x8080_8080_8080_8080;
-        if high != 0 {
-            return n * 8 + high.trailing_zeros() as usize / 8;
-        }
-    }
-    words.len() * 8
-        + tail
-            .iter()
-            .position(|byte| !byte.is_ascii())
-            .unwrap_or(tail.len())
-}
-
-fn ascii_prefix(bytes: &[u8]) -> usize {
-    {
-        // Check four words together so a long ASCII run needs one branch per
-        // 32 bytes. Once a block is mixed, locate its first high byte exactly.
-        // All loads are safe, copied arrays; no alignment/CPU ISA assumption.
-        let (blocks, tail) = bytes.as_chunks::<32>();
-        for (n, block) in blocks.iter().enumerate() {
-            let words = block.as_chunks::<8>().0;
-            let combined = u64::from_le_bytes(words[0])
-                | u64::from_le_bytes(words[1])
-                | u64::from_le_bytes(words[2])
-                | u64::from_le_bytes(words[3]);
-            if combined & 0x8080_8080_8080_8080 != 0 {
-                return n * 32 + ascii_prefix_word(block);
-            }
-        }
-        blocks.len() * 32 + ascii_prefix_word(tail)
-    }
-}
-
 /// Query scratch normalizer; identical to fold, without per-character Unicode
 /// lowering for ASCII and without replacing the output allocation each time.
 pub(crate) fn fold_into(text: &str, output: &mut String) {
@@ -109,48 +72,110 @@ pub(crate) fn fold_into(text: &str, output: &mut String) {
         output.make_ascii_lowercase();
         return;
     }
-    output.reserve(text.len());
-    fold_changed_runs(text, output);
+    fold_mixed(text, output);
 }
 
-// Unchanged Unicode punctuation stays in the same copied span as its ASCII
-// neighbours. Split output only where Unicode folding actually changes bytes.
-fn fold_changed_runs(text: &str, output: &mut String) {
-    let mut copied = 0;
-    let mut offset = 0;
-    while offset < text.len() {
-        let remaining = &text[offset..];
-        offset += ascii_prefix(remaining.as_bytes());
-        if offset == text.len() {
+/// Folded forms of the characters of two UTF-8 bytes, by the low bits of
+/// those: how many bytes, then up to two of them. 0 for a longer form.
+type TwoBytes = [[u8; 3]; 2048];
+fn two_bytes() -> &'static TwoBytes {
+    static FORMS: std::sync::OnceLock<Box<TwoBytes>> = std::sync::OnceLock::new();
+    FORMS.get_or_init(|| {
+        let mut forms = Box::new([[0; 3]; 2048]);
+        for (n, form) in (0..).zip(forms.iter_mut()).skip(0x80) {
+            let mut one = [0; 4];
+            let folded = fold(char::from_u32(n).map_or("", |c| c.encode_utf8(&mut one)));
+            if let 1..=2 = folded.len() {
+                form[0] = folded.len() as u8;
+                form[1..=folded.len()].copy_from_slice(folded.as_bytes());
+            }
+        }
+        forms
+    })
+}
+/// Eight bytes with their ASCII letters in lower case.
+#[inline(always)]
+fn lower_eight(word: u64) -> u64 {
+    const ONES: u64 = 0x0101_0101_0101_0101;
+    let low = word & (0x7f * ONES);
+    // The high bit of each byte: from 'A' on, and not after 'Z'.
+    let from = low + (0x80 - u64::from(b'A')) * ONES;
+    let after = low + (0x7f - u64::from(b'Z')) * ONES;
+    let upper = from & !after & !word & (0x80 * ONES);
+    word | upper >> 2
+}
+
+/// Text is ASCII between single other letters: ASCII goes eight bytes at a
+/// time, the letters of two bytes through a table.
+fn fold_mixed(text: &str, output: &mut String) {
+    let bytes = text.as_bytes();
+    let forms = two_bytes();
+    let mut out = std::mem::take(output).into_bytes();
+    out.clear();
+    // From `to` on there is always room for the bytes from `at` on.
+    out.resize(bytes.len(), 0);
+    let (mut at, mut to) = (0, 0);
+    while at < bytes.len() {
+        if let Some(eight) = bytes[at..].first_chunk::<8>() {
+            let word = u64::from_le_bytes(*eight);
+            out[to..to + 8].copy_from_slice(&lower_eight(word).to_le_bytes());
+            let other = word & 0x8080_8080_8080_8080;
+            if other == 0 {
+                at += 8;
+                to += 8;
+                continue;
+            }
+            let ascii = other.trailing_zeros() as usize / 8;
+            at += ascii;
+            to += ascii;
+        } else if bytes[at].is_ascii() {
+            out[to] = bytes[at].to_ascii_lowercase();
+            at += 1;
+            to += 1;
+            continue;
+        }
+        match bytes[at..] {
+            [first @ 0xc2..=0xdf, second, ..] => {
+                let form = forms[usize::from(first & 31) << 6 | usize::from(second & 63)];
+                if form[0] != 0 {
+                    out[to..to + 2].copy_from_slice(&form[1..]);
+                    at += 2;
+                    to += usize::from(form[0]);
+                    continue;
+                }
+            }
+            // Punctuation: quotes, dashes, dots.
+            [0xe2, 0x80, last, ..] => {
+                out[to..to + 3].copy_from_slice(&[0xe2, 0x80, last]);
+                at += 3;
+                to += 3;
+                continue;
+            }
+            _ => {}
+        }
+        let Some(c) = text[at..].chars().next() else {
             break;
-        }
-        let original = text[offset..].chars().next().unwrap();
-        let mapped = match original {
-            'İ' | 'ı' => 'i',
-            'Ç' | 'ç' => 'c',
-            'Ğ' | 'ğ' => 'g',
-            'Ö' | 'ö' => 'o',
-            'Ş' | 'ş' => 's',
-            'Ü' | 'ü' => 'u',
-            _ => original,
         };
-        let mut lower = mapped.to_lowercase();
-        let first = lower.next().unwrap();
-        let second = lower.next();
-        if first != original || second.is_some() {
-            let start = output.len();
-            output.push_str(&text[copied..offset]);
-            output[start..].make_ascii_lowercase();
-            output.push(first);
-            output.extend(second);
-            output.extend(lower);
-            copied = offset + original.len_utf8();
+        at += c.len_utf8();
+        // No letter of three bytes or more is one of those `fold` maps.
+        for c in c.to_lowercase() {
+            let mut buffer = [0; 4];
+            let folded = c.encode_utf8(&mut buffer).as_bytes();
+            let needed = to + folded.len() + (bytes.len() - at);
+            if needed > out.len() {
+                out.resize(needed, 0);
+            }
+            out[to..to + folded.len()].copy_from_slice(folded);
+            to += folded.len();
         }
-        offset += original.len_utf8();
     }
-    let start = output.len();
-    output.push_str(&text[copied..]);
-    output[start..].make_ascii_lowercase();
+    out.truncate(to);
+    *output = if simdutf8::basic::from_utf8(&out).is_ok() {
+        // SAFETY: the bytes were just checked.
+        unsafe { String::from_utf8_unchecked(out) }
+    } else {
+        fold(text)
+    };
 }
 
 #[cfg(test)]
@@ -173,47 +198,23 @@ mod scratch_fold_tests {
         }
     }
     #[test]
-    fn wide_ascii_prefix_handles_each_lane_and_unaligned_tails() {
-        for len in [31, 32, 33, 63, 64, 65, 95, 96, 97, 127, 128, 129] {
-            for position in 0..=len {
-                for high in [128, 195, 255] {
-                    let mut bytes = vec![b'a'; len + 32];
-                    if position < len {
-                        bytes[32 + position] = high;
-                    }
-                    for alignment in 0..32 {
-                        let slice = &bytes[alignment..32 + len];
-                        assert_eq!(
-                            super::ascii_prefix(slice),
-                            slice
-                                .iter()
-                                .position(|b| !b.is_ascii())
-                                .unwrap_or(slice.len())
-                        );
-                    }
-                }
-            }
-        }
-    }
-    #[test]
-    fn ascii_prefix_matches_byte_scan_at_every_alignment_and_boundary() {
-        for len in 0..80 {
-            for position in 0..=len {
-                for high in 128..=255u8 {
-                    let mut bytes = vec![b'a'; len + 8];
-                    if position < len {
-                        bytes[8 + position] = high;
-                    }
-                    for alignment in 0..8 {
-                        let slice = &bytes[alignment..8 + len];
-                        assert_eq!(
-                            super::ascii_prefix(slice),
-                            slice
-                                .iter()
-                                .position(|byte| !byte.is_ascii())
-                                .unwrap_or(slice.len())
-                        );
-                    }
+    fn letters_at_every_place_of_a_word_fold_the_same() {
+        let mut scratch = String::new();
+        for odd in [
+            "Ş", "ı", "İ", "Ⱥ", "ẞ", "“", "–", "日", "🦀", "é", "Σ", "\u{80}",
+        ] {
+            for before in 0..20 {
+                for after in 0..20 {
+                    let text = format!(
+                        "{}{odd}{}",
+                        "[@AZz".repeat(4).split_at(before).0,
+                        "Z`{a".repeat(5).split_at(after).0
+                    );
+                    super::fold_into(&text, &mut scratch);
+                    assert_eq!(scratch, super::fold(&text));
+                    let twice = text.repeat(3);
+                    super::fold_into(&twice, &mut scratch);
+                    assert_eq!(scratch, super::fold(&twice));
                 }
             }
         }

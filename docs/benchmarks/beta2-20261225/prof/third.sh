@@ -1,0 +1,4 @@
+. ~/.cargo/env; cp ~/prof/target/release/prof ~/prof-2; cd ~/prof; export RUSTFLAGS="-C force-frame-pointers=yes"; touch ~/b2/src/lib.rs
+cargo build --release 2>&1 | grep -E "^error|Finished" -A6; cd ~/rr; export CORPUS=$HOME/tr.payload; ls d | grep -q p-sift || ~/rr/cmpnew load sift d/p-sift 50000 >/dev/null 2>&1; ls d | grep -q p-tan || ~/rr/cmpnew load tan d/p-tan 50000 >/dev/null 2>&1
+for q in "futbolcu" "istanbul" "ve" "bir futbolcu" "osmanlı devleti" "türkiye cumhuriyeti"; do for m in word prefix; do l="$q $m:"
+ for h in keys docs; do for P in ~/prof-old ~/prof-2 ~/prof/target/release/prof; do l="$l $($P sift d/p-sift $m $h 10 0.7 "$q" | tail -1 | cut -d' ' -f1)"; done; l="$l |"; done; echo "$l tan $(~/prof-2 tan d/p-tan both keys 10 0.5 "$q" | tail -1 | cut -d' ' -f1) $(~/prof-2 tan d/p-tan both docs 10 0.5 "$q" | tail -1 | cut -d' ' -f1)"; done; done

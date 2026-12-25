@@ -4,10 +4,13 @@
 //! the bytes are in the file cache; a dictionary lookup or a first page takes
 //! tens of them. Through a view, a cached read is a copy.
 //!
-//! Windows only. The system refuses to shorten a file while a view of it is
-//! mapped (`ERROR_USER_MAPPED_FILE`), so a mapped page cannot disappear under
-//! a reader; rename and delete stay allowed. Elsewhere a truncated mapped file
-//! faults the process, so other systems keep positional reads.
+//! Windows refuses to shorten a file while a view of it is mapped
+//! (`ERROR_USER_MAPPED_FILE`), so a mapped page cannot disappear under a
+//! reader; rename and delete stay allowed. Elsewhere a program that shortens a
+//! mapped file in place, or a disk that cannot read a page of it, ends the
+//! process with SIGBUS at the next read there. So other systems map only
+//! derived files, which this crate replaces by rename and never shortens, and
+//! read run sources positionally (`LazyView::of_source`).
 //!
 //! Bytes are copied out of the view with a raw copy and never borrowed as a
 //! Rust slice: another process may still write into the file, which the
@@ -28,8 +31,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 const MAP_AFTER: u32 = 64;
 
 /// A view mapped after `MAP_AFTER` reads; `None` when the file cannot be
-/// mapped (empty, too large for the address space, or not Windows), then
-/// reads stay positional.
+/// mapped (empty, too large for the address space, or a system without views
+/// here), then reads stay positional.
 pub(crate) struct LazyView {
     view: OnceLock<Option<View>>,
     reads: AtomicU32,
@@ -49,6 +52,14 @@ impl LazyView {
             reads: AtomicU32::new(0),
             after,
         }
+    }
+    /// For a source of truth: mapped on Windows only.
+    pub(crate) fn of_source() -> Self {
+        let view = Self::default();
+        if !cfg!(windows) {
+            let _ = view.view.set(None);
+        }
+        view
     }
     /// `buffer.len()` bytes of `file` at `offset`, the same bytes and errors as
     /// `read_at`. A range outside the mapped length falls back to `read_at`.
@@ -79,13 +90,6 @@ pub(crate) struct View {
     len: usize,
     mapping: *mut std::ffi::c_void,
 }
-
-// SAFETY: the view is read-only and only read through raw copies; the handle
-// and base address may be used and released from any thread.
-#[cfg(windows)]
-unsafe impl Send for View {}
-#[cfg(windows)]
-unsafe impl Sync for View {}
 
 #[cfg(windows)]
 #[link(name = "kernel32")]
@@ -150,28 +154,6 @@ impl View {
             mapping,
         })
     }
-
-    /// Copies `buffer.len()` bytes at `offset`; false, copying nothing, when
-    /// the range is not inside the view.
-    fn copy(&self, offset: u64, buffer: &mut [u8]) -> bool {
-        let Ok(start) = usize::try_from(offset) else {
-            return false;
-        };
-        if start
-            .checked_add(buffer.len())
-            .is_none_or(|end| end > self.len)
-        {
-            return false;
-        }
-        // SAFETY: `start..start + buffer.len()` is inside the mapped view,
-        // which stays mapped until `self` drops (the system refuses to
-        // shorten the file meanwhile). The source is never borrowed as a
-        // slice and does not overlap `buffer`.
-        unsafe {
-            std::ptr::copy_nonoverlapping(self.base.add(start), buffer.as_mut_ptr(), buffer.len());
-        }
-        true
-    }
 }
 
 #[cfg(windows)]
@@ -185,10 +167,104 @@ impl Drop for View {
     }
 }
 
-#[cfg(not(windows))]
+// The 64-bit condition is for the offset's type, `off_t`.
+#[cfg(all(unix, target_pointer_width = "64"))]
+pub(crate) struct View {
+    base: *const u8,
+    len: usize,
+}
+
+#[cfg(all(unix, target_pointer_width = "64"))]
+unsafe extern "C" {
+    fn mmap(
+        address: *mut std::ffi::c_void,
+        len: usize,
+        protect: i32,
+        flags: i32,
+        file: i32,
+        offset: i64,
+    ) -> *mut std::ffi::c_void;
+    fn munmap(address: *mut std::ffi::c_void, len: usize) -> i32;
+}
+
+#[cfg(all(unix, target_pointer_width = "64"))]
+impl View {
+    // The same values on Linux, macOS and the BSDs.
+    const PROT_READ: i32 = 1;
+    const MAP_SHARED: i32 = 1;
+
+    fn of(file: &File) -> Option<Self> {
+        use std::os::fd::AsRawFd;
+        let len = usize::try_from(file.metadata().ok()?.len()).ok()?;
+        if len == 0 || len > isize::MAX as usize {
+            return None;
+        }
+        // SAFETY: `file` is open for the duration of the call; the system
+        // picks the address, and the mapping is new and read-only.
+        let base = unsafe {
+            mmap(
+                std::ptr::null_mut(),
+                len,
+                Self::PROT_READ,
+                Self::MAP_SHARED,
+                file.as_raw_fd(),
+                0,
+            )
+        };
+        // MAP_FAILED is -1.
+        (base as isize != -1).then_some(Self {
+            base: base as *const u8,
+            len,
+        })
+    }
+}
+
+#[cfg(all(unix, target_pointer_width = "64"))]
+impl Drop for View {
+    fn drop(&mut self) {
+        // SAFETY: `base` and `len` came from `of` and are released once.
+        unsafe {
+            munmap(self.base as *mut std::ffi::c_void, self.len);
+        }
+    }
+}
+
+// SAFETY: the view is read-only and only read through raw copies; it may be
+// used and released from any thread.
+#[cfg(any(windows, all(unix, target_pointer_width = "64")))]
+unsafe impl Send for View {}
+#[cfg(any(windows, all(unix, target_pointer_width = "64")))]
+unsafe impl Sync for View {}
+
+#[cfg(any(windows, all(unix, target_pointer_width = "64")))]
+impl View {
+    /// Copies `buffer.len()` bytes at `offset`; false, copying nothing, when
+    /// the range is not inside the view.
+    fn copy(&self, offset: u64, buffer: &mut [u8]) -> bool {
+        let Ok(start) = usize::try_from(offset) else {
+            return false;
+        };
+        if start
+            .checked_add(buffer.len())
+            .is_none_or(|end| end > self.len)
+        {
+            return false;
+        }
+        // SAFETY: `start..start + buffer.len()` is inside the mapped view,
+        // which stays mapped until `self` drops. The source is never borrowed
+        // as a slice and does not overlap `buffer`. A file shortened meanwhile
+        // (not possible on Windows) ends the process; it reads no other memory.
+        unsafe {
+            std::ptr::copy_nonoverlapping(self.base.add(start), buffer.as_mut_ptr(), buffer.len());
+        }
+        true
+    }
+}
+
+#[cfg(not(any(windows, all(unix, target_pointer_width = "64"))))]
 pub(crate) struct View;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, all(unix, target_pointer_width = "64"))))]
 impl View {
     fn of(_: &File) -> Option<Self> {
         None
@@ -202,6 +278,8 @@ impl View {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    const MAPS: bool = cfg!(any(windows, all(unix, target_pointer_width = "64")));
 
     #[test]
     fn view_reads_match_positional_reads_and_fall_back_outside() {
@@ -225,7 +303,7 @@ mod tests {
             view.read(&file, offset as u64, &mut got).unwrap();
             assert_eq!(got, &bytes[offset..offset + len]);
         }
-        assert_eq!(view.mapped(), cfg!(windows));
+        assert_eq!(view.mapped(), MAPS);
         // Past the end: the positional error, not a partial copy.
         let mut past = vec![0; 2];
         assert!(view.read(&file, 69_999, &mut past).is_err());
@@ -288,6 +366,60 @@ mod tests {
     }
 
     #[test]
+    fn a_source_is_mapped_on_windows_only() {
+        let dir = tempfile_dir("view-source");
+        let path = dir.join("data");
+        std::fs::write(&path, vec![5u8; 4096]).unwrap();
+        let file = File::open(&path).unwrap();
+        let view = LazyView::of_source();
+        let mut got = [0u8; 8];
+        for _ in 0..=MAP_AFTER {
+            view.read(&file, 8, &mut got).unwrap();
+            assert_eq!(got, [5; 8]);
+        }
+        assert_eq!(view.mapped(), cfg!(windows));
+        drop(file);
+        drop(view);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A file shortened before it is mapped gives the positional error, and
+    /// one replaced by rename or deleted stays readable through its view.
+    #[cfg(all(unix, target_pointer_width = "64"))]
+    #[test]
+    fn a_shorter_file_is_an_error_and_a_replaced_one_stays_readable() {
+        let dir = tempfile_dir("view-unix");
+        let path = dir.join("data");
+        std::fs::write(&path, vec![7u8; 8192]).unwrap();
+        let file = File::open(&path).unwrap();
+        let view = LazyView::after(1);
+        let mut got = [0u8; 4];
+        view.read(&file, 8000, &mut got).unwrap();
+        let writer = crate::durable::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap();
+        writer.set_len(4096).unwrap();
+        assert!(view.read(&file, 8000, &mut got).is_err());
+        assert!(view.mapped());
+        view.read(&file, 4000, &mut got).unwrap();
+        assert_eq!(got, [7; 4]);
+        let other = dir.join("other");
+        std::fs::write(&other, b"new").unwrap();
+        std::fs::rename(&other, &path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        drop(file);
+        view.view
+            .get()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .copy(10, &mut got);
+        assert_eq!(got, [7; 4]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_file_is_mapped_only_after_map_after_reads() {
         let dir = tempfile_dir("view-after");
         let path = dir.join("data");
@@ -301,7 +433,7 @@ mod tests {
         }
         view.read(&file, 8, &mut got).unwrap();
         assert_eq!(got, [3; 8]);
-        assert_eq!(view.mapped(), cfg!(windows));
+        assert_eq!(view.mapped(), MAPS);
         drop(file);
         std::fs::remove_dir_all(&dir).unwrap();
     }

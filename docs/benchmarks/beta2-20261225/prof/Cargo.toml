@@ -1,0 +1,12 @@
+[package]
+name = "prof"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+siftwake = { path = "/home/bench/b2" }
+tantivy = { version = "=0.27.0", default-features = false, features = ["mmap", "lz4-compression"] }
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = 1
+[workspace]
