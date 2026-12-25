@@ -13,7 +13,7 @@ struct Validator {
 }
 /// The checked footer of a MET04 file of `size` bytes: root directory offset
 /// and length (in bounds) and the file CRC it records.
-fn footer(file: &File, size: u64) -> Result<(u64, u64, u32)> {
+fn footer(file: &impl Handle, size: u64) -> Result<(u64, u64, u32)> {
     if size < HEADER + FOOTER_SIZE {
         return Err(corrupt("short file"));
     }
@@ -39,7 +39,7 @@ fn footer(file: &File, size: u64) -> Result<(u64, u64, u32)> {
     ))
 }
 /// Root directory offset and length of a MET04 file of `size` bytes.
-pub(in crate::segment) fn root_bounds(file: &File, size: u64) -> Result<(u64, u64)> {
+pub(in crate::segment) fn root_bounds(file: &impl Handle, size: u64) -> Result<(u64, u64)> {
     footer(file, size).map(|(offset, len, _)| (offset, len))
 }
 impl Validator {
@@ -78,7 +78,7 @@ impl Validator {
         }
         Ok(Self {
             paged: PagedRecords {
-                file,
+                file: RunFile::new(path, file)?,
                 view: Default::default(),
                 bytes: size,
                 roots,
@@ -438,10 +438,11 @@ impl BuilderPages {
     /// Windows).
     pub(in crate::segment) fn finish(self, binding: (u64, u32, u64)) -> Result<PagedRecords> {
         let count = self.writer.count as usize;
+        let target = self.writer.target.clone();
         let (file, roots) = self.writer.finish_with(Some(binding))?;
         Ok(PagedRecords {
             bytes: file.metadata()?.len(),
-            file,
+            file: RunFile::new(&target, file)?,
             view: Default::default(),
             roots,
             count,

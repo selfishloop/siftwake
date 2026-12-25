@@ -12,6 +12,13 @@ pub(crate) struct SourceLease {
     pinned: bool,
     /// Pin the file later, beside the work of this thread.
     pin_after: bool,
+    /// Nothing is written to the file any more.
+    immutable: bool,
+}
+impl super::handles::Handle for SourceLease {
+    fn held(&self) -> Result<super::handles::Held<'_>> {
+        self.file.held()
+    }
 }
 impl SourceLease {
     /// `file`, a read handle its writer opened while the file was still empty.
@@ -24,7 +31,16 @@ impl SourceLease {
             file,
             pinned: false,
             pin_after: cfg!(windows),
+            immutable: true,
         }
+    }
+    /// The file for the index that reads documents from it.
+    pub(super) fn run_file(&self, path: &Path) -> Result<super::handles::RunFile> {
+        let file = self.file.try_clone()?;
+        if self.immutable {
+            return super::handles::RunFile::new(path, file);
+        }
+        Ok(super::handles::RunFile::kept(file))
     }
     pub(crate) fn immutable(path: &Path) -> Result<Self> {
         Self::open(path, true)
@@ -44,15 +60,16 @@ impl SourceLease {
                     file,
                     pinned: true,
                     pin_after: false,
+                    immutable,
                 });
             }
             drop(file);
         }
-        let _ = immutable;
         Ok(Self {
             file: File::open(path)?,
             pinned: false,
             pin_after: false,
+            immutable,
         })
     }
 }
@@ -149,7 +166,7 @@ pub(super) struct Covering {
     source: Option<Source>,
 }
 impl Covering {
-    pub(super) fn permits_crc_reuse(&self, file: &File) -> Result<bool> {
+    pub(super) fn permits_crc_reuse(&self, file: &RunFile) -> Result<bool> {
         if !self.pinned() {
             return Ok(false);
         }
@@ -204,7 +221,7 @@ impl Covering {
     pub fn authorize(&self) {
         self.authorized.store(true, Ordering::Release);
     }
-    pub fn usable(&self, file: &File) -> Result<bool> {
+    pub fn usable(&self, file: &RunFile) -> Result<bool> {
         if !self.authorized.load(Ordering::Acquire) || self.modified.is_none() {
             return Ok(false);
         }
@@ -296,7 +313,7 @@ mod tests {
             covering
                 .bind_source(path.clone(), SourceLease::written(read))
                 .unwrap();
-            (path, index, covering, together)
+            (path, RunFile::kept(index), covering, together)
         };
         let mut syncers = crate::durable::Syncers::default();
         let (path, index, covering, together) = bound("a", &mut syncers);

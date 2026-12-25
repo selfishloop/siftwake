@@ -1,0 +1,57 @@
+== prefix docs s2  s3  tan
+all                          146/  193     138/  183     215/  225 first ahead of tan 399
+1 nadir (3-30 belge)         109/  118     105/  113     159/  163 first ahead of tan 50
+1 orta (30-1000)              86/   88      79/   81     189/  193 first ahead of tan 80
+1 sik (1000+)                106/  108      96/  101     229/  237 first ahead of tan 60
+2 ayni belgeden              229/  233     218/  222     239/  277 first ahead of tan 61
+2 yan yana                   193/  231     186/  221     254/  266 first ahead of tan 82
+3 yan yana                   286/  320     270/  297     259/  260 first ahead of tan 29
+baslik                       142/  184     139/  177     103/  150 first ahead of tan 37
+== prefix keys s2  s3  tan
+all                           75/  117      74/  112      28/   57 first ahead of tan 49
+1 nadir (3-30 belge)          26/   27      22/   24       7/    7 first ahead of tan 0
+1 orta (30-1000)              36/   36      32/   33       9/   10 first ahead of tan 0
+1 sik (1000+)                 49/   52      46/   47      32/   46 first ahead of tan 13
+2 ayni belgeden              120/  148     115/  145      40/   85 first ahead of tan 10
+2 yan yana                   124/  158     119/  153      52/   92 first ahead of tan 22
+3 yan yana                   166/  220     151/  203      59/   91 first ahead of tan 3
+baslik                        66/  113      68/  110      24/   35 first ahead of tan 1
+== word docs s2  s3  tan
+all                          104/  120      97/  113     215/  225 first ahead of tan 593
+1 nadir (3-30 belge)          87/  104      85/  100     159/  163 first ahead of tan 60
+1 orta (30-1000)              82/   83      75/   76     189/  193 first ahead of tan 80
+1 sik (1000+)                100/  104      91/   96     229/  237 first ahead of tan 60
+2 ayni belgeden              135/  145     127/  141     239/  277 first ahead of tan 97
+2 yan yana                   126/  131     113/  124     254/  266 first ahead of tan 118
+3 yan yana                   140/  158     133/  150     259/  260 first ahead of tan 79
+baslik                        69/   98      66/   92     103/  150 first ahead of tan 99
+== word keys s2  s3  tan
+all                           38/   48      34/   44      28/   57 first ahead of tan 248
+1 nadir (3-30 belge)          18/   19      16/   17       7/    7 first ahead of tan 0
+1 orta (30-1000)              30/   31      26/   28       9/   10 first ahead of tan 0
+1 sik (1000+)                 43/   45      40/   42      32/   46 first ahead of tan 19
+2 ayni belgeden               46/   60      42/   56      40/   85 first ahead of tan 43
+2 yan yana                    52/   63      49/   59      52/   92 first ahead of tan 63
+3 yan yana                    53/   68      50/   63      59/   91 first ahead of tan 55
+baslik                        28/   33      24/   29      24/   35 first ahead of tan 68
+== substring docs s2  s3  tan
+all                          629/ 1000     334/  550     215/  225 first ahead of tan 171
+1 nadir (3-30 belge)         231/  252     177/  192     159/  163 first ahead of tan 23
+1 orta (30-1000)             197/  226     138/  162     189/  193 first ahead of tan 62
+1 sik (1000+)                191/  219      93/  100     229/  237 first ahead of tan 59
+2 ayni belgeden              949/ 1107     497/  579     239/  277 first ahead of tan 7
+2 yan yana                   810/ 1038     422/  558     254/  266 first ahead of tan 18
+3 yan yana                  1793/ 2476     750/ 1431     259/  260 first ahead of tan 0
+baslik                       901/ 1204     390/  605     103/  150 first ahead of tan 2
+== substring keys s2  s3  tan
+all                          515/  891     255/  472      28/   57 first ahead of tan 27
+1 nadir (3-30 belge)         141/  148      87/   98       7/    7 first ahead of tan 0
+1 orta (30-1000)             135/  166      89/  112       9/   10 first ahead of tan 0
+1 sik (1000+)                139/  160      42/   46      32/   46 first ahead of tan 17
+2 ayni belgeden              837/  992     404/  498      40/   85 first ahead of tan 3
+2 yan yana                   688/  934     339/  487      52/   92 first ahead of tan 6
+3 yan yana                  1582/ 2299     572/ 1317      59/   91 first ahead of tan 0
+baslik                       765/ 1076     287/  521      24/   35 first ahead of tan 1
+prefix same hits True
+word same hits True
+substring same hits True

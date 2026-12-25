@@ -56,6 +56,8 @@ enum Ids {
     Range(std::ops::Range<u32>),
     /// Ascending; some may not contain the term.
     Listed(Vec<u32>),
+    /// Words that contain the term, not looked up yet.
+    Unread,
 }
 /// A term in one dictionary.
 pub(crate) struct TermWords {
@@ -69,7 +71,16 @@ pub(crate) struct TermWords {
 impl TermWords {
     /// Whether a document of the dictionary may have the term.
     pub(crate) fn any(&self) -> bool {
-        self.whole.is_some() || self.part_bytes > 0
+        self.whole.is_some() || self.part_bytes > 0 || self.is_unread()
+    }
+    /// Whether `read_inside` is still to do before the parts are used.
+    pub(crate) fn is_unread(&self) -> bool {
+        matches!(self.parts, Ids::Unread)
+    }
+    pub(crate) fn set_inside(&mut self, ids: Vec<u32>) {
+        // Not read for this: most words are in a few documents.
+        self.part_bytes = ids.len() as u64 * 8;
+        self.parts = Ids::Listed(ids);
     }
     pub(crate) fn whole_bytes(&self) -> u64 {
         self.whole.map_or(0, |w| w.bytes())
@@ -78,12 +89,14 @@ impl TermWords {
         match &self.parts {
             Ids::Range(r) => r.len(),
             Ids::Listed(ids) => ids.len(),
+            Ids::Unread => 0,
         }
     }
     fn part(&self, n: usize) -> u32 {
         match &self.parts {
             Ids::Range(r) => r.start + n as u32,
             Ids::Listed(ids) => ids[n],
+            Ids::Unread => 0,
         }
     }
 }
@@ -92,13 +105,18 @@ fn corrupt() -> Error {
     Error::Corrupt("word dictionary counted list".into())
 }
 impl WordIndex {
-    /// The words of `term`, which is letters and digits only.
-    pub(crate) fn term_words(&self, term: &str, parts: Parts) -> Result<TermWords> {
-        let mut decoded = Decoded::default();
+    /// The words of `term`, which is letters and digits only; those that only
+    /// contain it are left to `read_inside`. `decoded`: room to work in.
+    pub(crate) fn term_words(
+        &self,
+        term: &str,
+        parts: Parts,
+        decoded: &mut Decoded,
+    ) -> Result<TermWords> {
         let range = if parts == Parts::Start {
-            self.prefix_range_in(term, &mut decoded)?
+            self.prefix_range_in(term, decoded)?
         } else {
-            self.exact_word_in(term, &mut decoded)?
+            self.exact_word_in(term, decoded)?
         };
         let mut found = TermWords {
             whole: None,
@@ -108,7 +126,7 @@ impl WordIndex {
         };
         let mut rest = range.clone();
         if !range.is_empty() {
-            let span = self.posting_bounds(range.start, &mut decoded)?;
+            let span = self.posting_bounds(range.start, decoded)?;
             let k = range.start - decoded.first;
             if decoded.word(k) == term.as_bytes() {
                 let mut head = [0; 5];
@@ -126,32 +144,35 @@ impl WordIndex {
                 rest.start += 1;
             }
             if parts == Parts::Start && !rest.is_empty() {
-                let end = self.posting_bounds(rest.end - 1, &mut decoded)?.1;
+                let end = self.posting_bounds(rest.end - 1, decoded)?.1;
                 found.part_bytes = end - span.0 - found.whole_bytes();
                 found.parts = Ids::Range(rest);
             }
         }
         if parts == Parts::Inside {
-            let planned = if self.has_grams() {
-                self.plan(term, u32::MAX)?
-            } else {
-                None
-            };
-            let mut ids = match planned {
-                Some(ids) => ids,
-                // No gram lists, or too broad a term for them.
-                None => (self.scan_containing(term, u32::MAX)?).unwrap_or_default(),
-            };
-            if let Some(whole) = found.whole
-                && let Ok(at) = ids.binary_search(&whole.id)
-            {
-                ids.remove(at);
-            }
-            // Not read for this: most words are in a few documents.
-            found.part_bytes = ids.len() as u64 * 8;
-            found.parts = Ids::Listed(ids);
+            found.parts = Ids::Unread;
         }
         Ok(found)
+    }
+    /// The words that contain `term`, for `set_inside`. A term too short for
+    /// the gram lists takes a pass over the whole dictionary.
+    pub(crate) fn read_inside(&self, term: &str, found: &TermWords) -> Result<Vec<u32>> {
+        let planned = if self.has_grams() {
+            self.plan(term, u32::MAX)?
+        } else {
+            None
+        };
+        let mut ids = match planned {
+            Some(ids) => ids,
+            // No gram lists, or too broad a term for them.
+            None => (self.scan_containing(term, u32::MAX)?).unwrap_or_default(),
+        };
+        if let Some(whole) = found.whole
+            && let Ok(at) = ids.binary_search(&whole.id)
+        {
+            ids.remove(at);
+        }
+        Ok(ids)
     }
     /// Reads what a search for the terms starts with, so that it waits for
     /// the disk now: the lengths, and the lists of the whole words.
@@ -183,17 +204,38 @@ impl WordIndex {
     /// Best scores of the term's parts, as bytes for `counts::bound`.
     pub(crate) fn part_bests(&self, words: &TermWords) -> Result<Vec<u8>> {
         let count = words.part_count();
+        debug_assert!(!words.is_unread());
         if count == 0 {
             return Ok(Vec::new());
         }
-        let first = words.part(0);
-        let mut bests = vec![0; (words.part(count - 1) - first) as usize + 1];
-        self.read(self.header.off_best + u64::from(first), &mut bests)?;
-        if let Ids::Listed(ids) = &words.parts {
-            for (n, id) in ids.iter().enumerate() {
-                bests[n] = bests[(id - first) as usize];
+        let mut bests = vec![0; count];
+        let ids = match &words.parts {
+            Ids::Range(ids) => {
+                self.read(self.header.off_best + u64::from(ids.start), &mut bests)?;
+                return Ok(bests);
             }
-            bests.truncate(count);
+            Ids::Listed(ids) => ids,
+            Ids::Unread => return Err(corrupt()),
+        };
+        // Near ones are read together, without what lies between the others.
+        let mut near = Vec::new();
+        let mut at = 0;
+        while at < ids.len() {
+            let first = ids[at];
+            let mut end = at + 1;
+            while end < ids.len()
+                && u64::from(ids[end] - ids[end - 1]) <= READ_COST
+                && u64::from(ids[end] - first) < 4 * READ_COST
+            {
+                end += 1;
+            }
+            near.clear();
+            near.resize((ids[end - 1] - first) as usize + 1, 0);
+            self.read(self.header.off_best + u64::from(first), &mut near)?;
+            for n in at..end {
+                bests[n] = near[(ids[n] - first) as usize];
+            }
+            at = end;
         }
         Ok(bests)
     }
@@ -611,7 +653,12 @@ impl Ahead {
             return Err(corrupt());
         }
         if at < self.start || at + len > self.start + self.bytes.len() as u64 {
-            self.bytes.resize((end - at).min(len.max(8192)) as usize, 0);
+            // More each time while the reads go on nearby.
+            let had = self.bytes.len() as u64;
+            let near = at >= self.start && at - self.start <= 2 * had;
+            let ahead = if near { (4 * had).min(8192) } else { 512 };
+            self.bytes
+                .resize((end - at).min(len.max(ahead)) as usize, 0);
             index.read(at, &mut self.bytes)?;
             self.start = at;
         }

@@ -67,7 +67,12 @@ impl Checks {
     }
 
     /// Check entire touched blocks once per session before exposing their bytes.
-    pub(crate) fn verify(&self, file: &File, offset: u64, len: usize) -> Result<()> {
+    pub(crate) fn verify(
+        &self,
+        file: &impl super::handles::Handle,
+        offset: u64,
+        len: usize,
+    ) -> Result<()> {
         let end = offset
             .checked_add(len as u64)
             .filter(|end| *end <= self.end)
@@ -98,10 +103,20 @@ impl Checks {
         Ok(())
     }
 
-    pub(super) fn prepare(path: &Path, file: &File, end: u64, expected: u32) -> Result<()> {
+    pub(super) fn prepare(
+        path: &Path,
+        file: &impl super::handles::Handle,
+        end: u64,
+        expected: u32,
+    ) -> Result<()> {
         Self::prepare_file(&path.with_extension("vfy"), file, end, expected)
     }
-    pub(crate) fn prepare_file(target: &Path, file: &File, end: u64, expected: u32) -> Result<()> {
+    pub(crate) fn prepare_file(
+        target: &Path,
+        file: &impl super::handles::Handle,
+        end: u64,
+        expected: u32,
+    ) -> Result<()> {
         // Preparation is explicit. Verify all bytes before publishing derived metadata.
         let count = end.div_ceil(BLOCK);
         if count > (MAX_BYTES - HEADER as u64 - 4) / 4 {

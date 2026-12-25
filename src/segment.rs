@@ -3,6 +3,7 @@
 use crate::durable::{File, OpenOptions};
 use crate::format::{crc, prefix_crc};
 use crate::{Error, Key, Query, Result, StoredDocument};
+use handles::{Handle, RunFile};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::io::{BufWriter, Seek, SeekFrom, Write};
@@ -16,6 +17,7 @@ mod compact;
 pub(crate) mod counts;
 mod covering;
 pub(crate) mod first;
+pub(crate) mod handles;
 #[allow(dead_code)]
 pub(crate) mod packed_postings;
 mod posting_pages;
@@ -1409,9 +1411,15 @@ impl Builder {
             // Everything a directory parse would derive was kept while
             // writing; nothing is read back, and the writer's handle is
             // kept (a fresh open of a just-written file is slow on Windows).
-            (Some(records), Some(written)) => {
-                DiskIndex::from_written(file, records, written, live, self.sequence, self.packed)?
-            }
+            (Some(records), Some(written)) => DiskIndex::from_written(
+                &self.target,
+                file,
+                records,
+                written,
+                live,
+                self.sequence,
+                self.packed,
+            )?,
             // The footer CRC was just computed from the file; the open
             // checks the footer and parses the directory without reading
             // the file for its CRC a second time.
@@ -1511,13 +1519,13 @@ pub(crate) struct DiskIndex {
     /// SEG06: postings are packed (`packed_postings`), not raw u32.
     packed: bool,
     source_references: bool,
-    payload_source: Option<File>,
+    payload_source: Option<RunFile>,
     /// The payload dictionary of the bound run source (FDBLOG05).
     dictionary: Option<std::sync::Arc<crate::payload::Dict>>,
     /// View of the payload source, used only while its lease denies writers.
     payload_view: Option<mapped::LazyView>,
     covering: covering::Covering,
-    file: File,
+    file: RunFile,
     verification: Option<block_check::Checks>,
     binary_payload: bool,
     paged: Option<paged::PagedRecords>,
@@ -1595,7 +1603,8 @@ impl DiskIndex {
 
 // Positional I/O leaves the shared file cursor untouched. Hot readers of files
 // that are not rewritten while open read through `mapped::LazyView` instead.
-pub(crate) fn read_at(file: &File, mut offset: u64, mut buffer: &mut [u8]) -> Result<()> {
+pub(crate) fn read_at(file: &impl Handle, mut offset: u64, mut buffer: &mut [u8]) -> Result<()> {
+    let file = file.held()?;
     #[cfg(test)]
     file.check_read()?;
     while !buffer.is_empty() {
@@ -1714,6 +1723,7 @@ impl DiskIndex {
     /// live count. Term pages and record pages are still checked against
     /// those CRCs when a query reads them.
     fn from_written(
+        path: &Path,
         file: File,
         paged: paged::PagedRecords,
         written: term_pages::Written,
@@ -1726,6 +1736,7 @@ impl DiskIndex {
             .len()
             .checked_add(paged.bytes)
             .ok_or_else(|| Error::Corrupt("index byte count overflow".into()))?;
+        let file = RunFile::new(path, file)?;
         let (term_pages, entries) = written.finish(&file)?;
         Ok(Self {
             words: None,
@@ -1834,6 +1845,7 @@ impl DiskIndex {
             let bytes = size
                 .checked_add(paged.bytes)
                 .ok_or_else(|| Error::Corrupt("index byte count overflow".into()))?;
+            let file = RunFile::new(path, file)?;
             let term_pages = Some(term_pages::Pages::new(
                 &file,
                 parsed.pages,
@@ -1874,6 +1886,7 @@ impl DiskIndex {
         {
             let _ = cache_only;
             let parsed = streaming::read(&mut file, offset, len, sequence)?;
+            let file = RunFile::new(path, file)?;
             let term_pages = Some(term_pages::Pages::new(
                 &file,
                 parsed.pages,
@@ -1934,7 +1947,7 @@ impl DiskIndex {
         }
         read_at(&self.file, offset, buffer)
     }
-    fn payload_file(&self) -> Result<&File> {
+    fn payload_file(&self) -> Result<&RunFile> {
         if self.source_references {
             return self
                 .payload_source
@@ -2908,7 +2921,7 @@ impl DiskIndex {
     pub(crate) fn bind_text_source(&mut self, path: PathBuf, lease: SourceLease) -> Result<()> {
         if self.source_references {
             self.dictionary = crate::format::source_dictionary(&lease)?.map(std::sync::Arc::new);
-            self.payload_source = Some(lease.try_clone()?);
+            self.payload_source = Some(lease.run_file(&path)?);
             self.payload_view = Some(mapped::LazyView::of_source());
         }
         self.covering.bind_source(path, lease)
@@ -2930,7 +2943,7 @@ impl DiskIndex {
     /// filter it and only terms the dictionary does not answer are verified.
     fn word_matches(
         &self,
-        word: WordFilter,
+        mut word: WordFilter,
         groups: &[Vec<Posting>],
         mut wide: ranges::Wide,
         verification_terms: &[String],
@@ -2945,10 +2958,20 @@ impl DiskIndex {
             .filter(|t| !word.covered_terms.contains(t))
             .cloned()
             .collect();
+        // A posting of every live slot holds whatever is asked, once per slot:
+        // usually the collection's.
+        let groups: Vec<_> = (groups.iter())
+            .filter(|g| !g.iter().any(|p| p.count as usize == self.live_records))
+            .cloned()
+            .collect();
+        if groups.is_empty() && wide.is_empty() && verify.is_empty() {
+            word.slots.retain(|&id| !(hidden(id) || self.deleted(id)));
+            return Ok(word.slots);
+        }
         let mut budget = 256 * 1024usize;
-        let mut posting_pages = posting_pages::Pages::new(groups, &mut budget, self.live_records);
+        let mut posting_pages = posting_pages::Pages::new(&groups, &mut budget, self.live_records);
         let mut cached = Vec::with_capacity(groups.len());
-        for group in groups {
+        for group in &groups {
             let count = group.iter().map(|p| p.count as usize).sum::<usize>();
             if count <= 4096 && count * 4 <= budget && count < self.len() {
                 cached.push(Some(self.read_small_group(group)?));

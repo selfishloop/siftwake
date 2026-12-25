@@ -96,7 +96,7 @@ pub(crate) struct KeyCursor {
 }
 
 pub(super) struct PagedRecords {
-    file: File,
+    file: RunFile,
     view: super::mapped::LazyView,
     pub bytes: u64,
     roots: Vec<Fence>,
@@ -318,7 +318,7 @@ impl PagedRecords {
             Some(source.key(source.len() as u32 - 1)?)
         };
         Ok(Self {
-            file,
+            file: RunFile::new(path, file)?,
             view: Default::default(),
             bytes: size,
             roots,
@@ -358,13 +358,20 @@ impl PagedRecords {
                 // Another thread may have read the same page meanwhile.
                 if !cache.entries.contains_key(&place) {
                     while cache.bytes + bytes.len() > BUDGET {
-                        // A few hundred at most, next to a page read.
-                        let oldest = cache.entries.iter().min_by_key(|(_, e)| e.used);
-                        let oldest = oldest.map(|(&place, _)| place);
-                        let entry = oldest
-                            .and_then(|place| cache.entries.remove(&place))
-                            .ok_or_else(|| corrupt("cache accounting"))?;
-                        cache.bytes -= entry.bytes.len();
+                        // The oldest eighth at once: finding them takes longer
+                        // than reading a page.
+                        let used = cache.entries.iter().map(|(&place, e)| (e.used, place));
+                        let mut used: Vec<_> = used.collect();
+                        let last = used.len().checked_sub(1);
+                        let last = last.ok_or_else(|| corrupt("cache accounting"))?;
+                        let (old, _, _) =
+                            used.select_nth_unstable_by_key(last / 8 + 1.min(last), |x| x.0);
+                        let old = old.len().max(1);
+                        for (_, place) in &used[..old] {
+                            if let Some(entry) = cache.entries.remove(place) {
+                                cache.bytes -= entry.bytes.len();
+                            }
+                        }
                     }
                     cache.bytes += bytes.len();
                     let entry = CacheEntry {
@@ -511,7 +518,7 @@ impl PagedRecords {
         &self,
         slot: u32,
         cursor: &mut TextCursor,
-        payload: &File,
+        payload: &impl Handle,
         dict: Option<&crate::payload::Dict>,
     ) -> Result<StoredDocument> {
         self.query_leaf(slot, cursor)?;
@@ -616,7 +623,11 @@ fn write_page(file: &mut File, key: Key, slot: u32, bytes: &[u8]) -> Result<Fenc
     })
 }
 /// One page; through `view` when the caller keeps one for `file`.
-fn read_page(file: &File, view: Option<&super::mapped::LazyView>, fence: Place) -> Result<Vec<u8>> {
+fn read_page(
+    file: &impl Handle,
+    view: Option<&super::mapped::LazyView>,
+    fence: Place,
+) -> Result<Vec<u8>> {
     if fence.len < 4 || fence.len as usize > BUDGET {
         return Err(corrupt("page length"));
     }
@@ -646,7 +657,7 @@ fn as_fence(record: Record) -> Fence {
         slot: record.checksum,
     }
 }
-fn read_directory(file: &File, fence: &Fence) -> Result<Vec<Fence>> {
+fn read_directory(file: &impl Handle, fence: &Fence) -> Result<Vec<Fence>> {
     let bytes = read_page(file, None, fence.place())?;
     (0..leaf_count(&bytes)?)
         .map(|slot| {

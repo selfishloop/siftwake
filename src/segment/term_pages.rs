@@ -129,7 +129,7 @@ impl Written {
         Ok(())
     }
     /// Pages over `file` and the number of posting entries.
-    pub fn finish(mut self, file: &File) -> Result<(Pages, u64)> {
+    pub fn finish(mut self, file: &RunFile) -> Result<(Pages, u64)> {
         for (page, state) in self.states.iter().enumerate() {
             self.fences.set_checksum(page, !state);
         }
@@ -238,7 +238,7 @@ fn strings(term: &Term) -> usize {
 pub(super) struct Pages {
     /// None: a JSON directory.
     layout: Option<super::compact::Layout>,
-    file: File,
+    file: RunFile,
     fences: Fences,
     pub collections: Vec<(String, String)>,
     pub count: usize,
@@ -256,7 +256,7 @@ impl Drop for Pages {
 }
 impl Pages {
     pub fn new(
-        file: &File,
+        file: &RunFile,
         mut fences: Fences,
         collections: Vec<(String, String)>,
         bloom: Bloom,
@@ -467,7 +467,7 @@ impl Pages {
     /// Pages whose per-page checksums come from a seal; each page is still
     /// checked against its checksum when it is read.
     pub(super) fn from_seal(
-        file: &File,
+        file: &RunFile,
         mut fences: Fences,
         collections: Vec<(String, String)>,
         bloom: Bloom,
@@ -478,7 +478,7 @@ impl Pages {
         read_at(file, 0, &mut magic)?;
         Ok(Self {
             layout: super::compact::layout(&magic),
-            file: file.try_clone()?,
+            file: file.clone(),
             fences,
             collections,
             count,
@@ -491,6 +491,9 @@ impl Pages {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn run_file(file: &File) -> RunFile {
+        RunFile::kept(file.try_clone().unwrap())
+    }
     #[test]
     fn hot_descriptors_are_bounded_and_bound_to_each_index_owner() {
         let mut cache = Cache::default();
@@ -564,7 +567,7 @@ mod tests {
         for (t, _) in &values {
             bloom.add(t);
         }
-        let pages = Pages::new(&file, fences, Vec::new(), bloom).unwrap();
+        let pages = Pages::new(&run_file(&file), fences, Vec::new(), bloom).unwrap();
         assert!(pages.root_bytes() < 96 * 1024);
         for (term, posting) in &values {
             assert!(pages.may_contain(term));
@@ -598,7 +601,7 @@ mod tests {
             let mut fences = Fences::default();
             let end = bytes.len() as u64;
             push_fence(&mut fences, &values[599].0, end - 10, end - 1, 1).unwrap();
-            assert!(Pages::new(&file, fences, Vec::new(), Bloom::default()).is_err());
+            assert!(Pages::new(&run_file(&file), fences, Vec::new(), Bloom::default()).is_err());
         }
         file.set_len(0).unwrap();
         file.seek(SeekFrom::Start(0)).unwrap();
@@ -621,7 +624,7 @@ mod tests {
         for (t, _) in &values {
             bloom.add(t);
         }
-        let pages = Pages::new(&file, fences, Vec::new(), bloom).unwrap();
+        let pages = Pages::new(&run_file(&file), fences, Vec::new(), bloom).unwrap();
         file.seek(SeekFrom::Start(4)).unwrap();
         file.write_all(b"!").unwrap();
         assert!(matches!(pages.get(&values[0].0), Err(Error::Corrupt(_))));

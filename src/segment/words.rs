@@ -24,7 +24,7 @@
 //! (Prefix) exactly when some word starts with it, is a word (Word) when some
 //! word equals it, and occurs in the text (Substring) exactly when it occurs
 //! inside one word. Any other term stays on the trigram path.
-use super::{DiskIndex, Error, File, Path, Result, counts, read_at, slot_lists};
+use super::{DiskIndex, Error, File, Path, Result, RunFile, counts, read_at, slot_lists};
 use crate::format::crc;
 #[cfg(test)]
 use std::collections::BTreeMap;
@@ -222,7 +222,7 @@ const DECISIONS: usize = 16;
 type Probe = std::sync::OnceLock<Box<[u8]>>;
 
 pub(crate) struct WordIndex {
-    file: File,
+    file: RunFile,
     view: super::mapped::LazyView,
     header: Header,
     crcs: Vec<u32>,
@@ -408,6 +408,26 @@ fn retain_sorted(bytes: &[u8], count: u64, limit: u64, tokens: &mut Vec<u32>) ->
         if value >= u64::from(last) || decoded == count {
             break;
         }
+        // Eight one-byte gaps that end before the next candidate are passed
+        // at once. An end exists: `value` is below the last candidate.
+        if let Some(&next) = tokens.get(read) {
+            while count - decoded > 8
+                && let Some(gaps) = bytes.get(at..).and_then(|b| b.first_chunk::<8>())
+            {
+                const ONES: u64 = 0x0101_0101_0101_0101;
+                const EVEN: u64 = 0x00ff_00ff_00ff_00ff;
+                let word = u64::from_le_bytes(*gaps);
+                let short = (word | word.wrapping_sub(ONES)) & (ONES << 7) == 0;
+                let pairs = (word & EVEN) + (word >> 8 & EVEN);
+                let sum = pairs.wrapping_mul(0x0001_0001_0001_0001) >> 48;
+                if !short || value + sum >= u64::from(next) {
+                    break;
+                }
+                value += sum;
+                at += 8;
+                decoded += 8;
+            }
+        }
         let gap = match bytes.get(at) {
             Some(&b) if b < 0x80 => {
                 at += 1;
@@ -489,7 +509,7 @@ impl WordIndex {
     /// Header, binding and block table only. Data blocks are checked on use.
     pub(crate) fn load(path: &Path, binding: Binding) -> Result<Self> {
         let (file, denies_writers) = super::open_read_only(path)?;
-        let mut words = Self::from_file(file, binding)?;
+        let mut words = Self::from_file(path, file, binding)?;
         words.denies_writers = denies_writers;
         Ok(words)
     }
@@ -498,7 +518,8 @@ impl WordIndex {
         super::damaged_cache(path, MAGIC, VERSION, HEADER as usize, binding)
     }
     /// `load` from an open handle with read access that denies other writers.
-    pub(crate) fn from_file(file: File, binding: Binding) -> Result<Self> {
+    /// `path` as for `RunFile::new`.
+    pub(crate) fn from_file(path: &Path, file: File, binding: Binding) -> Result<Self> {
         let size = file.metadata()?.len();
         if size < HEADER + 4 {
             return Err(Error::Corrupt("word dictionary length".into()));
@@ -591,7 +612,7 @@ impl WordIndex {
             .map(|b| u32::from_le_bytes(*b))
             .collect();
         Ok(Self {
-            file,
+            file: RunFile::new(path, file)?,
             view: Default::default(),
             header,
             crcs,
@@ -825,6 +846,7 @@ impl WordIndex {
     /// are looked for. Candidates are checked again on decoded blocks.
     #[inline(never)]
     fn scan_containing(&self, term: &str, most: u32) -> Result<Option<Vec<u32>>> {
+        const ONES: u64 = 0x0101_0101_0101_0101;
         let needle = term.as_bytes();
         let n = needle.len();
         let Some(&last) = needle.last() else {
@@ -857,6 +879,31 @@ impl WordIndex {
                     let suffix = usize::try_from(short_varint(raw, &mut at)?).unwrap_or(usize::MAX);
                     if (k == 0 && shared != 0) || shared > len || suffix == 0 {
                         return Err(corrupt());
+                    }
+                    // Most words end in a few new bytes without the last one
+                    // of the needle: eight are taken and looked at together.
+                    if suffix <= 8
+                        && shared + 8 <= word.len()
+                        && let Some(eight) = raw.get(at..).and_then(|b| b.first_chunk::<8>())
+                    {
+                        word[shared..shared + 8].copy_from_slice(eight);
+                        let other = u64::from_le_bytes(*eight) ^ (ONES * u64::from(last));
+                        let equal = other.wrapping_sub(ONES) & !other & (ONES << 7);
+                        if equal << (64 - 8 * suffix) == 0 {
+                            at += suffix;
+                            short_varint(raw, &mut at)?;
+                            len = shared + suffix;
+                            if found > shared {
+                                found = usize::MAX;
+                            } else {
+                                if tokens.len() as u32 == most {
+                                    return Ok(None);
+                                }
+                                tokens.push(id);
+                            }
+                            id += 1;
+                            continue;
+                        }
                     }
                     let bytes = at
                         .checked_add(suffix)
@@ -1038,10 +1085,13 @@ impl WordIndex {
                 ..
             } = out;
             let raw = &raw[from..to];
+            text.reserve(raw.len() * 2);
+            ends.reserve(words as usize);
+            postings.reserve(words as usize + 1);
             let mut at = 0;
             for k in 0..words {
-                let shared = usize::try_from(varint(raw, &mut at)?).unwrap_or(usize::MAX);
-                let suffix = usize::try_from(varint(raw, &mut at)?).unwrap_or(usize::MAX);
+                let shared = usize::try_from(short_varint(raw, &mut at)?).unwrap_or(usize::MAX);
+                let suffix = usize::try_from(short_varint(raw, &mut at)?).unwrap_or(usize::MAX);
                 if (k == 0 && shared != 0) || shared > previous.len() || suffix == 0 {
                     return Err(corrupt());
                 }
@@ -1056,7 +1106,7 @@ impl WordIndex {
                 if !previous.is_empty() && text[previous.clone()] >= text[start..] {
                     return Err(Error::Corrupt("word dictionary word order".into()));
                 }
-                let len = varint(raw, &mut at)?;
+                let len = short_varint(raw, &mut at)?;
                 postings.push(posting);
                 posting = posting
                     .checked_add(len)
@@ -1684,7 +1734,7 @@ fn unchecked(blocks: u64) -> Checked {
 }
 #[cold]
 fn check_block(
-    file: &File,
+    file: &RunFile,
     view: &super::mapped::LazyView,
     want: u32,
     n: usize,
@@ -1703,7 +1753,7 @@ fn check_block(
 /// Positional read of a block-checked file (`HEADER`, 64 KiB blocks, a CRC
 /// table); every touched block is checked once per handle.
 fn checked_read(
-    file: &File,
+    file: &RunFile,
     view: &super::mapped::LazyView,
     crcs: &[u32],
     checked: &Checked,
@@ -1734,7 +1784,7 @@ fn checked_read(
 /// cache: a missing, stale or unreadable header leaves substring terms on
 /// the word scan.
 pub(crate) struct GramFile {
-    file: File,
+    file: RunFile,
     view: super::mapped::LazyView,
     crcs: Vec<u32>,
     checked: Checked,
@@ -1802,7 +1852,7 @@ impl GramFile {
             .map(|b| u32::from_le_bytes(*b))
             .collect();
         Ok(Self {
-            file,
+            file: RunFile::new(path, file)?,
             view: Default::default(),
             crcs,
             checked: unchecked(blocks),
@@ -1833,7 +1883,7 @@ impl WordIndex {
     }
     /// Another handle of this dictionary's file.
     pub(crate) fn guard(&self) -> Result<File> {
-        Ok(self.file.try_clone()?)
+        self.file.try_clone()
     }
     /// Data blocks of this file and of the attached gram file.
     pub(crate) fn scrub_blocks(&self) -> (u64, u64) {
@@ -2897,7 +2947,10 @@ mod format_tests {
         let slots = w.slots() as u32;
         let mut lengths = w.document_lengths();
         for parts in [Parts::Start, Parts::Inside] {
-            let words = w.term_words(term, parts)?;
+            let mut words = w.term_words(term, parts, &mut Decoded::default())?;
+            if words.is_unread() {
+                words.set_inside(w.read_inside(term, &words)?);
+            }
             let bests = w.part_bests(&words)?;
             let mut lists = w.part_lists(term, &words, &bests, |_| true)?;
             lists.extend(words.whole);

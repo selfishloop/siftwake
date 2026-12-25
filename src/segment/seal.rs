@@ -183,8 +183,8 @@ fn words(bytes: &[u8]) -> Vec<u64> {
 
 /// Binding of an index file: size, full footer CRC, sequence and the
 /// (source end, source CRC) pair recorded in its header.
-pub(super) fn index_binding(file: &File) -> Result<Binding> {
-    let size = file.metadata()?.len();
+pub(super) fn index_binding(file: &impl super::handles::Handle) -> Result<Binding> {
+    let size = file.held()?.metadata()?.len();
     if size < HEADER_SIZE + FOOTER_SIZE {
         return Err(Error::Corrupt("truncated segment".into()));
     }
@@ -396,6 +396,7 @@ impl DiskIndex {
         let bytes = size
             .checked_add(paged.bytes)
             .ok_or_else(|| Error::Corrupt("index byte count overflow".into()))?;
+        let file = RunFile::new(path, file)?;
         let term_pages = Some(term_pages::Pages::from_seal(
             &file,
             sealed.body.fences,

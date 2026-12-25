@@ -120,7 +120,7 @@ pub(crate) struct Columns {
 
 pub(crate) struct OrderIndex {
     /// None for columns built in memory by the writer (`from_columns`).
-    file: Option<File>,
+    file: Option<super::handles::RunFile>,
     /// Bytes of the field name after the header (0 for SWORD001).
     name_len: u64,
     slots: u64,
@@ -363,7 +363,7 @@ impl OrderIndex {
             return Err(Error::Corrupt("order cache section bounds".into()));
         }
         Ok(Self {
-            file: Some(file),
+            file: Some(super::handles::RunFile::new(path, file)?),
             name_len,
             slots: found.slots,
             live,

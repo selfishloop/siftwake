@@ -47,7 +47,7 @@ pub(super) fn layout(magic: &[u8]) -> Option<Layout> {
         _ => None,
     }
 }
-pub(super) fn file_layout(file: &File) -> Result<Layout> {
+pub(super) fn file_layout(file: &impl super::handles::Handle) -> Result<Layout> {
     let mut magic = [0; 8];
     read_at(file, 0, &mut magic)?;
     layout(&magic).ok_or_else(bad)
@@ -729,7 +729,12 @@ pub(super) fn decode_page(
     Ok(result)
 }
 
-fn copy(file: &File, output: &mut impl Write, start: u64, end: u64) -> Result<()> {
+fn copy(
+    file: &impl super::handles::Handle,
+    output: &mut impl Write,
+    start: u64,
+    end: u64,
+) -> Result<()> {
     if start > end {
         return Err(bad());
     }

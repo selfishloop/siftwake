@@ -1,0 +1,15 @@
+Count 50% old 7.231 cn 3.602 old 7.139 cn 3.586 old 7.131 cn 3.586
+One 50% old 0.557 cn 0.551 old 0.570 cn 0.554 old 0.553 cn 0.556
+Hundred 50% old 0.649 cn 0.645 old 0.639 cn 0.645 old 0.647 cn 0.669
+Ten 50% old 0.585 cn 0.576 old 0.564 cn 0.566 old 0.575 cn 0.566
+Filter 50% old 1.413 cn 1.391 old 1.391 cn 1.425 old 1.402 cn 1.381
+Count 10% old 1.558 cn 0.827 old 1.550 cn 0.827 old 1.545 cn 0.829
+One 10% old 0.162 cn 0.164 old 0.163 cn 0.160 old 0.161 cn 0.160
+Hundred 10% old 0.257 cn 0.260 old 0.261 cn 0.258 old 0.259 cn 0.257
+Ten 10% old 0.172 cn 0.168 old 0.174 cn 0.171 old 0.171 cn 0.175
+Filter 10% old 0.986 cn 0.997 old 0.991 cn 0.989 old 1.006 cn 0.987
+Count 1% old 0.281 cn 0.200 old 0.280 cn 0.198 old 0.284 cn 0.199
+One 1% old 0.081 cn 0.081 old 0.082 cn 0.081 old 0.082 cn 0.078
+Hundred 1% old 0.203 cn 0.200 old 0.198 cn 0.199 old 0.196 cn 0.199
+Ten 1% old 0.094 cn 0.093 old 0.094 cn 0.094 old 0.095 cn 0.095
+Filter 1% old 1.010 cn 1.005 old 1.016 cn 1.022 old 1.018 cn 1.023

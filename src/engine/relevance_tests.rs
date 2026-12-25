@@ -187,8 +187,11 @@ fn matches(db: &Database, q: &Query) -> Vec<Key> {
     }
 }
 fn check(db: &Database, state: &str) {
+    check_these(db, state, queries());
+}
+fn check_these(db: &Database, state: &str, queries: Vec<Query>) {
     let mut folded: BTreeMap<Key, (String, String)> = BTreeMap::new();
-    for q in queries() {
+    for q in queries {
         let context = format!("{state}: {q:?}");
         let (terms, checked) = terms_of(&q);
         let all = matches(db, &q);
@@ -282,6 +285,74 @@ fn pages_are_the_best_of_all_matches() {
     db.wait_for_derived_indexes().unwrap();
     check(&db, "after maintenance");
     assert!(db.runs.iter().all(|r| r.index.word_index().is_some()));
+}
+
+/// Words with the term far apart in the dictionary, some side by side, and
+/// more of them than fit one read.
+#[test]
+fn parts_of_words_all_over_a_large_dictionary() {
+    let temp = Temp::new();
+    let mut db = Database::open(&temp.0).unwrap();
+    let mut random = Random(21);
+    let word = |random: &mut Random| {
+        let letter = |n: usize| char::from(b'a' + n as u8);
+        let mut w: String = (0..4).map(|_| letter(random.next(26))).collect();
+        match random.next(200) {
+            0 => w.push_str("kovan"),
+            1 => w.insert_str(1, "peteği"),
+            2 => w = format!("arı{}", random.next(9000)),
+            3 => w = ["kovan", "arı", "peteği", "bal"][random.next(4)].into(),
+            4..20 => w.push_str("bal"),
+            _ => {}
+        }
+        w
+    };
+    let documents = (0..500).map(|id| Mutation::Put {
+        document: crate::Document {
+            key: Key::new("shared", "files", &format!("{id:05}")),
+            title: word(&mut random),
+            text: (0..120).map(|_| word(&mut random) + " ").collect(),
+            fields: BTreeMap::new(),
+            links: vec![],
+        },
+        guard: Guard::Any,
+    });
+    let documents: Vec<_> = documents.collect();
+    db.commit(documents).unwrap();
+    db.flush().unwrap();
+    let mut queries = Vec::new();
+    for matching in [Match::Substring, Match::Prefix, Match::Word] {
+        for text in [
+            "kovan",
+            "peteği",
+            "bal",
+            "arı",
+            "ba",
+            "l",
+            "kovan bal",
+            "bal arı",
+            "arı peteği bal",
+            "kovan bal arı",
+            "a ba bal",
+            "ova ete al arı",
+        ] {
+            for limit in [1, 10, 300] {
+                queries.push(Query {
+                    text: text.into(),
+                    matching,
+                    limit,
+                    sort: Sort::Relevance,
+                    ..Query::new("shared")
+                });
+            }
+        }
+    }
+    check_these(&db, "scan of the words", queries.clone());
+    db.maintain_idle().unwrap();
+    db.wait_for_derived_indexes().unwrap();
+    let words = db.runs[0].index.word_index().unwrap();
+    assert!(words.has_grams());
+    check_these(&db, "letter groups", queries);
 }
 
 #[test]

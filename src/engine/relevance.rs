@@ -44,6 +44,34 @@ fn read_budget(parts: Parts, bytes: u64) -> u64 {
     }
 }
 
+/// Looks up the words that contain a term, which is dear, for the terms that
+/// `wanted` takes and where it is not done.
+fn read_inside(
+    terms: &[Term],
+    wanted: impl Fn(usize) -> bool,
+    mut dictionaries: Vec<(&DiskIndex, &WordIndex, &mut Vec<TermWords>)>,
+    token: Option<&CancelToken>,
+) -> Result<()> {
+    let mut todo = Vec::new();
+    for (d, (_, _, found)) in dictionaries.iter().enumerate() {
+        let unread = (0..terms.len()).filter(|&t| wanted(t) && found[t].is_unread());
+        todo.extend(unread.map(|t| (d, t)));
+    }
+    if todo.is_empty() {
+        return Ok(());
+    }
+    let (ids, _) = super::ahead::side_by_side(&todo, |&(d, t)| {
+        crate::cancel::check(token)?;
+        let (_, words, found) = &dictionaries[d];
+        words.read_inside(&terms[t].text, &found[t])
+    });
+    for ((d, t), ids) in todo.into_iter().zip(ids) {
+        let (index, _, found) = &mut dictionaries[d];
+        found[t].set_inside(index.cache_result(crate::segment::DAMAGED_WORDS, ids)?);
+    }
+    Ok(())
+}
+
 struct Term {
     text: String,
     parts: Parts,
@@ -452,8 +480,12 @@ impl Database {
         } else {
             MatchTotal::Exact(top.entries.len())
         });
+        // Documents of one run next to each other: they share a dictionary.
         let entries = top.entries.get(q.offset..).unwrap_or_default();
-        let (hits, _) = super::ahead::side_by_side(entries, |e| {
+        let mut order: Vec<usize> = (0..entries.len()).collect();
+        order.sort_unstable_by_key(|&n| (entries[n].run, entries[n].slot));
+        let (hits, _) = super::ahead::side_by_side(&order, |&n| {
+            let e = &entries[n];
             crate::cancel::check(token)?;
             let index = match (self.runs.get(e.run), &e.key) {
                 (Some(run), _) => &run.index,
@@ -473,7 +505,9 @@ impl Database {
                 }
             })
         });
-        let hits = hits.into_iter().collect::<Result<Vec<_>>>()?;
+        let mut hits: Vec<_> = order.into_iter().zip(hits).collect();
+        hits.sort_unstable_by_key(|x| x.0);
+        let hits = (hits.into_iter().map(|x| x.1)).collect::<Result<Vec<_>>>()?;
         Ok(Page {
             damaged_skipped: 0,
             total,
@@ -507,7 +541,9 @@ impl Database {
         let (looked_up, slow) = super::ahead::side_by_side(&self.runs, |run| {
             let words = run.index.word_index()?;
             Some(crate::cancel::check(token).and_then(|()| {
-                let found = terms.iter().map(|t| words.term_words(&t.text, t.parts));
+                let mut decoded = Default::default();
+                let found =
+                    (terms.iter()).map(|t| words.term_words(&t.text, t.parts, &mut decoded));
                 found.collect::<Result<Vec<TermWords>>>()
             }))
         });
@@ -522,6 +558,14 @@ impl Database {
                 .cache_result(crate::segment::DAMAGED_WORDS, found)?;
             dictionaries.push((n, words, found));
         }
+        // Without its whole word anywhere, a term's weight comes from the parts.
+        // From the disk all is looked up now, side by side.
+        let absent = |t: usize| dictionaries.iter().all(|d| d.2[t].documents == 0);
+        let absent: Vec<bool> = (0..terms.len()).map(absent).collect();
+        let all = (dictionaries.iter_mut())
+            .map(|(n, words, found)| (&*self.runs[*n].index, *words, found))
+            .collect();
+        read_inside(terms, |t| slow || absent[t], all, token)?;
         if slow {
             // What the tiers below read first, run by run. They read it again
             // and report what is wrong with it.
@@ -632,13 +676,28 @@ impl Database {
                 scores: Scores::new(),
             });
         }
+        // The best score of each whole word. That of parts is not known without
+        // looking them up.
+        let whole: Vec<f32> = (0..terms.len())
+            .map(|t| runs.iter().filter_map(move |r| r.found[t].whole))
+            .map(|words| words.map(|w| w.best).fold(0.0, f32::max))
+            .collect();
         let mut room = Room::default();
         let mut each = |tier: Tier, top: &mut Top| -> Result<()> {
+            let parts = |t: usize| match tier {
+                Tier::Every(_) => true,
+                Tier::One(part) => part,
+                Tier::Parts(tier) => tier >> t & 1 == 1,
+            };
+            let all = (runs.iter_mut())
+                .map(|r| (r.index, r.words, &mut r.found))
+                .collect();
+            read_inside(terms, parts, all, token)?;
             for r in &mut runs {
                 crate::cancel::check(token)?;
                 top.enter(r.n);
                 let done = match tier {
-                    Tier::Every => all_words(r, &weights, top, &mut room),
+                    Tier::Every(rest) => all_words(r, &weights, top, &mut room, rest),
                     Tier::One(part) => one(r, part, weights[0].of(part), top),
                     Tier::Parts(0) => whole_words(r, &weights, top),
                     Tier::Parts(tier) => together(r, tier, &weights, top, &mut room),
@@ -652,7 +711,7 @@ impl Database {
             Ok(())
         };
         if every {
-            each(Tier::Every, top)?;
+            each(Tier::Every(false), top)?;
         } else if terms.len() == 1 {
             each(Tier::One(false), top)?;
             if terms[0].parts != Parts::None && weights[0].part.points(MOST) >= top.need() {
@@ -660,11 +719,14 @@ impl Database {
             }
         } else if terms.len() > TIERED {
             each(Tier::Parts(0), top)?;
-            each(Tier::Every, top)?;
+            each(Tier::Every(true), top)?;
         } else {
             // Bit t of a tier: term t by its parts.
             let most = |tier: usize| -> i32 {
-                let points = |(t, w): (usize, &Weights)| w.of(tier >> t & 1 == 1).points(MOST);
+                let points = |(t, w): (usize, &Weights)| match tier >> t & 1 == 1 {
+                    true => w.part.points(MOST),
+                    false => w.whole.points(whole[t]),
+                };
                 weights.iter().enumerate().map(points).sum()
             };
             let loose = |tier: usize| {
@@ -672,6 +734,7 @@ impl Database {
             };
             let mut tiers: Vec<usize> = (0..1 << terms.len()).filter(|&t| loose(t)).collect();
             tiers.sort_by_key(|&t| Reverse(most(t)));
+            let mut searched = false;
             for tier in tiers {
                 if most(tier) < top.need() {
                     break;
@@ -680,10 +743,11 @@ impl Database {
                 // be read for several tiers; more than two terms have so many
                 // that this is dearer with a full one too.
                 if tier != 0 && (terms.len() > 2 || !top.full()) {
-                    each(Tier::Every, top)?;
+                    each(Tier::Every(searched), top)?;
                     break;
                 }
                 each(Tier::Parts(tier), top)?;
+                searched |= tier == 0;
             }
         }
         Ok(weights)
@@ -691,8 +755,9 @@ impl Database {
 }
 #[derive(Clone, Copy)]
 enum Tier {
-    /// Everything at once.
-    Every,
+    /// Everything at once; true: but for the documents with the whole word of
+    /// every term, which were searched.
+    Every(bool),
     /// The one term, by its word or by its parts.
     One(bool),
     Parts(usize),
@@ -748,9 +813,11 @@ struct Room {
     now: Vec<i32>,
     /// The most points in each `LIST` slots.
     near: Vec<i32>,
+    /// Room for one number of every slot, of use where `bits` has it.
+    least: Vec<u32>,
 }
 impl Room {
-    fn set(&mut self, slots: usize, found: &[(u32, i32)]) {
+    fn set(&mut self, slots: usize, found: impl ExactSizeIterator<Item = (u32, i32)>) {
         self.bits.clear();
         self.bits.resize(slots.div_ceil(64), 0);
         self.near.clear();
@@ -758,7 +825,7 @@ impl Room {
         self.points.clear();
         self.now.clear();
         self.now.resize(found.len(), 0);
-        for &(slot, points) in found {
+        for (slot, points) in found {
             let s = slot as usize;
             self.bits[s / 64] |= 1 << (s % 64);
             self.points.push(points);
@@ -1141,7 +1208,7 @@ fn narrow(
         rest -= plan.best[t];
         let w = plan.weights[t];
         let last = step + 1 == steps;
-        room.set(r.lengths.len(), &found);
+        room.set(r.lengths.len(), found.iter().copied());
         let high = found.iter().map(|x| x.1).max().unwrap_or(0);
         let need = top.need() - rest - high;
         let mut lists = r.lists(t, plan.tier >> t & 1 == 1, |best| w.points(best) >= need)?;
@@ -1223,11 +1290,28 @@ impl Room {
     }
 }
 
+/// A document with the terms so far.
+struct Found {
+    slot: u32,
+    points: i32,
+    /// It has a term by a part only.
+    part: bool,
+}
+
 /// Every form of every term at once, for more terms than tiers are made of:
-/// the documents of the rarest term, then the others over those.
-fn all_words(r: &mut Run, weights: &[Weights], top: &mut Top, room: &mut Room) -> Result<()> {
+/// the documents of the rarest term, then the others over those. `searched`:
+/// a document with every whole word is in the page or does not get in.
+fn all_words(
+    r: &mut Run,
+    weights: &[Weights],
+    top: &mut Top,
+    room: &mut Room,
+    searched: bool,
+) -> Result<()> {
     let n = weights.len();
     let mut best = vec![0; n];
+    // What a document has less at least with a part of the term.
+    let mut loss = vec![0; n];
     for t in 0..n {
         let (whole, part) = (r.best(t, false)?, r.best(t, true)?);
         let whole = if whole > 0.0 {
@@ -1244,32 +1328,50 @@ fn all_words(r: &mut Run, weights: &[Weights], top: &mut Top, room: &mut Room) -
         if best[t] == 0 {
             return Ok(());
         }
+        if searched {
+            loss[t] = if part > 0 {
+                best[t] - part
+            } else {
+                i32::MAX / 2
+            };
+        }
     }
     let mut rest: i32 = best.iter().sum();
-    if rest < top.need() {
-        return Ok(());
-    }
+    let least = |terms: &[usize]| terms.iter().map(|&t| loss[t]).min();
+    // A document with whole words so far needs a part of one of `terms`.
+    let whole_need = |need: i32, terms: &[usize]| match least(terms) {
+        Some(loss) => need.saturating_add(loss),
+        None if searched => i32::MAX,
+        None => need,
+    };
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by_key(|&t| r.bytes(t, false) + r.bytes(t, true));
+    if rest < whole_need(top.need(), &order) {
+        return Ok(());
+    }
     let t = order.remove(0);
     rest -= best[t];
-    let mut found = every_document(r, t, weights[t], top.need() - rest)?;
-    for t in order {
-        found.retain(|x| x.1 + rest >= top.need());
+    let need = top.need() - rest;
+    let mut found = every_document(r, t, weights[t], whole_need(need, &order), need, room)?;
+    for (at, &t) in order.iter().enumerate() {
         if found.is_empty() {
             return Ok(());
         }
         rest -= best[t];
         every_form(r, t, weights[t], rest, &found, top, room)?;
+        let need = top.need() - rest;
+        let whole_need = whole_need(need, &order[at + 1..]);
         let mut now = room.now.iter().copied();
         found.retain_mut(|x| {
+            // Below 0 by a part, 0 without the term.
             let add = now.next().unwrap_or(0);
-            x.1 += add;
-            add > 0
+            x.points += add.abs();
+            x.part |= add < 0;
+            add != 0 && x.points >= if x.part { need } else { whole_need }
         });
     }
-    found.sort_unstable_by_key(|&(s, p)| (Reverse(p), s));
-    for (at, (slot, points)) in found.into_iter().enumerate() {
+    found.sort_unstable_by_key(|x| (Reverse(x.points), x.slot));
+    for (at, Found { slot, points, .. }) in found.into_iter().enumerate() {
         if at.is_multiple_of(64) {
             crate::cancel::check(r.token)?;
             top.settle()?;
@@ -1282,34 +1384,58 @@ fn all_words(r: &mut Run, weights: &[Weights], top: &mut Top, room: &mut Room) -
     Ok(())
 }
 /// Every document of the term in slot order, with the points of its whole
-/// word or else the most of its parts. Lists of parts below `need` points are
-/// left out.
+/// word or else the most of its parts. Those with less than `whole_need` points
+/// by the word, or `need` by a part, are left out.
 fn every_document(
     r: &mut Run,
     term: usize,
     weights: Weights,
+    whole_need: i32,
     need: i32,
-) -> Result<Vec<(u32, i32)>> {
-    // In the order wanted: by slot, the whole word first, then most points.
-    const PART_BIT: u64 = 1 << 31;
-    let mut all: Vec<u64> = Vec::new();
+    room: &mut Room,
+) -> Result<Vec<Found>> {
+    // The least is wanted: the whole word first, then most points.
+    const PART_BIT: u32 = 1 << 31;
+    let slots = r.lengths.len();
+    let Room { bits, least, .. } = room;
+    bits.clear();
+    bits.resize(slots.div_ceil(64), 0);
+    if least.len() < slots {
+        least.resize(slots, 0);
+    }
     for part in [true, false] {
         let w = weights.of(part);
+        // A document whose whole word has too few points still needs its place:
+        // parts of the term do not count for it.
+        let skip = if part { need } else { i32::MIN };
         let mut lists = r.lists(term, part, |best| w.points(best) >= need)?;
         let short = split_short(&mut lists);
         let (lengths, mask, scores) = (&mut r.lengths, &r.mask, r.scores);
         let mut each = |s: u32, code: u8| {
             if !Run::is_masked(mask, s) {
                 let points = w.points(scores.of(lengths.of(s), code));
-                let low = u64::from(i32::MAX as u32 - points as u32);
-                all.push(u64::from(s) << 32 | low | if part { PART_BIT } else { 0 });
+                if points < skip {
+                    return;
+                }
+                let low = i32::MAX as u32 - points as u32;
+                let low = low | if part { PART_BIT } else { 0 };
+                let (word, bit) = (&mut bits[s as usize / 64], 1 << (s % 64));
+                let least = &mut least[s as usize];
+                *least = if *word & bit == 0 {
+                    low
+                } else {
+                    (*least).min(low)
+                };
+                *word |= bit;
             }
         };
         for list in lists {
             let mut postings = r.words.open_list(&list)?;
             for b in 0..postings.blocks() {
                 crate::cancel::check(r.token)?;
-                postings.block(b, &mut each)?;
+                if w.points(postings.best(b)) >= skip {
+                    postings.block(b, &mut each)?;
+                }
             }
         }
         let mut reader = ShortLists::default();
@@ -1321,28 +1447,36 @@ fn every_document(
         }
     }
     r.lengths.check()?;
-    all.sort_unstable();
-    all.dedup_by_key(|x| *x >> 32);
-    let points = |x: u64| i32::MAX - (x & (PART_BIT - 1)) as i32;
-    Ok(all
-        .into_iter()
-        .map(|x| ((x >> 32) as u32, points(x)))
-        .collect())
+    let mut found: Vec<Found> = Vec::new();
+    for (n, &word) in bits.iter().enumerate() {
+        let mut word = word;
+        while word != 0 {
+            let s = n * 64 + word.trailing_zeros() as usize;
+            let points = i32::MAX - (least[s] & (PART_BIT - 1)) as i32;
+            let part = least[s] & PART_BIT != 0;
+            if points >= if part { need } else { whole_need } {
+                let slot = s as u32;
+                found.push(Found { slot, points, part });
+            }
+            word &= word - 1;
+        }
+    }
+    Ok(found)
 }
 /// The term's points of each candidate into `room.now`: those of its whole
-/// word, or else the most of its parts. Parts are left out where they cannot
-/// bring a document into the page; `rest` is what the terms after this add.
+/// word, or else the most of its parts, below 0. Parts are left out where they
+/// cannot bring a document into the page; `rest` is what the terms after this add.
 fn every_form(
     r: &mut Run,
     term: usize,
     weights: Weights,
     rest: i32,
-    found: &[(u32, i32)],
+    found: &[Found],
     top: &Top,
     room: &mut Room,
 ) -> Result<()> {
-    room.set(r.lengths.len(), found);
-    let high = found.iter().map(|x| x.1).max().unwrap_or(0);
+    room.set(r.lengths.len(), found.iter().map(|x| (x.slot, x.points)));
+    let high = found.iter().map(|x| x.points).max().unwrap_or(0);
     let w = weights.part;
     let need = top.need() - rest - high;
     let mut lists = r.lists(term, true, |best| w.points(best) >= need)?;
@@ -1356,7 +1490,7 @@ fn every_form(
             let points = w.points(scores.of(lengths.of(s), code));
             let mut room = shared.borrow_mut();
             let at = room.at(s);
-            room.now[at] = room.now[at].max(points);
+            room.now[at] = room.now[at].min(-points);
         };
         for list in lists {
             let mut postings = r.words.open_list(&list)?;
@@ -1383,6 +1517,7 @@ fn every_form(
     }
     if let Some(mut whole) = r.whole(term)? {
         let mut both = Vec::with_capacity(LIST);
+        let found: Vec<(u32, i32)> = found.iter().map(|x| (x.slot, x.points)).collect();
         let mut i = 0;
         while i < found.len() {
             let b = whole.at(found[i].0);

@@ -1530,10 +1530,11 @@ impl PendingRecords {
         binding: Binding,
     ) -> Result<(WordBuildStats, Option<super::words::WordIndex>)> {
         let file = self.file.try_clone()?;
+        let path = self.path.clone();
         let stats = self.finish(binding)?;
         Ok((
             stats,
-            super::words::WordIndex::from_file(file, binding).ok(),
+            super::words::WordIndex::from_file(&path, file, binding).ok(),
         ))
     }
     /// Write the header binding the records to their run, and sync.

@@ -21,6 +21,7 @@
 //! page fault; for the first query after an open that cost more than the
 //! system calls it saved (50k, open → first result 5.6 → 6.6 ms when mapped
 //! at the first read). Repeated queries read through the view.
+use super::handles::Handle;
 use super::read_at;
 use crate::Result;
 use crate::durable::File;
@@ -63,11 +64,12 @@ impl LazyView {
     }
     /// `buffer.len()` bytes of `file` at `offset`, the same bytes and errors as
     /// `read_at`. A range outside the mapped length falls back to `read_at`.
-    pub(crate) fn read(&self, file: &File, offset: u64, buffer: &mut [u8]) -> Result<()> {
+    pub(crate) fn read(&self, file: &impl Handle, offset: u64, buffer: &mut [u8]) -> Result<()> {
         let view = match self.view.get() {
             Some(view) => view.as_ref(),
             None if self.reads.fetch_add(1, Ordering::Relaxed) >= self.after => {
-                self.view.get_or_init(|| View::of(file)).as_ref()
+                let file = file.held()?;
+                self.view.get_or_init(|| View::of(&file)).as_ref()
             }
             None => None,
         };
