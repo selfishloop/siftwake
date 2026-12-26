@@ -67,6 +67,9 @@ Remove-Item $slot -Recurse -Force
 if ($script:steps) { Say 'dll-compare PASS' } else { $script:failed = $true; Say 'dll-compare FAIL' }
 Harness soak-default @('soak', "$s\work\so", "$soakDocuments", "$soak", '0', '1') '0'
 Harness soak-light @('soak', "$s\work\so", "$soakDocuments", "$soak", '0', '1') '1'
+# One run of everything, beside writes and searches.
+Harness merge-load @('load', "$s\work\m", 'siftwake', "$(10 * $soakDocuments)")
+Harness merge @('merge', "$s\work\m", "$(10 * $soakDocuments)", '1')
 Remove-Item "$s\work" -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:failed) { Finish 'FAIL' }
 Finish 'PASS'

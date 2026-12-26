@@ -207,6 +207,17 @@ eski/yeni WAL'lara sync edilir; hazır run+tail tek manifest ile yayımlanır.
 128-entry/8MiB çağrı,2048-key/64MiB hard WAL ve Options sınırları; shared
 worker8MiB/intake6MiB bütçesi. Eski snapshot eski adres/WAL pinini korur.
 Kalıcı format değişmedi; eski okuyucu testi şartı korunur.
+`start_merge_all()` / `merge_all()` (0.4.0-beta.3, 26 Aralık 2026 kullanıcı kararı)
+bütün run'ları tek geçişte en çok 2^20 canlı belge ve 1 GiB kaynaklık run'lara
+birleştirir. Kendiliğinden çalışmaz. Kendi şeridi (`Lane::Whole`) vardır:
+commit'ler ve küçük birleştirmeler onu beklemez; istekten sonra gelen run'lar
+girmez. Daha yeni *run'ların* örttüğü sürümler ve en eski girdiyi içeren grupta
+silme kayıtları yazılmaz; yalnız WAL'ın örttükleri kalır. Unix'te çıktı dosyaları
+yazılırken 50 ms'de bir diske itilir (`Pace`): itilmezse ext4 yüzlerce MB'ı bir
+commit'in sync'i içinde yazıyordu (1 s). Kapanış adımı iptal eder. Büyük çıktı
+262.144 kayıttan büyükse arka plan sürüm temizliği ona bakmaz; içindeki eski
+sürümlerin yeri bir sonraki çağrıda geri gelir (en az beşte biri örtülüyse tek
+run da yeniden yazılır). Dosya biçimi aynıdır.
 `maintain_idle()` açık bakım+future-orphan GC'sini tek çağrıda bitirir; süre
 bütçesi garanti etmez. Yalnız mührü olmayan (yeni yazılmış) koşuları ve bozuk
 olduğu bilinenleri baştan okuyup doğrular (0.4.0-beta.3, 26 Aralık 2026

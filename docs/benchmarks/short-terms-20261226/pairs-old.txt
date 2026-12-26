@@ -1,0 +1,9 @@
+ve bir | 19835.7 us  p90 20147.9  hits 10  runs 51
+ka mi | 45041.2 us  p90 45548.1  hits 10  runs 23
+ol ka | 65473.1 us  p90 67341.2  hits 10  runs 16
+ve | 104.8 us  p90 117.1  hits 10  runs 9128
+de da | 20819.9 us  p90 21216.8  hits 10  runs 48
+il ce | 40380.2 us  p90 40733.2  hits 10  runs 25
+an ve su | 98056.6 us  p90 98705.4  hits 10  runs 11
+istanbul ve | 19655.8 us  p90 19938.1  hits 10  runs 51
+şa hı | 59196.7 us  p90 59531.0  hits 10  runs 17

@@ -57,7 +57,7 @@ fn concurrent_databases_stream_sources_and_release_shared_buffer_reservations() 
         assert_eq!(postings.in_use_bytes, 0);
         assert!(postings.peak_reserved_bytes <= postings.limit_bytes);
         // One builder in each of the three lanes.
-        assert_eq!(postings.limit_bytes, 3 * 1024 * 1024);
+        assert_eq!(postings.limit_bytes, 4 * 1024 * 1024);
     }
     // Every path is created beneath this unique test directory.
     let resolved = root.canonicalize().unwrap();

@@ -109,7 +109,8 @@ fn install_window(db: &mut Database, start: usize, end: usize) {
             output_id: id,
             handle,
             cancel: None,
-            revision: false
+            revision: false,
+            stop: None,
         })
         .unwrap()
     );
@@ -185,6 +186,8 @@ fn verify_window(start: usize, end: usize, base: usize, shadow: bool) {
         assert_eq!(&old.get(&key).unwrap(), wanted);
     }
     assert!(retired.iter().all(|p| p.exists()));
+    // On Windows a kept thread still closes the files of the merged runs.
+    db.syncers.closed();
     old.release();
     assert!(retired.iter().all(|p| !p.exists()));
     drop(current);

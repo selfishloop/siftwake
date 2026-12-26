@@ -7,6 +7,8 @@ pub(super) struct State {
     job: Option<Pending>,
     examined: Option<Vec<Source>>,
     pub(super) collect: bool,
+    /// Collections in a row that met a file in use, and when the next is due.
+    refused: (u32, Option<std::time::Instant>),
 }
 
 struct Pending {
@@ -86,6 +88,7 @@ impl Database {
         self.revision_reclamation
             && self.revision_responsive
             && self.job.is_none()
+            && self.merge_all.is_none()
             && !state.pending()
             && !self.runs.is_empty()
             && self.damaged_runs.is_empty()
@@ -201,8 +204,24 @@ impl Database {
         if !self.background_revision.collect {
             return Ok(false);
         }
+        let (refused, due) = self.background_revision.refused;
+        if due.is_some_and(|due| std::time::Instant::now() < due) {
+            return Ok(false);
+        }
         self.syncers.closed();
-        self.collect_obsolete()?;
+        match self.collect_obsolete() {
+            // Again after 10 ms, 20 ms and so on, 2.5 s in all; then what
+            // is left waits for the next publication.
+            Err(e) if crate::reclaim::in_use(&e) && refused < 8 => {
+                let wait = std::time::Duration::from_millis(10 << refused);
+                self.background_revision.refused =
+                    (refused + 1, Some(std::time::Instant::now() + wait));
+                return Ok(false);
+            }
+            Err(e) if !crate::reclaim::in_use(&e) => return Err(e),
+            _ => {}
+        }
+        self.background_revision.refused = (0, None);
         self.background_revision.collect = false;
         Ok(true)
     }

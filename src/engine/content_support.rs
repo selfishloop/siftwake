@@ -94,6 +94,7 @@ impl Database {
             return Ok(true);
         }
         Ok(self.jobs().next().is_some()
+            || self.merge_all.is_some()
             || self.background_revision.pending()
             || self.background_revision.cleanup_pending()
             || self.revision_can_start()

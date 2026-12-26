@@ -721,10 +721,7 @@ impl Database {
                 counters: Counters::default(),
                 wal_reader: Mutex::new(None),
             }));
-            if let Err(e) = self
-                .refresh_snapshots()
-                .and_then(|_| self.collect_obsolete().map(|_| ()))
-            {
+            if let Err(e) = self.refresh_snapshots().and_then(|_| self.collect_unused()) {
                 self.snapshot_context = None;
                 return Err(e);
             }
@@ -829,6 +826,7 @@ impl Database {
             job: None,
             small_job: None,
             part_rows: self.part_rows,
+            merge_all: None,
             large_merge: self.large_merge,
             background_revision: background_revision::State::default(),
             revision_reclamation: false,

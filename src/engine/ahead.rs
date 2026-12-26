@@ -37,10 +37,12 @@ pub(super) fn side_by_side<I: Sync, T: Send>(
 ) -> (Vec<T>, bool) {
     let mut out = Vec::with_capacity(items.len());
     let mut slow = false;
+    let mut begin = Instant::now();
     while out.len() < items.len() && !slow {
-        let begin = Instant::now();
         out.push(load(&items[out.len()]));
-        slow = begin.elapsed() >= SLOW;
+        let end = Instant::now();
+        slow = end.duration_since(begin) >= SLOW;
+        begin = end;
     }
     let rest = &items[out.len()..];
     if rest.len() < 2 {

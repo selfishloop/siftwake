@@ -1,0 +1,10 @@
+heaptrack output will be written to "/home/bench/ram1m/out/ht-siftwake-0.zst"
+starting application, this might take some time...
+{"documents":1000000,"engine":"siftwake","mode":"ram","status":"PASS","steps":[{"after":"start","memory":{"anon":0.8,"fds":8,"file":6.1,"peak":6.9,"private_dirty":0.8,"pss":4.0,"rss":6.6,"threads":2.0}},{"after":"open","heap":{"free":3.2,"used":6.5},"memory":{"anon":9.9,"fds":112,"file":8.4,"peak":19.1,"private_dirty":9.9,"pss":14.9,"rss":18.3,"threads":2.0}}],"wrong":0}
+heaptrack stats:
+	allocations:          	307731
+	leaked allocations:   	2037
+	temporary allocations:	65001
+Heaptrack finished! Now run the following to investigate the data:
+
+  heaptrack --analyze "/home/bench/ram1m/out/ht-siftwake-0.zst"

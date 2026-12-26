@@ -20,6 +20,27 @@ mod system {
             "threads": proc_value(s, "Threads:"),
             "fds": std::fs::read_dir("/proc/self/fd").map_or(0, |d| d.count())})
     }
+    /// The peak counts from here on.
+    pub fn reset_peak() {
+        let _ = std::fs::write("/proc/self/clear_refs", "5");
+    }
+    /// MiB that the program holds from glibc, and MiB that glibc keeps free.
+    #[cfg(target_env = "gnu")]
+    pub fn heap() -> Value {
+        /// glibc's struct: ten numbers.
+        #[repr(C)]
+        struct Info([usize; 10]);
+        unsafe extern "C" {
+            fn mallinfo2() -> Info;
+        }
+        let Info(m) = unsafe { mallinfo2() };
+        let mb = |n: usize| (n as f64 / (1 << 20) as f64 * 100.0).round() / 100.0;
+        json!({"used": mb(m[4] + m[7]), "free": mb(m[8])})
+    }
+    #[cfg(not(target_env = "gnu"))]
+    pub fn heap() -> Value {
+        Value::Null
+    }
     pub fn cpu() -> f64 {
         let s = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
         let f: Vec<&str> = s
@@ -90,6 +111,11 @@ mod system {
         let mb = |b: usize| (b as f64 / 1048576.0 * 10.0).round() / 10.0;
         json!({"rss": mb(m.working_set), "peak": mb(m.peak_working_set), "private": mb(m.private),
             "peak_private": mb(m.peak_pagefile), "fds": handles})
+    }
+    /// Not possible here: the peak is that of the whole process.
+    pub fn reset_peak() {}
+    pub fn heap() -> Value {
+        Value::Null
     }
     /// Seconds.
     pub fn cpu() -> f64 {

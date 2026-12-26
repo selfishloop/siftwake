@@ -494,6 +494,9 @@ fn a_damaged_index_met_by_a_merge_is_rebuilt_by_the_next_open() {
 /// Maintenance checks the runs without a seal side by side: damage in any one
 /// of them is reported, and the sound ones are sealed. A sealed run was
 /// checked before; damage it gets later is found by the full check.
+/// Not on Windows: there an open database lets nobody change its documents,
+/// so the test could not damage them.
+#[cfg(not(windows))]
 #[test]
 fn maintenance_reports_damage_in_any_new_run() {
     let temp = Temp::new();

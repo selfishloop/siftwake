@@ -80,8 +80,8 @@ impl LazyView {
         }
         read_at(file, offset, buffer)
     }
-    #[cfg(test)]
-    pub(crate) fn mapped(&self) -> bool {
+    /// Whether reads are copies of memory now.
+    pub(crate) fn is_mapped(&self) -> bool {
         self.view.get().is_some_and(Option::is_some)
     }
 }
@@ -305,7 +305,7 @@ mod tests {
             view.read(&file, offset as u64, &mut got).unwrap();
             assert_eq!(got, &bytes[offset..offset + len]);
         }
-        assert_eq!(view.mapped(), MAPS);
+        assert_eq!(view.is_mapped(), MAPS);
         // Past the end: the positional error, not a partial copy.
         let mut past = vec![0; 2];
         assert!(view.read(&file, 69_999, &mut past).is_err());
@@ -324,7 +324,7 @@ mod tests {
         let file = File::open(&path).unwrap();
         let view = LazyView::after(0);
         assert!(view.read(&file, 0, &mut [0u8; 1]).is_err());
-        assert!(!view.mapped());
+        assert!(!view.is_mapped());
         drop(file);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -343,7 +343,7 @@ mod tests {
         let view = LazyView::after(0);
         let mut got = [0u8; 4];
         view.read(&file, 100, &mut got).unwrap();
-        assert!(view.mapped());
+        assert!(view.is_mapped());
         let writer = crate::durable::OpenOptions::new()
             .write(true)
             .open(&path)
@@ -379,7 +379,7 @@ mod tests {
             view.read(&file, 8, &mut got).unwrap();
             assert_eq!(got, [5; 8]);
         }
-        assert_eq!(view.mapped(), cfg!(windows));
+        assert_eq!(view.is_mapped(), cfg!(windows));
         drop(file);
         drop(view);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -403,7 +403,7 @@ mod tests {
             .unwrap();
         writer.set_len(4096).unwrap();
         assert!(view.read(&file, 8000, &mut got).is_err());
-        assert!(view.mapped());
+        assert!(view.is_mapped());
         view.read(&file, 4000, &mut got).unwrap();
         assert_eq!(got, [7; 4]);
         let other = dir.join("other");
@@ -431,11 +431,11 @@ mod tests {
         let mut got = [0u8; 8];
         for _ in 0..MAP_AFTER {
             view.read(&file, 8, &mut got).unwrap();
-            assert!(!view.mapped());
+            assert!(!view.is_mapped());
         }
         view.read(&file, 8, &mut got).unwrap();
         assert_eq!(got, [3; 8]);
-        assert_eq!(view.mapped(), MAPS);
+        assert_eq!(view.is_mapped(), MAPS);
         drop(file);
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -1,0 +1,15 @@
+  3.94 MB      34 src/segment/seal.rs:400 < src/engine.rs:691
+  1.09 MB      17 src/segment/seal.rs:347 < src/segment/seal.rs:388
+  1.09 MB      17 src/format.rs:74 < src/format.rs:88
+  0.12 MB      17 src/segment/paged/streaming.rs:89 < src/segment/paged/streaming.rs:392
+  0.10 MB      14 src/segment/seal.rs:348 < src/segment/seal.rs:388
+  0.05 MB      49 src/segment/paged/streaming.rs:75 < src/segment/paged/streaming.rs:392
+  0.02 MB      14 src/engine.rs:704 < src/engine.rs:641
+  0.01 MB    1454 src/model.rs:6 < src/segment/paged.rs:39
+  0.00 MB      17 src/segment/words.rs:619 < src/segment/words.rs:512
+  0.00 MB       7 src/engine/ahead.rs:80 < src/engine/ahead.rs:82
+  0.00 MB      16 src/segment/words.rs:1871 < src/engine.rs:906
+  0.00 MB      17 src/manifest.rs:29 < src/engine.rs:699
+  0.00 MB       2 ?
+  0.00 MB       1 src/engine/ahead.rs:75 < src/engine/ahead.rs:52
+listed 6.42

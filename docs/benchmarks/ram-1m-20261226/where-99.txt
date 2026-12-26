@@ -1,0 +1,23 @@
+  3.94 MB      34 src/segment/seal.rs:400 < src/engine.rs:691
+  2.00 MB      45 src/segment/words/relevance.rs:784 < src/segment/words/relevance.rs:776
+  1.09 MB      17 src/segment/seal.rs:347 < src/segment/seal.rs:388
+  1.02 MB      16 src/format.rs:74 < src/format.rs:88
+  0.93 MB       2 src/segment.rs:325 < src/engine/first.rs:1104
+  0.38 MB      16 src/segment/words.rs:1280 < src/segment/words.rs:1301
+  0.24 MB      17 src/segment/term_pages.rs:339 < src/segment/term_pages.rs:374
+  0.12 MB     130 src/segment/paged.rs:359 < src/segment/paged.rs:448
+  0.11 MB      16 src/segment/paged/streaming.rs:89 < src/segment/paged/streaming.rs:392
+  0.10 MB      14 src/segment/seal.rs:348 < src/segment/seal.rs:388
+  0.09 MB     154 src/segment/paged.rs:359 < src/segment/paged.rs:416
+  0.04 MB      43 src/segment/paged/streaming.rs:75 < src/segment/paged/streaming.rs:392
+  0.02 MB      32 src/segment/words.rs:659 < src/segment.rs:228
+  0.01 MB    2000 src/segment/compact.rs:564 < src/segment/compact.rs:448
+  0.01 MB    2000 src/segment/compact.rs:561 < src/segment/compact.rs:448
+  0.01 MB    1454 src/model.rs:6 < src/segment/paged.rs:39
+  0.01 MB    2000 src/segment/compact.rs:562 < src/segment/compact.rs:448
+  0.01 MB    2000 src/segment/compact.rs:563 < src/segment/compact.rs:448
+  0.00 MB       7 src/engine/ahead.rs:80 < src/engine/ahead.rs:82
+  0.00 MB      17 src/manifest.rs:29 < src/engine.rs:699
+  0.00 MB       2 ?
+  0.00 MB       1 src/engine/ahead.rs:75 < src/engine/ahead.rs:52
+listed 10.14

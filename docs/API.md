@@ -232,6 +232,8 @@ uses a new token. Cancellation timing depends on the current work unit.
 | `poll_maintenance(budget)` | One maintenance step between writes; returns `Idle`, `Progressed` or `Pending`. A zero budget only probes for work. |
 | `maintain_idle()` | While idle: flush, merge, publish, check, collect obsolete files, start derived cache builds. Can take much longer than a poll. |
 | `wait_for_derived_indexes()` | Wait until every run has its derived caches (tests, comparisons). |
+| `start_merge_all()` | Merge every run into as few as possible (one for up to about a million documents and 1 GiB of stored text), after a large load or from time to time. Returns at once; polls carry it out and `merge_all_running()` tells when it is over. Rewrites the files and needs free space for a second copy meanwhile. |
+| `merge_all()` | The same, waiting for its end; then `maintain_idle`. |
 | `flush()` | Write the light WAL layer as a run now. |
 | `check_integrity()` | Full integrity pass; source bytes are never repaired. |
 | `stats()` | Counters, including derived cache bytes. |

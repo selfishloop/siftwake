@@ -35,7 +35,7 @@ if [ -z "${STUB:-}" ]; then
   build "$run/src" new || stop "build"
   if [ -d "$run/base" ]; then build "$run/base" old || stop "the base does not build with this harness"; old=$run/old; fi
 else cp "$STUB" "$new"; fi
-kills=104 fulls=135 small=10000 large=100000
+kills=104 fulls=150 small=10000 large=100000
 [ $smoke = 1 ] && kills=8 fulls=10 small=1000 large=2000 && say "SMOKE: sizes too small to measure or to accept a change"
 for level in "$@"; do
   say "== $level"
@@ -57,7 +57,8 @@ for level in "$@"; do
       exit $bad ) & a=$!
     ( bad=0; step kill-default kill "$run/work/kd" $kills 0 || bad=1; step kill-light kill "$run/work/kl" $kills 1 || bad=1; exit $bad ) & b=$!
     ( bad=0; step correct-default correct "$run/work/c0" $small || bad=1
-      SIFTWAKE_LIGHT=1 step correct-light correct "$run/work/c1" $small || bad=1; exit $bad ) & c=$!
+      SIFTWAKE_LIGHT=1 step correct-light correct "$run/work/c1" $small || bad=1
+      "$new" load "$run/work/m" siftwake $large > /dev/null 2>&1; step merge merge "$run/work/m" $large 1 || bad=1; exit $bad ) & c=$!
     for p in $a $b $c; do wait $p || failed=1; done
     # Hours of measuring say nothing about an engine that fails here.
     [ $failed = 0 ] || stop safety ;;

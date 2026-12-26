@@ -169,6 +169,7 @@ fn collect_with(
 ) -> Result<ReclaimStats> {
     let root = dir.canonicalize()?;
     let mut stats = ReclaimStats::default();
+    let mut busy = None;
     // Retire old roots first. A failed/interrupted cleanup always leaves the
     // latest checked root in place, never a surviving old root selecting a
     // partially deleted generation. Two directory passes bound scratch memory.
@@ -201,7 +202,14 @@ fn collect_with(
                     continue;
                 }
             }
-            crate::durable::remove(&path)?;
+            match crate::durable::remove(&path).map_err(crate::Error::from) {
+                // The others need not wait for it, only for the markers.
+                Err(e) if !markers && in_use(&e) => {
+                    busy.get_or_insert(e);
+                    continue;
+                }
+                other => other?,
+            }
             stats.removed_files += 1;
             stats.reclaimed_bytes += metadata.len();
             after(if markers { "marker" } else { "file" }, &stats)?;
@@ -223,7 +231,15 @@ fn collect_with(
     // Unpublished IDs at/above the current root are left until the next
     // successful publication. This preserves the allocator high-water mark
     // across a close/reopen without a new durable format/counter.
-    Ok(stats)
+    busy.map_or(Ok(stats), Err)
+}
+
+/// Whether Windows refused to remove a file because it is open somewhere: in
+/// another program, or on a thread that dropped the last use of its run and
+/// has yet to close it. A later removal succeeds.
+pub(crate) fn in_use(e: &crate::Error) -> bool {
+    const SHARING_VIOLATION: i32 = 32;
+    cfg!(windows) && matches!(e, crate::Error::Io(e) if e.raw_os_error() == Some(SHARING_VIOLATION))
 }
 
 /// Test stage: after an unlisted order cache is removed, a child process

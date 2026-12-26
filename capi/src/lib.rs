@@ -332,7 +332,7 @@ impl From<ContentStats> for ContentStatsV1 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_abi_version() -> u32 {
-    7
+    8
 }
 
 /// Newest storage format this library writes; it reads every earlier one.
@@ -814,6 +814,14 @@ pub extern "C" fn sw_content_check_start(handle: u64) -> i32 {
                 .store(true, std::sync::atomic::Ordering::Release);
             Ok(())
         })
+    })
+}
+
+/// Begin merging all runs into as few as possible; ticks carry it out.
+#[unsafe(no_mangle)]
+pub extern "C" fn sw_content_merge_all(handle: u64) -> i32 {
+    session::call(handle, |session, resources| {
+        session.write(resources, |db| Ok(db.start_merge_all()?))
     })
 }
 

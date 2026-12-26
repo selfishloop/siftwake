@@ -28,6 +28,10 @@ use crate::{Count, MatchTotal, Page, SearchExecution, Sort};
 
 /// Weight of a word that only holds the term, against the word itself.
 const PART: f32 = 0.3;
+/// Share of the most points of a document with parts of every term that the
+/// first search of `broad` terms asks for. Measured: the last document of ten
+/// has 0.65 to 1 of them.
+const FIRST: f64 = 0.6;
 /// More terms than this are not searched in tiers: those double with each.
 const TIERED: usize = 4;
 /// List bytes that cost as much to read as one document without its words,
@@ -182,6 +186,8 @@ struct Top<'a> {
     inside: Vec<u64>,
     /// The first slot of this run whose key is after the last entry's.
     cut: Option<u32>,
+    /// Documents with fewer points are left out for now.
+    floor: i32,
     /// A document met the last entry's points while `cut` was not known.
     tied: std::cell::Cell<bool>,
 }
@@ -194,6 +200,7 @@ impl<'a> Top<'a> {
             run: runs.len(),
             inside: Vec::new(),
             cut: None,
+            floor: 0,
             tied: false.into(),
         }
     }
@@ -212,19 +219,23 @@ impl<'a> Top<'a> {
     fn full(&self) -> bool {
         self.entries.len() == self.most
     }
-    /// The fewest points that may still get in.
-    fn need(&self) -> i32 {
+    /// The points of the last entry of a full page, 1 before that.
+    fn last(&self) -> i32 {
         if self.full() {
             self.entries[self.most - 1].points
         } else {
             1
         }
     }
+    /// The fewest points that may still get in.
+    fn need(&self) -> i32 {
+        self.last().max(self.floor)
+    }
     /// Whether a document of this run at `slot` or after it may get in.
     #[inline(always)]
     fn takes(&self, points: i32, slot: u32) -> bool {
         let need = self.need();
-        points > need || points == need && (!self.full() || self.before(slot))
+        points > need || points == need && (!self.full() || self.last() < need || self.before(slot))
     }
     fn before(&self, slot: u32) -> bool {
         match self.cut {
@@ -532,10 +543,10 @@ impl Database {
             offset: 0,
             ..q.clone()
         };
-        let check = Query {
+        let check = (!checked.is_empty()).then(|| Query {
             text: checked.join(" "),
             ..filters.clone()
-        };
+        });
         let mut documents = 0u64;
         let mut dictionaries = Vec::new();
         let (looked_up, slow) = super::ahead::side_by_side(&self.runs, |run| {
@@ -654,12 +665,9 @@ impl Database {
             let mut filter = Candidates::new_probe(index, &filters, &[], &mut budget, token)?;
             filter.prepare_pages(&mut budget);
             filter.restrict(&mut mask);
-            let check = if checked.is_empty() {
-                None
-            } else {
-                let e = SearchExecution::default();
-                Some(Verifier::new_cancellable(index, &check, e, token)?)
-            };
+            let check = (check.as_ref())
+                .map(|q| Verifier::new_cancellable(index, q, SearchExecution::default(), token))
+                .transpose()?;
             runs.push(Run {
                 n,
                 index,
@@ -683,7 +691,7 @@ impl Database {
             .map(|words| words.map(|w| w.best).fold(0.0, f32::max))
             .collect();
         let mut room = Room::default();
-        let mut each = |tier: Tier, top: &mut Top| -> Result<()> {
+        let mut each = |runs: &mut Vec<Run>, tier: Tier, top: &mut Top| -> Result<()> {
             let parts = |t: usize| match tier {
                 Tier::Every(_) => true,
                 Tier::One(part) => part,
@@ -693,7 +701,7 @@ impl Database {
                 .map(|r| (r.index, r.words, &mut r.found))
                 .collect();
             read_inside(terms, parts, all, token)?;
-            for r in &mut runs {
+            for r in runs.iter_mut() {
                 crate::cancel::check(token)?;
                 top.enter(r.n);
                 let done = match tier {
@@ -711,47 +719,96 @@ impl Database {
             Ok(())
         };
         if every {
-            each(Tier::Every(false), top)?;
+            each(&mut runs, Tier::Every(false), top)?;
         } else if terms.len() == 1 {
-            each(Tier::One(false), top)?;
+            each(&mut runs, Tier::One(false), top)?;
             if terms[0].parts != Parts::None && weights[0].part.points(MOST) >= top.need() {
-                each(Tier::One(true), top)?;
+                each(&mut runs, Tier::One(true), top)?;
             }
         } else if terms.len() > TIERED {
-            each(Tier::Parts(0), top)?;
-            each(Tier::Every(true), top)?;
+            each(&mut runs, Tier::Parts(0), top)?;
+            each(&mut runs, Tier::Every(true), top)?;
         } else {
             // Bit t of a tier: term t by its parts.
-            let most = |tier: usize| -> i32 {
+            let most = |tier: usize, part: &[f32]| -> i32 {
                 let points = |(t, w): (usize, &Weights)| match tier >> t & 1 == 1 {
-                    true => w.part.points(MOST),
+                    true => w.part.points(part[t]),
                     false => w.whole.points(whole[t]),
                 };
                 weights.iter().enumerate().map(points).sum()
             };
+            let any = vec![MOST; terms.len()];
             let loose = |tier: usize| {
                 (0..terms.len()).all(|t| tier >> t & 1 == 0 || terms[t].parts != Parts::None)
             };
             let mut tiers: Vec<usize> = (0..1 << terms.len()).filter(|&t| loose(t)).collect();
-            tiers.sort_by_key(|&t| Reverse(most(t)));
+            tiers.sort_by_key(|&t| Reverse(most(t, &any)));
             let mut searched = false;
-            for tier in tiers {
-                if most(tier) < top.need() {
+            for &tier in &tiers {
+                if most(tier, &any) < top.need() {
                     break;
                 }
                 // Without a full page nothing is left out, and each list would
                 // be read for several tiers; more than two terms have so many
                 // that this is dearer with a full one too.
                 if tier != 0 && (terms.len() > 2 || !top.full()) {
-                    each(Tier::Every(searched), top)?;
+                    let all = (runs.iter_mut())
+                        .map(|r| (r.index, r.words, &mut r.found))
+                        .collect();
+                    read_inside(terms, |_| true, all, token)?;
+                    if broad(terms, &runs) {
+                        // Documents with fewer points than most of the page
+                        // are likely to have are left out at first, with most
+                        // lists. If the others fill the page, that is all.
+                        let mut part = vec![0f32; terms.len()];
+                        for r in &mut runs {
+                            for (t, part) in part.iter_mut().enumerate() {
+                                let best = r.best(t, true);
+                                let best =
+                                    (r.index).cache_result(crate::segment::DAMAGED_WORDS, best)?;
+                                *part = part.max(best);
+                            }
+                        }
+                        let loosest = tiers.iter().fold(0, |all, tier| all | tier);
+                        let floor = (f64::from(most(loosest, &part)) * FIRST) as i32;
+                        top.floor = floor;
+                        for &tier in &tiers {
+                            if (tier != 0 || !searched) && most(tier, &part) >= top.need() {
+                                each(&mut runs, Tier::Parts(tier), top)?;
+                            }
+                        }
+                        top.floor = 0;
+                        if top.full() && top.last() >= floor {
+                            break;
+                        }
+                    }
+                    each(&mut runs, Tier::Every(searched), top)?;
                     break;
                 }
-                each(Tier::Parts(tier), top)?;
+                each(&mut runs, Tier::Parts(tier), top)?;
                 searched |= tier == 0;
             }
         }
         Ok(weights)
     }
+}
+/// Whether so many words hold each term that a first search for the documents
+/// with many points alone pays.
+fn broad(terms: &[Term], runs: &[Run]) -> bool {
+    #[cfg(test)]
+    if let Some(broad) = tests::BROAD.get() {
+        return broad;
+    }
+    let bytes = |t| -> u64 {
+        let bytes = |r: &Run| r.bytes(t, true) + r.bytes(t, false);
+        runs.iter().map(bytes).sum()
+    };
+    let least = match terms.len() {
+        2 => 1000,
+        3 => 30_000,
+        _ => return false,
+    };
+    (0..terms.len()).all(|t| bytes(t) >= least)
 }
 #[derive(Clone, Copy)]
 enum Tier {
@@ -1358,13 +1415,13 @@ fn all_words(
             return Ok(());
         }
         rest -= best[t];
-        every_form(r, t, weights[t], rest, &found, top, room)?;
+        let adds = every_form(r, t, weights[t], rest, &found, top, room)?;
         let need = top.need() - rest;
         let whole_need = whole_need(need, &order[at + 1..]);
-        let mut now = room.now.iter().copied();
+        let mut adds = adds.into_iter();
         found.retain_mut(|x| {
             // Below 0 by a part, 0 without the term.
-            let add = now.next().unwrap_or(0);
+            let add = adds.next().unwrap_or(0);
             x.points += add.abs();
             x.part |= add < 0;
             add != 0 && x.points >= if x.part { need } else { whole_need }
@@ -1397,11 +1454,19 @@ fn every_document(
     // The least is wanted: the whole word first, then most points.
     const PART_BIT: u32 = 1 << 31;
     let slots = r.lengths.len();
+    // A list has a byte or more for each document. Few are sorted: room for
+    // every slot of a run takes longer to get.
+    let few = r.bytes(term, false) + r.bytes(term, true) < slots as u64 / 16;
+    #[cfg(test)]
+    let few = tests::SORTED.get().unwrap_or(few);
+    let mut pairs: Vec<u64> = Vec::new();
     let Room { bits, least, .. } = room;
     bits.clear();
-    bits.resize(slots.div_ceil(64), 0);
-    if least.len() < slots {
-        least.resize(slots, 0);
+    if !few {
+        bits.resize(slots.div_ceil(64), 0);
+        if least.len() < slots {
+            least.resize(slots, 0);
+        }
     }
     for part in [true, false] {
         let w = weights.of(part);
@@ -1419,6 +1484,10 @@ fn every_document(
                 }
                 let low = i32::MAX as u32 - points as u32;
                 let low = low | if part { PART_BIT } else { 0 };
+                if few {
+                    pairs.push(u64::from(s) << 32 | u64::from(low));
+                    return;
+                }
                 let (word, bit) = (&mut bits[s as usize / 64], 1 << (s % 64));
                 let least = &mut least[s as usize];
                 *least = if *word & bit == 0 {
@@ -1448,24 +1517,32 @@ fn every_document(
     }
     r.lengths.check()?;
     let mut found: Vec<Found> = Vec::new();
+    let mut add = |slot: u32, least: u32| {
+        let points = i32::MAX - (least & (PART_BIT - 1)) as i32;
+        let part = least & PART_BIT != 0;
+        if points >= if part { need } else { whole_need } {
+            found.push(Found { slot, points, part });
+        }
+    };
+    pairs.sort_unstable();
+    pairs.dedup_by_key(|x| *x >> 32);
+    for pair in pairs {
+        add((pair >> 32) as u32, pair as u32);
+    }
     for (n, &word) in bits.iter().enumerate() {
         let mut word = word;
         while word != 0 {
             let s = n * 64 + word.trailing_zeros() as usize;
-            let points = i32::MAX - (least[s] & (PART_BIT - 1)) as i32;
-            let part = least[s] & PART_BIT != 0;
-            if points >= if part { need } else { whole_need } {
-                let slot = s as u32;
-                found.push(Found { slot, points, part });
-            }
+            add(s as u32, least[s]);
             word &= word - 1;
         }
     }
     Ok(found)
 }
-/// The term's points of each candidate into `room.now`: those of its whole
-/// word, or else the most of its parts, below 0. Parts are left out where they
-/// cannot bring a document into the page; `rest` is what the terms after this add.
+/// The term's points of each candidate: those of its whole word, or else the
+/// most of its parts, below 0; 0 without the term. Parts are left out where
+/// they cannot bring a document into the page; `rest` is what the terms after
+/// this add.
 fn every_form(
     r: &mut Run,
     term: usize,
@@ -1474,12 +1551,45 @@ fn every_form(
     found: &[Found],
     top: &Top,
     room: &mut Room,
-) -> Result<()> {
-    room.set(r.lengths.len(), found.iter().map(|x| (x.slot, x.points)));
-    let high = found.iter().map(|x| x.points).max().unwrap_or(0);
+) -> Result<Vec<i32>> {
+    let mut adds = vec![0; found.len()];
+    if let Some(mut whole) = r.whole(term)? {
+        let mut both = Vec::with_capacity(LIST);
+        let found: Vec<(u32, i32)> = found.iter().map(|x| (x.slot, x.points)).collect();
+        let mut i = 0;
+        while i < found.len() {
+            let b = whole.at(found[i].0);
+            if b == whole.blocks() {
+                break;
+            }
+            crate::cancel::check(r.token)?;
+            let last = whole.last(b);
+            let end = i + found[i..].partition_point(|x| x.0 <= last);
+            whole.meet(b, &found[i..end], &mut both)?;
+            for &(at, code) in &both {
+                let at = i + at as usize;
+                let score = r.scores.of(r.lengths.of(found[at].0), code);
+                adds[at] = weights.whole.points(score);
+            }
+            i = end;
+        }
+    }
+    // The parts are looked for only in the documents without the whole word
+    // that they can bring into the page: often in none, or in few enough to
+    // pass over most blocks.
     let w = weights.part;
-    let need = top.need() - rest - high;
-    let mut lists = r.lists(term, true, |best| w.points(best) >= need)?;
+    let best = r.best(term, true)?;
+    let need = top.need() - rest;
+    let left: Vec<usize> = (0..found.len())
+        .filter(|&n| best > 0.0 && adds[n] == 0 && found[n].points + w.points(best) >= need)
+        .collect();
+    let Some(high) = left.iter().map(|&n| found[n].points).max() else {
+        r.lengths.check()?;
+        return Ok(adds);
+    };
+    let candidates = left.iter().map(|&n| (found[n].slot, found[n].points));
+    room.set(r.lengths.len(), candidates);
+    let mut lists = r.lists(term, true, |best| w.points(best) >= need - high)?;
     let short = split_short(&mut lists);
     let (lengths, scores) = (&mut r.lengths, r.scores);
     {
@@ -1501,7 +1611,7 @@ fn every_form(
                     let near = &shared.borrow().near[from / LIST..=to / LIST];
                     near.iter().copied().max().unwrap_or(0)
                 };
-                if most == 0 || most + w.points(postings.best(b)) + rest < top.need() {
+                if most == 0 || most + w.points(postings.best(b)) < need {
                     continue;
                 }
                 postings.block_of(b, keep, &mut each)?;
@@ -1515,28 +1625,11 @@ fn every_form(
             reader.read(r.words, list, keep, &mut each)?;
         }
     }
-    if let Some(mut whole) = r.whole(term)? {
-        let mut both = Vec::with_capacity(LIST);
-        let found: Vec<(u32, i32)> = found.iter().map(|x| (x.slot, x.points)).collect();
-        let mut i = 0;
-        while i < found.len() {
-            let b = whole.at(found[i].0);
-            if b == whole.blocks() {
-                break;
-            }
-            crate::cancel::check(r.token)?;
-            let last = whole.last(b);
-            let end = i + found[i..].partition_point(|x| x.0 <= last);
-            whole.meet(b, &found[i..end], &mut both)?;
-            for &(at, code) in &both {
-                let at = i + at as usize;
-                let score = r.scores.of(r.lengths.of(found[at].0), code);
-                room.now[at] = weights.whole.points(score);
-            }
-            i = end;
-        }
+    r.lengths.check()?;
+    for (&n, &points) in left.iter().zip(&room.now) {
+        adds[n] = points;
     }
-    r.lengths.check()
+    Ok(adds)
 }
 
 #[cfg(test)]

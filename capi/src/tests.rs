@@ -178,7 +178,7 @@ fn upsert_batch(h: u64, bytes: &[u8]) -> (i32, u32) {
 
 #[test]
 fn layouts_and_bad_arguments() {
-    assert_eq!(sw_abi_version(), 7);
+    assert_eq!(sw_abi_version(), 8);
     assert_eq!(sw_format_version(), 2);
     assert_eq!(
         (
@@ -1275,6 +1275,52 @@ fn tick_to_idle(h: u64) {
     }
 }
 
+/// The call returns at once, ticks do the work, and a session closed in the
+/// middle of it loses nothing.
+#[test]
+fn ticks_merge_everything_into_one_run() {
+    let dir = Temp::new();
+    let runs = || {
+        let names = fs::read_dir(&dir.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name());
+        let names = names.map(|n| n.into_string().unwrap());
+        names
+            .filter(|n| n.starts_with("run-") && n.ends_with(".fdb"))
+            .count()
+    };
+    let h = Handle::open(&dir.0);
+    // Shrinking batches: no usual merge takes them all.
+    let mut id = 0;
+    for count in [400, 60, 9, 1] {
+        for _ in 0..count {
+            id += 1;
+            put(
+                h.0,
+                id,
+                &format!("belge{id} ortak kelimeler burada"),
+                id as i64,
+            );
+        }
+        tick_to_idle(h.0);
+    }
+    assert_eq!(sw_content_merge_all(h.0), code::OK);
+    drop(h);
+    let h = Handle::open(&dir.0);
+    let found = |h: u64| {
+        let (status, ids, ..) = search_flags(h, "ortak", 200, MATCH_WORD, 0);
+        assert_eq!(status, code::OK);
+        ids.len()
+    };
+    assert_eq!(found(h.0), 200);
+    assert_eq!(sw_content_merge_all(h.0), code::OK);
+    tick_to_idle(h.0);
+    assert_eq!(runs(), 1);
+    assert_eq!(found(h.0), 200);
+    drop(h);
+    assert_eq!(sw_content_merge_all(0), code::INVALID_HANDLE);
+}
+
 #[test]
 #[ignore = "subprocess helper"]
 fn delete_kill_child() {
@@ -2067,6 +2113,12 @@ fn relevance_order_before_and_after_ticks_and_with_titles() {
             assert_eq!(all[..3], [4, 3, 2], "{context}");
             all.sort_unstable();
             assert_eq!(all, [1, 2, 3, 4, 5], "{context}");
+            // Two terms inside words.
+            for text in ["por", "apo por"] {
+                let mut all = search(text, 50, 0).0;
+                all.sort_unstable();
+                assert_eq!(all, [1, 2, 3, 4, 5], "{text} {context}");
+            }
             assert_eq!(search("rapor geldi", 50, MATCH_WORD).0, [4, 3], "{context}");
         }
     }

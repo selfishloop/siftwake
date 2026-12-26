@@ -497,7 +497,7 @@ impl Database {
     }
     /// The slots of run `n` that a newer run or the active WAL hides. Only
     /// runs newer than the remembered mask are looked at.
-    fn hidden_mask(&self, n: usize) -> Result<Vec<u64>> {
+    pub(super) fn hidden_mask(&self, n: usize) -> Result<Vec<u64>> {
         let poisoned = || Error::Corrupt("visibility cache poisoned".into());
         let run = &self.runs[n];
         let mut mask = vec![0; run.index.len().div_ceil(64)];

@@ -1,0 +1,10 @@
+heaptrack output will be written to "/home/bench/ram1m/out/ht-tantivy-0.zst"
+starting application, this might take some time...
+{"documents":1000000,"engine":"tantivy","mode":"ram","status":"PASS","steps":[{"after":"start","memory":{"anon":0.8,"fds":8,"file":6.0,"peak":6.8,"private_dirty":0.8,"pss":4.0,"rss":6.3,"threads":2.0}},{"after":"open","heap":{"free":0.11,"used":0.14},"memory":{"anon":0.9,"fds":8,"file":7.9,"peak":8.8,"private_dirty":0.9,"pss":5.7,"rss":8.8,"threads":2.0}}],"wrong":0}
+heaptrack stats:
+	allocations:          	535
+	leaked allocations:   	108
+	temporary allocations:	147
+Heaptrack finished! Now run the following to investigate the data:
+
+  heaptrack --analyze "/home/bench/ram1m/out/ht-tantivy-0.zst"

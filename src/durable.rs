@@ -109,10 +109,11 @@ impl Syncers {
         }
     }
     /// Runs `removal`, on Windows after what was given to `close` and without
-    /// waiting for it. One not started yet gives way to a later one. Best
-    /// effort: what stays is removed by a later one.
-    pub(crate) fn remove(&mut self, removal: crate::reclaim::Removal) {
-        if cfg!(windows)
+    /// waiting for it. With `beside` nothing waits elsewhere either, nor for
+    /// the removals after that one: they take turns. One not started yet gives
+    /// way to a later one. Best effort: what stays is removed by a later one.
+    pub(crate) fn remove(&mut self, removal: crate::reclaim::Removal, beside: bool) {
+        if (cfg!(windows) || beside || self.after.is_some())
             && let Ok(after) = self.after()
         {
             let next = self.removal.clone();

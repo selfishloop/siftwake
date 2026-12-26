@@ -229,6 +229,8 @@ fn last_reader_unpins_old_segment_and_active_wal_without_another_write() {
             .count(),
         80
     );
+    // On Windows a kept thread still closes the files of the replaced runs.
+    db.syncers.closed();
     let released = old.release();
     assert!(released.cleanup_error.is_none(), "{released:?}");
     assert!(!path.exists());
@@ -248,6 +250,8 @@ fn simultaneous_final_releases_report_cleanup_exactly_once() {
     assert!(db.start_revision_reclamation().unwrap());
     db.wait_for_compaction().unwrap();
     assert!(path.exists());
+    // On Windows a kept thread still closes the files of the replaced runs.
+    db.syncers.closed();
     let barrier = Arc::new(std::sync::Barrier::new(3));
     let releases: Vec<_> = [first, second]
         .into_iter()
@@ -464,6 +468,8 @@ fn writer_cancels_rewrite_while_snapshot_keeps_old_source_pinned() {
     assert!(db.start_revision_reclamation().unwrap());
     db.wait_for_compaction().unwrap();
     assert!(path.exists());
+    // On Windows a kept thread still closes the files of the replaced runs.
+    db.syncers.closed();
     old.release();
     assert!(!path.exists());
 }

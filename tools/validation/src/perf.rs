@@ -95,6 +95,9 @@ pub enum How {
     Filter,
     Prefix,
     Substring,
+    /// The best matches first, for whole words and for starts of words.
+    Best,
+    BestPrefix,
 }
 const HOWS: [How; 8] = [
     How::One,
@@ -140,7 +143,7 @@ fn query_of(term: &str, how: How) -> Query {
                 max: i64::MAX,
             });
         }
-        How::Prefix => {
+        How::Prefix | How::BestPrefix => {
             q.text = term[..term.len() - 2].into();
             q.matching = Match::Prefix;
         }
@@ -149,6 +152,9 @@ fn query_of(term: &str, how: How) -> Query {
             q.matching = Match::Substring;
         }
         _ => {}
+    }
+    if matches!(how, How::Best | How::BestPrefix) {
+        q.sort = Sort::Relevance;
     }
     q
 }
@@ -288,6 +294,7 @@ impl Engine for Lite {
             }
             How::Prefix => self.ids(&first, &format!("{}*", &term[..term.len() - 2]))?,
             How::Substring => self.ids(&first, &format!("\"{}\"", &term[1..term.len() - 1]))?,
+            How::Best | How::BestPrefix => return Err("not ranked here".into()),
         };
         Ok((hits, None))
     }
@@ -378,25 +385,38 @@ fn filtered(term: &str, n: usize) -> usize {
 
 /// Memory of a process that only opens a database written by `load` and
 /// searches it: while it is open, after each kind of search, and once closed.
+/// `peak` is that of the step. With `RAM_KEEP` set the process ends with the
+/// database open, so that a heap profiler lists what an open one holds;
+/// `RAM_STEPS` is how many kinds of search run.
 pub fn ram(dir: &str, name: &str, n: usize) -> Result<()> {
     let mut steps = vec![json!({"after": "start", "memory": memory()})];
+    reset_peak();
     let db = engine(name, Path::new(dir))?;
-    steps.push(json!({"after": "open", "memory": memory()}));
+    steps.push(json!({"after": "open", "memory": memory(), "heap": heap()}));
     let mut wrong = 0;
-    for how in HOWS {
-        if how == How::Substring && matches!(name, "sqlite" | "tantivy") {
+    let most = std::env::var("RAM_STEPS").map_or(usize::MAX, |s| s.parse().unwrap());
+    let hows = HOWS.into_iter().chain([How::Best, How::BestPrefix]);
+    for how in hows.take(most) {
+        if how == How::Substring && matches!(name, "sqlite" | "tantivy")
+            || matches!(how, How::Best | How::BestPrefix) && name == "sqlite"
+        {
             continue;
         }
+        reset_peak();
         for (_, term, count) in queries(n) {
             let hits = db.query(&term, how)?.0;
             if how != How::Filter && hits != count.min(how.limit()) {
                 wrong += 1;
             }
         }
-        steps.push(json!({"after": format!("{how:?}"), "memory": memory()}));
+        steps.push(json!({"after": format!("{how:?}"), "memory": memory(), "heap": heap()}));
     }
-    drop(db);
-    steps.push(json!({"after": "closed", "memory": memory()}));
+    if std::env::var_os("RAM_KEEP").is_some() {
+        std::mem::forget(db);
+    } else {
+        drop(db);
+        steps.push(json!({"after": "closed", "memory": memory(), "heap": heap()}));
+    }
     println!(
         "{}",
         json!({"mode": "ram", "engine": name, "documents": n, "steps": steps, "wrong": wrong,
@@ -967,6 +987,127 @@ pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool, pace: u
             "writes": writes, "wrong_after_reopen": wrong, "errors": errors,
             "mismatches": mismatches, "full_check_sound": sound,
             "status": if pass { "PASS" } else { "FAIL" }})
+    );
+    Ok(())
+}
+
+/// One `merge_all` on a database written by `load`: its time, writes and
+/// peaks. `busy`: with ticks beside a steady writer and a searching thread,
+/// whose waits are compared with those of the seconds before.
+#[cfg(merge_all)]
+pub fn merge(dir: &str, n: usize, busy: bool) -> Result<()> {
+    let path = Path::new(dir);
+    let mut db = open(path, false)?;
+    let before = json!({"runs": db.stats()?.segments, "disk_mb": disk(path) / 1e6});
+    let (stop, largest) = (AtomicBool::new(false), Mutex::new((0f64, 0f64)));
+    let (searches, wrong) = (Mutex::new(vec![]), AtomicU64::new(0));
+    let list = queries(n);
+    let reader = db.snapshot_reader()?;
+    let (mut quiet, mut during, mut w0) = (json!(null), json!(null), written());
+    let mut seconds = 0.0;
+    std::thread::scope(|s| -> Result<()> {
+        s.spawn(|| {
+            while !stop.load(Ordering::Relaxed) {
+                let mut most = largest.lock().unwrap();
+                most.0 = most.0.max(disk(path));
+                most.1 = most.1.max(memory()["anon"].as_f64().unwrap_or(0.0));
+                drop(most);
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        });
+        if busy {
+            s.spawn(|| {
+                let mut r = Rng::new(9, 9);
+                while !stop.load(Ordering::Relaxed) {
+                    let (_, term, count) = &list[r.below(list.len())];
+                    let t = Instant::now();
+                    let page = (reader.acquire()).and_then(|s| s.search(&query_of(term, How::Ten)));
+                    searches.lock().unwrap().push(ms(t));
+                    let right = page.is_ok_and(|p| p.hits.len() == (*count).min(10));
+                    wrong.fetch_add(u64::from(!right), Ordering::Relaxed);
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            });
+        }
+        let mut version = 9000;
+        let mut r = Rng::new(3, 3);
+        let mut write = |db: &mut Database, commits: &mut [Vec<f64>; 2]| -> Result<()> {
+            version += 1;
+            let at = n + r.below(n);
+            let work: Vec<_> = (at..at + 50)
+                .map(|id| put(document(id, version, 1000)))
+                .collect();
+            let t = Instant::now();
+            db.commit(work)?;
+            commits[0].push(ms(t));
+            let t = Instant::now();
+            db.poll_maintenance(Duration::from_millis(5))?;
+            commits[1].push(ms(t));
+            // Where the time of a long one went.
+            let trace = DiagnosticInfo::take_write_profile(db);
+            for f in trace.into_iter().flat_map(|t| t.frames) {
+                if f.elapsed_ns > 100_000_000 {
+                    let phases = f.phases.iter().filter(|p| p.elapsed_ns > 5_000_000);
+                    let phases: Vec<_> =
+                        phases.map(|p| (p.name, p.elapsed_ns / 1_000_000)).collect();
+                    println!(
+                        "{}",
+                        json!({"long_ms": f.elapsed_ns / 1_000_000, "phases": phases})
+                    );
+                }
+            }
+            DiagnosticInfo::start_write_profile(db, 1024)?;
+            std::thread::sleep(Duration::from_millis(20));
+            Ok(())
+        };
+        let mut work = || -> Result<()> {
+            if busy {
+                let (t, mut commits) = (Instant::now(), [vec![], vec![]]);
+                while t.elapsed() < Duration::from_secs(15) {
+                    write(&mut db, &mut commits)?;
+                }
+                let found = std::mem::take(&mut *searches.lock().unwrap());
+                quiet = json!({"commit_and_tick_ms": commits.map(quantiles), "search_ms": quantiles(found)});
+            }
+            reset_peak();
+            w0 = written();
+            let (t, mut commits) = (Instant::now(), [vec![], vec![]]);
+            if busy {
+                db.start_merge_all()?;
+                while db.merge_all_running() {
+                    write(&mut db, &mut commits)?;
+                }
+            } else {
+                db.merge_all()?;
+            }
+            seconds = t.elapsed().as_secs_f64();
+            let found = std::mem::take(&mut *searches.lock().unwrap());
+            during = json!({"commit_and_tick_ms": commits.map(quantiles), "search_ms": quantiles(found)});
+            Ok(())
+        };
+        let result = work();
+        stop.store(true, Ordering::Relaxed);
+        result
+    })?;
+    let bytes = written() - w0;
+    let peak = memory();
+    let (largest, anon) = largest.into_inner().unwrap();
+    let runs = db.stats()?.segments;
+    db.maintain_idle()?;
+    db.wait_for_derived_indexes()?;
+    let mut bad = wrong.into_inner();
+    for (_, term, count) in &list {
+        let total = db.search(&query_of(term, How::Count))?.total.count();
+        bad += u64::from(total != *count);
+    }
+    let sound = db.check_now()?.is_sound();
+    println!(
+        "{}",
+        json!({"mode": "merge", "documents": n, "busy": busy, "before": before, "runs": runs,
+            "seconds": seconds, "written_mb": bytes / 1e6, "disk_mb": disk(path) / 1e6,
+            "largest_disk_seen_mb": largest / 1e6, "largest_anon_seen_mb": anon, "memory": peak,
+            "without": quiet, "during": during, "wrong": bad, "full_check_sound": sound,
+            "status": if bad == 0 && sound { "PASS" } else { "FAIL" }})
     );
     Ok(())
 }

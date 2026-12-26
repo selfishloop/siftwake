@@ -1,0 +1,64 @@
+start_merge_all / merge_all, 26 December 2026
+=============================================
+
+Corpus: 1,000,000 generated documents of about 1 kB of text (tools/validation,
+mode `load`). Query set, writer and reader: mode `merge` of the same tool; the
+writer commits 50 documents every 20 ms, one thread searches words of all
+frequencies. Default (direct) commit mode, files in the system cache.
+
+Linux: 4 cores, Google Cloud. "own memory" is anonymous memory (RssAnon).
+Runs in the order they were made:
+
+  merge-quiet-1, -2, merge-busy, -2, -3   before the output was written out
+                                          steadily: a commit beside the merge
+                                          waited up to 1.0-1.2 s
+  merge-quiet-3, merge-busy-4, -5         with it
+  merge-busy-6, -7                        final code: the masks of the readers
+                                          are used again (longest maintenance
+                                          step 450-497 -> 22-210 ms)
+
+  17 files -> 1, 18-20 s, 1.35 GB written
+  disk 1,117 -> 1,062 MB, up to 2.27 GB on the way
+  own memory, peak: 106 MB alone, about 138 MB beside a writer
+  RSS peak with mapped files: 314 / 475 MB
+  commit beside it: median 13 -> 20 ms, p99 31 -> 50, longest 147-325 ms
+  search beside it: median 0.25 -> 0.28-0.30 ms, p99 about 3 ms
+  ram-after.json: a program that only searches, 14 -> 5.8 MB of own memory
+
+Windows: Azure, files freshly copied. windows-fixed.jsonl, five runs
+with a writer and a reader, final code. "private" is private commit.
+
+  22 files -> 7-9 (the writer adds new ones), 33-37 s, 2.6 GB written with the
+  writer's part
+  disk 1,926 -> 1,859-1,863 MB, up to 3.64 GB on the way
+  private memory, peak: 143-187 MB
+  commit beside it: median 46-52 -> 62-69 ms, longest 351-546 ms; without the
+  merge the first run had 103 ms as its longest, the others 1.2-1.3 s while
+  Windows still wrote out the copied files
+  search beside it: median 0.18-0.25 -> 0.24-0.25 ms, p99 1.8-2.2 ms
+
+Every run: full check sound, no wrong answer.
+
+Before the final code two of three runs on Windows failed with "used by another
+process" (error 32): a reader thread was still closing the files of a merged run
+when maintenance removed them. Files in use are now left and tried again; it
+happened in these five runs too and did no harm.
+
+Searches after merge_all, 50,000 Wikipedia documents
+----------------------------------------------------
+
+queries.sh, queries.txt, queries-50k/: Linux, 4 cores, 600 random queries, best
+matches first, first 10, warm, three rounds; 2 files before, 1 after; Tantivy
+0.27.0 with one segment, which looks for whole words in every row. Median in
+microseconds:
+
+                                         2 files   1 file   Tantivy
+  start of words (default), documents      128.4    111.9     213.4
+  start of words, keys only                 61.5     47.3      25.9
+  whole words, documents                    93.6     83.9     213.4
+  whole words, keys only                    31.2     22.8      25.9
+
+The results are the same with 2 files and with 1.
+
+Closing the database during the merge of 1,000,000 documents: 224-1,581 ms, by
+how far it was; all documents there afterwards.

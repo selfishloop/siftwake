@@ -257,6 +257,16 @@ int32_t SW_CALL sw_content_backup(sw_content_handle h, const uint8_t *to, uint32
 int32_t SW_CALL sw_content_recover(const uint8_t *from, uint32_t from_len, const uint8_t *to,
     uint32_t to_len, sw_recover_report_v1 *out, uint64_t *lost, uint32_t cap, uint32_t *out_len);
 /*
+ * Merges all files of the index into as few as possible: one for up to about
+ * a million documents and 1 GiB of stored text. Searches then visit fewer
+ * files and use less memory. Returns at once; keep ticking until SW_IDLE.
+ * Searches and writes go on. It rewrites the files and needs free space for a
+ * second copy of them: call it after a large load or from time to time, not
+ * after every commit. Closing the session gives the step under way up;
+ * nothing is lost. ABI version 8.
+ */
+int32_t SW_CALL sw_content_merge_all(sw_content_handle h);
+/*
  * Full check of every document and index on disk. Start begins (or restarts)
  * it and returns at once; each tick then reads a few MiB, before it starts new
  * merges, and reports SW_PROGRESSED or SW_PENDING until done. Searches and

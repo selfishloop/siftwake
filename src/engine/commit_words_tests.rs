@@ -523,7 +523,22 @@ fn maintenance_builds_gram_files_and_a_damaged_one_never_changes_results() {
         ids.insert(0, page.total.count().to_string());
         Ok(ids)
     };
-    const TERMS: [&str; 6] = ["tap", "kartal", "rket", "2024", "ışı", "anbul"];
+    // The best matches read the lists in their own way; the page has no
+    // model here, but damage must not change it.
+    let best = |db: &Database| -> Vec<Vec<String>> {
+        (["ta", "ka 20", "ış", "ta an", "tap"].iter())
+            .map(|text| {
+                let mut q = Query::new("shared");
+                q.text = (*text).into();
+                q.matching = crate::Match::Substring;
+                q.sort = crate::Sort::Relevance;
+                q.limit = 40;
+                let hits = db.search(&q).unwrap().hits;
+                hits.into_iter().map(|h| h.key.id).collect()
+            })
+            .collect()
+    };
+    const TERMS: [&str; 8] = ["tap", "kartal", "rket", "2024", "ışı", "anbul", "ta", "ış"];
     let model = |db: &Database, term: &str| -> Vec<String> {
         let folded = crate::index::fold(term);
         let mut out = Vec::new();
@@ -562,6 +577,8 @@ fn maintenance_builds_gram_files_and_a_damaged_one_never_changes_results() {
     for (t, got) in TERMS.iter().zip(&baseline) {
         assert_eq!(got, &model(&db, t), "{t}");
     }
+    let baseline_best = best(&db);
+    assert!(baseline_best.iter().any(|page| page.len() == 40));
     drop(db);
     let grams: Vec<_> = live
         .iter()
@@ -581,6 +598,7 @@ fn maintenance_builds_gram_files_and_a_damaged_one_never_changes_results() {
     for (t, want) in TERMS.iter().zip(&baseline) {
         assert_eq!(&substring(&db, t).unwrap(), want, "scan {t}");
     }
+    assert_eq!(best(&db), baseline_best, "best by the scan");
     drop(db);
     // Data damage after a valid header: found on use, marked, and the query
     // answers again without the dictionary. Never a corrupt database.
@@ -600,6 +618,15 @@ fn maintenance_builds_gram_files_and_a_damaged_one_never_changes_results() {
         "the damaged gram block was found and marked"
     );
     drop(db);
+    let db = Database::open(&temp.0).unwrap();
+    // Without the dictionary, terms weigh as much as in the other runs: only
+    // the order by a single term stays.
+    for (n, got) in best(&db).iter().enumerate() {
+        if [0, 2, 4].contains(&n) {
+            assert_eq!(got, &baseline_best[n], "best with damaged grams");
+        }
+    }
+    drop(db);
     // A deleted gram file is rebuilt by maintenance with the same results.
     for p in &grams {
         std::fs::remove_file(p).unwrap();
@@ -613,6 +640,7 @@ fn maintenance_builds_gram_files_and_a_damaged_one_never_changes_results() {
     for (t, want) in TERMS.iter().zip(&baseline) {
         assert_eq!(&substring(&db, t).unwrap(), want, "rebuilt {t}");
     }
+    assert_eq!(best(&db), baseline_best, "best with rebuilt grams");
 }
 
 /// A commit large enough for two word threads and the document encoder:

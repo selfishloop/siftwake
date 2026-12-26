@@ -1533,6 +1533,7 @@ pub(crate) fn write_records(
         let mut list = slot_lists::Writer::default();
         let mut previous: Vec<u8> = Vec::new();
         while source.advance()? {
+            crate::engine::maintenance::check()?;
             let (token, run_slots) = (source.word(), source.slots());
             if token.is_empty()
                 || (stats.tokens > 0 && previous.as_slice() >= token)

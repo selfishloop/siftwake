@@ -17,7 +17,7 @@ Google Cloud VM'inde, Windows Azure VM'inde koşar; PC yalnız yönetir.
 
 | Bölüm | İçinde |
 | --- | --- |
-| `safety` | clippy, bütün testler (C ABI dahil), 104'er süreç öldürme, 135'er dolu disk, 10 bin belgede modelle doğruluk. Biri kalırsa koşu durur. |
+| `safety` | clippy, bütün testler (C ABI dahil), 104'er süreç öldürme, 150'şer dolu disk, 10 bin belgede modelle doğruluk, 100 bin belgede yazma ve arama sürerken `merge_all`. Biri kalırsa koşu durur. |
 | `speed` | Commit (1–10.000 belge), ölçek (10 bin–1 milyon), eşzamanlı okuma/yazma, bellek (7 ayırıcı ayarı), 1 milyonluk ekle/sil, 100 bin belgede doğruluk; SQLite ve Tantivy ile |
 | `soak` | 30 dakika sabit ve 30 dakika büyüyen yük. Durum dosyası takılmaları da yazar: 300 ms'yi aşan commit ve p99'u 150 ms'yi aşan arama görülen 10 saniyelik dilimler |
 | `long` | 2 saat karışık ve 8 saat sabit yük |

@@ -32,6 +32,8 @@ fn main() {
         "search" => perf::search(&dir, &name(), arg(4, 10_000), arg(5, 200)),
         "range" => perf::range(&dir, arg(3, 10_000), arg(4, 30)),
         "ram" => perf::ram(&dir, &name(), arg(4, 10_000)),
+        #[cfg(merge_all)]
+        "merge" => perf::merge(&dir, arg(3, 10_000), arg(4, 0) == 1),
         "commit" => perf::commit(
             &dir,
             &name(),

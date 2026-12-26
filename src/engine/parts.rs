@@ -77,7 +77,7 @@ impl Database {
                 select_merge(&parts.sources(), true, &BTreeSet::new(), self.large_merge)
         {
             let inputs = parts.runs[start..end].to_vec();
-            parts.merging = Some(self.spawn_merge_of(inputs, Lane::Large)?);
+            parts.merging = Some(self.spawn_merge_of(inputs, Lane::Large, None)?);
         }
         Ok(())
     }

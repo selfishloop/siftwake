@@ -85,6 +85,7 @@ fn unpublished_worker_output_below_a_newer_root_is_pinned_until_install() {
         handle,
         cancel: None,
         revision: false,
+        stop: None,
     });
     ready_rx.recv_timeout(Duration::from_secs(20)).unwrap();
     db.commit(vec![put("c")]).unwrap();
@@ -122,6 +123,7 @@ fn drop_keeps_database_lock_until_worker_has_stopped() {
         handle,
         cancel: None,
         revision: false,
+        stop: None,
     });
     let (start_tx, start_rx) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
@@ -201,6 +203,67 @@ fn locked_obsolete_file_can_be_retried_without_poisoning_writes() {
     drop(locked);
     assert!(db.reclaim_obsolete().unwrap().removed_files >= 1);
     assert!(!old.exists());
+}
+
+/// A reader that drops the last snapshot of a merged run closes its files a
+/// moment after the run counts as unused, and Windows refuses to remove them.
+#[cfg(windows)]
+#[test]
+fn maintenance_goes_on_past_a_file_still_being_closed() {
+    let t = Temp::new();
+    let mut db = seed(&t);
+    db.syncers.closed();
+    let busy = t.0.join("generation-0000000000000001.fdb");
+    let other = t.0.join("generation-0000000000000001.idx");
+    let hold = || {
+        fs::write(&busy, b"old").unwrap();
+        fs::write(&other, b"old").unwrap();
+        (OpenOptions::new().read(true).share_mode(1))
+            .open(&busy)
+            .unwrap()
+    };
+    let until_gone = |db: &mut Database| {
+        let start = std::time::Instant::now();
+        while busy.exists() {
+            db.poll_maintenance(std::time::Duration::from_millis(5))
+                .unwrap();
+            assert!(start.elapsed().as_secs() < 20);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    };
+
+    let held = hold();
+    db.background_revision.collect = true;
+    db.poll_maintenance(std::time::Duration::from_millis(5))
+        .unwrap();
+    assert!(busy.exists() && !other.exists());
+    assert!(db.background_revision.cleanup_pending());
+    drop(held);
+    until_gone(&mut db);
+
+    let held = hold();
+    db.maintain_idle().unwrap();
+    assert!(busy.exists() && !other.exists());
+    drop(held);
+    until_gone(&mut db);
+
+    // Another program that keeps it open does not keep the host busy.
+    let held = hold();
+    db.background_revision.collect = true;
+    let start = std::time::Instant::now();
+    while db.background_revision.cleanup_pending() {
+        db.poll_maintenance(std::time::Duration::from_millis(5))
+            .unwrap();
+        assert!(start.elapsed().as_secs() < 20);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    drop(held);
+    // The next publication takes it.
+    db.commit(vec![put("c")]).unwrap();
+    db.flush().unwrap();
+    db.syncers.closed();
+    assert!(!busy.exists());
+    db.check_integrity().unwrap();
 }
 
 fn wal_files(dir: &Path) -> usize {

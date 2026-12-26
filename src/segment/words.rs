@@ -498,6 +498,21 @@ pub(super) fn token_grams(token: &str) -> Vec<String> {
     crate::index::grams(token).into_iter().collect()
 }
 
+/// Whether a directory chunk from gram `first` up to `next` may hold one that
+/// is a character and then `pair`.
+fn may_end_with(first: &[u8], next: Option<&[u8]>, pair: &[u8]) -> bool {
+    // The bytes of the first character.
+    let lead = |gram: &[u8]| 1 + gram[1..].iter().take_while(|&&b| b & 0xc0 == 0x80).count();
+    let own = &first[..lead(first)];
+    // `first` <= own character + pair
+    let from = first[own.len()..] <= *pair;
+    match next {
+        Some(next) if next.starts_with(own) => from && next[own.len()..] > *pair,
+        // Other first characters lie between them.
+        _ => true,
+    }
+}
+
 /// Shared rule for builder and reader: a term needs at least one trigram.
 fn term_grams(term: &str) -> Option<Vec<String>> {
     let grams = token_grams(term);
@@ -728,7 +743,7 @@ impl WordIndex {
     /// in memory, and its first gram must equal the fence.
     fn gram(&self, gram: &str) -> Result<Option<GramEntry>> {
         let key = gram.as_bytes();
-        let (grams, postings, directory) = self.gram_layout();
+        let (grams, ..) = self.gram_layout();
         if key.len() > MAX_GRAM_BYTES || grams == 0 {
             return Ok(None);
         }
@@ -737,10 +752,31 @@ impl WordIndex {
         if chunk == 0 {
             return Ok(None);
         }
-        let start = (chunk as u64 - 1) * CHUNK;
+        let mut found = None;
+        self.gram_chunk(chunk - 1, &mut Vec::new(), |current, entry| {
+            if current == key {
+                found = Some(entry()?);
+            }
+            Ok(current < key)
+        })?;
+        Ok(found)
+    }
+
+    /// Passes the grams of one directory chunk to `each`, in order and with
+    /// a way to their checked entries, until it returns false.
+    fn gram_chunk(
+        &self,
+        chunk: usize,
+        entries: &mut Vec<u8>,
+        mut each: impl FnMut(&[u8], &dyn Fn() -> Result<GramEntry>) -> Result<bool>,
+    ) -> Result<()> {
+        let fences = self.fences()?;
+        let (grams, postings, directory) = self.gram_layout();
+        let start = chunk as u64 * CHUNK;
         let count = CHUNK.min(grams - start);
-        let mut entries = vec![0u8; (count * GRAM_ENTRY) as usize];
-        self.gram_read(directory + start * GRAM_ENTRY, &mut entries)?;
+        entries.clear();
+        entries.resize((count * GRAM_ENTRY) as usize, 0);
+        self.gram_read(directory + start * GRAM_ENTRY, entries)?;
         let mut previous: Option<&[u8]> = None;
         for (n, entry) in entries
             .as_chunks::<{ GRAM_ENTRY as usize }>()
@@ -753,36 +789,93 @@ impl WordIndex {
                 return Err(Error::Corrupt("word dictionary gram entry".into()));
             }
             let current = &entry[1..1 + len];
-            if (n == 0 && current != fences[chunk - 1].as_ref())
+            if (n == 0 && current != fences[chunk].as_ref())
                 || previous.is_some_and(|p| p >= current)
             {
                 return Err(Error::Corrupt("word dictionary gram order".into()));
             }
             previous = Some(current);
-            match current.cmp(key) {
-                std::cmp::Ordering::Less => continue,
-                std::cmp::Ordering::Greater => return Ok(None),
-                std::cmp::Ordering::Equal => {
-                    let found = GramEntry {
-                        offset: u64_at(entry, 16),
-                        len: u32_at(entry, 24),
-                        count: u32_at(entry, 28),
-                    };
-                    let span = directory - postings;
-                    if found.count == 0
-                        || u64::from(found.count) > self.header.tokens
-                        || found
-                            .offset
-                            .checked_add(u64::from(found.len))
-                            .is_none_or(|e| e > span)
-                    {
-                        return Err(Error::Corrupt("word dictionary gram bounds".into()));
-                    }
-                    return Ok(Some(found));
+            let checked = || {
+                let found = GramEntry {
+                    offset: u64_at(entry, 16),
+                    len: u32_at(entry, 24),
+                    count: u32_at(entry, 28),
+                };
+                let span = directory - postings;
+                if found.count == 0
+                    || u64::from(found.count) > self.header.tokens
+                    || found
+                        .offset
+                        .checked_add(u64::from(found.len))
+                        .is_none_or(|e| e > span)
+                {
+                    return Err(Error::Corrupt("word dictionary gram bounds".into()));
                 }
+                Ok(found)
+            };
+            if !each(current, &checked)? {
+                break;
             }
         }
-        Ok(None)
+        Ok(())
+    }
+
+    /// Ids of the words that contain `term`; `None` when more than `most`
+    /// do. For terms the gram lists do not answer by themselves.
+    fn containing(&self, term: &str, most: u32) -> Result<Option<Vec<u32>>> {
+        if self.has_grams() && term.chars().count() == 2 {
+            self.containing_pair(term, most)
+        } else {
+            self.scan_containing(term, most)
+        }
+    }
+
+    /// `scan_containing` for two characters, from the gram lists. A longer
+    /// word with the pair has another character behind it or in front of it:
+    /// the lists of the grams that start or end with the pair name these
+    /// words and no others. The word that is the pair has no gram.
+    fn containing_pair(&self, pair: &str, most: u32) -> Result<Option<Vec<u32>>> {
+        let key = pair.as_bytes();
+        let fences = self.fences()?;
+        let mut entries: Vec<GramEntry> = Vec::new();
+        let mut bytes = Vec::new();
+        for (n, first) in fences.iter().enumerate() {
+            let next = fences.get(n + 1).map(Box::as_ref);
+            let starts = (first.as_ref() <= key || first.starts_with(key))
+                && next.is_none_or(|next| next > key);
+            if !starts && !may_end_with(first, next, key) {
+                continue;
+            }
+            self.gram_chunk(n, &mut bytes, |gram, entry| {
+                // Three characters: with the pair at its start and at its end
+                // it is listed once.
+                if gram.starts_with(key) || gram.ends_with(key) {
+                    entries.push(entry()?);
+                }
+                Ok(true)
+            })?;
+        }
+        let mut tokens = Vec::new();
+        for entry in entries {
+            if entry.count > most {
+                return Ok(None);
+            }
+            self.gram_bytes(entry, &mut bytes)?;
+            let mut at = 0;
+            read_sorted(
+                &bytes,
+                &mut at,
+                u64::from(entry.count),
+                self.header.tokens,
+                &mut tokens,
+            )?;
+            if at != bytes.len() {
+                return Err(Error::Corrupt("word dictionary gram posting length".into()));
+            }
+        }
+        tokens.extend(self.exact_word_in(pair, &mut Decoded::default())?);
+        sort_slots(&mut tokens, self.header.tokens as usize);
+        Ok((tokens.len() as u64 <= u64::from(most)).then_some(tokens))
     }
 
     /// Candidate words for `term` under `mode`; `None` leaves the term on
@@ -1353,10 +1446,23 @@ impl WordIndex {
         if start == tokens {
             return Ok(start..start);
         }
-        let hi = tokens.min(start.saturating_add(WINDOW_TOKENS));
+        // Few words start with most terms: the end is often in the block that
+        // the start was found in.
         let mut lo = start;
+        if start >= decoded.first && start < decoded.end() {
+            while lo < decoded.end() {
+                if !decoded.word(lo - decoded.first).starts_with(t) {
+                    return Ok(start..lo);
+                }
+                lo += 1;
+            }
+            if lo == tokens {
+                return Ok(start..lo);
+            }
+        }
+        let hi = tokens.min(lo.saturating_add(WINDOW_TOKENS));
         let within = |s: &[u8]| s.starts_with(t);
-        match self.window_bound(start, hi, Some(PROBE_WINDOW), decoded, &within)? {
+        match self.window_bound(lo, hi, Some(PROBE_WINDOW), decoded, &within)? {
             Window::Found(end) if end < hi || hi == tokens => return Ok(start..end),
             Window::Found(next) | Window::Continue(next) => lo = next,
             Window::Empty => {}
@@ -1490,7 +1596,7 @@ impl WordIndex {
         let tokens = if self.has_grams() && term_grams(term).is_some() {
             self.plan(term, LATE_TOKENS)?
         } else {
-            self.scan_containing(term, LATE_TOKENS)?
+            self.containing(term, LATE_TOKENS)?
         };
         Ok(tokens.map(|tokens| Plan {
             tokens,
@@ -2697,6 +2803,66 @@ mod format_tests {
         retain_sorted(&[1, 1, 0], 3, 10, &mut vec![1]).unwrap();
     }
 
+    /// Characters of one to four bytes, so that the grams of a pair begin, end
+    /// and cross directory chunks.
+    #[test]
+    fn two_characters_are_found_in_the_gram_lists_as_by_a_scan() {
+        let dir = scratch("gram-pairs");
+        let letters: Vec<char> = "09abkzçğıжя漢語𠀀𠀁".chars().collect();
+        assert!(letters.iter().all(|c| c.is_alphanumeric()));
+        let mut state = 5u64;
+        let mut next = |below: usize| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (state >> 33) as usize % below
+        };
+        // Few letters in front, so that some chunks hold one of them only.
+        let mut words: Vec<String> = (0..12_000)
+            .map(|n| {
+                let first = letters[next(if n % 3 == 0 { 15 } else { 4 })];
+                (0..next(6)).fold(first.to_string(), |w, _| w + &letters[next(15)].to_string())
+            })
+            .collect();
+        words.sort();
+        words.dedup();
+        let items: Vec<_> = (words.iter())
+            .map(|w| (w.clone().into_bytes(), vec![1u32]))
+            .collect();
+        let load = |name: &str, grams| {
+            let path = dir.join(name);
+            let mut source = Listed {
+                items: items.clone(),
+                at: usize::MAX,
+            };
+            write_sorted(&mut source, &path, BINDING, 4096, grams).unwrap();
+            WordIndex::load(&path, BINDING).unwrap()
+        };
+        let inside = load("full.words.idx", true);
+        let mut beside = load("records.words.idx", false);
+        let grams = dir.join("records.grams.idx");
+        crate::segment::words_build::build_grams_with(&beside, &grams, 1 << 20, u64::MAX).unwrap();
+        beside.attach_grams(GramFile::load(&grams, &beside).unwrap());
+        assert!(inside.fences().unwrap().len() > 15);
+        for a in &letters {
+            for b in &letters {
+                let pair = format!("{a}{b}");
+                let want = inside.scan_containing(&pair, u32::MAX).unwrap().unwrap();
+                assert!(!want.is_empty());
+                let n = want.len() as u32;
+                for w in [&inside, &beside] {
+                    let found = |most| w.containing_pair(&pair, most).unwrap();
+                    assert_eq!(found(u32::MAX).as_ref(), Some(&want), "{pair}");
+                    assert_eq!(found(n).as_ref(), Some(&want), "{pair}");
+                    assert!(found(n - 1).is_none() && found(0).is_none(), "{pair}");
+                }
+            }
+        }
+        for absent in ["qq", "aq", "qa", "ÿÿ"] {
+            let found = inside.containing_pair(absent, u32::MAX).unwrap();
+            assert_eq!(found, Some(vec![]), "{absent}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn memory_and_spilled_gram_files_are_the_same_bytes() {
         let dir = scratch("gram-paths");
@@ -2887,20 +3053,30 @@ mod format_tests {
     #[test]
     fn damaged_blocks_with_valid_checksums_never_panic() {
         let dir = scratch("word-blocks-damage");
-        let path = write(&dir, "records.words.idx", false);
-        let original = std::fs::read(&path).unwrap();
+        for grams in [false, true] {
+            let (refused, tried) = damage(&write(&dir, "records.words.idx", grams));
+            // Most damage is caught by the decoder's own checks. Few of the
+            // gram lists are read here.
+            assert!(grams || refused * 2 > tried, "{refused} of {tried}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    fn damage(path: &Path) -> (usize, usize) {
+        let original = std::fs::read(path).unwrap();
         let data_end = u64_at(&original, 104);
         let step = ((data_end - HEADER) / 300).max(1);
-        let terms = ["k", "kara", "karaca1", "çok", "z", "uzunuzun", "a", "zz"];
+        let terms = [
+            "k", "ka", "ar", "kara", "karaca1", "çok", "z", "uzunuzun", "a", "zz",
+        ];
         let (mut refused, mut tried) = (0, 0);
         for at in (HEADER..data_end).step_by(step as usize) {
             for flip in [0x01u8, 0x80] {
                 let mut bytes = original.clone();
                 bytes[at as usize] ^= flip;
                 reseal(&mut bytes);
-                std::fs::write(&path, &bytes).unwrap();
+                std::fs::write(path, &bytes).unwrap();
                 tried += 1;
-                let Ok(w) = WordIndex::load(&path, BINDING) else {
+                let Ok(w) = WordIndex::load(path, BINDING) else {
                     refused += 1;
                     continue;
                 };
@@ -2936,9 +3112,7 @@ mod format_tests {
                 refused += usize::from(failed);
             }
         }
-        // Most damage is caught by the decoder's own checks.
-        assert!(refused * 2 > tried, "{refused} of {tried}");
-        std::fs::remove_dir_all(&dir).unwrap();
+        (refused, tried)
     }
 
     /// Every read of a search by relevance; slots stay below the run's.

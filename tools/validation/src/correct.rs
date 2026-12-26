@@ -296,6 +296,12 @@ pub fn run(dir: &str, n: usize) -> Result<()> {
     db.maintain_idle()?;
     db.wait_for_derived_indexes()?;
     tally.stage("changed-maintained", &db, &model, random)?;
+    #[cfg(merge_all)]
+    {
+        db.merge_all()?;
+        db.wait_for_derived_indexes()?;
+        tally.stage("one-run", &db, &model, random)?;
+    }
     let sound = db.check_now()?.is_sound();
     let wrong = tally.examples.len();
     tally.examples.truncate(20);

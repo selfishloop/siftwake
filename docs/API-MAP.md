@@ -139,6 +139,7 @@ bir görüntü görür.
 | `poll_maintenance(budget)` | tek adım: merge kurma, yayınlama, temizlik. `Idle` / `Progressed` / `Pending` | yazmalar arasında |
 | `maintain_idle()` | hafif katmanı flush, merge'leri bitirme, yayınlama, mühür, eski dosyaları silme, sözlük kurulumunu başlatma | boşta, kapanmadan önce |
 | `wait_for_derived_indexes()` | sözlük ve sıralama kurulumunu bekler | toplu yükleme, ölçüm |
+| `start_merge_all()`, `merge_all()` | bütün run'ları olabildiğince az run'a birleştirir; ilki hemen döner, işi `poll_maintenance` yürütür | büyük yüklemeden sonra, arada bir; kendiliğinden çalışmaz |
 | `flush()` | hafif katmanı hemen run'a döker | katman açıkken |
 | `check_integrity()` | bütün dosyaları baştan doğrular | şüphe durumunda |
 

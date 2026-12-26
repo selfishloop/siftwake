@@ -40,6 +40,7 @@ mod profile;
 pub use light::{ChunkedCommit, ChunkedCommitError};
 pub use profile::{WriteFrame, WritePhase, WriteTrace};
 mod first;
+mod merge_all;
 mod parts;
 mod relevance;
 mod stage_encoder;
@@ -153,6 +154,8 @@ struct Job {
     handle: JoinHandle<Result<JobOutput>>,
     cancel: Option<Arc<maintenance::Control>>,
     revision: bool,
+    /// Of a step of `merge_all`, which only a close gives up.
+    stop: Option<Arc<maintenance::Control>>,
 }
 enum JobOutput {
     /// With where its slots came from, when the worker knows it.
@@ -178,6 +181,8 @@ pub(super) enum Lane {
     Large,
     /// Merges of small runs beside those, and WAL prefix flushes.
     Small,
+    /// Steps of `merge_all`, longer than any other work.
+    Whole,
 }
 /// Mark this worker thread as background maintenance.
 pub(super) fn enter_lane(lane: Lane) {
@@ -196,7 +201,7 @@ const PENDING_RUN_LIMIT: usize = 20;
 
 fn maintenance_workspace() -> Result<std::sync::MutexGuard<'static, ()>> {
     // One source-frame staging workspace per lane.
-    static WORKSPACES: [std::sync::Mutex<()>; 3] = [const { std::sync::Mutex::new(()) }; 3];
+    static WORKSPACES: [std::sync::Mutex<()>; 4] = [const { std::sync::Mutex::new(()) }; 4];
     let workspace = &WORKSPACES[lane() as usize];
     #[cfg(test)]
     if std::env::var_os("FDB_LOCK_TRACE").is_some() {
@@ -225,7 +230,7 @@ struct BuilderSlot {
 }
 impl BuilderSlot {
     fn enter() -> Result<Self> {
-        static SLOTS: [std::sync::Mutex<()>; 3] = [const { std::sync::Mutex::new(()) }; 3];
+        static SLOTS: [std::sync::Mutex<()>; 4] = [const { std::sync::Mutex::new(()) }; 4];
         let slot = (!BUILDING.with(std::cell::Cell::get))
             .then(|| SLOTS[lane() as usize].lock())
             .transpose()
@@ -575,6 +580,7 @@ pub struct Database {
     /// A merge of small new runs while `job` or a revision is running, so
     /// that commits need not wait for those.
     small_job: Option<Job>,
+    merge_all: Option<merge_all::Request>,
     /// `LARGE_MERGE`; tests make it small.
     large_merge: MergeSize,
     /// `streamed::part_rows`.
@@ -1786,6 +1792,7 @@ impl Database {
             options,
             job: None,
             small_job: None,
+            merge_all: None,
             large_merge: LARGE_MERGE,
             part_rows: streamed::part_rows(),
             // The measured prototype retains its disk win, but its read-p95
@@ -2396,6 +2403,17 @@ impl Database {
             .map_or(Ok(Default::default()), |removal| removal.run())
     }
 
+    /// `collect_obsolete`; a file in use is left to the maintenance steps.
+    fn collect_unused(&mut self) -> Result<()> {
+        match self.collect_obsolete() {
+            Err(e) if crate::reclaim::in_use(&e) => {
+                self.background_revision.collect = true;
+                Ok(())
+            }
+            other => other.map(drop),
+        }
+    }
+
     /// What can be removed now, checked against the latest publication.
     fn removal(&mut self) -> Result<Option<crate::reclaim::Removal>> {
         self.healthy()?;
@@ -2454,11 +2472,16 @@ impl Database {
         // acknowledged write into an ambiguous error or poison the database.
         // Explicit reclaim reports errors; later publication/open retries.
         // On Windows removing files took up to 0.34 s of a commit: there a
-        // kept thread does it, and nothing waits for it.
+        // kept thread does it, and nothing waits for it. Elsewhere only the
+        // files of a run of `merge_all` take long.
+        let gone = (self.retired.iter())
+            .filter(|(_, reader)| reader.strong_count() == 0)
+            .map(|(source, _)| source.end);
+        let beside = gone.sum::<u64>() > LARGE_MERGE.bytes;
         let Ok(Some(removal)) = self.removal() else {
             return;
         };
-        self.syncers.remove(removal);
+        self.syncers.remove(removal, beside);
     }
     /// Publish manifest version 4 before the first document above
     /// `LEGACY_DOCUMENT_BYTES` reaches the WAL, so earlier releases refuse
@@ -2714,9 +2737,15 @@ impl Database {
         }
         let mut blocked = self.unmergeable();
         blocked.extend(self.background_revision.inputs().iter().map(|s| s.id));
-        let size = MergeSize {
-            keys: SMALL_MERGE.keys.min(self.large_merge.keys),
-            bytes: SMALL_MERGE.bytes.min(self.large_merge.bytes),
+        // A step of `merge_all` can take minutes, and new commits then need
+        // every usual merge beside it.
+        let size = if self.job.as_ref().is_some_and(|job| job.stop.is_some()) {
+            self.large_merge
+        } else {
+            MergeSize {
+                keys: SMALL_MERGE.keys.min(self.large_merge.keys),
+                bytes: SMALL_MERGE.bytes.min(self.large_merge.bytes),
+            }
         };
         let runs = self.descriptors();
         let range = if waiting {
@@ -2747,26 +2776,35 @@ impl Database {
         Ok(true)
     }
     fn spawn_merge(&mut self, (start, end): (usize, usize), lane: Lane) -> Result<Job> {
-        self.spawn_merge_of(self.runs[start..end].to_vec(), lane)
+        self.spawn_merge_of(self.runs[start..end].to_vec(), lane, None)
     }
-    fn spawn_merge_of(&mut self, inputs: Vec<Run>, lane: Lane) -> Result<Job> {
+    fn spawn_merge_of(
+        &mut self,
+        inputs: Vec<Run>,
+        lane: Lane,
+        whole: Option<merge_all::Whole>,
+    ) -> Result<Job> {
         let shared = payload_dict::shared(&self.runs);
         let descriptors = inputs.iter().map(|r| r.source.clone()).collect();
         let dir = self.dir.clone();
         let id = self.allocate()?;
         let dictionary = !self.derived.disabled;
         let mtime_order = dictionary && self.sorted_fields.iter().any(|f| f == "mtime");
-        let handle = std::thread::spawn(move || {
-            // First in, last out: after everything the merge held.
-            let _memory = crate::heap::GiveBack;
+        let stop = whole.as_ref().map(|whole| whole.stop.clone());
+        let control = stop.clone();
+        let work = move || {
             let inputs: Vec<Run> = inputs;
+            let _scope = maintenance::Scope::enter(control.clone());
             enter_lane(lane);
             #[cfg(test)]
-            if lane == Lane::Large {
+            if matches!(lane, Lane::Large | Lane::Whole) {
                 test_jobs::wait(&dir);
             }
             let _writer = crate::access::WriterScope::enter();
             let sequence = inputs.last().unwrap().source.sequence;
+            let left_out = merge_all::LeftOut::new(&inputs, whole.as_ref())?;
+            let _pace = whole.as_ref().map(|_| merge_all::Pace::start(&dir, id));
+            drop(whole);
             let mut slots = 0u64;
             let mut origins = Origins::new(&inputs);
             let maps = {
@@ -2785,7 +2823,7 @@ impl Database {
                     .iter()
                     .map(|run| vec![u32::MAX; run.index.len()])
                     .collect();
-                for (output, item) in MergeKeys::new(&inputs)?.enumerate() {
+                for (output, item) in left_out.keys(&inputs)?.enumerate() {
                     let (n, slot) = item?;
                     let output = u32::try_from(output)
                         .ok()
@@ -2799,14 +2837,18 @@ impl Database {
                 }
                 maps
             };
+            if slots == 0 {
+                return Ok(JobOutput::Retire);
+            }
             std::thread::scope(|scope| {
                 // The dictionary and its gram lists need only the maps: they are
                 // written while the payloads are copied and the index is built.
                 let words = dictionary.then(|| {
-                    let (dir, inputs, maps) = (&dir, &inputs, &maps);
+                    let (dir, inputs, maps, control) = (&dir, &inputs, &maps, control.clone());
                     std::thread::Builder::new()
                         .name("fdb-merge-words".into())
                         .spawn_scoped(scope, move || {
+                            let _scope = maintenance::Scope::enter(control);
                             enter_lane(lane);
                             prepare_merged_words(dir, id, inputs, maps, slots)
                         })
@@ -2818,7 +2860,7 @@ impl Database {
                 // payload copied in pieces keeps its record's).
                 let dict = payload_dict::for_output(&inputs, shared)?;
                 let mut offsets = Vec::new();
-                let changes = MergeKeys::new(&inputs)?.map(|item| {
+                let changes = left_out.keys(&inputs)?.map(|item| {
                     let (n, slot) = item?;
                     format::Copied::of(&inputs[n].index, slot, dict.as_deref())
                 });
@@ -2839,7 +2881,7 @@ impl Database {
                 )?;
                 let _builder = BuilderSlot::enter()?;
                 let mut offsets = offsets.into_iter();
-                let written = MergeKeys::new(&inputs)?.map(|item| {
+                let written = left_out.keys(&inputs)?.map(|item| {
                     let (n, slot) = item?;
                     let index = &inputs[n].index;
                     let key = index.key(slot)?;
@@ -2895,6 +2937,15 @@ impl Database {
                 open_source_built(&dir, source, built)
                     .map(|run| JobOutput::Replace(run, Some(origins)))
             })
+        };
+        let given_up = stop.clone();
+        let handle = std::thread::spawn(move || {
+            // First in, last out: after everything the merge held.
+            let _memory = crate::heap::GiveBack;
+            match work() {
+                Err(e) if maintenance::cancelled(&e, &given_up) => Ok(JobOutput::Cancelled),
+                output => output,
+            }
         });
         Ok(Job {
             inputs: descriptors,
@@ -2902,6 +2953,7 @@ impl Database {
             handle,
             cancel: None,
             revision: false,
+            stop,
         })
     }
     fn install(&mut self, job: Job) -> Result<bool> {
@@ -2918,6 +2970,10 @@ impl Database {
             self.sequence,
             self.active.id,
         );
+        let before = (self.runs.iter())
+            .position(|run| Some(&run.source) == job.inputs.first())
+            .and_then(|at| at.checked_sub(1))
+            .map(|at| self.runs[at].source.id);
         let output = job
             .handle
             .join()
@@ -2928,7 +2984,11 @@ impl Database {
         if result.is_err() {
             self.discard_unpublished(job.output_id..job.output_id + 1);
         }
-        self.without_damaged(result, &job.inputs)
+        let result = self.without_damaged(result, &job.inputs);
+        if job.stop.is_some() {
+            self.merged_group(&result, before, job.output_id);
+        }
+        result
     }
     fn install_output(
         &mut self,
@@ -3049,9 +3109,16 @@ impl Database {
             other => other.map(drop),
         }
     }
+    /// The inputs of a step of `merge_all`: no commit waits for that one.
+    fn long_merged(&self) -> BTreeSet<u64> {
+        (self.job.iter().filter(|job| job.stop.is_some()))
+            .flat_map(|job| &job.inputs)
+            .map(|source| source.id)
+            .collect()
+    }
     fn too_many_runs(&self) -> bool {
         self.runs.len() >= PENDING_RUN_LIMIT
-            && mergeable(&self.descriptors(), &BTreeSet::new(), self.large_merge)
+            && mergeable(&self.descriptors(), &self.long_merged(), self.large_merge)
                 >= PENDING_RUN_LIMIT
     }
     fn relieve_runs(&mut self) -> Result<bool> {
@@ -3102,6 +3169,9 @@ impl Database {
         // A check the host asked for goes before new merges: one that meets a
         // damaged document fails, and the check is what names it.
         if self.check_step() {
+            return Ok(true);
+        }
+        if self.advance_merge_all()? {
             return Ok(true);
         }
         if self.job.is_some() || self.background_revision.pending() {
@@ -3162,7 +3232,7 @@ impl Database {
         self.check_runs(true)?;
         crate::reclaim::collect_open_temporaries(&self.dir, &self.derived.building())?;
         self.syncers.closed();
-        self.collect_obsolete()?;
+        self.collect_unused()?;
         self.remove_unlisted_order_caches()?;
         self.save_masks(true);
         // Derived caches are built after this call returns; the runs are
@@ -3208,8 +3278,17 @@ impl Drop for Database {
         if let Some(pending) = self.light_flush.take() {
             pending.finish();
         }
-        for job in [self.job.take(), self.small_job.take()] {
-            let _ = job.map(|job| job.handle.join());
+        for job in [self.job.take(), self.small_job.take()]
+            .into_iter()
+            .flatten()
+        {
+            if let Some(stop) = &job.stop {
+                stop.cancel();
+            }
+            let _ = job.handle.join();
+            if job.stop.is_some() && !self.poisoned {
+                self.discard_unpublished(job.output_id..job.output_id + 1);
+            }
         }
         self.finish_derived_on_close();
         self.background_revision.finish_on_close();

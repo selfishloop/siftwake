@@ -1,0 +1,17 @@
+Fixed load, 100,000 generated documents, 10 minutes a run, Linux, 4 cores, glibc, default commit mode, MB.
+old = 0.4.0-beta.2, mid = 238de5f6, new = 30272079. used, free, mapped, arena: mallinfo2.
+Medians of the second half of each run, machine by machine in the order run.
+local 0-old.jsonl PASS ops 520138 anon 68 rss 87.1 | used 6.2 (max 14.2) free 68.1 (max 73.7) mapped 0.5 (max 0.5) arena 73.9 (max 80)
+local 1-new.jsonl PASS ops 530434 anon 75.7 rss 94.7 | used 6.3 (max 21) free 88.4 (max 95.9) mapped 0.5 (max 0.5) arena 95.1 (max 102.1)
+local 2-old.jsonl PASS ops 522572 anon 68.8 rss 86.8 | used 6 (max 15.1) free 70.5 (max 80.4) mapped 0.5 (max 0.5) arena 77 (max 86.5)
+local 3-new.jsonl PASS ops 530483 anon 73.7 rss 93 | used 6.1 (max 17.1) free 84.4 (max 88.8) mapped 0.5 (max 0.5) arena 90.7 (max 94.9)
+local-2 0-new.jsonl PASS ops 515350 anon 73.4 rss 92.3 | used 6.1 (max 10.7) free 86.1 (max 93.3) mapped 0.5 (max 0.5) arena 92.8 (max 99.2)
+local-2 1-old.jsonl PASS ops 504414 anon 73.7 rss 92.7 | used 6 (max 16.4) free 75.9 (max 86.9) mapped 0.5 (max 0.5) arena 82.1 (max 93.2)
+local-2 2-new.jsonl PASS ops 520842 anon 73.6 rss 92.9 | used 6.2 (max 15.5) free 86.4 (max 94.7) mapped 0.5 (max 0.5) arena 92.4 (max 100.4)
+local-2 3-old.jsonl PASS ops 506791 anon 69.5 rss 89 | used 6.1 (max 16.5) free 70.5 (max 80) mapped 0.5 (max 0.5) arena 76.8 (max 85.6)
+local 0-mid.jsonl PASS ops 529113 anon 66.2 rss 85.9 | used 6.4 (max 15.8) free 64.4 (max 72) mapped 0.5 (max 0.5) arena 70.9 (max 79.1)
+local 1-new-arena2.jsonl PASS ops 518448 anon 23.3 rss 42.8 | used 6.2 (max 16.9) free 19.3 (max 22) mapped 0.5 (max 0.5) arena 26 (max 27.6)
+local 2-mid.jsonl PASS ops 534002 anon 73.2 rss 93.2 | used 6.6 (max 14.4) free 76.3 (max 89.1) mapped 0.5 (max 0.5) arena 83.1 (max 95.8)
+local-2 0-mid.jsonl PASS ops 515646 anon 67.4 rss 86.6 | used 6.2 (max 13) free 69.3 (max 74.1) mapped 0.5 (max 0.5) arena 75.1 (max 80.6)
+local-2 1-old-arena2.jsonl PASS ops 478731 anon 25.6 rss 43.6 | used 6.2 (max 15.5) free 19.8 (max 24) mapped 0.5 (max 0.5) arena 26.6 (max 30.2)
+local-2 2-mid.jsonl PASS ops 502350 anon 70.4 rss 91.1 | used 6 (max 16.1) free 71 (max 79.8) mapped 0.5 (max 0.5) arena 79.7 (max 85.3)

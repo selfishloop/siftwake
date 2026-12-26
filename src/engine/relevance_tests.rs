@@ -189,17 +189,33 @@ fn matches(db: &Database, q: &Query) -> Vec<Key> {
 fn check(db: &Database, state: &str) {
     check_these(db, state, queries());
 }
+thread_local! {
+    /// How `every_document` gathers, whatever the number of documents.
+    pub(super) static SORTED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// Whether the terms count as broad, whatever the size of their lists.
+    pub(super) static BROAD: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+/// The page and the search without shortcuts gather in different ways, in turn.
 fn check_these(db: &Database, state: &str, queries: Vec<Query>) {
     let mut folded: BTreeMap<Key, (String, String)> = BTreeMap::new();
-    for q in queries {
+    for (n, q) in queries.into_iter().enumerate() {
         let context = format!("{state}: {q:?}");
         let (terms, checked) = terms_of(&q);
         let all = matches(db, &q);
+        SORTED.set(Some(n % 2 == 0));
+        BROAD.set(Some(false));
         let page = db.search(&q).unwrap();
+        BROAD.set(Some(true));
+        let broad = db.search(&q).unwrap();
+        BROAD.set(None);
+        let text = |page: &crate::Page| format!("{page:?}");
+        assert_eq!(text(&broad), text(&page), "broad, {context}");
+        SORTED.set(Some(n % 2 == 1));
         let mut top = Top::new(&db.runs, q.offset + q.limit);
         let weights = db
             .relevance_top(&q, &terms, &checked, &mut top, None, true)
             .unwrap();
+        SORTED.set(None);
         let names: Vec<_> = terms.iter().map(|t| (t.text.as_str(), t.parts)).collect();
         let mut want: Vec<(Reverse<i32>, Key)> = (all.iter())
             .map(|key| {

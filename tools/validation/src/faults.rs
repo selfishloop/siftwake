@@ -47,6 +47,15 @@ pub fn writer(dir: &str, ids: usize, batch: usize, light: bool, stop: u64) -> Re
             say("m", state.seq);
             db.maintain_idle()?;
         }
+        // Commits go on beside it; the next maintenance ends it.
+        #[cfg(merge_all)]
+        if state.seq % 23 == 0 {
+            say("w", state.seq);
+            db.start_merge_all()?;
+            if state.seq % 2 == 0 {
+                db.merge_all()?;
+            }
+        }
         if state.seq % 29 == 0 {
             say("d", state.seq);
             db.wait_for_derived_indexes()?;
@@ -157,7 +166,7 @@ pub fn kill(dir: &str, rounds: u64, light: bool) -> Result<()> {
             low = 0;
         }
         // Wait for a phase to begin some batches in, then a moment more.
-        let phase = ["c", "a", "p", "m", "m", "d", "b", "o"][(round % 8) as usize];
+        let phase = ["c", "a", "p", "m", "w", "d", "b", "o"][(round % 8) as usize];
         let after = if phase == "o" {
             0
         } else {
@@ -242,7 +251,7 @@ pub fn kill(dir: &str, rounds: u64, light: bool) -> Result<()> {
             "killed_in_phase": phases, "in_flight_batch_kept": in_flight,
             "open_ms": {"p50": opens.get(opens.len() / 2), "max": opens.last()},
             "phase_names": {"c": "commit", "a": "between", "p": "tick", "m": "maintenance",
-                "d": "derived caches", "b": "backup", "o": "open/recovery"},
+                "w": "merge of everything", "d": "derived caches", "b": "backup", "o": "open/recovery"},
             "status": if failed == 0 { "PASS" } else { "FAIL" }})
     );
     if failed == 0 {
@@ -316,6 +325,7 @@ pub fn full(mount: &str, rounds: u64, light: bool) -> Result<()> {
     let (mut poisoned, mut slowest) = (0, 0f64);
     let names = [
         "commit", "commit", "maintain", "derived", "open", "backup", "recover", "tick", "rebuild",
+        "whole",
     ];
     for round in 0..rounds {
         let mut r = Rng::new(round, 11);
@@ -367,6 +377,10 @@ pub fn full(mount: &str, rounds: u64, light: bool) -> Result<()> {
                         done.map(drop)
                     }
                     "maintain" => db.maintain_idle().map(drop),
+                    #[cfg(merge_all)]
+                    "whole" => db.merge_all().map(drop),
+                    #[cfg(not(merge_all))]
+                    "whole" => Ok(()),
                     "derived" => db.wait_for_derived_indexes(),
                     "tick" => (0..50)
                         .try_for_each(|_| db.poll_maintenance(Duration::from_millis(5)).map(drop)),

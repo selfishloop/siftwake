@@ -27,6 +27,9 @@ const END: &[u8; 8] = b"FDBMEND4";
 const LEAF: usize = 64;
 const FANOUT: usize = 32;
 const BUDGET: usize = 256 * 1024;
+/// Pages up to this size are read on the stack. One of 64 short keys has 1 to
+/// 2 KiB.
+const SMALL: usize = 4096;
 const HEADER: u64 = 32;
 mod streaming;
 pub(super) use streaming::BuilderPages;
@@ -430,9 +433,19 @@ impl PagedRecords {
         if slot as usize >= self.count {
             return Err(corrupt("slot out of bounds"));
         }
-        self.page(self.leaf(slot)?, |bytes| {
-            decode_leaf(bytes, slot as usize % LEAF)
-        })
+        let place = self.leaf(slot)?;
+        let decode = |bytes: &[u8]| decode_leaf(bytes, slot as usize % LEAF);
+        // From a mapped file a page is copied and checked in less time than
+        // it takes to look for it in the cache, and readers do not wait for
+        // each other there.
+        let len = place.len as usize;
+        if (4..=SMALL).contains(&len) && self.view.is_mapped() {
+            let mut room = [0; SMALL];
+            let bytes = &mut room[..len];
+            self.view.read(&self.file, place.offset, bytes)?;
+            return decode(checked_page(bytes)?);
+        }
+        self.page(place, decode)
     }
     /// Slots between which the first key not before `key` lies, from the
     /// fences in memory; empty when they already say where.
@@ -636,12 +649,16 @@ fn read_page(
         Some(view) => view.read(file, fence.offset, &mut bytes)?,
         None => read_at(file, fence.offset, &mut bytes)?,
     }
-    let end = bytes.len() - 4;
-    if crc(&bytes[..end]) != u32::from_le_bytes(bytes[end..].try_into().unwrap()) {
-        return Err(corrupt("page checksum"));
-    }
+    let end = checked_page(&bytes)?.len();
     bytes.truncate(end);
     Ok(bytes)
+}
+/// A page without its checksum, which must be right.
+fn checked_page(bytes: &[u8]) -> Result<&[u8]> {
+    match bytes.split_last_chunk() {
+        Some((page, sum)) if crc(page) == u32::from_le_bytes(*sum) => Ok(page),
+        _ => Err(corrupt("page checksum")),
+    }
 }
 /// For `PagedRecords::leaves`, of `count` records.
 fn no_leaves(count: usize) -> Box<[AtomicU64]> {
@@ -1251,6 +1268,46 @@ mod tests {
             .set_len(0)
             .unwrap();
         assert!(matches!(paged.record(64), Err(Error::Corrupt(_))));
+    }
+    /// Read from the mapped file, a page is the same as through the cache, and
+    /// damage in it is found at every read.
+    #[test]
+    fn mapped_pages_are_checked_at_every_read() {
+        use std::io::{Seek, SeekFrom, Write};
+        let temp = Temp::new();
+        let source = temp.index(700, false);
+        let path = temp.0.join("test.idx");
+        let paged = PagedRecords::prepare(&path, &source).unwrap();
+        for round in 0..12 {
+            for slot in (round..700).step_by(64) {
+                assert_eq!(paged.record(slot).unwrap(), source.record(slot).unwrap());
+            }
+        }
+        for _ in 0..200 {
+            let mut byte = [0];
+            paged.view.read(&paged.file, 0, &mut byte).unwrap();
+        }
+        assert!(paged.view.is_mapped() || !cfg!(any(windows, target_os = "linux")));
+        for slot in 0..700 {
+            assert_eq!(paged.record(slot).unwrap(), source.record(slot).unwrap());
+        }
+        let place = paged.leaf(130).unwrap();
+        assert!((place.len as usize) < SMALL);
+        let sidecar = path.with_extension("records04.idx");
+        let mut file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&sidecar)
+            .unwrap();
+        let mut byte = [0];
+        let at = place.offset + u64::from(place.len) / 2;
+        read_at(&file, at, &mut byte).unwrap();
+        file.seek(SeekFrom::Start(at)).unwrap();
+        file.write_all(&[byte[0] ^ 1]).unwrap();
+        for _ in 0..2 {
+            assert!(matches!(paged.record(130), Err(Error::Corrupt(_))));
+        }
+        assert_eq!(paged.record(5).unwrap(), source.record(5).unwrap());
     }
     #[test]
     fn text_windows_check_selected_crc_and_identity_and_handle_oversized_payloads() {

@@ -1,0 +1,19 @@
+1,000,000 synthetic documents of 1 kB, Linux VM, one process that only opens and searches, warm file cache, three alternating runs, medians, MB.
+used/free: glibc mallinfo2. private: anonymous memory. file: resident pages of mapped files, which the system can take back.
+
+                         used  free  private  file  RSS
+Siftwake, 17 runs  open   6.4   3.3    9.4     6.0  15.6
+                   after all kinds of search
+                         10.8   3.5   14.0    31.9  45.6
+Siftwake, 1 run    open   2.6   0.3    3.1     6.0   9.1
+                   after all kinds of search
+                          5.2   1.9    6.1    24.7  30.9
+Tantivy, 1 segment open   0.03  0.1    0.4     5.6   6.0
+                   after all kinds of search
+                          0.1   0.5    1.0    15.3  16.3
+Tantivy has no substring step. Its load ends with a merge to one segment.
+Load, peak RSS: Siftwake 110, Tantivy 270; Tantivy's final merge 1174.
+
+Held by the 17-run engine (heaptrack, where-*.txt), MB: term page index 3.9, document lengths 2.0 (from the first relevance search),
+term filters 1.1, compression dictionaries 1.1 (64 kB a run), date order 0.9 (from the first date search), other about 1.
+The one-run database is an experiment: the merge limits (100,000 keys, 64 MiB) were raised in a copy of the source (../one-run-20261226/one.sh).

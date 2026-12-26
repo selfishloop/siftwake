@@ -100,6 +100,7 @@ impl Database {
             handle,
             cancel,
             revision: true,
+            stop: None,
         });
         Ok(true)
     }

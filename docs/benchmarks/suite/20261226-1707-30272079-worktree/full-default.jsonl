@@ -1,0 +1,1 @@
+{"disk_bytes":10447220736,"handles_closed":0,"light_wal":false,"messages":{"I/O: No space left on device (os error 28)":68},"mode":"full","refused_and_done":{"backup":[12,3],"commit":[17,13],"derived":[0,15],"maintain":[11,4],"open":[0,15],"rebuild":[8,7],"recover":[10,5],"tick":[3,12],"whole":[7,8]},"rounds":150,"slowest_operation_s":0.893668314,"status":"PASS"}

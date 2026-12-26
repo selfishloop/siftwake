@@ -54,8 +54,8 @@ impl WordList {
 }
 enum Ids {
     Range(std::ops::Range<u32>),
-    /// Ascending; some may not contain the term.
-    Listed(Vec<u32>),
+    /// Ascending; some may not contain the term when the flag is not set.
+    Listed(Vec<u32>, bool),
     /// Words that contain the term, not looked up yet.
     Unread,
 }
@@ -77,10 +77,10 @@ impl TermWords {
     pub(crate) fn is_unread(&self) -> bool {
         matches!(self.parts, Ids::Unread)
     }
-    pub(crate) fn set_inside(&mut self, ids: Vec<u32>) {
+    pub(crate) fn set_inside(&mut self, (ids, certain): (Vec<u32>, bool)) {
         // Not read for this: most words are in a few documents.
         self.part_bytes = ids.len() as u64 * 8;
-        self.parts = Ids::Listed(ids);
+        self.parts = Ids::Listed(ids, certain);
     }
     pub(crate) fn whole_bytes(&self) -> u64 {
         self.whole.map_or(0, |w| w.bytes())
@@ -88,14 +88,14 @@ impl TermWords {
     fn part_count(&self) -> usize {
         match &self.parts {
             Ids::Range(r) => r.len(),
-            Ids::Listed(ids) => ids.len(),
+            Ids::Listed(ids, _) => ids.len(),
             Ids::Unread => 0,
         }
     }
     fn part(&self, n: usize) -> u32 {
         match &self.parts {
             Ids::Range(r) => r.start + n as u32,
-            Ids::Listed(ids) => ids[n],
+            Ids::Listed(ids, _) => ids[n],
             Ids::Unread => 0,
         }
     }
@@ -154,9 +154,9 @@ impl WordIndex {
         }
         Ok(found)
     }
-    /// The words that contain `term`, for `set_inside`. A term too short for
-    /// the gram lists takes a pass over the whole dictionary.
-    pub(crate) fn read_inside(&self, term: &str, found: &TermWords) -> Result<Vec<u32>> {
+    /// The words that contain `term`, for `set_inside`. One of a single
+    /// character takes a pass over the whole dictionary.
+    pub(crate) fn read_inside(&self, term: &str, found: &TermWords) -> Result<(Vec<u32>, bool)> {
         let planned = if self.has_grams() {
             self.plan(term, u32::MAX)?
         } else {
@@ -165,14 +165,16 @@ impl WordIndex {
         let mut ids = match planned {
             Some(ids) => ids,
             // No gram lists, or too broad a term for them.
-            None => (self.scan_containing(term, u32::MAX)?).unwrap_or_default(),
+            None => (self.containing(term, u32::MAX)?).unwrap_or_default(),
         };
         if let Some(whole) = found.whole
             && let Ok(at) = ids.binary_search(&whole.id)
         {
             ids.remove(at);
         }
-        Ok(ids)
+        // Up to three characters are one gram or less: its list names the
+        // words that have it. Those with all grams of a longer term may not.
+        Ok((ids, term.chars().nth(3).is_none()))
     }
     /// Reads what a search for the terms starts with, so that it waits for
     /// the disk now: the lengths, and the lists of the whole words.
@@ -214,7 +216,7 @@ impl WordIndex {
                 self.read(self.header.off_best + u64::from(ids.start), &mut bests)?;
                 return Ok(bests);
             }
-            Ids::Listed(ids) => ids,
+            Ids::Listed(ids, _) => ids,
             Ids::Unread => return Err(corrupt()),
         };
         // Near ones are read together, without what lies between the others.
@@ -273,7 +275,7 @@ impl WordIndex {
             while block(end - 1) > last {
                 end -= 1;
             }
-            let listed = matches!(words.parts, Ids::Listed(_));
+            let listed = matches!(words.parts, Ids::Listed(_, false));
             if listed {
                 self.decode(first..last + 1, None, &mut decoded)?;
             } else {

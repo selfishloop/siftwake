@@ -1,11 +1,12 @@
-# Siftwake Content C ABI v6
+# Siftwake Content C ABI v8
 
 The Windows x64 DLL exposes the embedded Siftwake content index to C and .NET
 P/Invoke. See the [C header](include/siftwake_capi.h) for types, status values
 and buffer ownership.
 
 `sw_abi_version` covers the function signatures, not the on-disk format.
-Version 6 changes what `sw_content_search` does when it meets a damaged
+Version 8 added `sw_content_merge_all` ([below](#merge-everything)). Version 7 added
+relevance order (`SW_ORDER_RELEVANCE`) and `sw_content_open_with` with its flags. Version 6 changed what `sw_content_search` does when it meets a damaged
 document: it leaves the document out and queues `SW_WARNING_DOCUMENT_SKIPPED`
 ([below](#full-check)) instead of failing with `SW_DATA_DAMAGED`. Version 5 added a full check of the documents and indexes on disk
 (`sw_content_check_*`, see [Full check](#full-check)), backups and recovery
@@ -190,6 +191,22 @@ The host is told (ABI version 4):
   runs still waiting for the rebuild.
 
 Keep ticking while it is nonzero: the rebuild runs on tick.
+
+### Merge everything
+
+Maintenance keeps a large index in several files (about 17 for a million short
+documents), so that old documents are not rewritten again and again. Each search
+visits all of them. `sw_content_merge_all` merges them into one, or into one for
+every million documents or GiB of stored text:
+
+1. Call it after a large load, or from time to time. It returns at once and never
+   starts by itself.
+2. Keep ticking until `SW_IDLE`. Searches and writes go on.
+
+It rewrites the files it merges and needs free space for a second copy until it
+is done. Later writes go to new small files again. Replaced and removed documents
+in a large merged file keep their space until the next call. A close gives the
+step under way up; nothing is lost.
 
 ### Full check
 
