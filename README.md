@@ -33,9 +33,10 @@
 > pre-1.0: APIs and the on-disk format may still change between releases.
 > Back up the database folder before upgrading.
 >
-> **0.4.0-beta.2** ([notes](https://github.com/selfishloop/siftwake/blob/v0.4.0-beta.2/docs/RELEASE-0.4.0-beta.2.md)) is the newest
+> **0.4.0-beta.3** ([notes](https://github.com/selfishloop/siftwake/blob/v0.4.0-beta.3/docs/RELEASE-0.4.0-beta.3.md)) is the newest
 > pre-release: relevance ranking, smaller files, faster loads and commits of
-> any size. **The measurements on this page are of this version.**
+> any size. **The measurements on this page are of 0.4.0-beta.2**; those of
+> 0.4.0 follow with it.
 
 ---
 
@@ -72,8 +73,17 @@ memory it holds stays small.
   million generated documents.
 - **Faster loads and searches** (beta 2): on the same Windows machine 50,000
   documents load in 12.2–12.3 s, 15.2–15.5 s with 0.3.6.
+- **Few open files** (beta 3): on Linux 1 million documents open and search with
+  a limit of 64 open files.
+- **Faster counts and shorter maintenance** (beta 3): the number of results of
+  a very common word in 4.6 instead of 7.7 ms at 1 million documents;
+  maintenance with nothing to do in 41 instead of 247 ms.
+- **One file for everything, on request** (beta 3): `merge_all` turns the 17
+  files of 1 million documents into one in about 20 s; a program that only
+  searches then holds 5.8 instead of 14 MB of private memory (Linux).
 
-Release notes: [0.4.0-beta.2](https://github.com/selfishloop/siftwake/blob/v0.4.0-beta.2/docs/RELEASE-0.4.0-beta.2.md) ·
+Release notes: [0.4.0-beta.3](https://github.com/selfishloop/siftwake/blob/v0.4.0-beta.3/docs/RELEASE-0.4.0-beta.3.md) ·
+[0.4.0-beta.2](https://github.com/selfishloop/siftwake/blob/v0.4.0-beta.2/docs/RELEASE-0.4.0-beta.2.md) ·
 [0.4.0-beta.1](https://github.com/selfishloop/siftwake/blob/v0.4.0-beta.2/docs/RELEASE-0.4.0-beta.1.md).
 
 Earlier: [0.3.6](docs/RELEASE-0.3.6.md) steadier writes, less memory while
@@ -140,7 +150,7 @@ Add the dependency (Rust 1.89 or newer):
 ```toml
 [dependencies]
 siftwake = { git = "https://github.com/selfishloop/siftwake", tag = "v0.3.6" }
-# or the pre-release: tag = "v0.4.0-beta.2"
+# or the pre-release: tag = "v0.4.0-beta.3"
 ```
 
 Store a document and search it:
@@ -363,6 +373,9 @@ of the published runs. On open, Siftwake checks each run against a seal
 written by an earlier full verification (or verifies it fully when the seal
 is missing), replays the WAL, and verifies index blocks and documents as they
 are read. `Check::Strict` verifies everything before `open` returns.
+Maintenance verifies the files written since it last ran, not the older ones.
+To find damage in old documents that nothing reads, run a full check from time
+to time: `check_now`, or `start_check` for one in the background.
 
 The application supplies extracted UTF-8 text (not raw PDF or DOCX bytes),
 file watching and access control; `scope` is a data partition chosen by the
@@ -370,15 +383,18 @@ application.
 
 ## Status
 
-Known limits of 0.4.0-beta.2 (for the stable version see the
+Known limits of 0.4.0-beta.3 (for the stable version see the
 [0.3.6 notes](docs/RELEASE-0.3.6.md#known-limits)):
 
-- On Windows a single commit can still take 150–300 ms under steady updates.
-- Open files grow with the database: about 97 at 1 million documents. By
-  calculation about 10 million documents reach the common Linux limit of
-  1,024; raise it with `ulimit -n`.
-- Relevance with substring matching is slow for terms of one or two letters.
-- Maintenance after very large documents takes ~0.8 s against Tantivy's ~4 ms.
+- On Windows a single commit can still take 150–500 ms under steady updates,
+  once 873 ms.
+- Loading needs a limit of more than 64 open files on Linux; 128 are enough
+  for 300,000 documents. 10 million documents were not tried.
+- After `merge_all` the space of documents replaced or deleted later in the
+  large file returns only with the next call.
+- Relevance with substring matching is slow for three or more very common
+  pieces: 10–55 ms on 50,000 documents.
+- Maintenance after very large documents takes ~0.3 s against Tantivy's ~4 ms.
 - The disk footprint is 1.03–1.04× Tantivy's word index (132.7–134.1 against
   128.4 MB), with the substring index included.
 - On Linux only the search files are memory-mapped, not the documents.
