@@ -11,6 +11,7 @@ Yeni açık kalanlar:
 
 - [ ] **Aralık filtresi bazı veritabanlarında +0,3 ms.** Sonucu az ya da hiç olmayan filtre 100 bin belgede 0,01 → 0,30 ms (aynı koşudaki beta 1 veritabanı 0,008); 500 bin ve 1 milyonda yok, başka 1 milyonluk veritabanlarında var (0,42–0,48). 0.3.6'nın bir koşusunda da görülmüş (0,33), yani beta 2'nin gerilemesi değil; dosya düzenine bağlı görünüyor. Nedeni bulunmadı.
 - [ ] **Bellek 0.3.6'ya göre arttı** (Windows, private commit): yükleme tepesi 23–25 → 27–30 MiB, büyük belge sonrası bakım 5,6 → 9,6 MiB. İkincisi beta 3'ün bakım RAM'i işinde.
+  - 26 Aralık, beta 3 kodu ([ölçüm](benchmarks/large-maintain-20261226/results.txt); Linux, motorun ayırdığı bellek, süreç toplamı değil): bakım tepesi 0.3.6'da 4,0, beta 2'de 7,2–7,4, şimdi 4,9–5,3 MiB. Yükleme tepesine bakılmadı; Windows ölçülmedi.
 - [ ] **Çok okuyuculu yükte en yavaş aramalar:** 64 okuyucu, 4 çekirdek: ortanca 2,5 → 0,15 ms, saniyede arama 13.900 → 20.200, p99 23 → 46 ms. Beta 1 başka (daha hızlı) bir makinedeydi; neden incelenmedi, aramaların artık sistem çağrısı yapmadan sırasını uzun tutması olabilir.
 
 ## 0.3.6 sonucu (23 Aralık)
@@ -118,6 +119,10 @@ sıcak, tek iş parçacığı, tek koşu.
 - [ ] **İlk sayfa (SQLite önde).** 1 milyonda, belgelerin yarısında geçen kelime, ilk 10: 0,84 ms (Tantivy 1,0; SQLite 0,008). Olmayan kelime 0,07 (0,001 / 0,006).
 - [ ] **1 milyon belge yükleme (Tantivy önde).** 123 s (105; SQLite 193); bakım dahil 132 (139; 205).
 - [ ] **Büyük belge sonrası bakım (Tantivy önde).** ~0,8 s (5 ms), PC, 0.3.3.
+  - 26 Aralık, beta 3 kodu ([ölçüm](benchmarks/large-maintain-20261226/results.txt); Linux, 4 çekirdek, 50 bin gerçek belge + 2/8/32 MiB, sıcak, ortanca). `maintain_idle`: 0.3.6 814 → beta 2 568 → 306 ms. C ABI'nin kullandığı `poll_maintenance` yolu: 844 → 484 → 407 ms (Rust API ile ölçüldü, DLL ile değil). Yapılacak iş yokken 247 → 41 ms.
+  - Yapılan: üç harfli parça listeleri önceki kelimeyle ortak parçaları yeniden aramıyor ve daha küçük dilimlerde kuruluyor (dosya bayt bayt aynı); kontrol koşuları yan yana okuyor; `maintain_idle` yalnız yeni yazılmış (mühürsüz) koşuları doğruluyor (26 Aralık, kullanıcı kararı). Eski dosyalardaki bozulma okunurken ya da `check_now` / `start_check` ile bulunur; README'de yazıyor.
+  - Kalan: sürenin çoğu büyük belgelerin dosyalarını birleştirmek (~220 ms); Tantivy bu adımda birleştirme yapmıyor. Linux testleri 515 geçti (C ABI dahil, yüzey aynı); Windows, DLL ölçümü ve standart paket koşulmadı.
+- [x] **Üst üste iki bakım çağrısı birbirinin dosyasını silebiliyordu** (26 Aralık'ta bulundu, düzeltildi). `maintain_idle` arama önbelleklerini arka planda kurmaya başlayıp döner; hemen ardından gelen ikinci çağrı, süren kurulumun geçici dosyalarını çökme artığı sanıp siliyordu. Sonuç: çağrı "dosya yok" hatası verebiliyor ya da önbellek o turda kurulmuyordu. Belgeler etkilenmiyordu. Test: `maintenance_leaves_the_files_of_a_running_build`.
 - [ ] **Yükleme tepesi ve boşta RAM (SQLite önde).** PC, 0.3.3: 25,5–27,8 MiB (17,9) ve 1,3–1,4 MiB (0,8).
 
 ## Bilinen sorunlar (sonraya bırakıldı)

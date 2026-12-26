@@ -1,0 +1,76 @@
+test few_open_files_are_enough_for_many_runs ... FAILED
+thread 'few_open_files_are_enough_for_many_runs' (82754) panicked at tests/open_files.rs:152:28:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+    Finished `release` profile [optimized + debuginfo] target(s) in 1m 19s
+0.3.6 large maint open 17.7 maintain 820.5 derived 15.9 ms heap 4.0 MiB runs 3 8900 KB 
+0.3.6 large maint open 16.1 maintain 814.6 derived 15.2 ms heap 4.0 MiB runs 3 8972 KB 
+0.3.6 large maint open 16.1 maintain 825.0 derived 15.8 ms heap 4.0 MiB runs 3 8888 KB 
+0.3.6 large maint open 16.4 maintain 814.4 derived 15.3 ms heap 4.0 MiB runs 3 8960 KB 
+0.3.6 large maint open 16.2 maintain 813.2 derived 15.5 ms heap 4.0 MiB runs 3 8688 KB 
+0.3.6 large tick open 16.3 maintain 843.5 derived 0.1 ms heap 4.3 MiB runs 3 9152 KB 
+0.3.6 large tick open 16.0 maintain 850.5 derived 0.1 ms heap 4.3 MiB runs 3 9060 KB 
+0.3.6 large tick open 16.1 maintain 805.2 derived 0.1 ms heap 4.3 MiB runs 3 9184 KB 
+0.3.6 large tick open 16.4 maintain 863.1 derived 0.1 ms heap 4.3 MiB runs 3 9112 KB 
+0.3.6 large tick open 15.2 maintain 797.9 derived 0.2 ms heap 4.3 MiB runs 3 9052 KB 
+beta2 large maint open 23.3 maintain 560.7 derived 15.4 ms heap 7.4 MiB runs 3 16224 KB 
+beta2 large maint open 24.1 maintain 570.5 derived 15.8 ms heap 7.2 MiB runs 3 15844 KB 
+beta2 large maint open 23.7 maintain 560.3 derived 15.3 ms heap 7.2 MiB runs 3 15812 KB 
+beta2 large maint open 23.3 maintain 562.7 derived 15.7 ms heap 7.2 MiB runs 3 15876 KB 
+beta2 large maint open 23.4 maintain 565.6 derived 15.3 ms heap 7.2 MiB runs 3 15948 KB 
+beta2 large tick open 23.0 maintain 473.0 derived 0.1 ms heap 7.6 MiB runs 3 48036 KB 
+beta2 large tick open 22.5 maintain 471.8 derived 0.1 ms heap 7.6 MiB runs 3 48172 KB 
+beta2 large tick open 24.3 maintain 481.0 derived 0.1 ms heap 7.6 MiB runs 3 48144 KB 
+beta2 large tick open 23.6 maintain 487.6 derived 0.1 ms heap 7.9 MiB runs 3 47916 KB 
+beta2 large tick open 22.5 maintain 479.8 derived 0.1 ms heap 7.6 MiB runs 3 47944 KB 
+beta2 unchanged maint open 1.1 maintain 252.5 derived 0.0 ms heap 1.4 MiB runs 2
+beta2 unchanged maint open 1.0 maintain 242.1 derived 0.0 ms heap 1.4 MiB runs 2
+beta2 unchanged maint open 1.0 maintain 244.1 derived 0.0 ms heap 1.4 MiB runs 2
+beta2 unchanged maint open 1.1 maintain 244.6 derived 0.0 ms heap 1.4 MiB runs 2
+beta2 unchanged maint open 1.0 maintain 243.1 derived 0.0 ms heap 1.4 MiB runs 2
+now large maint open 22.9 maintain 396.0 derived 15.8 ms heap 5.0 MiB runs 3 14748 KB 
+now large maint open 24.2 maintain 397.3 derived 15.4 ms heap 4.9 MiB runs 3 14852 KB 
+now large maint open 23.6 maintain 390.8 derived 16.3 ms heap 5.3 MiB runs 3 15156 KB 
+now large maint open 23.8 maintain 383.4 derived 16.5 ms heap 4.9 MiB runs 3 14708 KB 
+now large maint open 24.8 maintain 401.1 derived 16.0 ms heap 5.3 MiB runs 3 14844 KB 
+now large tick open 24.5 maintain 428.7 derived 0.1 ms heap 5.6 MiB runs 3 46896 KB 
+now large tick open 24.3 maintain 427.7 derived 0.1 ms heap 5.6 MiB runs 3 46900 KB 
+now large tick open 23.0 maintain 402.4 derived 0.1 ms heap 5.2 MiB runs 3 46188 KB 
+now large tick open 24.3 maintain 410.1 derived 0.1 ms heap 5.2 MiB runs 3 46280 KB 
+now large tick open 24.4 maintain 395.2 derived 0.1 ms heap 5.2 MiB runs 3 45864 KB 
+now unchanged maint open 1.0 maintain 152.4 derived 0.0 ms heap 1.8 MiB runs 2
+now unchanged maint open 1.1 maintain 153.5 derived 0.0 ms heap 1.8 MiB runs 2
+now unchanged maint open 1.0 maintain 153.5 derived 0.0 ms heap 1.9 MiB runs 2
+now unchanged maint open 1.1 maintain 152.9 derived 0.0 ms heap 1.8 MiB runs 2
+now unchanged maint open 1.1 maintain 152.3 derived 0.0 ms heap 1.8 MiB runs 2
+
+Only new files checked (final code), same machine type, 50k documents; "scan" = maintain_idle with nothing to do
+beta2 large maint open 40.5 maintain 574.2 derived 15.9 ms heap 7.3 MiB runs 4
+beta2 large maint open 24.8 maintain 560.5 derived 15.4 ms heap 7.3 MiB runs 4
+beta2 large maint open 24.9 maintain 567.8 derived 15.8 ms heap 7.3 MiB runs 4
+beta2 large maint open 23.2 maintain 568.0 derived 15.2 ms heap 7.3 MiB runs 4
+beta2 large maint open 23.8 maintain 577.2 derived 15.2 ms heap 7.3 MiB runs 4
+beta2 large tick open 22.9 maintain 478.2 derived 0.1 ms heap 7.6 MiB runs 4
+beta2 large tick open 23.7 maintain 478.9 derived 0.1 ms heap 7.7 MiB runs 4
+beta2 large tick open 24.0 maintain 484.0 derived 0.1 ms heap 8.0 MiB runs 4
+beta2 large tick open 23.6 maintain 486.3 derived 0.1 ms heap 7.7 MiB runs 4
+beta2 large tick open 23.5 maintain 488.7 derived 0.1 ms heap 7.6 MiB runs 4
+beta2 scan maint open 1.2 maintain 246.0 derived 0.0 ms heap 1.5 MiB runs 3
+beta2 scan maint open 1.1 maintain 246.9 derived 0.0 ms heap 1.5 MiB runs 3
+beta2 scan maint open 1.2 maintain 247.4 derived 0.0 ms heap 1.5 MiB runs 3
+beta2 scan maint open 1.1 maintain 246.9 derived 0.0 ms heap 1.5 MiB runs 3
+beta2 scan maint open 1.1 maintain 246.1 derived 0.0 ms heap 1.5 MiB runs 3
+now large maint open 23.9 maintain 315.6 derived 15.8 ms heap 5.1 MiB runs 4
+now large maint open 24.4 maintain 306.4 derived 15.7 ms heap 5.1 MiB runs 4
+now large maint open 24.0 maintain 323.0 derived 15.4 ms heap 5.4 MiB runs 4
+now large maint open 22.8 maintain 300.1 derived 15.4 ms heap 5.1 MiB runs 4
+now large maint open 23.8 maintain 302.1 derived 15.6 ms heap 5.1 MiB runs 4
+now large tick open 25.3 maintain 414.5 derived 0.1 ms heap 5.4 MiB runs 4
+now large tick open 24.0 maintain 414.6 derived 0.1 ms heap 5.4 MiB runs 4
+now large tick open 23.5 maintain 403.9 derived 0.1 ms heap 5.4 MiB runs 4
+now large tick open 23.4 maintain 406.5 derived 0.1 ms heap 5.4 MiB runs 4
+now large tick open 23.8 maintain 402.4 derived 0.1 ms heap 5.4 MiB runs 4
+now scan maint open 1.1 maintain 40.6 derived 0.0 ms heap 0.7 MiB runs 3
+now scan maint open 1.1 maintain 40.9 derived 0.0 ms heap 0.7 MiB runs 3
+now scan maint open 1.1 maintain 40.8 derived 0.0 ms heap 0.7 MiB runs 3
+now scan maint open 1.1 maintain 40.9 derived 0.0 ms heap 0.7 MiB runs 3
+now scan maint open 1.1 maintain 40.8 derived 0.0 ms heap 0.7 MiB runs 3

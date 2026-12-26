@@ -463,7 +463,7 @@ fn a_damaged_index_met_by_a_merge_is_rebuilt_by_the_next_open() {
             .collect();
         db.commit(batch).unwrap();
     }
-    db.check_integrity_sealing(true).unwrap();
+    db.check_runs(true).unwrap();
     let source = db.runs[0].source.clone();
     drop(db);
     let index = source.path(&temp.0, "idx");
@@ -489,4 +489,57 @@ fn a_damaged_index_met_by_a_merge_is_rebuilt_by_the_next_open() {
     db.wait_for_compaction().unwrap();
     assert_eq!((db.damaged_runs(), db.runs.len()), (0, runs - 1));
     assert_eq!(db.stats().unwrap().documents, 3000);
+}
+
+/// Maintenance checks the runs without a seal side by side: damage in any one
+/// of them is reported, and the sound ones are sealed. A sealed run was
+/// checked before; damage it gets later is found by the full check.
+#[test]
+fn maintenance_reports_damage_in_any_new_run() {
+    let temp = Temp::new();
+    let mut db = Database::open(&temp.0).unwrap();
+    db.set_derived_indexes(false);
+    // Each run a fifth of the one before: none is merged.
+    let mut from = 0;
+    for count in [1500, 300, 60, 12, 2] {
+        db.commit((from..from + count).map(|n| put(n, 0)).collect::<Vec<_>>())
+            .unwrap();
+        db.flush().unwrap();
+        from += count;
+    }
+    db.maintain_idle().unwrap();
+    assert_eq!(db.runs.len(), 5);
+    let paths: Vec<_> = (db.runs.iter())
+        .map(|run| run.source.path(&temp.0, "fdb"))
+        .collect();
+    let seals: Vec<_> = (db.runs.iter())
+        .map(|run| run.source.path(&temp.0, crate::segment::seal::SUFFIX))
+        .collect();
+    for damaged in 0..5 {
+        let sound = std::fs::read(&paths[damaged]).unwrap();
+        for seal in &seals {
+            let _ = std::fs::remove_file(seal);
+        }
+        flip(&paths[damaged], sound.len() as u64 / 2);
+        assert!(
+            matches!(db.maintain_idle(), Err(Error::Corrupt(_))),
+            "{damaged}"
+        );
+        for (n, seal) in seals.iter().enumerate() {
+            assert!(n == damaged || seal.exists(), "{damaged}: {n}");
+        }
+        assert!(!seals[damaged].exists());
+        flip(&paths[damaged], sound.len() as u64 / 2);
+        db.maintain_idle().unwrap();
+        assert!(seals[damaged].exists());
+
+        flip(&paths[damaged], sound.len() as u64 / 2);
+        db.maintain_idle().unwrap();
+        assert!(matches!(db.check_integrity(), Err(Error::Corrupt(_))));
+        flip(&paths[damaged], sound.len() as u64 / 2);
+        db.check_integrity().unwrap();
+    }
+    let len = std::fs::metadata(&paths[0]).unwrap().len();
+    flip(&paths[0], len / 2);
+    assert!(db.check_now().unwrap().damaged_documents > 0);
 }

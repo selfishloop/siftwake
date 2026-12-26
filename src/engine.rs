@@ -1196,6 +1196,9 @@ struct MergedWordsPending {
     table_crc: u32,
 }
 
+/// Threads beside its own that a check of every file may use.
+const CHECK_HELPERS: usize = 3;
+
 /// `None` when an input has no dictionary: maintenance builds the output's
 /// from its documents. `slots`: the merged run's slot count. An input
 /// dictionary found damaged is the same as none: the partial output files
@@ -1811,7 +1814,7 @@ impl Database {
             large_documents,
         };
         db.queue_scrub();
-        crate::reclaim::collect_open_temporaries(&db.dir)?;
+        crate::reclaim::collect_open_temporaries(&db.dir, &BTreeSet::new())?;
         // Recovery can flush a full delta and spawn a new merge worker. Scratch
         // scavenging must finish BEFORE that worker can create live build files.
         if db.needs_flush() {
@@ -1869,14 +1872,29 @@ impl Database {
     /// Explicit full integrity pass, including sources verified earlier this session.
     /// Corrupt/missing derived indexes may be rebuilt; source bytes are never repaired.
     pub fn check_integrity(&self) -> Result<()> {
-        self.check_integrity_sealing(false)
+        self.check_runs(false)
     }
-    /// Full check; with `seal`, a run without a seal gets one from the handle
-    /// this check has just opened strictly.
-    fn check_integrity_sealing(&self, seal: bool) -> Result<()> {
+    /// Reads every run and the log whole. With `seal`, as maintenance does it:
+    /// only runs without a seal, which get one from the handle this check has
+    /// just opened strictly. A seal says that its run was read whole once, and
+    /// a run never changes. Runs that a merge found damaged are read again, so
+    /// that maintenance goes on reporting them.
+    fn check_runs(&self, seal: bool) -> Result<()> {
         self.healthy()?;
-        for run in &self.runs {
-            let verified = open_source(&self.dir, run.source.clone(), false)?;
+        let verified = |source: &Source| {
+            seal && source.kind == Kind::Run
+                && !self.damaged_runs.contains(&source.id)
+                && (source.path(&self.dir, crate::segment::seal::SUFFIX)).exists()
+        };
+        let sources: Vec<Source> = (self.runs.iter())
+            .map(|run| run.source.clone())
+            .filter(|source| !verified(source))
+            .collect();
+        // Runs side by side, on no more threads than an idle machine spares.
+        // The first damage in run order is reported.
+        let spare = std::thread::available_parallelism().map_or(1, usize::from) - 1;
+        let check = |source: &Source| -> Result<()> {
+            let verified = open_source(&self.dir, source.clone(), false)?;
             if seal && verified.source.kind == Kind::Run {
                 let path = verified
                     .source
@@ -1891,7 +1909,9 @@ impl Database {
                     let _ = verified.index.write_seal(&path);
                 }
             }
-        }
+            Ok(())
+        };
+        ahead::shared(&sources, spare.min(CHECK_HELPERS), check).collect::<Result<()>>()?;
         let mut log = self.log.try_clone()?;
         let sequence = format::check_log(&mut log, self.active.end, |seq, batch| {
             for change in batch.changes {
@@ -3115,6 +3135,9 @@ impl Database {
     /// Experimental derived caches (word dictionary, mtime order) are only
     /// started here; see `wait_for_derived_indexes`.
     /// Readers retain their snapshots; a long-lived pin can retain disk space.
+    /// Files written since the last call are read back and verified; older ones
+    /// are not. `check_now` and `start_check` read every file again: call one
+    /// from time to time to find damage in documents that nothing reads.
     pub fn maintain_idle(&mut self) -> Result<Stats> {
         // Whatever failed is tried again here and reports for itself.
         self.background_error = None;
@@ -3136,11 +3159,8 @@ impl Database {
             },
         )?;
         self.refresh_snapshots()?;
-        // The strict per-run check also seals runs that have no seal yet.
-        {
-            self.check_integrity_sealing(true)?;
-        }
-        crate::reclaim::collect_open_temporaries(&self.dir)?;
+        self.check_runs(true)?;
+        crate::reclaim::collect_open_temporaries(&self.dir, &self.derived.building())?;
         self.syncers.closed();
         self.collect_obsolete()?;
         self.remove_unlisted_order_caches()?;

@@ -47,13 +47,24 @@ pub(super) fn side_by_side<I: Sync, T: Send>(
         out.extend(rest.iter().map(load));
         return (out, slow);
     }
-    let helpers = Helpers::take(HELPERS.min(rest.len() - 1));
+    out.extend(shared(rest, HELPERS, load));
+    (out, slow)
+}
+
+/// `load` of every item, in order, with at most `helpers` more threads: for
+/// items that are all worth a thread.
+pub(super) fn shared<I: Sync, T: Send>(
+    items: &[I],
+    helpers: usize,
+    load: impl Fn(&I) -> T + Sync,
+) -> impl Iterator<Item = T> {
+    let helpers = Helpers::take(helpers.min(items.len().saturating_sub(1)));
     let next = AtomicUsize::new(0);
     let work = || {
         let mut done = Vec::new();
         loop {
             let n = next.fetch_add(1, Ordering::Relaxed);
-            let Some(item) = rest.get(n) else {
+            let Some(item) = items.get(n) else {
                 return done;
             };
             done.push((n, load(item)));
@@ -77,8 +88,7 @@ pub(super) fn side_by_side<I: Sync, T: Send>(
         done
     });
     done.sort_unstable_by_key(|(n, _)| *n);
-    out.extend(done.into_iter().map(|(_, value)| value));
-    (out, slow)
+    done.into_iter().map(|(_, value)| value)
 }
 
 #[cfg(test)]

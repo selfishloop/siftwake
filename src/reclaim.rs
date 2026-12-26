@@ -47,25 +47,24 @@ fn decimal(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 pub(crate) fn temporary(name: &str) -> bool {
+    temporary_of(name).is_some()
+}
+/// Whether `name` is a scratch file, and of which run or generation.
+fn temporary_of(name: &str) -> Option<Option<(Kind, u64)>> {
     if let Some(input) = name
         .strip_prefix("input-")
         .and_then(|s| s.strip_suffix(".tmp"))
     {
         return input
             .split_once('-')
-            .is_some_and(|(pid, n)| decimal(pid) && decimal(n));
+            .is_some_and(|(pid, n)| decimal(pid) && decimal(n))
+            .then_some(None);
     }
-    let Some((stem, suffix)) = name.split_once('.') else {
-        return false;
-    };
+    let (stem, suffix) = name.split_once('.')?;
     // Reuse the exact lowercase engine source stem allowlist, never a prefix
     // glob that could eat user notes or a real .fdb/.idx/.ready file.
-    if owned(&format!("{stem}.fdb")).is_none() {
-        return false;
-    }
-    let Some(build) = suffix.strip_prefix("build-") else {
-        return false;
-    };
+    let (kind, id) = owned(&format!("{stem}.fdb")).map(|(kind, id, _)| (kind, id))?;
+    let build = suffix.strip_prefix("build-")?;
     let (build, spill) = build
         .split_once('.')
         .map_or((build, None), |(b, s)| (b, Some(s)));
@@ -75,23 +74,33 @@ pub(crate) fn temporary(name: &str) -> bool {
         .unwrap_or(build);
     let parts: Vec<_> = build.split('-').collect();
     if parts.len() != 3 || !parts.iter().all(|s| decimal(s)) {
-        return false;
+        return None;
     }
-    spill.is_none_or(|s| {
-        s.strip_prefix("spill-stage-")
-            .or_else(|| s.strip_prefix("spill-"))
-            .is_some_and(decimal)
-    })
+    spill
+        .is_none_or(|s| {
+            s.strip_prefix("spill-stage-")
+                .or_else(|| s.strip_prefix("spill-"))
+                .is_some_and(decimal)
+        })
+        .then_some(Some((kind, id)))
 }
 
-/// Call only during fully validated strict open under the exclusive DB lock,
-/// before any worker/intake exists. A surviving snapshot holds that same lock,
-/// so this cannot remove another live handle's scratch files.
-pub(crate) fn collect_open_temporaries(dir: &Path) -> Result<ReclaimStats> {
+/// Removes scratch files that a crash left. Call only under the exclusive DB
+/// lock, with no merge, flush or intake under way; a surviving snapshot holds
+/// that same lock, so this cannot remove another live handle's scratch files.
+/// `building`: runs whose caches a worker is building now. Their files are
+/// in use, and may be renamed or gone between the listing and the removal.
+pub(crate) fn collect_open_temporaries(
+    dir: &Path,
+    building: &BTreeSet<u64>,
+) -> Result<ReclaimStats> {
     let mut stats = ReclaimStats::default();
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
-        if !entry.file_name().to_str().is_some_and(temporary) {
+        let Some(of) = entry.file_name().to_str().and_then(temporary_of) else {
+            continue;
+        };
+        if of.is_some_and(|(kind, id)| kind == Kind::Run && building.contains(&id)) {
             continue;
         }
         let metadata = fs::symlink_metadata(entry.path())?;

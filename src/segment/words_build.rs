@@ -247,12 +247,13 @@ struct Cursor {
     live: bool,
 }
 impl Cursor {
-    fn advance(&mut self) -> Result<()> {
+    /// To the next pair; whether its key may be another one.
+    fn advance(&mut self) -> Result<bool> {
         match &mut self.source {
             Source::Memory { arena, items, at } => {
                 let Some(&(_, o, l, v)) = items.get(*at) else {
                     self.live = false;
-                    return Ok(());
+                    return Ok(false);
                 };
                 *at += 1;
                 self.key.clear();
@@ -263,7 +264,7 @@ impl Cursor {
             Source::Spill(r) => {
                 if r.is_empty() {
                     self.live = false;
-                    return Ok(());
+                    return Ok(false);
                 }
                 let head = r.varint()?;
                 let gap = u32::try_from(head >> 1)
@@ -275,12 +276,12 @@ impl Cursor {
                     self.value = (self.value.checked_add(gap))
                         .ok_or_else(|| Error::Corrupt("word dictionary spill value".into()))?;
                     // The same key, so the same prefix.
-                    return Ok(());
+                    return Ok(false);
                 }
             }
         }
         self.prefix = prefix(&self.key);
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -351,6 +352,37 @@ impl Merger {
             at = least;
         }
     }
+    /// The least key.
+    fn least(&self) -> Option<&[u8]> {
+        self.heap.first().map(|&top| &*self.cursors[top].key)
+    }
+    /// Every value that the input with the least pair has for its key. Only
+    /// for inputs of which each has larger values than those before it.
+    fn values(&mut self, mut each: impl FnMut(u32) -> Result<()>) -> Result<()> {
+        let Some(&top) = self.heap.first() else {
+            return Ok(());
+        };
+        let cursor = &mut self.cursors[top];
+        loop {
+            each(cursor.value)?;
+            if cursor.advance()? || !cursor.live {
+                break;
+            }
+        }
+        self.settle();
+        Ok(())
+    }
+    /// Restores the order after the first cursor moved on.
+    fn settle(&mut self) {
+        if self
+            .heap
+            .first()
+            .is_some_and(|&top| !self.cursors[top].live)
+        {
+            self.heap.swap_remove(0);
+        }
+        self.sift_down(0);
+    }
     /// Next distinct pair in (key, value) order.
     fn next(&mut self) -> Result<Option<(&[u8], u32)>> {
         while let Some(&top) = self.heap.first() {
@@ -359,13 +391,7 @@ impl Merger {
             self.current.extend_from_slice(&cursor.key);
             let value = cursor.value;
             cursor.advance()?;
-            if !cursor.live {
-                let last = self.heap.pop().unwrap();
-                if !self.heap.is_empty() {
-                    self.heap[0] = last;
-                }
-            }
-            self.sift_down(0);
+            self.settle();
             if self.previous_value == Some(value) && self.previous == self.current {
                 continue;
             }
@@ -754,8 +780,9 @@ pub(crate) fn write_sorted(
     Ok(stats)
 }
 
-/// Gram lists of a sorter fed (gram, word id) pairs: the postings written to
-/// `postings`, the directory, the fence table and the postings length.
+/// Gram lists from their spills, each with the grams of later words than the
+/// one before: the postings written to `postings`, the directory, the fence
+/// table and the postings length.
 fn gram_sections<W: Write>(
     mut merged: Merger,
     postings: W,
@@ -767,7 +794,7 @@ fn gram_sections<W: Write>(
     let mut out = GramSections::new(postings, scratch);
     let mut key: Vec<u8> = Vec::new();
     let mut open = false;
-    while let Some((k, v)) = merged.next()? {
+    while let Some(k) = merged.least() {
         if !open || k != key.as_slice() {
             if open {
                 out.end(&key, stats)?;
@@ -777,7 +804,7 @@ fn gram_sections<W: Write>(
             out.begin();
             open = true;
         }
-        out.value(v)?;
+        merged.values(|v| out.value(v))?;
     }
     if open {
         out.end(&key, stats)?;
@@ -917,38 +944,57 @@ struct MemoryGrams {
     occurrences: Vec<u32>,
     ends: Vec<u32>,
     first: u32,
+    /// The word before: its bytes, the end of each of its characters, and the
+    /// number of the gram that starts at each. Words come in order, so most
+    /// of a word's grams are those of the word before, and need no lookup.
+    before: Vec<u8>,
+    bounds: Vec<usize>,
+    row: Vec<u32>,
 }
+
+/// Word IDs held at a time while the lists are read back.
+const LIST_IDS: u32 = 64 * 1024;
 
 impl MemoryGrams {
     fn word(&mut self, text: &str, id: u32) -> Result<()> {
-        // The starts of the last three characters, then the next boundary.
-        let mut starts = [0usize; 3];
-        let mut seen = 0usize;
         let bytes = text.as_bytes();
-        let mut boundaries = text.char_indices().map(|(i, _)| i).chain(Some(text.len()));
-        for end in boundaries.by_ref() {
-            if seen >= 3 {
-                let gram = &bytes[starts[seen % 3]..end];
-                if gram.len() > MAX_GRAM_BYTES || gram.contains(&0) {
-                    return Err(Error::Invalid("word dictionary gram width".into()));
-                }
-                let next = self.keys.len() as u32;
-                let number = *self.numbers.entry(gram_key(gram)).or_insert(next);
-                if number == next {
-                    self.keys.push(gram_key(gram));
-                    self.counts.push(0);
-                    self.last.push(u32::MAX);
-                }
-                let n = number as usize;
-                if self.last[n] != id {
-                    self.last[n] = id;
-                    self.counts[n] += 1;
-                    self.occurrences.push(number);
-                }
+        let same = (self.before.iter().zip(bytes))
+            .take_while(|(a, b)| a == b)
+            .count();
+        // Whole characters of both words, and the grams within them.
+        let shared = self.bounds.partition_point(|&end| end <= same);
+        self.bounds.truncate(shared);
+        self.row.truncate(shared.saturating_sub(2));
+        self.before.truncate(same);
+        self.before.extend_from_slice(&bytes[same..]);
+        let mut end = self.bounds.last().copied().unwrap_or(0);
+        for c in text[end..].chars() {
+            end += c.len_utf8();
+            self.bounds.push(end);
+            let chars = self.bounds.len();
+            if chars < 3 {
+                continue;
             }
-            if end < text.len() {
-                starts[seen % 3] = end;
-                seen += 1;
+            let start = chars.checked_sub(4).map_or(0, |n| self.bounds[n]);
+            let gram = &bytes[start..end];
+            if gram.len() > MAX_GRAM_BYTES || gram.contains(&0) {
+                return Err(Error::Invalid("word dictionary gram width".into()));
+            }
+            let next = self.keys.len() as u32;
+            let number = *self.numbers.entry(gram_key(gram)).or_insert(next);
+            if number == next {
+                self.keys.push(gram_key(gram));
+                self.counts.push(0);
+                self.last.push(u32::MAX);
+            }
+            self.row.push(number);
+        }
+        for &number in &self.row {
+            let n = number as usize;
+            if self.last[n] != id {
+                self.last[n] = id;
+                self.counts[n] += 1;
+                self.occurrences.push(number);
             }
         }
         let end = u32::try_from(self.occurrences.len())
@@ -966,36 +1012,58 @@ impl MemoryGrams {
         self.occurrences.clear();
         self.ends.clear();
         self.first = first;
+        self.before.clear();
+        self.bounds.clear();
+        self.row.clear();
     }
 
     /// Every gram and its list, in gram byte order.
-    fn lists(&self, mut each: impl FnMut(&[u8], &[u32]) -> Result<()>) -> Result<()> {
+    /// The occurrences are read once for every `most` word IDs, so that the
+    /// lists are never all in memory next to them.
+    fn lists(&self, most: u32, mut each: impl FnMut(&[u8], &[u32]) -> Result<()>) -> Result<()> {
+        const ELSEWHERE: u32 = u32::MAX;
         let mut order: Vec<u32> = (0..self.keys.len() as u32).collect();
         order.sort_unstable_by_key(|&n| self.keys[n as usize]);
-        // Where each gram's list starts in `ids`, in output order.
-        let mut at = vec![0u32; self.keys.len()];
-        let mut total = 0u32;
-        for &n in &order {
-            at[n as usize] = total;
-            total += self.counts[n as usize];
-        }
-        let mut ids = vec![0u32; total as usize];
-        let mut start = 0usize;
-        for (word, &end) in self.ends.iter().enumerate() {
-            for &number in &self.occurrences[start..end as usize] {
-                let slot = &mut at[number as usize];
-                ids[*slot as usize] = self.first + word as u32;
-                *slot += 1;
+        // Where each gram's list of this reading goes on in `ids`.
+        let mut at = vec![ELSEWHERE; self.keys.len()];
+        let mut ids: Vec<u32> = Vec::new();
+        let mut rest = order.as_slice();
+        while !rest.is_empty() {
+            let mut total = 0u32;
+            let mut taken = 0;
+            for &n in rest {
+                let count = self.counts[n as usize];
+                if taken > 0 && total + count > most {
+                    break;
+                }
+                at[n as usize] = total;
+                total += count;
+                taken += 1;
             }
-            start = end as usize;
-        }
-        let mut from = 0usize;
-        for &n in &order {
-            let count = self.counts[n as usize] as usize;
-            let bytes = self.keys[n as usize].to_be_bytes();
-            let len = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
-            each(&bytes[..len], &ids[from..from + count])?;
-            from += count;
+            let (now, later) = rest.split_at(taken);
+            rest = later;
+            ids.clear();
+            ids.resize(total as usize, 0);
+            let mut start = 0usize;
+            for (word, &end) in self.ends.iter().enumerate() {
+                for &number in &self.occurrences[start..end as usize] {
+                    let slot = &mut at[number as usize];
+                    if *slot != ELSEWHERE {
+                        ids[*slot as usize] = self.first + word as u32;
+                        *slot += 1;
+                    }
+                }
+                start = end as usize;
+            }
+            let mut from = 0usize;
+            for &n in now {
+                let count = self.counts[n as usize] as usize;
+                let bytes = self.keys[n as usize].to_be_bytes();
+                let len = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+                each(&bytes[..len], &ids[from..from + count])?;
+                from += count;
+                at[n as usize] = ELSEWHERE;
+            }
         }
         Ok(())
     }
@@ -1053,11 +1121,14 @@ impl GramCollector {
         let temporary = temporary_for(path)?;
         Ok(Self {
             grams: MemoryGrams::default(),
-            // Four bytes for each pair, and as many to order them.
+            // Four bytes for each pair, and as many for the grams' tables.
+            // Smaller spills take no longer to merge, but each may be a file:
+            // about 32 of them, for the 8 pairs that a word has on average.
             most: if words <= memory_tokens {
                 usize::MAX
             } else {
-                budget / 8
+                let pairs = usize::try_from(words / 4).unwrap_or(usize::MAX);
+                pairs.clamp(budget / 32, budget / 8)
             },
             spills: Vec::new(),
             memory: SORT_MEMORY,
@@ -1075,7 +1146,11 @@ impl GramCollector {
         let text = std::str::from_utf8(token)
             .map_err(|_| Error::Corrupt("word dictionary token UTF-8".into()))?;
         let id = self.next;
-        if self.grams.occurrences.len() >= self.most {
+        // A word has fewer grams than bytes: the pairs stay within `most`, and
+        // the buffer that holds them does not grow past it.
+        if !self.grams.occurrences.is_empty()
+            && self.grams.occurrences.len().saturating_add(token.len()) > self.most
+        {
             self.spill()?;
         }
         self.grams.word(text, id)?;
@@ -1087,7 +1162,7 @@ impl GramCollector {
     }
     fn spill(&mut self) -> Result<()> {
         let mut spill = Spill::new(&mut self.scratch, self.memory);
-        self.grams.lists(|gram, words| {
+        self.grams.lists(LIST_IDS, |gram, words| {
             spill.key(gram, words[0])?;
             words
                 .windows(2)
@@ -1137,7 +1212,7 @@ impl GramCollector {
             let (out, mut directory, fences, postings_len) = if self.spills.is_empty() {
                 let mut out = GramSections::new(out, &mut self.scratch);
                 self.grams
-                    .lists(|gram, words| out.add(gram, words, &mut stats))?;
+                    .lists(LIST_IDS, |gram, words| out.add(gram, words, &mut stats))?;
                 out.finish()?
             } else {
                 self.spill()?;
@@ -2500,6 +2575,51 @@ mod buffer_tests {
         drop(directory);
         drop(scratch);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Words share their beginnings in whole and in half characters, repeat
+    /// their own grams, and may be shorter than one.
+    #[test]
+    fn grams_taken_from_the_word_before_are_those_of_a_lookup() {
+        let mut seed = 20_261_226_u64;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) as usize % n
+        };
+        let letters = ['a', 'b', 'ç', 'ğ', 'ı', '漢', '漣', '𐍈', '𐍉'];
+        let words: std::collections::BTreeSet<String> = (0..3000)
+            .map(|_| {
+                (0..=next(9))
+                    .map(|_| letters[next(letters.len())])
+                    .collect()
+            })
+            .collect();
+        // From 40 on, as after a spill.
+        let mut grams = MemoryGrams::default();
+        grams.word("abcabc", 0).unwrap();
+        grams.clear(40);
+        let mut want = std::collections::BTreeMap::<Vec<u8>, Vec<u32>>::new();
+        for (id, word) in (40..).zip(&words) {
+            grams.word(word, id).unwrap();
+            for_each_gram(word, &mut Vec::new(), &mut Vec::new(), |gram| {
+                want.entry(gram.to_vec()).or_default().push(id);
+                Ok(())
+            })
+            .unwrap();
+        }
+        let longest = want.values().map(Vec::len).max().unwrap() as u32;
+        assert!(longest > 20);
+        // Every list alone, some lists longer than a reading, all at once.
+        for most in [1, longest / 2, longest * 3, u32::MAX] {
+            let mut got = Vec::new();
+            grams
+                .lists(most, |gram, ids| {
+                    got.push((gram.to_vec(), ids.to_vec()));
+                    Ok(())
+                })
+                .unwrap();
+            assert!(got.iter().map(|(g, l)| (g, l)).eq(&want), "{most}");
+        }
     }
 
     fn out_of_order_is_refused(scratch: &mut Scratch) -> bool {

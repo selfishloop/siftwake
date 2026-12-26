@@ -363,6 +363,9 @@ of the published runs. On open, Siftwake checks each run against a seal
 written by an earlier full verification (or verifies it fully when the seal
 is missing), replays the WAL, and verifies index blocks and documents as they
 are read. `Check::Strict` verifies everything before `open` returns.
+Maintenance verifies the files written since it last ran, not the older ones.
+To find damage in old documents that nothing reads, run a full check from time
+to time: `check_now`, or `start_check` for one in the background.
 
 The application supplies extracted UTF-8 text (not raw PDF or DOCX bytes),
 file watching and access control; `scope` is a data partition chosen by the

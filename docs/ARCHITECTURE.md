@@ -208,7 +208,10 @@ eski/yeni WAL'lara sync edilir; hazır run+tail tek manifest ile yayımlanır.
 worker8MiB/intake6MiB bütçesi. Eski snapshot eski adres/WAL pinini korur.
 Kalıcı format değişmedi; eski okuyucu testi şartı korunur.
 `maintain_idle()` açık bakım+future-orphan GC'sini tek çağrıda bitirir; süre
-bütçesi garanti etmez. Strict-open scratch temizliği doğrulamadan sonra,
+bütçesi garanti etmez. Yalnız mührü olmayan (yeni yazılmış) koşuları ve bozuk
+olduğu bilinenleri baştan okuyup doğrular (0.4.0-beta.3, 26 Aralık 2026
+kullanıcı kararı; önceden her çağrıda hepsini okuyordu). Tam kontrol:
+`check_now`, `start_check`, `check_integrity`. Strict-open scratch temizliği doğrulamadan sonra,
 recovery flush yeni worker başlatmadan önce çalışır. Tombstone ancak daha
 eski immutable kaynakta aynı anahtar yoksa kaldırılır; WAL kanıt sayılmaz.
 [Tasarım](WRITE-HARDENING-DESIGN-20261027.md) ve

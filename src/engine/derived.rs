@@ -170,6 +170,10 @@ fn build(
 }
 
 impl State {
+    /// Runs whose caches a worker is building.
+    pub(super) fn building(&self) -> std::collections::BTreeSet<u64> {
+        self.jobs.iter().map(|job| job.source.id).collect()
+    }
     /// No build for this run now: it failed for good, or its retry is due later.
     fn waits(&self, id: u64) -> bool {
         self.skipped.contains(&id) || self.retry.get(&id).is_some_and(|at| *at > Instant::now())
@@ -450,6 +454,40 @@ mod tests {
         .into_iter()
         .map(|d| d.key.id)
         .collect()
+    }
+    /// `maintain_idle` again while the caches it started are being built: it
+    /// removes what a crash left, not the files of the build.
+    #[test]
+    fn maintenance_leaves_the_files_of_a_running_build() {
+        let dir = temp("running-build");
+        let mut db = Database::open(&dir).unwrap();
+        db.commit([put("a", "bir belge", 1)]).unwrap();
+        db.maintain_idle().unwrap();
+        db.wait_for_derived_indexes().unwrap();
+        let source = db.runs[0].source.clone();
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        db.derived.jobs.push(super::Job {
+            source: source.clone(),
+            handle: std::thread::spawn(move || {
+                let _ = wait.recv();
+                Err(crate::Error::Invalid("test".into()))
+            }),
+        });
+        let name = |id: u64, end: &str| dir.join(format!("run-{id:016x}.build-7-1-0{end}"));
+        let of_build = [name(source.id, ""), name(source.id, ".spill-3")];
+        let left = [name(source.id + 1000, ""), dir.join("input-7-1.tmp")];
+        for path in of_build.iter().chain(&left) {
+            std::fs::write(path, b"x").unwrap();
+        }
+        db.maintain_idle().unwrap();
+        assert!(of_build.iter().all(|path| path.exists()));
+        assert!(!left.iter().any(|path| path.exists()));
+        drop(go);
+        db.wait_for_derived_indexes().unwrap();
+        db.maintain_idle().unwrap();
+        assert!(!of_build.iter().any(|path| path.exists()));
+        drop(db);
+        std::fs::remove_dir_all(dir).unwrap();
     }
     fn temp(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("siftwake-{name}-{}", std::process::id()));
