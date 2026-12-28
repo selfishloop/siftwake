@@ -212,6 +212,15 @@ int32_t SW_CALL sw_content_upsert_batch(sw_content_handle h, const uint8_t *byte
 int32_t SW_CALL sw_content_remove(sw_content_handle h, uint64_t id);
 int32_t SW_CALL sw_content_remove_batch(sw_content_handle h, const uint64_t *ids, uint32_t count);
 int32_t SW_CALL sw_content_doc_stat(sw_content_handle h, uint64_t id, int64_t *mtime, uint64_t *size);
+/*
+ * A document as it is stored: buf gets the title and right after it the text,
+ * neither with a NUL. SW_BUFFER_TOO_SMALL sets both lengths: retry with their
+ * sum, again if the document was replaced meanwhile. The title is empty unless
+ * it was written with SW_OPEN_STORE_TITLES. SW_DATA_DAMAGED: this document is
+ * damaged, the session goes on. ABI version 10.
+ */
+int32_t SW_CALL sw_content_get(sw_content_handle h, uint64_t id, int64_t *mtime, uint64_t *size,
+    uint8_t *buf, uint32_t cap, uint32_t *out_title_len, uint32_t *out_text_len);
 int32_t SW_CALL sw_content_list_doc_ids(sw_content_handle h, uint64_t *buf, uint32_t cap,
     uint32_t *out_len);
 /* max=0 selects 50. Valid explicit max 1..200. Timeout 0 is unlimited. */

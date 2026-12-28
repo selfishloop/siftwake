@@ -1,11 +1,12 @@
-# Siftwake Content C ABI v9
+# Siftwake Content C ABI v10
 
 The Windows x64 DLL exposes the embedded Siftwake content index to C and .NET
 P/Invoke. See the [C header](include/siftwake_capi.h) for types, status values
 and buffer ownership.
 
 `sw_abi_version` covers the function signatures, not the on-disk format.
-Version 9 added `SW_OPEN_NO_LARGE_MERGES`: ticks now merge full files by themselves
+Version 10 added `sw_content_get`, which reads a document back
+([below](#writes-and-search)). Version 9 added `SW_OPEN_NO_LARGE_MERGES`: ticks now merge full files by themselves
 ([below](#merge-everything)). Version 8 added `sw_content_merge_all` ([below](#merge-everything)). Version 7 added
 relevance order (`SW_ORDER_RELEVANCE`) and `sw_content_open_with` with its flags. Version 6 changed what `sw_content_search` does when it meets a damaged
 document: it leaves the document out and queues `SW_WARNING_DOCUMENT_SKIPPED`
@@ -122,6 +123,13 @@ into its run in pieces, so committing a 32 MiB document costs about 19 MiB of
 private commit on top of the caller's packet at 50k documents (index and word
 work, not a second copy of the text; it was 65 MiB in 0.3.1).
 `doc_stat` reads a document's fields only, never its whole text.
+
+`sw_content_get` (ABI version 10) reads a document back: title and text exactly
+as they were written, one after the other in the caller's buffer, and both
+metadata fields. On `SW_BUFFER_TOO_SMALL` it sets both lengths; each call reads
+the document again, so start with a buffer that fits most of yours. It sees
+every finished write and does not wait for a running one. A document written
+without `SW_OPEN_STORE_TITLES` has an empty title.
 
 Search verifies an AND of space-separated terms with Turkish folding. The
 `flags` argument selects how terms match and the order of hits (added in

@@ -125,6 +125,48 @@ fn search_flags(h: u64, q: &str, max: u32, flags: u32, timeout: u32) -> (i32, Ve
     )
 }
 
+type Got = (i32, (String, String), (i64, u64), (u32, u32));
+
+/// `sw_content_get` with a buffer of `cap` bytes: status, (title, text), both
+/// metadata fields, both lengths.
+fn get_with(h: u64, id: u64, cap: usize) -> Got {
+    // One byte more than the call may use.
+    let mut buf = vec![0xEE; cap + 1];
+    let (mut mtime, mut size, mut title, mut text) = (99, 99, 99, 99);
+    let status = unsafe {
+        sw_content_get(
+            h,
+            id,
+            &mut mtime,
+            &mut size,
+            buf.as_mut_ptr(),
+            cap as u32,
+            &mut title,
+            &mut text,
+        )
+    };
+    assert_eq!(buf[cap], 0xEE, "wrote past the buffer");
+    let mut parts = (String::new(), String::new());
+    if status == code::OK {
+        let (a, b) = buf[..(title + text) as usize].split_at(title as usize);
+        parts = (
+            String::from_utf8(a.to_vec()).unwrap(),
+            String::from_utf8(b.to_vec()).unwrap(),
+        );
+    }
+    (status, parts, (mtime, size), (title, text))
+}
+
+/// Asks for the lengths first, as a host does.
+fn get(h: u64, id: u64) -> (i32, (String, String), (i64, u64)) {
+    let (status, parts, fields, (title, text)) = get_with(h, id, 0);
+    if status != code::BUFFER_TOO_SMALL {
+        return (status, parts, fields);
+    }
+    let (status, parts, fields, _) = get_with(h, id, (title + text) as usize);
+    (status, parts, fields)
+}
+
 fn list(h: u64) -> Vec<u64> {
     let mut n = 0;
     let result = unsafe { sw_content_list_doc_ids(h, ptr::null_mut(), 0, &mut n) };
@@ -191,7 +233,7 @@ fn upsert_batch(h: u64, bytes: &[u8]) -> (i32, u32) {
 
 #[test]
 fn layouts_and_bad_arguments() {
-    assert_eq!(sw_abi_version(), 9);
+    assert_eq!(sw_abi_version(), 10);
     assert_eq!(sw_format_version(), 2);
     assert_eq!(
         (
@@ -861,7 +903,82 @@ fn oracle(h: u64, model: &Model) {
             code::OK
         );
         assert_eq!((mtime, size), (expected_mtime, expected_text.len() as u64));
+        let (status, (_, text), fields) = get(h, id);
+        assert_eq!((status, text.as_str()), (code::OK, expected_text));
+        assert_eq!(fields, (mtime, size));
     }
+}
+
+#[test]
+fn documents_are_read_back_as_written() {
+    let dir = Temp::new();
+    let (status, handle) = open_with(&dir.0, OPEN_STORE_TITLES);
+    assert_eq!(status, code::OK);
+    let h = Handle(handle);
+    // Folding and compression must not show; the last is above the engine's
+    // 256 KiB range for documents handled in pieces.
+    let texts = [
+        String::new(),
+        "x".into(),
+        "İSTANBUL Iğdır\r\n\0 \u{1F4DA} e\u{301}".into(),
+        "tekrar ".repeat(500),
+        "İstanbul ğüşıöç kitapları ".repeat(40_000),
+    ];
+    for (id, text) in texts.iter().enumerate() {
+        put(h.0, id as u64, text, -(id as i64));
+    }
+    let check = |h: u64| {
+        for (id, text) in texts.iter().enumerate() {
+            let (status, (title, got), fields) = get(h, id as u64);
+            assert_eq!((status, title.as_str()), (code::OK, "title-marker"));
+            assert!(got == *text, "text {id} differs");
+            assert_eq!(fields, (-(id as i64), text.len() as u64));
+        }
+    };
+    check(h.0);
+    let need = "title-marker".len() + texts[2].len();
+    let lengths = (12, texts[2].len() as u32);
+    let short = get_with(h.0, 2, need - 1);
+    assert_eq!(short.0, code::BUFFER_TOO_SMALL);
+    assert_eq!((short.2, short.3), ((0, 0), lengths));
+    let exact = get_with(h.0, 2, need);
+    assert_eq!((exact.0, exact.3), (code::OK, lengths));
+    assert_eq!(get_with(h.0, 2, need + 100).1.1, texts[2]);
+
+    let missing = get_with(h.0, 77, 10);
+    assert_eq!(
+        (missing.0, missing.2, missing.3),
+        (code::NOT_FOUND, (0, 0), (0, 0))
+    );
+    assert_eq!(get(u64::MAX, 1).0, code::INVALID_HANDLE);
+    let (mut a, mut b, mut c) = (0, 0, 0);
+    let null = unsafe {
+        sw_content_get(
+            h.0,
+            1,
+            &mut a,
+            &mut b,
+            ptr::null_mut(),
+            5,
+            &mut c,
+            ptr::null_mut(),
+        )
+    };
+    assert_eq!(null, code::INVALID_ARG);
+
+    assert_eq!(sw_content_flush(h.0), code::OK);
+    check(h.0);
+    tick_to_idle(h.0);
+    check(h.0);
+    drop(h);
+    // Without the flag a title is not stored: both lengths may then be zero.
+    let h = Handle::open(&dir.0);
+    check(h.0);
+    put(h.0, 0, "", 5);
+    let empty = get_with(h.0, 0, 0);
+    assert_eq!((empty.0, empty.2, empty.3), (code::OK, (5, 0), (0, 0)));
+    assert_eq!(sw_content_remove(h.0, 1), code::OK);
+    assert_eq!(get(h.0, 1).0, code::NOT_FOUND);
 }
 
 #[test]
@@ -2027,6 +2144,8 @@ fn backup_and_recovery_through_the_abi() {
         unsafe { sw_content_doc_stat(h.0, 7, &mut mtime, &mut size) },
         code::DATA_DAMAGED
     );
+    assert_eq!(get(h.0, 7).0, code::DATA_DAMAGED);
+    assert_eq!(get(h.0, 8).1.1, text(8));
     assert_eq!(
         unsafe { sw_content_doc_stat(h.0, 8, &mut mtime, &mut size) },
         code::OK

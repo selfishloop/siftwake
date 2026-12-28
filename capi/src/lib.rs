@@ -333,7 +333,7 @@ impl From<ContentStats> for ContentStatsV1 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_abi_version() -> u32 {
-    9
+    10
 }
 
 /// Newest storage format this library writes; it reads every earlier one.
@@ -500,6 +500,13 @@ pub unsafe extern "C" fn sw_content_remove_batch(handle: u64, ids: *const u64, c
     })
 }
 
+/// The `mtime` and `size` every content document has.
+fn metadata(mtime: Option<i64>, size: Option<u64>) -> Result<(i64, u64)> {
+    mtime
+        .zip(size)
+        .ok_or_else(|| Failure::new(code::REBUILD_REQUIRED, "invalid content metadata"))
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sw_content_doc_stat(
     handle: u64,
@@ -518,15 +525,67 @@ pub unsafe extern "C" fn sw_content_doc_stat(
             .acquire()?
             .get_fields(&key(id))?
             .ok_or_else(|| Failure::new(code::NOT_FOUND, "document not found"))?;
-        let metadata = || Failure::new(code::REBUILD_REQUIRED, "invalid content metadata");
-        let ticks = fields
-            .get("mtime")
-            .and_then(|v| v.as_i64())
-            .ok_or_else(metadata)?;
-        let bytes = fields
-            .get("size")
-            .and_then(|v| v.as_u64())
-            .ok_or_else(metadata)?;
+        let (ticks, bytes) = metadata(
+            fields.get("mtime").and_then(|v| v.as_i64()),
+            fields.get("size").and_then(|v| v.as_u64()),
+        )?;
+        unsafe {
+            mtime.write(ticks);
+            size.write(bytes);
+        }
+        Ok(())
+    })
+}
+
+/// A document as it is stored: `buf` gets the title, then the text. Both
+/// lengths are set on `SW_BUFFER_TOO_SMALL` too.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_get(
+    handle: u64,
+    id: u64,
+    mtime: *mut i64,
+    size: *mut u64,
+    buf: *mut u8,
+    cap: u32,
+    out_title_len: *mut u32,
+    out_text_len: *mut u32,
+) -> i32 {
+    session::call(handle, |_, resources| {
+        unsafe {
+            reset(mtime)?;
+            reset(size)?;
+            reset(out_title_len)?;
+            reset(out_text_len)?;
+        }
+        let cap = checked(buf, cap)?;
+        let document = resources
+            .reader
+            .acquire()?
+            .get(&key(id))?
+            .ok_or_else(|| Failure::new(code::NOT_FOUND, "document not found"))?
+            .document;
+        let (ticks, bytes) = metadata(
+            document.fields.get("mtime").and_then(|v| v.as_i64()),
+            document.fields.get("size").and_then(|v| v.as_u64()),
+        )?;
+        let (title, text) = (document.title.as_bytes(), document.text.as_bytes());
+        // The engine's document limit (32 MiB) keeps both far below u32.
+        unsafe {
+            out_title_len.write(title.len() as u32);
+            out_text_len.write(text.len() as u32);
+        }
+        if cap < title.len() + text.len() {
+            return Err(Failure::new(
+                code::BUFFER_TOO_SMALL,
+                "document buffer too small",
+            ));
+        }
+        if cap != 0 {
+            unsafe {
+                ptr::copy_nonoverlapping(title.as_ptr(), buf, title.len());
+                ptr::copy_nonoverlapping(text.as_ptr(), buf.add(title.len()), text.len());
+            }
+        }
         unsafe {
             mtime.write(ticks);
             size.write(bytes);
