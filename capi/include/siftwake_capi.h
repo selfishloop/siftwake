@@ -185,7 +185,8 @@ typedef struct sw_check_status_v1 {
 uint32_t SW_CALL sw_abi_version(void);
 /*
  * Storage format: the newest one this library writes; it reads every earlier
- * one. 1: up to 0.3.1. 2: 0.3.2 on. ABI version 3.
+ * one. 1: up to 0.3.1. 2: 0.3.2 on. 3: 0.4.1 on.
+ * ABI version 3.
  */
 uint32_t SW_CALL sw_format_version(void);
 /*

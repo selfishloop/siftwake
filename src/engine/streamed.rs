@@ -1380,7 +1380,7 @@ mod tests {
             .unwrap()
         );
         let source = path.join("cut.fdb");
-        let mut prefix = format::MAGIC_V4.to_vec();
+        let mut prefix = format::MAGIC_V6.to_vec();
         prefix.extend(
             format::encode(
                 0,

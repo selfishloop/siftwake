@@ -55,11 +55,13 @@ fn visit(
     let mut magic = [0; 8];
     reader.read_exact(&mut magic)?;
     if !is_native(&magic) {
-        return Err(Error::Corrupt("native validation requires FDBLOG04".into()));
+        return Err(Error::Corrupt(
+            "native validation requires binary frames".into(),
+        ));
     }
     let mut source_crc = crc(&magic);
     let mut cursor = 8u64;
-    let dict = if &magic == MAGIC_V5 {
+    let dict = if has_dictionary(&magic) {
         let (block, dict) = read_dictionary(&mut reader, end - 8)?;
         source_crc = !crc_extend(!source_crc, &block);
         cursor += block.len() as u64;
@@ -227,7 +229,7 @@ mod tests {
         check_native_prefix(&mut file, bytes.len() as u64, expected)
     }
     fn source(changes: Vec<Change>) -> Vec<u8> {
-        let mut bytes = MAGIC_V4.to_vec();
+        let mut bytes = MAGIC_V6.to_vec();
         bytes.extend(
             encode(
                 7,

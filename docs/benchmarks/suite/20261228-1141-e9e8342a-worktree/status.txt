@@ -1,0 +1,17 @@
+11:46:42 == soak-light
+12:47:13 soak-fixed-light PASS
+12:47:13 soak-fixed-light pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 84 ms
+12:47:13 soak-grow-light PASS
+12:47:13 soak-grow-light pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 93 ms
+12:47:13 == speed-memory
+13:16:40 memory-default PASS
+13:16:40 == speed-churn
+13:29:21 churn-default PASS
+13:50:57 correct-large-default PASS
+14:12:40 correct-large-light PASS
+14:12:40 == soak-default
+15:13:12 soak-fixed-default PASS
+15:13:12 soak-fixed-default pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 128 ms
+15:13:12 soak-grow-default PASS
+15:13:12 soak-grow-default pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 131 ms
+15:13:12 FINISHED PASS

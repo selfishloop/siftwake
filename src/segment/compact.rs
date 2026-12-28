@@ -1017,7 +1017,7 @@ mod tests {
         std::fs::create_dir(&root).unwrap();
         let source = root.join("source.fdb");
         let target = root.join("source.idx");
-        let mut bytes = crate::format::MAGIC_V4.to_vec();
+        let mut bytes = crate::format::MAGIC_V6.to_vec();
         bytes.extend(
             crate::format::encode(
                 7,
@@ -1058,7 +1058,7 @@ mod tests {
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 2);
         // No entry callback occurs in an empty checkpoint; its frame sequence
         // still initializes a valid SEG05 header/directory.
-        let mut empty = crate::format::MAGIC_V4.to_vec();
+        let mut empty = crate::format::MAGIC_V6.to_vec();
         empty.extend(
             crate::format::encode(
                 9,

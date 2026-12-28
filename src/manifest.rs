@@ -1,5 +1,5 @@
 use crate::durable::{File, OpenOptions};
-use crate::format::{Batch, MAGIC_V4, append, crc, encode};
+use crate::format::{Batch, MAGIC_V6, append, crc, encode};
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
@@ -119,7 +119,7 @@ pub(crate) fn unfinished_creation(dir: &Path) -> Result<bool> {
 }
 /// The bytes of an active log without transactions.
 fn empty_log(sequence: u64) -> Result<Vec<u8>> {
-    let mut bytes = MAGIC_V4.to_vec();
+    let mut bytes = MAGIC_V6.to_vec();
     bytes.extend_from_slice(&encode(
         sequence,
         &Batch {
@@ -352,7 +352,7 @@ pub(crate) fn new_active_with_reader(
     } else {
         None
     };
-    log.write_all(MAGIC_V4)?;
+    log.write_all(MAGIC_V6)?;
     append(
         &mut log,
         &encode(

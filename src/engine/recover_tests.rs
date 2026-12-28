@@ -309,14 +309,14 @@ fn a_damaged_dictionary_loses_its_documents_by_name() {
     let to = out.0.join("new");
     let mut db = Database::open(&temp.0).unwrap();
     for part in 0..4 {
-        let batch: Vec<_> = (part * 60..part * 60 + 60).map(|n| put(n, 0)).collect();
+        let batch: Vec<_> = (part * 90..part * 90 + 90).map(|n| put(n, 0)).collect();
         db.commit(batch).unwrap();
     }
     db.maintain_idle().unwrap();
     let expected = model(&db.snapshot_reader().unwrap().acquire().unwrap());
     let path = (db.runs.iter())
         .map(|run| run.source.path(&temp.0, "fdb"))
-        .find(|path| std::fs::read(path).unwrap().starts_with(format::MAGIC_V5))
+        .find(|path| std::fs::read(path).unwrap().starts_with(format::MAGIC_V7))
         .expect("a run with a dictionary");
     drop(db);
     // The magic only: the dictionary behind it is still good.
@@ -364,7 +364,15 @@ fn commits_in_the_log_are_recovered() {
     assert!(check_recovery(&temp.0, &to, &expected, "sound").is_complete());
     let size = std::fs::metadata(&path).unwrap().len();
     let mut reported = 0;
-    for at in (0..size).step_by(61) {
+    // The first byte of each commit says whether it is a checkpoint, which
+    // recovery leaves out: damage there must be reported like any other.
+    let mut file = crate::durable::File::open(&path).unwrap();
+    let found = format::scan::scan(&mut file, size, true).unwrap().found;
+    drop(file);
+    let first = found.iter().filter(|f| f.tag == 0).step_by(2);
+    let flags: Vec<_> = first.map(|f| f.offset - 10).collect();
+    assert_eq!(flags.len(), 6);
+    for at in (0..size).step_by(61).chain(flags) {
         flip(&path, at);
         let report = check_recovery(&temp.0, &to, &expected, &format!("log byte {at}"));
         reported += usize::from(!report.is_complete());

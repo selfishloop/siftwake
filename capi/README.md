@@ -28,6 +28,7 @@ every earlier format.
 | --- | --- | --- |
 | 1 | up to 0.3.1 | |
 | 2 | 0.3.2 on | `sw_tick` maintenance rewrites runs with a payload dictionary, which 0.3.1 cannot read |
+| 3 | 0.4.1 on | Documents are stored in a shorter form. Opening a folder of an earlier release for writing moves it to this format, and 0.4.0 then refuses it as too new |
 
 `sw_content_probe_format` reads the format of an index folder without
 opening or locking it, so it also works while another session holds the
@@ -35,8 +36,7 @@ folder open. It returns 0 for a folder without an index yet and
 `SW_NOT_FOUND` for a missing folder. Before opening with a DLL:
 
 - probe above `sw_format_version`: do not open, ask for a newer DLL;
-- probe below it: opening is fine, but maintenance upgrades the folder for
-  good. Back up the whole folder first if an older DLL must keep reading it
+- probe below it: opening is fine, but it upgrades the folder for good. Back up the whole folder first if an older DLL must keep reading it
   ([details](../docs/RELEASE-0.3.2.md#compatibility)).
 
 From this version on, a newer format also raises the manifest version, so

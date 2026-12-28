@@ -1,0 +1,76 @@
+== 1m old sift
+commit of 1000: median 24.0 p99 54.4 longest 63 ms
+7 files after 2.9 s of maintain_idle
+write_bytes: 3291426816
+sift 1000000 documents 34.6 s 437 MB
+cpu 94.08+9.03 wall 34.56 maxrss 139288 KB
+fdb 285383645 all 437154237
+== 1m new sift
+commit of 1000: median 23.6 p99 53.3 longest 62 ms
+6 files after 2.6 s of maintain_idle
+write_bytes: 2898325504
+sift 1000000 documents 33.5 s 326 MB
+cpu 94.92+8.32 wall 33.47 maxrss 134808 KB
+fdb 175993639 all 325893672
+== 1m new sift1
+commit of 1000: median 24.1 p99 53.3 longest 62 ms
+8 files after 2.9 s of maintain_idle
+write_bytes: 3213799424
+sift1 1000000 documents 40.2 s 306 MB
+cpu 103.32+8.96 wall 40.20 maxrss 211976 KB
+fdb 175665768 all 306077952
+== 1m old sift1
+commit of 1000: median 24.1 p99 53.6 longest 74 ms
+7 files after 1.9 s of maintain_idle
+write_bytes: 3724369920
+sift1 1000000 documents 39.4 s 416 MB
+cpu 100.83+9.58 wall 39.39 maxrss 210076 KB
+fdb 285255464 all 415867473
+== full old sift
+commit of 1000: median 87.3 p99 138.1 longest 138 ms
+2 files after 0.9 s of maintain_idle
+write_bytes: 838201344
+sift 50000 documents 6.2 s 128 MB
+cpu 13.64+1.22 wall 6.23 maxrss 52596 KB
+fdb 86720209 all 128422239
+== full new sift
+commit of 1000: median 86.2 p99 133.6 longest 134 ms
+2 files after 1.6 s of maintain_idle
+write_bytes: 848695296
+sift 50000 documents 7.0 s 100 MB
+cpu 15.14+1.07 wall 6.97 maxrss 73220 KB
+fdb 61905435 all 99951911
+== full new sift1
+commit of 1000: median 96.7 p99 134.6 longest 135 ms
+2 files after 1.5 s of maintain_idle
+write_bytes: 966164480
+sift1 50000 documents 8.1 s 98 MB
+cpu 16.70+1.30 wall 8.13 maxrss 80916 KB
+fdb 61002058 all 97570351
+== full old sift1
+commit of 1000: median 88.0 p99 137.6 longest 138 ms
+2 files after 0.9 s of maintain_idle
+write_bytes: 987459584
+sift1 50000 documents 7.2 s 123 MB
+cpu 15.12+1.43 wall 7.23 maxrss 59872 KB
+fdb 86660144 all 123231957
+509 sub.tsv
+1m 1 11:20:06
+1m 2 11:20:26
+1m 3 11:20:45
+d825166e528ee20f309e09deb15afe5c  -
+435c813fa145a908521bb9d171c1882f  -
+1fc3c72155ee7b6a6f90c0566cb51bf6  -
+d825166e528ee20f309e09deb15afe5c  -
+435c813fa145a908521bb9d171c1882f  -
+1fc3c72155ee7b6a6f90c0566cb51bf6  -
+full 1 11:20:59
+full 2 11:21:12
+full 3 11:21:25
+b7c8ef1ce50ebad700dfa7cf4f7262c4  -
+9a5ab84609ea169e5780865b299bab01  -
+f078c8600daffc79244f9328f9892187  -
+b7c8ef1ce50ebad700dfa7cf4f7262c4  -
+9a5ab84609ea169e5780865b299bab01  -
+f078c8600daffc79244f9328f9892187  -
+ALLDONE

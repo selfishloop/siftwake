@@ -2,6 +2,30 @@
 
 ## 0.4.0 sonucu (28 Aralık; yayınlandı)
 
+- **Kısa belgelerde disk: 416 → 306 MB** (1 milyon ~311 baytlık belge; Tantivy 270,
+  belge anahtarıyla 291). Dolu sözlük + küçük kayıt başlığı + 2.048 bayta kadar
+  zstd; depolama biçimi 3. Belge getiren aramalar 0,007–0,018 ms uzadı
+  ([ölçüm](benchmarks/short-docs-20261228/README.md)). Standart paket geçti
+  (28 Aralık, 0.4.0'a karşı): Linux 546 test, 30 zorla kapatmada (Linux 20,
+  Windows 10) kayıp yok, Linux'ta 30'ar dakikalık yüklerde en uzun commit 131 ms.
+  C ABI: yüzey aynı (v10), DLL'de tipik arama 0,132 ms ile aynı, 50 bin makale
+  134 → 124 MB. Kalan fark: anahtar, kayıt ve sıra dizinleri (45 MB) ile alt
+  dize dizini (12,5 MB); Tantivy'de karşılıkları yok.
+- [ ] **Sayı filtreli arama %32–43 yavaşladı** (yukarıdaki değişiklikten; 100 bin
+  yapay belge, 1 KB, sıcak, tek okuyucu, 50 sonuç). 100 eşleşme 0,41 → 0,57 ms
+  (Tantivy 0,50), 1.000 eşleşme 0,52 → 0,74 (Tantivy 0,53). Motor filtreye bakmak
+  için her aday belgeyi açıyor. Sayı alanlarını belgeyi açmadan okumak çözer;
+  yapılmadı ([ölçüm](benchmarks/suite/20261228-1215-e9e8342a-worktree/default/scale.jsonl)).
+- **Kurtarma hatası düzeltildi (0.4.0'da da var, 28 Aralık).** `recover`, log'daki
+  bir commit'in ilk baytı bozuksa o commit'i sessizce atlıyordu; şimdi
+  bildiriyor. Testi: `commits_in_the_log_are_recovered`.
+- **Eski yazma modu (doğrudan commit) bırakılıyor** (28 Aralık, kullanıcı kararı).
+  Artık kullanılmayacak, ölçülmeyecek; sonra koddan çıkarılacak:
+  `Options::streamed_wal_layer`, `SW_OPEN_DIRECT_COMMITS`, C# `DirectCommits`.
+  Dosyaya doğrudan yazan kod kalır: hafif mod da büyük commit'lerde (128 satır ya
+  da günlük payı üstü) onu kullanıyor. Birim testleri eski modu varsayılan alıyor;
+  önce onlar taşınır.
+
 Standart paket son kodda iki commit modunda geçti: Linux 539 ve Windows 547 test, 30
 zorla kapatma, 0 kayıp. 2 ve 8 saatlik yükler iki modda ilk kez koşuldu, hepsi PASS
 ([sürüm notları](RELEASE-0.4.0.md)). C ABI: v9 (`SW_OPEN_NO_LARGE_MERGES`), testleri geçti;
@@ -9,8 +33,8 @@ DLL aramaları beta 3 ile aynı, 500'lük commit 110–112 → 103–104 ms.
 Üç motor: [rapor](THREE-ENGINE-50K-20261227.md); 50 bin ve 1 milyon belgede alaka
 sırası: [ölçüm](benchmarks/final-20261228/results.txt).
 
-- [ ] **Eski modda (doğrudan commit) büyüyen veritabanında uzun commit.** 2 saatlik yükte, Linux, 200 → 510 bin belge: 718 dilimin 8'inde 300 ms üstü, en uzunu **1.572 ms**; çoğu son 3 dakikada, disk %34 meşgul. Hafif modda (varsayılan) aynı yükte en uzun 110 ms; boyutu sabit 8 saatte eski modda 112, hafif modda 277 ms. Nedeni bilinmiyor. Finali bekletmez (28 Aralık, kullanıcı kararı); 0.4.0'dan sonra bakılacak.
-- [ ] **Windows, 1 milyon belge yükleme: nadir 0,70 s'lik commit** (3 koşunun birinde; beta 3 0,43–0,48). `run.source` içinde bekledi, disk boştu; nedeni bilinmiyor ([ölçüm](benchmarks/speed-20261227/README.md#uzun-commitin-nedeni-ve-düzeltmesi)). İşlemciyi dolduran 8 okuyucunun yanında en uzun commit 1,5–1,7 s.
+- [x] **Kapatıldı, düzeltilmedi (28 Aralık, kullanıcı kararı: eski mod bırakılıyor).** Eski modda (doğrudan commit) büyüyen veritabanında uzun commit. 2 saatlik yükte, Linux, 200 → 510 bin belge: 718 dilimin 8'inde 300 ms üstü, en uzunu **1.572 ms**; çoğu son 3 dakikada, disk %34 meşgul. Hafif modda (varsayılan) aynı yükte en uzun 110 ms; boyutu sabit 8 saatte eski modda 112, hafif modda 277 ms. Nedeni bilinmiyor.
+- [ ] **Windows, 1 milyon belge yükleme: nadir 0,70 s'lik commit** (3 koşunun birinde; beta 3 0,43–0,48). `run.source` içinde bekledi, disk boştu; nedeni bilinmiyor. Kullanıcının görüşü: Azure kaynaklı; DovetailDB'de aynı tür Azure diskinin yük altında yavaşladığı ölçüldü. Burada disk o anda boştu, yani kanıtlanmadı; Azure dışı bir Windows makinesinde denenmedi ([ölçüm](benchmarks/speed-20261227/README.md#uzun-commitin-nedeni-ve-düzeltmesi)). İşlemciyi dolduran 8 okuyucunun yanında en uzun commit 1,5–1,7 s.
 - [ ] **Yazarken bellek arttı** (büyük kısmı otomatik büyük birleştirmeden). 1 milyon belge yükleme: Windows'ta özel bellek tepesi 48–50 → 103–147 MB; Linux'ta tepe RSS (eşlenmiş dosyalar dahil) beta 2'de 101, şimdi 210, bakımda 352 MB, bakım sonrası özel bellek 56 → 119 MB. 2 saatlik büyüyen yükte özel bellek 180–190 MB, 60. dakikadan sonra sabit.
 - [ ] **Aralık filtresi:** +0,3–0,4 ms bu sürümde 500 bin belgede de görüldü (0,48 → 0,88 ms); nedeni bilinmiyor (beta 2 maddesi aşağıda).
 - [ ] **Bitmemiş kıyaslar:** soğuk önbellek, 5 ve 10 milyon belge, 1 milyon *uzun* gerçek belge (corpus 50 bin; 1 milyonluk ölçüm aynı metinlerin 300 baytlık parçaları), dörtten az çekirdek.

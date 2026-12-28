@@ -1,4 +1,4 @@
-//! FDBLOG04: binary payloads in TXN2 frames; legacy JSON replay retained for fixtures.
+//! FDBLOG06: binary payloads in TXN2 frames; legacy JSON replay retained for fixtures.
 //! file magic, then independently checksummed atomic transaction frames.
 use crate::durable::File;
 use crate::model::StoredDocument;
@@ -9,15 +9,21 @@ use std::io::{Read, Seek, SeekFrom, Write};
 pub(crate) const MAGIC: &[u8; 8] = b"FDBLOG01";
 pub(crate) const MAGIC_V4: &[u8; 8] = b"FDBLOG04";
 pub(crate) const MAGIC_V3: &[u8; 8] = b"FDBLOG03";
-/// A run source with a payload dictionary: FDBLOG05, u32 length, the
-/// dictionary, u32 CRC of the length and dictionary, then FDBLOG04 frames.
-/// Its OFZ2 payloads are read with that dictionary.
+/// Releases 0.3.2 to 0.4.0: FDBLOG07 with an LZ4 dictionary (OFZ2 payloads).
 pub(crate) const MAGIC_V5: &[u8; 8] = b"FDBLOG05";
+/// Logs and run sources with compact payloads: the frames of FDBLOG04, whose
+/// readers do not know those payloads.
+pub(crate) const MAGIC_V6: &[u8; 8] = b"FDBLOG06";
+/// A run source with a payload dictionary: FDBLOG07, u32 length, the
+/// dictionary, u32 CRC of the length and dictionary, then FDBLOG06 frames.
+pub(crate) const MAGIC_V7: &[u8; 8] = b"FDBLOG07";
+/// The latest FDBLOGnn this release reads.
+pub(crate) const NEWEST_MAGIC: u32 = 7;
 
 /// Error for a run source magic this release does not read: a later
 /// FDBLOGnn is a newer storage format, anything else is corrupt.
 pub(crate) fn unsupported_magic(magic: &[u8; 8]) -> Error {
-    newer_magic(magic, b"FDBLOG", 5)
+    newer_magic(magic, b"FDBLOG", NEWEST_MAGIC)
         .unwrap_or_else(|| Error::Corrupt("unsupported file format".into()))
 }
 
@@ -34,17 +40,22 @@ pub(crate) fn newer_magic(magic: &[u8; 8], family: &[u8; 6], newest: u32) -> Opt
     })
 }
 
-/// FDBLOG04 or FDBLOG05: binary frames checked by the native validator.
+/// FDBLOG04 on: binary frames checked by the native validator.
 pub(crate) fn is_native(magic: &[u8; 8]) -> bool {
-    magic == MAGIC_V4 || magic == MAGIC_V5
+    [MAGIC_V4, MAGIC_V5, MAGIC_V6, MAGIC_V7].contains(&magic)
+}
+
+/// Whether a dictionary block follows this magic.
+pub(crate) fn has_dictionary(magic: &[u8; 8]) -> bool {
+    magic == MAGIC_V5 || magic == MAGIC_V7
 }
 
 /// The bytes of a run source before its first frame.
 pub(crate) fn source_head(dict: Option<&crate::payload::Dict>) -> Vec<u8> {
     let Some(dict) = dict else {
-        return MAGIC_V4.to_vec();
+        return MAGIC_V6.to_vec();
     };
-    let mut head = MAGIC_V5.to_vec();
+    let mut head = MAGIC_V7.to_vec();
     head.extend_from_slice(&(dict.bytes().len() as u32).to_le_bytes());
     head.extend_from_slice(dict.bytes());
     let checksum = crc(&head[8..]);
@@ -52,7 +63,7 @@ pub(crate) fn source_head(dict: Option<&crate::payload::Dict>) -> Vec<u8> {
     head
 }
 
-/// After an FDBLOG05 magic: the dictionary block (`end` bytes at most), as
+/// After a magic with a dictionary: the dictionary block (`end` bytes at most), as
 /// read, and its dictionary.
 pub(crate) fn read_dictionary(
     reader: &mut impl Read,
@@ -76,16 +87,31 @@ pub(crate) fn read_dictionary(
     Ok((block, dict))
 }
 
-/// The dictionary of a run source file, `None` for FDBLOG04.
+/// The dictionary of a run source file, if it has one.
 pub(crate) fn source_dictionary(file: &File) -> Result<Option<crate::payload::Dict>> {
     let mut magic = [0; 8];
     crate::segment::read_at(file, 0, &mut magic)?;
-    if &magic != MAGIC_V5 {
+    if !has_dictionary(&magic) {
         return Ok(None);
     }
     let len = file.metadata()?.len();
     let mut reader = PositionedReader { file, at: 8 };
-    Ok(Some(read_dictionary(&mut reader, len.saturating_sub(8))?.1))
+    let mut dictionary = read_dictionary(&mut reader, len.saturating_sub(8))?.1;
+    dictionary.outdated = &magic == MAGIC_V5;
+    Ok(Some(dictionary))
+}
+
+/// Marks an open log of 0.3 or 0.4.0 as holding compact payloads, before one
+/// is appended, so those releases refuse it instead of finding it corrupt.
+/// One byte changes: a torn write leaves the old mark or the new one.
+pub(crate) fn mark_compact(log: &mut File) -> Result<()> {
+    let mut magic = [0; 8];
+    crate::segment::read_at(log, 0, &mut magic)?;
+    if &magic == MAGIC_V4 {
+        log.seek(SeekFrom::Start(7))?;
+        log.write_all(&MAGIC_V6[7..])?;
+    }
+    Ok(())
 }
 
 /// The dictionary block of a source whose magic may be damaged; its own CRC
@@ -159,8 +185,7 @@ impl SourceEntry for Change {
     }
 }
 
-/// A merge or rewrite entry: a live document's stored payload bytes (OFF1,
-/// OFZ1 or OFZ2), checked against its record's length and CRC and recoded
+/// A merge or rewrite entry: a live document's stored payload bytes, checked against its record's length and CRC and recoded
 /// for the new run's dictionary when needed, or a tombstone.
 pub(crate) enum Copied {
     Put(Vec<u8>),
@@ -619,7 +644,7 @@ pub(crate) fn replay_prefix_changes(
         return Err(unsupported_magic(&magic));
     }
     let mut cursor = 8u64;
-    let dict = if &magic == MAGIC_V5 {
+    let dict = if has_dictionary(&magic) {
         let (block, dict) = read_dictionary(file, end - 8)?;
         cursor += block.len() as u64;
         Some(dict)
@@ -840,11 +865,15 @@ fn replay_impl(
     let mut magic = [0; 8];
     file.read_exact(&mut magic)
         .map_err(|e| crate::durable::short_read(e, "truncated file header"))?;
-    if &magic != MAGIC && &magic != MAGIC_V3 && &magic != MAGIC_V4 {
+    // A log or a run source without a dictionary.
+    let native = is_native(&magic) && !has_dictionary(&magic);
+    if &magic != MAGIC && &magic != MAGIC_V3 && !native {
         return Err(unsupported_magic(&magic));
     }
-    if native_validation && &magic != MAGIC_V4 {
-        return Err(Error::Corrupt("native validation requires FDBLOG04".into()));
+    if native_validation && !native {
+        return Err(Error::Corrupt(
+            "native validation requires binary frames".into(),
+        ));
     }
     let mut source_crc = crc(&magic);
     let mut valid_end = 8u64;
@@ -856,7 +885,7 @@ fn replay_impl(
         }
         let mut header = [0; HEADER];
         file.read_exact(&mut header)?;
-        if ((&magic == MAGIC_V4 && &header[..4] != b"TXN2")
+        if ((native && &header[..4] != b"TXN2")
             || (&header[..4] != b"TXN1" && &header[..4] != b"TXN2"))
             || crc(&header[..20]) != u32::from_le_bytes(header[20..24].try_into().unwrap())
         {

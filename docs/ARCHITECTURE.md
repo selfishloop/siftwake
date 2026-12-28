@@ -1009,7 +1009,41 @@ düzeni bu ölçümde de değişmedi.
 Aşağıdaki JSON/SEG03 ve deneysel performans bölümleri önceki sürümleri ve
 ölçüm geçmişini açıklar. Kalıcı payload/codec için bu bölüm güncel sözleşmedir.
 
-### Run sözlüğü: FDBLOG05 / OFZ2 (13 Aralık)
+### Belge kaydı: FDBLOG06 / FDBLOG07 (28 Aralık)
+
+OFF1 hâli 256 KiB'tan kısa belgeler kısa biçimde yazılır; ilk bayt biçimi söyler:
+
+| Bayt | İçerik | Yazan |
+| --- | --- | --- |
+| 1 | kısa biçim, sıkıştırılmamış | commit, bakım |
+| 2 | varint uzunluk, LZ4 bloğu | commit (128 bayttan uzunsa ve küçülüyorsa) |
+| 3 | sözlük CRC'sinin alt 16 biti, varint uzunluk, zstd çerçevesi | bakım, kısa biçim ≤ 2.048 bayt |
+| 4 | 3 ile aynı, zstd yerine LZ4 bloğu | bakım, daha uzunlar |
+
+- **Kısa biçim** (`payload/compact.rs`): sürüm, başlık uzunluğu, id, scope,
+  collection, fields, links, başlık, metin. Sayılar ve uzunluklar varint;
+  OFF1'in 44 baytlık sabit başlığı yok. Daha uzun belgeler OFF1 kalır,
+  sıkıştırılmaz ve parça parça okunur.
+- **Kaynaklar:** `FDBLOG06` log ve sözlüksüz run (düzeni FDBLOG04), `FDBLOG07`
+  sözlüklü run (düzeni FDBLOG05). Depolama biçimi 3.
+- **Sözlük:** 64 KiB'a kadar, canlı slotlara yayılmış 2.048 belgenin ilk 1
+  KiB'larından zstd eğiticisiyle yapılır; eğitilemezse ham örnekler. Veritabanı
+  başına bir kez yapılır, sonraki birleştirmeler onu kullanır ve belleğe bir kez
+  alınır. LZ4 de aynı sözlüğü kullanır.
+- **Neden iki sıkıştırma:** zstd %20–27 daha küçük ama açması iki kattan yavaş.
+  Kısa belgede bu 1 µs'nin altında; sınırsız bırakılınca 50 bin uzun belgede
+  kelime içi arama dörtte bir yavaşladı ([ölçüm](benchmarks/short-docs-20261228/README.md)).
+- **Denetim:** çerçevede ayrı checksum yok; kaydın CRC'si onu kapsar. Çözülen
+  uzunluk tam tutmalı, sözlüğün CRC'si uymalıdır; yoksa `Corrupt`.
+- **Eski veritabanı:** OFF1, OFZ1 ve OFZ2 okunur, birleştirme onları yeni biçime
+  çevirir. Eski sözlükle yalnız okunur. 0.4.0'ın FDBLOG04 logu açılışta tek
+  baytla FDBLOG06 yapılır: 0.4.0 onu sonra `FormatTooNew` ile reddeder, kısa
+  kayıtları bozuk sanmaz.
+- Derlemek için C derleyicisi gerekir (`zstd-sys`).
+
+### 0.4.0'a kadar run sözlüğü: FDBLOG05 / OFZ2 (13 Aralık)
+
+Bu sürüm bunları yalnız okur.
 
 Bakımın yazdığı run'lar (merge ve revizyon yeniden yazımı) bir payload
 sözlüğü taşıyabilir. Sözlük kaynak veridir, `.fdb`'nin başındadır:
@@ -1048,7 +1082,8 @@ sözlüğü taşıyabilir. Sözlük kaynak veridir, `.fdb`'nin başındadır:
 `siftwake::FORMAT_VERSION` (C ABI: `sw_format_version`) bu sürümün yazdığı
 en yeni depolama biçimi; ondan eski her biçimi okur. 1: 0.3.1'e kadar
 (FDBLOG01/03/04 run kaynakları, manifest 3 ya da 4). 2: 0.3.2'den beri
-(bakım FDBLOG05 run'ları yazar; 0.3.1 bunları okuyamaz). Yalnız kaynak
+(bakım FDBLOG05 run'ları yazar; 0.3.1 bunları okuyamaz). 3: 0.4.1'den beri
+(FDBLOG06/07; 0.4.0 okuyamaz). Yalnız kaynak
 dosyalar sayılır; `.idx` önbellekleri eskiyse yeniden kurulur.
 
 `siftwake::storage_format(dir)` (C ABI: `sw_content_probe_format`) klasörü

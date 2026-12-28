@@ -74,9 +74,10 @@ fn native_binary_roundtrip_versions_queries_and_cache_rebuild() {
     drop(db);
     let source = immutable_source(&temp.0);
     let raw = fs::read(&source).unwrap();
-    assert_eq!(&raw[..8], b"FDBLOG04");
+    assert_eq!(&raw[..8], b"FDBLOG06");
     assert_eq!(&raw[8..12], b"TXN2");
-    assert!(raw.windows(4).any(|w| w == b"OFF1"));
+    // Small documents no longer carry the fixed OFF1 header.
+    assert!(!raw.windows(4).any(|w| w == b"OFF1"));
     let idx = source.with_extension("idx");
     assert_eq!(&fs::read(&idx).unwrap()[..8], NATIVE.0);
     assert!(!fs::read_dir(&temp.0).unwrap().any(|e| {

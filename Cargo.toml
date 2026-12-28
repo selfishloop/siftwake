@@ -20,6 +20,8 @@ crc32fast = "=1.5.0"
 simdutf8 = "=0.1.5"
 # Per-document payload compression (general codec; no storage engine).
 lz4_flex = { version = "=0.14.2", default-features = false, features = ["safe-encode", "safe-decode", "alloc"] }
+# Per-document compression with a run dictionary (general codec, C library).
+zstd-safe = { version = "=7.4.2", default-features = false, features = ["std", "experimental", "zdict_builder"] }
 
 [profile.release]
 lto = "thin"

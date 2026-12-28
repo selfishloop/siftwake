@@ -1,4 +1,4 @@
-//! Compressed source payloads (OFZ1): every write, merge, reopen and read
+//! Compressed source payloads (LZ4): every write, merge, reopen and read
 //! path returns the written documents; damage to a compressed payload is
 //! reported, never served; a killed commit stays atomic.
 use super::*;
@@ -46,7 +46,7 @@ fn noise(n: usize, chars: usize) -> String {
 pub(super) fn document(n: usize) -> crate::Document {
     let text = match n % 5 {
         0 => format!("kısa {n}"),                           // under 128 bytes: raw
-        1 => prose(n, 300),                                 // compressed
+        1 => prose(n, 200),                                 // compressed
         2 => format!("{} {}", prose(n, 3), noise(n, 1500)), // does not shrink: raw
         3 => prose(n, 3000),                                // compressed
         _ => prose(n, 40_000),                              // over 256 KiB: raw
@@ -74,17 +74,28 @@ pub(super) fn put(n: usize) -> Mutation {
     }
 }
 
+/// The documents a source file holds: payload offset and stored bytes.
+pub(super) fn payloads(path: &Path) -> Vec<(usize, Vec<u8>)> {
+    let bytes = std::fs::read(path).unwrap();
+    let mut file = crate::durable::File::open(path).unwrap();
+    let scan = format::scan::scan(&mut file, bytes.len() as u64, true).unwrap();
+    (scan.found.iter().filter(|f| f.tag == 0))
+        .map(|f| {
+            let at = f.offset as usize;
+            (at, bytes[at..at + f.len as usize].to_vec())
+        })
+        .collect()
+}
+
 fn source_bytes(dir: &Path) -> (u64, usize) {
     let mut total = 0;
     let mut compressed = 0;
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|e| e == "fdb") {
-            let bytes = std::fs::read(&path).unwrap();
-            total += bytes.len() as u64;
-            compressed += bytes
-                .windows(4)
-                .filter(|w| w == b"OFZ1" || w == b"OFZ2")
+            total += std::fs::metadata(&path).unwrap().len();
+            compressed += (payloads(&path).iter())
+                .filter(|(_, bytes)| crate::payload::is_compressed(bytes))
                 .count();
         }
     }
@@ -182,6 +193,11 @@ fn compressed_payloads_read_back_through_every_path() {
     assert!(total < raw as u64, "source {total} raw {raw}");
 }
 
+/// Offset of the first LZ4 payload of a source.
+fn lz4_payload(path: &Path) -> Option<usize> {
+    (payloads(path).into_iter()).find_map(|(at, bytes)| (bytes[0] == 2).then_some(at))
+}
+
 #[test]
 fn damaged_compressed_payload_is_reported_not_served() {
     let temp = Temp::new();
@@ -200,15 +216,12 @@ fn damaged_compressed_payload_is_reported_not_served() {
     let sources: Vec<_> = std::fs::read_dir(&temp.0)
         .unwrap()
         .map(|e| e.unwrap().path())
-        .filter(|p| {
-            p.extension().is_some_and(|e| e == "fdb")
-                && std::fs::read(p).unwrap().windows(4).any(|w| w == b"OFZ1")
-        })
+        .filter(|p| p.extension().is_some_and(|e| e == "fdb") && lz4_payload(p).is_some())
         .collect();
     assert_eq!(sources.len(), 1, "{sources:?}");
     let source = &sources[0];
     let mut bytes = std::fs::read(source).unwrap();
-    let at = bytes.windows(4).position(|w| w == b"OFZ1").unwrap();
+    let at = lz4_payload(source).unwrap();
     // One byte inside the LZ4 block, past the header.
     bytes[at + 24] ^= 0x20;
     std::fs::write(source, &bytes).unwrap();
@@ -253,25 +266,20 @@ fn compressed_header_damage_is_corrupt() {
     crate::payload::store_into(&stored, &mut bytes).unwrap();
     assert!(crate::payload::is_compressed(&bytes));
     assert_eq!(crate::payload::decode(&bytes).unwrap(), stored);
-    let raw = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+    // The tag, then the length of the compact form in three bytes.
+    assert!(bytes[0] == 2 && bytes[1] & 128 != 0 && bytes[2] & 128 != 0 && bytes[3] < 128);
+    let with = |at: usize, byte: u8| {
+        let mut b = bytes.clone();
+        b[at] = byte;
+        b
+    };
     for (name, damaged) in [
-        ("short raw length", {
-            let mut b = bytes.clone();
-            b[4..8].copy_from_slice(&(raw - 1).to_le_bytes());
-            b
-        }),
-        ("long raw length", {
-            let mut b = bytes.clone();
-            b[4..8].copy_from_slice(&(raw + 1).to_le_bytes());
-            b
-        }),
-        ("out of range raw length", {
-            let mut b = bytes.clone();
-            b[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
-            b
-        }),
+        ("other raw length", with(1, bytes[1] ^ 1)),
+        ("raw length above the limit", with(3, 127)),
+        ("raw length in too many bytes", with(3, 0)),
+        ("another form", with(0, 3)),
         ("truncated block", bytes[..bytes.len() - 3].to_vec()),
-        ("header only", bytes[..6].to_vec()),
+        ("header only", bytes[..4].to_vec()),
     ] {
         assert!(
             matches!(crate::payload::decode(&damaged), Err(Error::Corrupt(_))),
@@ -285,7 +293,7 @@ fn compressed_header_damage_is_corrupt() {
             "{name}"
         );
     }
-    // Short, incompressible and large payloads stay OFF1.
+    // Short, incompressible and large payloads are stored as encoded.
     for n in [0, 2, 4] {
         let stored = StoredDocument {
             document: document(n),
@@ -522,7 +530,7 @@ fn a_written_index_matches_the_one_parsed_from_its_files() {
 
 #[test]
 fn merge_copies_stored_payloads_byte_for_byte() {
-    // The OFF1 form of each stored payload read from `index`.
+    // The encoded form of each stored payload read from `index`.
     fn raw(index: &crate::segment::DiskIndex, slot: u32) -> Vec<u8> {
         let stored = index.read_stored_payload(slot).unwrap();
         crate::payload::inflated_with(&stored, index.dictionary().map(|d| &**d))
@@ -552,7 +560,7 @@ fn merge_copies_stored_payloads_byte_for_byte() {
         })
         .collect();
     // A merge of undamaged inputs copies them byte for byte, or, for a new
-    // payload dictionary, recodes them to the same OFF1 bytes.
+    // payload dictionary, recodes them to the same encoded bytes.
     let copy = Temp::new();
     for entry in std::fs::read_dir(&temp.0).unwrap() {
         let path = entry.unwrap().path();
@@ -561,12 +569,7 @@ fn merge_copies_stored_payloads_byte_for_byte() {
     let run = db
         .runs
         .iter()
-        .find(|run| {
-            std::fs::read(run.source.path(&temp.0, "fdb"))
-                .unwrap()
-                .windows(4)
-                .any(|w| w == b"OFZ1")
-        })
+        .find(|run| lz4_payload(&run.source.path(&temp.0, "fdb")).is_some())
         .unwrap()
         .source
         .path(&temp.0, "fdb");
@@ -592,7 +595,7 @@ fn merge_copies_stored_payloads_byte_for_byte() {
     // A damaged input payload never reaches the copy: an unsealed run does
     // not open, and a merge checks every input source CRC before it starts.
     let mut bytes = std::fs::read(&run).unwrap();
-    let at = bytes.windows(4).position(|w| w == b"OFZ1").unwrap();
+    let at = lz4_payload(&run).unwrap();
     bytes[at + 24] ^= 0x20;
     std::fs::write(&run, &bytes).unwrap();
     assert!(matches!(Database::open(&temp.0), Err(Error::Corrupt(_))));

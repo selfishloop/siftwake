@@ -1,0 +1,48 @@
+    Finished `release` profile [optimized + debuginfo] target(s) in 1m 25s
+    Finished `release` profile [optimized + debuginfo] target(s) in 1m 25s
+    Finished `release` profile [optimized + debuginfo] target(s) in 1m 25s
+== full 4096
+write_bytes: 901488640
+sift1 50000 documents 7.0 s 110 MB
+cpu 15.16+1.18 wall 6.98 maxrss 78604 KB
+fdb 73598751 all 110168875
+== full 2048
+write_bytes: 898441216
+sift1 50000 documents 6.9 s 114 MB
+cpu 14.75+1.19 wall 6.89 maxrss 77124 KB
+fdb 77337848 all 113908519
+== full 1024
+write_bytes: 953425920
+sift1 50000 documents 7.1 s 117 MB
+cpu 15.22+1.12 wall 7.09 maxrss 74716 KB
+fdb 80115442 all 116686490
+full word keys old median 18 mean 26 p95 74
+full word keys 4096 median 18 mean 26 p95 74
+full word keys 2048 median 18 mean 26 p95 74
+full word keys 1024 median 18 mean 26 p95 74
+full word docs old median 62 mean 72 p95 178
+full word docs 4096 median 79 mean 87 p95 191
+full word docs 2048 median 72 mean 81 p95 189
+full word docs 1024 median 65 mean 77 p95 188
+full substring keys old median 157 mean 295 p95 900
+full substring keys 4096 median 158 mean 310 p95 972
+full substring keys 2048 median 158 mean 308 p95 960
+full substring keys 1024 median 155 mean 299 p95 922
+full substring docs old median 273 mean 413 p95 1102
+full substring docs 4096 median 299 mean 446 p95 1179
+full substring docs 2048 median 291 mean 434 p95 1154
+full substring docs 1024 median 288 mean 428 p95 1142
+== 1m 4096
+write_bytes: 3173265408
+sift1 1000000 documents 39.3 s 306 MB
+cpu 101.00+8.93 wall 39.26 maxrss 218520 KB
+fdb 175665768 all 306077952
+1m word keys old median 31 mean 57 p95 199
+1m word keys 4096 median 31 mean 58 p95 202
+1m word docs old median 42 mean 71 p95 219
+1m word docs 4096 median 49 mean 78 p95 233
+1m substring keys old median 298 mean 467 p95 1281
+1m substring keys 4096 median 312 mean 480 p95 1388
+1m substring docs old median 328 mean 483 p95 1294
+1m substring docs 4096 median 335 mean 502 p95 1421
+ALLDONE

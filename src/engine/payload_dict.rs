@@ -1,13 +1,13 @@
-//! Payload dictionaries for the runs maintenance writes (FDBLOG05).
+//! Payload dictionaries for the runs maintenance writes (FDBLOG07).
 //!
 //! The database keeps one dictionary: every merge or rewrite output that gets
 //! one uses the dictionary of the largest run that has one (`shared`), so
 //! payloads already compressed with it are copied as they are and a document
 //! is compressed with a dictionary once. Per-output dictionaries made merges
 //! of two dictionary runs decode and compress one side again (50k: 1.4 times
-//! per document). Without any, a dictionary is sampled from the inputs: the
-//! first bytes after the OFF1 head of documents spread over all live slots.
-//! Small outputs get none: 64 KiB would cost more than it saves.
+//! per document). Without any, one is trained on the first bytes of documents
+//! spread over all live slots. Small outputs get none: 64 KiB would cost more
+//! than it saves.
 use super::Run;
 use crate::Result;
 use crate::payload::{COMPRESS_MAX, Dict};
@@ -16,19 +16,20 @@ use std::sync::Arc;
 /// Inputs (source bytes) below this get no dictionary (smaller in unit
 /// tests, which write a few dozen documents).
 const MIN_SOURCE: u64 = if cfg!(test) { 256 * 1024 } else { 4 << 20 };
-/// Documents sampled, and bytes taken from each after the OFF1 head.
-const SAMPLES: usize = 64;
-const SAMPLE_BYTES: usize = Dict::MAX / SAMPLES;
+/// Documents sampled, and bytes taken from each: at most 2 MiB for a moment,
+/// once per database. Six times as much saves another 0.5%.
+const SAMPLES: usize = 2048;
+const SAMPLE_BYTES: usize = 1024;
 /// Live slots tried after a sample position that is deleted or large.
 const PROBE: usize = 16;
 /// A sample smaller than this makes no dictionary.
 const MIN_DICT: usize = 8 * 1024;
-const OFF1_HEAD: usize = 44;
 
 /// The database's dictionary: that of its largest run with one.
 pub(super) fn shared(runs: &[Run]) -> Option<Arc<Dict>> {
     runs.iter()
         .filter_map(|r| r.index.dictionary().map(|d| (r.source.end, d)))
+        .filter(|(_, d)| !d.outdated)
         .max_by_key(|(end, _)| *end)
         .map(|(_, d)| d.clone())
 }
@@ -42,17 +43,14 @@ pub(super) fn for_output(inputs: &[Run], shared: Option<Arc<Dict>>) -> Result<Op
     if shared.is_some() {
         return Ok(shared);
     }
-    let inherited = inputs
-        .iter()
-        .filter_map(|r| r.index.dictionary().map(|d| (r.source.end, d)))
-        .max_by_key(|(end, _)| *end);
-    if let Some((_, dict)) = inherited {
-        return Ok(Some(dict.clone()));
+    if let Some(inherited) = self::shared(inputs) {
+        return Ok(Some(inherited));
     }
     let total: usize = inputs.iter().map(|r| r.index.len()).sum();
-    let mut bytes = Vec::with_capacity(Dict::MAX);
-    for sample in 0..SAMPLES {
-        let start = sample * total / SAMPLES;
+    let samples = SAMPLES.min(total);
+    let (mut bytes, mut lengths) = (Vec::new(), Vec::new());
+    for sample in 0..samples {
+        let start = sample * total / samples;
         for at in start..(start + PROBE).min(total) {
             crate::engine::maintenance::check()?;
             let (run, slot) = locate(inputs, at);
@@ -62,15 +60,16 @@ pub(super) fn for_output(inputs: &[Run], shared: Option<Arc<Dict>>) -> Result<Op
             }
             let stored = index.read_stored_payload(slot)?;
             let raw = crate::payload::inflated_with(&stored, index.dictionary().map(|d| &**d))?;
-            let end = raw.len().min(OFF1_HEAD + SAMPLE_BYTES);
-            bytes.extend_from_slice(raw.get(OFF1_HEAD..end).unwrap_or_default());
+            let taken = &raw[..raw.len().min(SAMPLE_BYTES)];
+            bytes.extend_from_slice(taken);
+            lengths.push(taken.len());
             break;
         }
     }
     if bytes.len() < MIN_DICT {
         return Ok(None);
     }
-    Ok(Some(Arc::new(Dict::new(bytes)?)))
+    Ok(Some(Dict::trained(&bytes, &lengths)?.shared()))
 }
 
 /// The run and slot of position `at` over all inputs' slots.

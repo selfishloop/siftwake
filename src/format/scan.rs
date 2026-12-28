@@ -65,7 +65,7 @@ pub(crate) fn scan(file: &mut File, end: u64, log: bool) -> Result<Scan> {
         out.lost_places = 1;
         return Ok(out);
     }
-    if let Some(e) = newer_magic(&magic, b"FDBLOG", 5) {
+    if let Some(e) = newer_magic(&magic, b"FDBLOG", NEWEST_MAGIC) {
         return Err(e);
     }
     if &magic == MAGIC || &magic == MAGIC_V3 {
@@ -73,7 +73,7 @@ pub(crate) fn scan(file: &mut File, end: u64, log: bool) -> Result<Scan> {
             "recovery does not read sources written before 0.3".into(),
         ));
     }
-    if &magic == MAGIC_V5 {
+    if has_dictionary(&magic) {
         let mut len = [0; 4];
         if crate::segment::read_at(file, 8, &mut len).is_ok() {
             at += u64::from(u32::from_le_bytes(len)) + 8;
@@ -122,7 +122,8 @@ pub(crate) fn scan(file: &mut File, end: u64, log: bool) -> Result<Scan> {
             break;
         }
         out.sequence = out.sequence.max(Some(sequence));
-        let checkpoint = payload[0] != 0;
+        // A damaged flag must not hide a commit: recovery reports its entries.
+        let checkpoint = sound && payload[0] != 0;
         let mut left = u32::from_le_bytes(payload[1..5].try_into().unwrap());
         let mut position = 5;
         while left > 0 && position + 5 <= len {

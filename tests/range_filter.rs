@@ -233,8 +233,10 @@ fn a_damaged_document_is_the_only_one_a_range_leaves_out() {
         .unwrap();
     let mut bytes = std::fs::read(&source).unwrap();
     // The first document, which the query looks at first.
-    let at = bytes.windows(3).position(|w| w == b"OFZ").unwrap();
-    bytes[at + 30] ^= 0x20;
+    // Its payload follows the frame's header (24 bytes), checkpoint byte, change
+    // count, tag and length.
+    let frame = bytes.windows(4).position(|w| w == b"TXN2").unwrap();
+    bytes[frame + 34 + 20] ^= 0x20;
     std::fs::write(&source, &bytes).unwrap();
     let db = Database::open(&t.0).unwrap();
     model.remove(&want[0]);

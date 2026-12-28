@@ -1487,7 +1487,7 @@ fn write_run_ready<E: format::SourceEntry>(
 }
 
 /// Writes and syncs one unpublished run source; its CRC is read from the file.
-/// With `dict` it is FDBLOG05: the entries must be encoded for it.
+/// With `dict` it is FDBLOG07: the entries must be encoded for it.
 fn write_source<E: format::SourceEntry>(
     dir: &Path,
     id: u64,
@@ -1529,14 +1529,18 @@ fn write_source_with<E: format::SourceEntry>(
     if dict.is_some()
         && let Some(marker) = std::env::var_os("FDB_TEST_DICTIONARY_MARKER")
     {
-        // Parks a merge after its FDBLOG05 head until the test kills it.
+        // Parks a merge after its FDBLOG07 head until the test kills it.
         file.sync_all()?;
         std::fs::write(marker, b"")?;
         loop {
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     }
-    format::append_checkpoint_changes_with(&mut file, sequence, changes, written)?;
+    let appended = format::append_checkpoint_changes_with(&mut file, sequence, changes, written);
+    if dict.is_some() {
+        crate::payload::release_encoders();
+    }
+    appended?;
     source.end = file.metadata()?.len();
     source.checksum = format::prefix_crc(&mut file, source.end)?;
     // Finish the writer lifetime before binding the immutable source fingerprint.
@@ -1705,6 +1709,7 @@ impl Database {
             .read(true)
             .write(true)
             .open(manifest::path(&dir, active.id, "fdb"))?;
+        format::mark_compact(&mut log)?;
         let mut shadow = BTreeSet::new();
         #[allow(unused_mut)]
         let mut light: BTreeMap<Arc<Key>, light::LightRow> = BTreeMap::new();

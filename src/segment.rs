@@ -1520,7 +1520,7 @@ pub(crate) struct DiskIndex {
     packed: bool,
     source_references: bool,
     payload_source: Option<RunFile>,
-    /// The payload dictionary of the bound run source (FDBLOG05).
+    /// The payload dictionary of the bound run source (FDBLOG07).
     dictionary: Option<std::sync::Arc<crate::payload::Dict>>,
     /// View of the payload source, used only while its lease denies writers.
     payload_view: Option<mapped::LazyView>,
@@ -2920,7 +2920,8 @@ impl DiskIndex {
     }
     pub(crate) fn bind_text_source(&mut self, path: PathBuf, lease: SourceLease) -> Result<()> {
         if self.source_references {
-            self.dictionary = crate::format::source_dictionary(&lease)?.map(std::sync::Arc::new);
+            self.dictionary =
+                crate::format::source_dictionary(&lease)?.map(crate::payload::Dict::shared);
             self.payload_source = Some(lease.run_file(&path)?);
             self.payload_view = Some(mapped::LazyView::of_source());
         }

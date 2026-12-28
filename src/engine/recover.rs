@@ -263,17 +263,22 @@ impl Recovery<'_> {
         mut places: impl Iterator<Item = (u64, u32, Option<u32>)>,
     ) -> Option<crate::payload::Dict> {
         let file = file?;
-        let needed = places.find_map(|(offset, len, checksum)| {
-            crate::payload::needed_dictionary(&payload(file, offset, len, checksum).ok()?)
+        // A payload that names a dictionary tells which one this source had.
+        let named = places.find_map(|(offset, len, checksum)| {
+            let bytes = payload(file, offset, len, checksum).ok()?;
+            crate::payload::names_dictionary(&bytes, None).map(|_| bytes)
         })?;
+        let needed = |d: &crate::payload::Dict| {
+            crate::payload::names_dictionary(&named, Some(d)) == Some(true)
+        };
         let own = format::salvaged_dictionary(file);
-        if own.as_ref().is_some_and(|d| d.crc() == needed) {
+        if own.as_ref().is_some_and(needed) {
             return own;
         }
         (fs::read_dir(&self.from).into_iter().flatten().flatten())
             .filter(|e| e.file_name().to_string_lossy().ends_with(".fdb"))
             .filter_map(|e| format::salvaged_dictionary(&File::open(e.path()).ok()?))
-            .find(|d| d.crc() == needed)
+            .find(needed)
     }
 
     /// The entries the run's own index names, if it is sound. It is opened as
@@ -406,7 +411,10 @@ impl Recovery<'_> {
                         })
                     });
                 if let Some(bytes) = sound {
-                    return Ok(Copied::Put(bytes));
+                    // Payloads of a release before 0.4.1 become current ones.
+                    let dict = dictionary.as_ref();
+                    let recoded = crate::payload::recode(&bytes, dict, dict)?;
+                    return Ok(Copied::Put(recoded.unwrap_or(bytes)));
                 }
                 lost.push((at, key.clone()));
             }

@@ -234,7 +234,7 @@ fn upsert_batch(h: u64, bytes: &[u8]) -> (i32, u32) {
 #[test]
 fn layouts_and_bad_arguments() {
     assert_eq!(sw_abi_version(), 10);
-    assert_eq!(sw_format_version(), 2);
+    assert_eq!(sw_format_version(), 3);
     assert_eq!(
         (
             mem::size_of::<SearchHitV1>(),
@@ -543,7 +543,7 @@ fn varied_text(id: u64, words: usize) -> String {
 }
 
 /// `tick` maintenance merges the commits into runs with a payload
-/// dictionary (FDBLOG05); every read through the ABI returns the text.
+/// dictionary (FDBLOG07); every read through the ABI returns the text.
 #[test]
 fn tick_writes_runs_with_a_payload_dictionary() {
     let dir = Temp::new();
@@ -572,9 +572,9 @@ fn tick_writes_runs_with_a_payload_dictionary() {
         })
         .map(|p| std::fs::read(p).unwrap()[..8].try_into().unwrap())
         .collect();
-    assert!(heads.iter().any(|h| h == b"FDBLOG05"), "{heads:?}");
+    assert!(heads.iter().any(|h| h == b"FDBLOG07"), "{heads:?}");
     // Probed while the session holds the folder open.
-    assert_eq!(probe(&dir.0), (code::OK, 2));
+    assert_eq!(probe(&dir.0), (code::OK, 3));
     let check = |h: u64| {
         engine(h, |db| {
             for id in (0..4000).step_by(37) {
@@ -620,9 +620,9 @@ fn probe_format_reports_folders_and_refuses_newer_formats() {
     let h = Handle::open(&dir.0);
     put(h.0, 1, "alpha beta", 1);
     assert_eq!(sw_content_flush(h.0), code::OK);
-    assert_eq!(probe(&dir.0), (code::OK, 1));
+    assert_eq!(probe(&dir.0), (code::OK, 3));
     drop(h);
-    assert_eq!(probe(&dir.0), (code::OK, 1));
+    assert_eq!(probe(&dir.0), (code::OK, 3));
 
     // A manifest a later release wrote: refused by the probe and by open,
     // with its own status and no change to the folder.

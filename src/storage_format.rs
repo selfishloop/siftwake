@@ -1,7 +1,7 @@
 //! Storage format of a database folder, read without opening or locking it,
 //! so a host can tell whether this release can open the folder before it
 //! tries.
-use crate::format::{MAGIC, MAGIC_V3, MAGIC_V4, MAGIC_V5, unsupported_magic};
+use crate::format::{MAGIC, MAGIC_V3, MAGIC_V4, MAGIC_V5, MAGIC_V6, MAGIC_V7, unsupported_magic};
 use crate::manifest::{self, Publication};
 use crate::{Error, Result};
 use std::io::Read;
@@ -13,11 +13,13 @@ use std::path::Path;
 ///   manifest version 3 or 4.
 /// - 2: 0.3.2 on. Maintenance writes run sources with a payload dictionary
 ///   (FDBLOG05), which releases before 0.3.2 cannot read.
+/// - 3: 0.4.1 on. Logs (FDBLOG06) and run sources (FDBLOG06, FDBLOG07) hold
+///   documents in a shorter form, which releases before 0.4.1 cannot read.
 ///
 /// A new format must also raise the manifest version (or the run source
 /// magic), so releases from 0.3.3 on refuse it at open with
 /// [`Error::FormatTooNew`] instead of failing on later reads.
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 /// Storage format of the database in `dir`: the newest format any of its
 /// published sources needs, or 0 when the folder holds no database yet.
@@ -73,6 +75,8 @@ fn source_format(path: &Path) -> Result<u32> {
         Ok(1)
     } else if &magic == MAGIC_V5 {
         Ok(2)
+    } else if &magic == MAGIC_V6 || &magic == MAGIC_V7 {
+        Ok(3)
     } else {
         Err(unsupported_magic(&magic))
     }
@@ -133,13 +137,13 @@ mod tests {
 
         let mut db = Database::open(&t.0).unwrap();
         // Readable while the database is open, before any run exists.
-        assert_eq!(storage_format(&t.0).unwrap(), 1);
+        assert_eq!(storage_format(&t.0).unwrap(), 3);
         db.commit(vec![put("a")]).unwrap();
         db.flush().unwrap();
-        assert_eq!(storage_format(&t.0).unwrap(), 1);
+        assert_eq!(storage_format(&t.0).unwrap(), 3);
 
         drop(db);
-        assert_eq!(storage_format(&t.0).unwrap(), 1);
+        assert_eq!(storage_format(&t.0).unwrap(), 3);
     }
 
     #[test]
@@ -184,7 +188,7 @@ mod tests {
             })
             .unwrap();
         let mut bytes = std::fs::read(&run).unwrap();
-        bytes[..8].copy_from_slice(b"FDBLOG06");
+        bytes[..8].copy_from_slice(b"FDBLOG08");
         std::fs::write(&run, &bytes).unwrap();
         // Sealed as a newer release would write it: the manifest checksum
         // covers the new magic.
@@ -207,13 +211,13 @@ mod tests {
     #[test]
     fn only_later_members_of_a_family_are_newer() {
         use crate::format::newer_magic;
-        assert!(newer_magic(b"FDBLOG06", b"FDBLOG", 5).is_some());
-        assert!(newer_magic(b"FDBLOG99", b"FDBLOG", 5).is_some());
-        assert!(newer_magic(b"FDBLOG05", b"FDBLOG", 5).is_none());
-        assert!(newer_magic(b"FDBLOG01", b"FDBLOG", 5).is_none());
-        assert!(newer_magic(b"FDBLOG+6", b"FDBLOG", 5).is_none());
-        assert!(newer_magic(b"FDBLOG 6", b"FDBLOG", 5).is_none());
-        assert!(newer_magic(b"FDBMAN04", b"FDBLOG", 5).is_none());
+        assert!(newer_magic(b"FDBLOG08", b"FDBLOG", 7).is_some());
+        assert!(newer_magic(b"FDBLOG99", b"FDBLOG", 7).is_some());
+        assert!(newer_magic(b"FDBLOG07", b"FDBLOG", 7).is_none());
+        assert!(newer_magic(b"FDBLOG01", b"FDBLOG", 7).is_none());
+        assert!(newer_magic(b"FDBLOG+6", b"FDBLOG", 7).is_none());
+        assert!(newer_magic(b"FDBLOG 6", b"FDBLOG", 7).is_none());
+        assert!(newer_magic(b"FDBMAN04", b"FDBLOG", 7).is_none());
         assert!(newer_magic(b"FDBMAN04", b"FDBMAN", 3).is_some());
     }
 }

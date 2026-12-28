@@ -4,9 +4,7 @@
 //! reaches into the dictionary leaves its fast loop. Here the dictionary is
 //! the first part of one buffer and the document is decoded right after it,
 //! so a dictionary match is an ordinary back reference. The buffer is kept
-//! per thread and refilled only when the dictionary changes.
-
-use std::cell::RefCell;
+//! by its user and refilled only when the dictionary changes.
 
 /// Bytes after the decoded end that the fast path may overwrite.
 const SLACK: usize = 32;
@@ -167,39 +165,6 @@ impl Prefixed {
     }
 }
 
-thread_local! {
-    static PREFIXED: RefCell<Prefixed> = const { RefCell::new(Prefixed::new()) };
-}
-
-/// Decodes `input` (`raw` bytes) with `dict` into `out` through a buffer
-/// kept per thread. `dict_crc` names the dictionary with its address and
-/// length.
-pub(super) fn decode_with_dict(
-    input: &[u8],
-    dict: &[u8],
-    dict_crc: u32,
-    raw: usize,
-    out: &mut Vec<u8>,
-) -> Option<()> {
-    lend_with_dict(input, dict, dict_crc, raw, |body| {
-        out.clear();
-        out.extend_from_slice(body);
-    })
-}
-/// `decode_with_dict` that lends the bytes; `take` must not decode others.
-pub(super) fn lend_with_dict<T>(
-    input: &[u8],
-    dict: &[u8],
-    dict_crc: u32,
-    raw: usize,
-    take: impl FnOnce(&[u8]) -> T,
-) -> Option<T> {
-    PREFIXED.with(|cell| {
-        let mut state = cell.borrow_mut();
-        state.decode_with_dict(input, dict, dict_crc, raw).map(take)
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,6 +226,7 @@ mod tests {
     #[test]
     fn decodes_what_lz4_flex_encodes_with_and_without_a_dictionary() {
         let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+        let mut kept = Prefixed::new();
         for round in 0..3000 {
             let dict = if round % 3 == 0 {
                 Vec::new()
@@ -289,9 +255,8 @@ mod tests {
                 Some(&doc[..]),
                 "round {round}"
             );
-            let mut out = Vec::new();
-            decode_with_dict(&packed, &dict, round as u32, doc.len(), &mut out).unwrap();
-            assert_eq!(out, doc, "round {round} through the thread buffer");
+            let out = kept.decode_with_dict(&packed, &dict, round as u32, doc.len());
+            assert_eq!(out, Some(&doc[..]), "round {round} through a kept buffer");
         }
     }
 
@@ -372,15 +337,15 @@ mod tests {
     }
 
     #[test]
-    fn a_new_dictionary_replaces_the_thread_buffer() {
+    fn a_new_dictionary_replaces_the_kept_one() {
         let doc = b"sozluk sozluk sozluk sozluk sozluk".repeat(8);
         let first = b"ilk sozluk".repeat(20);
         let second = b"ikinci baska".repeat(20);
-        let mut out = Vec::new();
+        let mut kept = Prefixed::new();
         for dict in [&first, &second, &first] {
             let packed = lz4_flex::block::compress_with_dict(&doc, dict);
-            decode_with_dict(&packed, dict, 7, doc.len(), &mut out).unwrap();
-            assert_eq!(out, doc);
+            let out = kept.decode_with_dict(&packed, dict, 7, doc.len());
+            assert_eq!(out, Some(&doc[..]));
         }
     }
 }

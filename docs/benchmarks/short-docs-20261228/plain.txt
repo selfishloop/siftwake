@@ -1,0 +1,32 @@
+
+300000 passages, neighbours come from one article; title+text 311.4 B/doc
+dictionary today 20758 bytes
+today: each alone, LZ4, 64 samples            283.9 B/doc   0.56 us/read    4.8 us/doc write
+same format, dictionary filled to 64 KB       264.5 B/doc   0.59 us/read    4.1 us/doc write
+small header, LZ4, full dictionary            213.8 B/doc   0.55 us/read    3.8 us/doc write
+blocks 4 KB, small header, LZ4                220.3 B/doc   2.03 us/read    0.8 us/doc write
+blocks 8 KB, small header, LZ4                208.1 B/doc   3.64 us/read    0.8 us/doc write
+blocks 16 KB, small header, LZ4               198.8 B/doc   7.18 us/read    0.9 us/doc write
+blocks 32 KB, small header, LZ4               192.3 B/doc  14.84 us/read    0.9 us/doc write
+blocks 4 KB + dictionary                      177.2 B/doc   4.18 us/read    1.5 us/doc write
+blocks 16 KB + dictionary                     170.3 B/doc  15.26 us/read    1.3 us/doc write
+each alone, zstd 3, 64 KB dictionary (train 0.7 s)  170.0 B/doc   1.07 us/read    2.6 us/doc write
+each alone, zstd 3, 256 KB dictionary (train 2.6 s)  161.8 B/doc   1.08 us/read    2.8 us/doc write
+blocks 4 KB, zstd 3                           156.6 B/doc   7.97 us/read    1.9 us/doc write
+blocks 16 KB, zstd 3                          139.7 B/doc  21.13 us/read    1.6 us/doc write
+
+300000 passages, shuffled; title+text 311.4 B/doc
+dictionary today 20896 bytes
+today: each alone, LZ4, 64 samples            284.0 B/doc   0.54 us/read    4.5 us/doc write
+same format, dictionary filled to 64 KB       265.0 B/doc   0.58 us/read    4.0 us/doc write
+small header, LZ4, full dictionary            214.1 B/doc   0.55 us/read    3.8 us/doc write
+blocks 4 KB, small header, LZ4                260.1 B/doc   2.03 us/read    0.8 us/doc write
+blocks 8 KB, small header, LZ4                248.3 B/doc   3.69 us/read    0.8 us/doc write
+blocks 16 KB, small header, LZ4               238.3 B/doc   7.25 us/read    0.9 us/doc write
+blocks 32 KB, small header, LZ4               231.0 B/doc  15.85 us/read    1.0 us/doc write
+blocks 4 KB + dictionary                      202.1 B/doc   4.01 us/read    1.5 us/doc write
+blocks 16 KB + dictionary                     199.9 B/doc  15.31 us/read    1.5 us/doc write
+each alone, zstd 3, 64 KB dictionary (train 0.7 s)  169.8 B/doc   1.04 us/read    2.5 us/doc write
+each alone, zstd 3, 256 KB dictionary (train 2.8 s)  162.0 B/doc   1.06 us/read    2.7 us/doc write
+blocks 4 KB, zstd 3                           185.8 B/doc   8.49 us/read    2.0 us/doc write
+blocks 16 KB, zstd 3                          169.6 B/doc  22.00 us/read    1.8 us/doc write
