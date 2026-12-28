@@ -191,6 +191,9 @@ pub(super) fn enter_lane(lane: Lane) {
 fn lane() -> Lane {
     LANE.with(std::cell::Cell::get)
 }
+pub(crate) fn in_long_lane() -> bool {
+    lane() == Lane::Whole
+}
 pub(crate) fn in_background_lane() -> bool {
     lane() != Lane::Writer
 }
@@ -502,6 +505,16 @@ impl MaskCache {
     fn includes_shadow(&self, source: u64) -> bool {
         self.entries.iter().any(|e| e.source == source && e.shadow)
     }
+    /// Whether no slot of the run is hidden: by any run through `newest`, nor
+    /// by the active WAL unless that is empty (`no_shadow`).
+    fn hides_nothing(&self, source: u64, newest: u64, no_shadow: bool) -> bool {
+        let entry = self.entries.iter().find(|e| e.source == source);
+        entry.is_some_and(|e| {
+            e.through == newest
+                && (e.shadow || no_shadow)
+                && matches!(&e.mask, HiddenMask::Sparse(ids) if ids.is_empty())
+        })
+    }
     /// Adds the run's hidden slots to `mask`; the newest run they cover and
     /// whether they cover the active WAL. None when nothing is known.
     fn apply(&self, source: u64, mask: &mut [u64]) -> Option<(u64, bool)> {
@@ -581,6 +594,8 @@ pub struct Database {
     /// that commits need not wait for those.
     small_job: Option<Job>,
     merge_all: Option<merge_all::Request>,
+    /// Merges of full runs that maintenance begins by itself.
+    large_merges: merge_all::Automatic,
     /// `LARGE_MERGE`; tests make it small.
     large_merge: MergeSize,
     /// `streamed::part_rows`.
@@ -602,6 +617,7 @@ pub struct Database {
     light_flush: Option<light_flush::Pending>,
     write_profile: Option<profile::CaptureHandle>,
     pub(crate) syncers: crate::durable::Syncers,
+    helpers: crate::helpers::Helpers,
     derived: derived::State,
     integrity: integrity::State,
     /// Runs a merge or revision found damaged. They stay as they are: their
@@ -1336,49 +1352,43 @@ fn write_commit_run<E: Recorded>(
     records: &std::collections::BTreeMap<Key, u32>,
     order: Option<crate::segment::order::OrderIndex>,
 ) -> Result<Run> {
-    std::thread::scope(|scope| {
-        let pending = match words {
-            None => None,
-            Some(words) => {
-                let ids = index.checkpoint_ids(records)?;
-                let slots = records.len() as u64;
-                let path = Source {
-                    kind: Kind::Run,
-                    id,
-                    end: 0,
-                    checksum: 0,
-                    sequence,
-                    keys: 0,
-                }
-                .path(dir, crate::segment::words::SUFFIX);
-                Some(
-                    std::thread::Builder::new()
-                        .name("fdb-commit-words".into())
-                        .spawn_scoped(scope, move || {
-                            let mut groups = words.into_groups(ids.map())?;
-                            crate::segment::words_build::write_records(&mut groups, &path, slots)
-                        })?,
-                )
+    let pending = match words {
+        None => None,
+        Some(words) => {
+            let ids = index.checkpoint_ids(records)?;
+            let slots = records.len() as u64;
+            let path = Source {
+                kind: Kind::Run,
+                id,
+                end: 0,
+                checksum: 0,
+                sequence,
+                keys: 0,
             }
-        };
-        write_run_recorded(dir, id, sequence, changes, |source, builder| {
-            let mut built = builder.finish_delta(index, records)?;
-            if let Some(pending) = pending {
-                let _step = profile::step("run.words");
-                let (_, words) = pending
-                    .join()
-                    .map_err(|_| Error::Invalid("commit word thread panicked".into()))??
-                    .finish_loaded(word_binding(source, &built))?;
-                if let Some(words) = words {
-                    built.set_words(words);
-                }
+            .path(dir, crate::segment::words::SUFFIX);
+            Some(crate::helpers::run(move || {
+                let mut groups = words.into_groups(ids.map())?;
+                crate::segment::words_build::write_records(&mut groups, &path, slots)
+            })?)
+        }
+    };
+    write_run_recorded(dir, id, sequence, changes, |source, builder| {
+        let mut built = builder.finish_delta(index, records)?;
+        if let Some(pending) = pending {
+            let _step = profile::step("run.words");
+            let (_, words) = pending
+                .join()
+                .map_err(|_| Error::Invalid("commit word thread panicked".into()))??
+                .finish_loaded(word_binding(source, &built))?;
+            if let Some(words) = words {
+                built.set_words(words);
             }
-            if let Some(order) = order {
-                // Ignored if it does not list exactly the run's live slots.
-                built.set_order(order);
-            }
-            Ok(built)
-        })
+        }
+        if let Some(order) = order {
+            // Ignored if it does not list exactly the run's live slots.
+            built.set_order(order);
+        }
+        Ok(built)
     })
 }
 
@@ -1774,6 +1784,7 @@ impl Database {
         count += light.len();
         let sorted_fields: Arc<[String]> = std::mem::take(&mut options.sorted_fields).into();
         let revision_reclamation = options.revision_reclamation;
+        let large_merges = merge_all::Automatic::new(options.large_merges);
         let streamed_wal_layer = options.streamed_wal_layer;
         let derived_disabled = !options.derived_indexes;
         let mut db = Self {
@@ -1793,6 +1804,7 @@ impl Database {
             job: None,
             small_job: None,
             merge_all: None,
+            large_merges,
             large_merge: LARGE_MERGE,
             part_rows: streamed::part_rows(),
             // The measured prototype retains its disk win, but its read-p95
@@ -1811,6 +1823,7 @@ impl Database {
             light_flush: None,
             write_profile: None,
             syncers: Default::default(),
+            helpers: Default::default(),
             derived: derived::State {
                 disabled: derived_disabled,
                 ..Default::default()
@@ -2689,6 +2702,18 @@ impl Database {
         self.start_compaction_mode(false)
     }
     fn start_compaction_mode(&mut self, automatic: bool) -> Result<bool> {
+        // After a failed merge the usual ones go first.
+        if automatic
+            && self.background_error.is_none()
+            && (self.request_large_merge() || self.merge_all.is_some())
+        {
+            if self.advance_merge_all()? {
+                return Ok(true);
+            }
+            if self.merge_all_waits() {
+                return Ok(false);
+            }
+        }
         if self.start_normal_compaction(automatic)? {
             return Ok(true);
         }
@@ -3155,9 +3180,13 @@ impl Database {
         if self.collect_derived(false)? {
             return Ok(true);
         }
+        // Before the next revision: it could take the runs again and again.
+        self.request_large_merge();
         if self.poll_compaction()?
             || self.collect_background_revision()?
-            || (!self.check_running() && self.schedule_background_revision()?)
+            || (!self.check_running()
+                && !self.merge_all_waits()
+                && self.schedule_background_revision()?)
         {
             return Ok(true);
         }
@@ -3175,7 +3204,7 @@ impl Database {
             return Ok(true);
         }
         if self.job.is_some() || self.background_revision.pending() {
-            if self.start_small_merge(false)? {
+            if !self.merge_all_waits() && self.start_small_merge(false)? {
                 return Ok(true);
             }
             // The merge or revision runs on its own thread. Caches for the
@@ -3186,7 +3215,7 @@ impl Database {
             // Then the background check of the caches present at open.
             return Ok(self.start_derived()? || self.scrub_step());
         }
-        if self.start_normal_compaction(false)? {
+        if !self.merge_all_waits() && self.start_normal_compaction(false)? {
             return Ok(true);
         }
         if self.start_light_flush()? {
@@ -3211,10 +3240,20 @@ impl Database {
     pub fn maintain_idle(&mut self) -> Result<Stats> {
         // Whatever failed is tried again here and reports for itself.
         self.background_error = None;
+        self.large_merges.retry();
         self.flush()?;
         self.wait_for_compaction()?;
-        while self.start_compaction()? {
-            self.wait_for_compaction()?;
+        loop {
+            while self.start_compaction()? {
+                self.wait_for_compaction()?;
+            }
+            if !self.request_large_merge() {
+                break;
+            }
+            while self.merge_all.is_some() {
+                self.wait_for_compaction()?;
+                self.advance_merge_all()?;
+            }
         }
         self.collect_finished_derived()?;
         // Advance above abandoned unpublished IDs before collecting their files.
@@ -3295,6 +3334,7 @@ impl Drop for Database {
         self.save_masks(false);
         // Before the lock goes: the next owner finds no removal under way.
         self.syncers.closed();
+        self.helpers.close();
     }
 }
 

@@ -1,11 +1,12 @@
-# Siftwake Content C ABI v8
+# Siftwake Content C ABI v9
 
 The Windows x64 DLL exposes the embedded Siftwake content index to C and .NET
 P/Invoke. See the [C header](include/siftwake_capi.h) for types, status values
 and buffer ownership.
 
 `sw_abi_version` covers the function signatures, not the on-disk format.
-Version 8 added `sw_content_merge_all` ([below](#merge-everything)). Version 7 added
+Version 9 added `SW_OPEN_NO_LARGE_MERGES`: ticks now merge full files by themselves
+([below](#merge-everything)). Version 8 added `sw_content_merge_all` ([below](#merge-everything)). Version 7 added
 relevance order (`SW_ORDER_RELEVANCE`) and `sw_content_open_with` with its flags. Version 6 changed what `sw_content_search` does when it meets a damaged
 document: it leaves the document out and queues `SW_WARNING_DOCUMENT_SKIPPED`
 ([below](#full-check)) instead of failing with `SW_DATA_DAMAGED`. Version 5 added a full check of the documents and indexes on disk
@@ -99,6 +100,7 @@ session only:
 | --- | --- |
 | `SW_OPEN_DIRECT_COMMITS` | Every commit writes its own index files before it returns. Without the flag small commits go to one synced log and are indexed later: just as durable, several times faster. A folder opens either way |
 | `SW_OPEN_STORE_TITLES` | Titles are stored and searched like the text. `SW_CONTENT_ONLY` then returns `SW_INVALID_ARG` |
+| `SW_OPEN_NO_LARGE_MERGES` | Ticks do not merge full files into larger ones by themselves (ABI version 9; [below](#merge-everything)) |
 
 `upsert_batch` is a single streamed atomic commit. The little-endian packet
 starts with a `u32 count`. For each of its entries (one or more) write
@@ -194,18 +196,22 @@ Keep ticking while it is nonzero: the rebuild runs on tick.
 
 ### Merge everything
 
-Maintenance keeps a large index in several files (about 17 for a million short
-documents), so that old documents are not rewritten again and again. Each search
-visits all of them. `sw_content_merge_all` merges them into one, or into one for
+Maintenance keeps a large index in several files, so that old documents are not
+rewritten again and again. Each search visits all of them. Once eight full files
+(about 100,000 documents or 64 MiB each) have come together, ticks merge them into
+one of up to about a million documents, beside searches and writes. That writes
+each document about once more and needs free space for a second copy of those
+files; without the space they stay as they are. `SW_OPEN_NO_LARGE_MERGES` turns it
+off. A few files always remain. `sw_content_merge_all` merges them into one, or into one for
 every million documents or GiB of stored text:
 
-1. Call it after a large load, or from time to time. It returns at once and never
-   starts by itself.
+1. Call it after a large load, or from time to time. It returns at once.
 2. Keep ticking until `SW_IDLE`. Searches and writes go on.
 
 It rewrites the files it merges and needs free space for a second copy until it
-is done. Later writes go to new small files again. Replaced and removed documents
-in a large merged file keep their space until the next call. A close gives the
+is done. Later writes go to new small files again. Once
+a fifth of a large merged file is replaced or removed documents, ticks rewrite it
+(not with `SW_OPEN_NO_LARGE_MERGES`: then the next call does). A close gives the
 step under way up; nothing is lost.
 
 ### Full check

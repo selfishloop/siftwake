@@ -46,6 +46,7 @@ kaynaktan yeniden kurulabilen önbellektir. Dosya düzeni:
 | `sorted_fields` | `["mtime"]` | `Sort::Field` ile sıralanabilecek tamsayı alanları, en fazla 8; her biri için arka planda sıralama önbelleği. |
 | `derived_indexes` | `true` | Bakımda kelime sözlüğü ve sıralama önbelleklerini kurar. |
 | `revision_reclamation` | `true` | Eskimiş sürümlerin yerini otomatik geri kazanır. |
+| `large_merges` | `true` | Sekiz dolu run (100 bin belge ya da 64 MiB) birikince bakım onları tek büyük run'a birleştirir. İkinci kopya kadar boş yer ister, yoksa dokunmaz. |
 | `streamed_wal_layer` | `true` | Hafif WAL katmanı (aşağıda). `false`: her commit kendi run'ını yazar. |
 | `max_delta_keys` | 10.000 | Hafif katmanın anahtar sınırı. |
 | `max_delta_bytes` | 16 MiB | Hafif katmanın bayt sınırı. |
@@ -139,7 +140,7 @@ bir görüntü görür.
 | `poll_maintenance(budget)` | tek adım: merge kurma, yayınlama, temizlik. `Idle` / `Progressed` / `Pending` | yazmalar arasında |
 | `maintain_idle()` | hafif katmanı flush, merge'leri bitirme, yayınlama, mühür, eski dosyaları silme, sözlük kurulumunu başlatma | boşta, kapanmadan önce |
 | `wait_for_derived_indexes()` | sözlük ve sıralama kurulumunu bekler | toplu yükleme, ölçüm |
-| `start_merge_all()`, `merge_all()` | bütün run'ları olabildiğince az run'a birleştirir; ilki hemen döner, işi `poll_maintenance` yürütür | büyük yüklemeden sonra, arada bir; kendiliğinden çalışmaz |
+| `start_merge_all()`, `merge_all()` | bütün run'ları olabildiğince az run'a birleştirir; ilki hemen döner, işi `poll_maintenance` yürütür | büyük yüklemeden sonra ya da arada bir; bakım yalnız sekiz dolu run birikince kendiliğinden birleştirir (`large_merges`) |
 | `flush()` | hafif katmanı hemen run'a döker | katman açıkken |
 | `check_integrity()` | bütün dosyaları baştan doğrular | şüphe durumunda |
 

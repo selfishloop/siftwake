@@ -84,7 +84,7 @@ Ayrı bir ara sürüm yok; bunlar bitmeden 0.3.6 yayınlanmaz.
 | 0.4.0-beta.1 | Bu bölüm: BM25, hafif WAL varsayılanı, soğuk okuma, üç yavaşlık | Yayınlandı (24 Aralık) |
 | 0.4.0-beta.2 | Disk boyutu (bitti), alaka aramasında Tantivy farkı, büyük commit CPU'su ve yükleme hızı, sınırsız tek commit; toplam yazılan veri (öneri, onaylanmadı) girmedi | Yayınlandı (25 Aralık) |
 | 0.4.0-beta.3 | Büyük belge sonrası bakım süresi ve bakım RAM'i; kısa parçalı kelime içi alaka araması; açık dosya sayısının veritabanıyla büyümesi (25 Aralık, kullanıcı kararı); alaka aramasında bir hız turu daha: kelime başında üç kelimelik ve başlıktan seçilen sorgular, yalnız belge numarası isteyen aramalar (25 Aralık, kullanıcı kararı). İki harfli parçalı çok kelimeli aramalar 20–98 → 2–8 ms (26 Aralık); isteğe bağlı "hepsini birleştir" çağrısı (26 Aralık, kullanıcı kararı) | Hız işini bekliyordu (26 Aralık, kullanıcı kararı); kod yazıldı, standart paket son kodda geçti. 27 Aralık'ta ön sürüm olarak yayınlandı |
-| 0.4.0 | Yeni iş yok: standart paket, 2 ve 8 saatlik yük, düzeltmeler | **31 Aralık 2026** (kullanıcı kararı) |
+| 0.4.0 | Standart paket, 2 ve 8 saatlik yük, düzeltmeler; otomatik büyük birleştirme (27 Aralık, kullanıcı kararı). Testler geçti, yayın onayı bekliyor (28 Aralık) | **31 Aralık 2026** (kullanıcı kararı) |
 
 Eski beta 2 ve 3 birleştirildi (24 Aralık, kullanıcı kararı): dosya biçimi
 değişecekse **bir kez, beta 2'de** değişir. Bu yüzden disk boyutu ve sınırsız

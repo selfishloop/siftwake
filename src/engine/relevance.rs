@@ -181,7 +181,8 @@ struct Top<'a> {
     runs: &'a [super::Run],
     entries: Vec<Entry>,
     most: usize,
-    /// The run searched now, and its slots in `entries`.
+    /// The run searched now, and its slots in `entries`. The bits have room
+    /// for the largest run so far; those of no entry of this run are 0.
     run: usize,
     inside: Vec<u64>,
     /// The first slot of this run whose key is after the last entry's.
@@ -205,11 +206,17 @@ impl<'a> Top<'a> {
         }
     }
     fn enter(&mut self, run: usize) {
+        for e in self.entries.iter().filter(|e| e.run == self.run) {
+            if let Some(bits) = self.inside.get_mut(e.slot as usize / 64) {
+                *bits &= !(1 << (e.slot % 64));
+            }
+        }
         self.run = run;
         self.cut = None;
-        self.inside.clear();
         let slots = self.runs.get(run).map_or(0, |r| r.index.len());
-        self.inside.resize(slots.div_ceil(64), 0);
+        if self.inside.len() < slots.div_ceil(64) {
+            self.inside.resize(slots.div_ceil(64), 0);
+        }
         for e in self.entries.iter().filter(|e| e.run == run) {
             if let Some(bits) = self.inside.get_mut(e.slot as usize / 64) {
                 *bits |= 1 << (e.slot % 64);
@@ -338,7 +345,8 @@ struct Run<'a> {
     /// Best scores of the parts of each term, once needed.
     bests: Vec<Option<Vec<u8>>>,
     lengths: Lengths<'a>,
-    /// Slots that are hidden or outside the most selective filter.
+    /// Slots that are hidden or outside the most selective filter; empty
+    /// without any.
     mask: Vec<u64>,
     filter: Candidates<'a>,
     check: Option<Verifier<'a>>,
@@ -349,7 +357,7 @@ struct Run<'a> {
 }
 impl<'a> Run<'a> {
     fn is_masked(mask: &[u64], slot: u32) -> bool {
-        mask[slot as usize / 64] >> (slot % 64) & 1 == 1
+        (mask.get(slot as usize / 64)).is_some_and(|bits| bits >> (slot % 64) & 1 == 1)
     }
     /// The best score of the term's words, 0 without one.
     fn best(&mut self, term: usize, part: bool) -> Result<f32> {
@@ -616,13 +624,6 @@ impl Database {
             }
             Ok(points)
         };
-        let mut masks = (0..self.runs.len())
-            .map(|n| {
-                crate::cancel::check(token)?;
-                self.first_mask(n)
-            })
-            .collect::<Result<Vec<_>>>()?;
-
         let mut delta = self.first_delta(q, token, None)?;
         delta.sort_unstable();
         top.enter(self.runs.len());
@@ -640,7 +641,8 @@ impl Database {
             top.enter(n);
             let mut budget = 512 * 1024;
             let index = &run.index;
-            let mut cursor = Candidates::new_cancellable(index, q, &masks[n], &mut budget, token)?;
+            let mask = self.first_mask(n)?;
+            let mut cursor = Candidates::new_cancellable(index, q, &mask, &mut budget, token)?;
             cursor.prepare_pages(&mut budget);
             let mut verifier =
                 Verifier::new_cancellable(index, q, SearchExecution::default(), token)?;
@@ -661,10 +663,17 @@ impl Database {
             }
             let index = &self.runs[n].index;
             let mut budget = 512 * 1024;
-            let mut mask = std::mem::take(&mut masks[n]);
             let mut filter = Candidates::new_probe(index, &filters, &[], &mut budget, token)?;
             filter.prepare_pages(&mut budget);
-            filter.restrict(&mut mask);
+            let mut mask = if self.hides_nothing(n)? {
+                Vec::new()
+            } else {
+                self.first_mask(n)?
+            };
+            if filter.bits().is_some() {
+                mask.resize(index.len().div_ceil(64), 0);
+                filter.restrict(&mut mask);
+            }
             let check = (check.as_ref())
                 .map(|q| Verifier::new_cancellable(index, q, SearchExecution::default(), token))
                 .transpose()?;

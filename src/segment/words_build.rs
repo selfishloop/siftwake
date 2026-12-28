@@ -494,6 +494,44 @@ fn copy_spool(section: &mut Spool, out: &mut impl Write, blocks: &mut Blocks) ->
     })
 }
 
+/// The output file of a long merge, brought to the disk as it is written.
+/// Sections set aside in other files are copied to its end at the speed of
+/// memory, faster than `merge_all::Pace` follows: Linux then wrote 45 MB at a
+/// time inside the syncs of a commit beside it. Here the copy waits instead.
+struct Paced {
+    file: File,
+    /// Bytes since the last sync; `None` for other work, and on Windows,
+    /// where a sync writes only its own file.
+    unsynced: Option<usize>,
+}
+impl Paced {
+    const BYTES: usize = 4 * 1024 * 1024;
+
+    fn new(file: File) -> Self {
+        let long = cfg!(unix) && crate::engine::in_long_lane();
+        Self {
+            file,
+            unsynced: long.then_some(0),
+        }
+    }
+}
+impl Write for Paced {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let written = self.file.write(bytes)?;
+        if let Some(unsynced) = &mut self.unsynced {
+            *unsynced += written;
+            if *unsynced >= Self::BYTES {
+                self.file.sync_data()?;
+                *unsynced = 0;
+            }
+        }
+        Ok(written)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.flush()
+    }
+}
+
 /// Output that is fed to the block checksums as it is written.
 struct Checked<W> {
     out: W,
@@ -1198,7 +1236,7 @@ impl GramCollector {
                 .write(true)
                 .create_new(true)
                 .open(&temporary)?;
-            let mut out = BufWriter::with_capacity(BLOCK as usize, file);
+            let mut out = BufWriter::with_capacity(BLOCK as usize, Paced::new(file));
             out.write_all(&[0u8; HEADER as usize])?;
             // The lists go to their place in the file as they are made; the
             // directory follows them.
@@ -1232,12 +1270,8 @@ impl GramCollector {
             let table = blocks.finish();
             out.write_all(&table)?;
             stats.bytes = data_end + table.len() as u64;
-            Ok((
-                out.into_inner().map_err(|e| Error::Io(e.into_error()))?,
-                off_directory,
-                data_end,
-                crc(&table),
-            ))
+            let out = out.into_inner().map_err(|e| Error::Io(e.into_error()))?;
+            Ok((out.file, off_directory, data_end, crc(&table)))
         })();
         match result {
             Ok((file, off_directory, data_end, block_crc)) => Ok(PreparedGrams {
@@ -1503,7 +1537,7 @@ pub(crate) fn write_records(
         .open(path)?;
     let mut stats = WordBuildStats::default();
     let result = (|| -> Result<PendingRecords> {
-        let mut out = BufWriter::with_capacity(BLOCK as usize, file);
+        let mut out = BufWriter::with_capacity(BLOCK as usize, Paced::new(file));
         out.write_all(&[0u8; HEADER as usize])?;
         let mut blocks = Blocks {
             block: Vec::with_capacity(BLOCK as usize),
@@ -1571,8 +1605,9 @@ pub(crate) fn write_records(
         let table = blocks.finish();
         out.write_all(&table)?;
         stats.bytes = data_end + table.len() as u64;
+        let out = out.into_inner().map_err(|e| Error::Io(e.into_error()))?;
         Ok(PendingRecords {
-            file: out.into_inner().map_err(|e| Error::Io(e.into_error()))?,
+            file: out.file,
             path: path.to_path_buf(),
             slots,
             off_text,

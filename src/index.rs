@@ -648,7 +648,7 @@ pub(crate) const WORD_THREAD_FAILURE: &str = "__siftwake_word_thread_failure__";
 
 struct WordWorker {
     sender: std::sync::mpsc::Sender<WordJob>,
-    handle: std::thread::JoinHandle<crate::Result<crate::segment::words_build::WordPairs>>,
+    handle: crate::helpers::Helper<crate::Result<crate::segment::words_build::WordPairs>>,
 }
 
 /// The word threads of one commit; each document goes to one of them, and
@@ -669,25 +669,23 @@ impl WordThreads {
         let flight = self.flight.clone();
         let at = self.workers.len();
         let mut pairs = crate::segment::words_build::WordPairs::new(&self.dir);
-        let handle = std::thread::Builder::new()
-            .name("siftwake-words".into())
-            .spawn(move || {
-                let mut result = Ok(());
-                for (slot, title, text) in receiver {
-                    if result.is_ok() {
-                        result = pairs.add_part(&fold(&title), &fold_body(&text), slot);
-                    }
-                    #[cfg(test)]
-                    if title == WORD_THREAD_FAILURE {
-                        result = Err(crate::Error::Invalid("test word thread failure".into()));
-                    }
-                    // Release the bytes even after an error, so the commit
-                    // thread never waits on a stopped worker.
-                    flight.bytes.lock().unwrap()[at] -= title.len() + text.len();
-                    flight.done.notify_all();
+        let handle = crate::helpers::run(move || {
+            let mut result = Ok(());
+            for (slot, title, text) in receiver {
+                if result.is_ok() {
+                    result = pairs.add_part(&fold(&title), &fold_body(&text), slot);
                 }
-                result.map(|()| pairs)
-            })?;
+                #[cfg(test)]
+                if title == WORD_THREAD_FAILURE {
+                    result = Err(crate::Error::Invalid("test word thread failure".into()));
+                }
+                // Release the bytes even after an error, so the commit
+                // thread never waits on a stopped worker.
+                flight.bytes.lock().unwrap()[at] -= title.len() + text.len();
+                flight.done.notify_all();
+            }
+            result.map(|()| pairs)
+        })?;
         self.workers.push(WordWorker { sender, handle });
         Ok(())
     }

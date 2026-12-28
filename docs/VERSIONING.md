@@ -29,6 +29,7 @@ for selected development checkpoints.
 | `v0.4.0-beta.1` | Pre-release commit | Relevance ranking, light commits by default, faster common-word searches, C ABI 7 |
 | `v0.4.0-beta.2` | Pre-release commit | Smaller files, faster loads and relevance searches, commits of any size |
 | `v0.4.0-beta.3` | Pre-release commit | Few open files on Linux, one file for everything on request, faster counts and relevance searches, shorter maintenance, C ABI 8 |
+| `v0.4.0` | Release commit | The betas, large files merge by themselves, shorter commits beside merges, C ABI 9 |
 
 Historical commit contents keep their original package versions. Reports,
 fixture names, source hashes and format markers retain their recorded identity.
@@ -39,7 +40,7 @@ The new tags establish the Siftwake sequence retrospectively.
 | Surface | Name |
 | --- | --- |
 | Product and repository identity | Siftwake |
-| Current version | `0.3.6`; pre-release `0.4.0-beta.3` |
+| Current version | `0.4.0` |
 | Cargo package, crate and CLI | `siftwake` |
 | Local application dependency | `siftwake = { path = "../siftwake" }` |
 | Source and cache format identifiers | Existing FDB/MAN/SEG/MET identifiers |

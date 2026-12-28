@@ -1,0 +1,1816 @@
+SLOW 0.343 - MERGE lane1 start 4
+SLOW 0.418 fdb-merge-words write_records 68
+SLOW 0.471 - MERGE lane1 source written
+SLOW 0.520 - MERGE lane1 idx written
+SLOW 0.535 - MERGE lane1 end
+SLOW 0.715 - MERGE lane1 start 4
+SLOW 0.775 fdb-merge-words write_records 54
+SLOW 0.836 - MERGE lane1 source written
+SLOW 0.885 - MERGE lane1 idx written
+SLOW 0.902 - MERGE lane1 end
+SLOW 0.931 - MERGE lane1 start 4
+SLOW 1.098 - MERGE lane1 source written
+SLOW 1.102 fdb-merge-words write_records 157
+SLOW 1.219 - MERGE lane1 idx written
+SLOW 1.238 - MERGE lane1 end
+SLOW 1.358 - MERGE lane1 start 4
+SLOW 1.425 fdb-merge-words write_records 60
+SLOW 1.482 - MERGE lane1 source written
+SLOW 1.529 - MERGE lane1 idx written
+SLOW 1.545 - MERGE lane1 end
+SLOW 1.734 - MERGE lane1 start 4
+SLOW 1.799 fdb-merge-words write_records 58
+SLOW 1.856 - MERGE lane1 source written
+SLOW 1.894 - MERGE lane1 idx written
+SLOW 1.909 - MERGE lane1 end
+SLOW 1.946 - MERGE lane1 start 4
+SLOW 2.092 - MERGE lane1 source written
+SLOW 2.108 fdb-merge-words write_records 148
+SLOW 2.239 - MERGE lane1 idx written
+SLOW 2.259 - MERGE lane1 end
+SLOW 2.326 - MERGE lane1 start 5
+SLOW 2.599 - MERGE lane1 source written
+SLOW 2.816 fdb-merge-words write_records 470
+SLOW 2.956 - MERGE lane1 idx written
+SLOW 3.004 - MERGE lane1 end
+SLOW 3.118 - MERGE lane1 start 7
+SLOW 3.258 fdb-merge-words write_records 128
+SLOW 3.377 - MERGE lane1 source written
+SLOW 3.457 - MERGE lane1 idx written
+SLOW 3.475 - MERGE lane1 end
+SLOW 3.599 - MERGE lane1 start 4
+SLOW 3.676 fdb-merge-words write_records 70
+SLOW 3.727 - MERGE lane1 source written
+SLOW 3.775 - MERGE lane1 idx written
+SLOW 3.791 - MERGE lane1 end
+SLOW 3.909 - MERGE lane1 start 5
+SLOW 4.115 - MERGE lane1 source written
+SLOW 4.181 fdb-merge-words write_records 253
+SLOW 4.322 - MERGE lane1 idx written
+SLOW 4.353 - MERGE lane1 end
+SLOW 4.400 - MERGE lane1 start 4
+SLOW 4.487 fdb-merge-words write_records 81
+SLOW 4.535 - MERGE lane1 source written
+SLOW 4.587 - MERGE lane1 idx written
+SLOW 4.604 - MERGE lane1 end
+SLOW 4.803 - MERGE lane1 start 4
+SLOW 4.914 fdb-merge-words write_records 104
+SLOW 4.926 - MERGE lane1 source written
+SLOW 4.966 - MERGE lane1 idx written
+SLOW 4.982 - MERGE lane1 end
+SLOW 5.034 - MERGE lane1 start 4
+SLOW 5.171 - MERGE lane1 source written
+SLOW 5.233 fdb-merge-words write_records 185
+SLOW 5.317 - MERGE lane1 idx written
+SLOW 5.336 - MERGE lane1 end
+SLOW 5.387 - MERGE lane1 start 6
+SLOW 5.976 - MERGE lane1 source written
+SLOW 6.373 fdb-merge-words write_records 943
+SLOW 6.670 - MERGE lane1 idx written
+SLOW 6.711 - sync 41
+SLOW 6.738 fdb-sync sync 40
+SLOW 6.759 - MERGE lane1 end
+SLOW 6.786 fdb-after REMOVE 24 MB 2 ms
+SLOW 6.857 - MERGE lane1 start 8
+SLOW 7.039 fdb-merge-words write_records 172
+SLOW 7.122 - MERGE lane1 source written
+SLOW 7.204 - MERGE lane1 idx written
+SLOW 7.224 - MERGE lane1 end
+SLOW 7.326 - MERGE lane1 start 7
+SLOW 7.527 fdb-merge-words write_records 191
+SLOW 7.533 - MERGE lane1 source written
+SLOW 7.639 - MERGE lane1 idx written
+SLOW 7.657 - MERGE lane1 end
+SLOW 7.706 - MERGE lane1 start 5
+SLOW 7.946 - MERGE lane1 source written
+SLOW 8.050 fdb-merge-words write_records 328
+SLOW 8.189 - MERGE lane1 idx written
+SLOW 8.238 - MERGE lane1 end
+SLOW 8.330 - MERGE lane1 start 5
+SLOW 8.480 fdb-merge-words write_records 144
+SLOW 8.488 - MERGE lane1 source written
+SLOW 8.536 - MERGE lane1 idx written
+SLOW 8.553 - MERGE lane1 end
+SLOW 8.785 - MERGE lane1 start 4
+SLOW 8.897 fdb-merge-words write_records 106
+SLOW 8.927 - MERGE lane1 source written
+SLOW 8.980 - MERGE lane1 idx written
+SLOW 8.997 - MERGE lane1 end
+SLOW 9.034 - MERGE lane1 start 4
+SLOW 9.183 - MERGE lane1 source written
+SLOW 9.245 fdb-merge-words write_records 196
+SLOW 9.352 - MERGE lane1 idx written
+SLOW 9.376 - MERGE lane1 end
+SLOW 9.504 - MERGE lane1 start 4
+SLOW 9.642 - MERGE lane1 source written
+SLOW 9.643 fdb-merge-words write_records 132
+SLOW 9.680 - MERGE lane1 idx written
+SLOW 9.695 - MERGE lane1 end
+SLOW 9.825 - MERGE lane1 start 6
+SLOW 10.274 - MERGE lane1 source written
+SLOW 10.538 fdb-merge-words write_records 665
+SLOW 10.811 - MERGE lane1 idx written
+SLOW 10.882 - MERGE lane1 end
+SLOW 10.925 - MERGE lane1 start 8
+SLOW 11.089 fdb-merge-words write_records 150
+SLOW 11.194 - MERGE lane1 source written
+SLOW 11.271 - MERGE lane1 idx written
+SLOW 11.289 - MERGE lane1 end
+SLOW 11.405 - MERGE lane1 start 4
+SLOW 11.529 fdb-merge-words write_records 118
+SLOW 11.535 - MERGE lane1 source written
+SLOW 11.585 - MERGE lane1 idx written
+SLOW 11.599 - MERGE lane1 end
+SLOW 11.820 - MERGE lane1 start 4
+SLOW 11.938 fdb-merge-words write_records 110
+SLOW 11.945 - MERGE lane1 source written
+SLOW 11.989 - MERGE lane1 idx written
+SLOW 12.006 - MERGE lane1 end
+SLOW 12.051 - MERGE lane1 start 4
+SLOW 12.193 - MERGE lane1 source written
+SLOW 12.223 fdb-merge-words write_records 158
+SLOW 12.330 - MERGE lane1 idx written
+SLOW 12.348 - MERGE lane1 end
+SLOW 12.392 - MERGE lane1 start 5
+SLOW 12.666 - MERGE lane1 source written
+SLOW 12.821 fdb-merge-words write_records 405
+SLOW 12.977 - MERGE lane1 idx written
+SLOW 13.026 - MERGE lane1 end
+SLOW 13.115 - MERGE lane1 start 6
+SLOW 13.284 fdb-merge-words write_records 159
+SLOW 13.347 - MERGE lane1 source written
+SLOW 13.407 - MERGE lane1 idx written
+SLOW 13.424 - MERGE lane1 end
+SLOW 13.549 - MERGE lane1 start 4
+SLOW 13.665 fdb-merge-words write_records 109
+SLOW 13.696 - MERGE lane1 source written
+SLOW 13.745 - MERGE lane1 idx written
+SLOW 13.760 - MERGE lane1 end
+SLOW 13.799 - MERGE lane1 start 4
+SLOW 13.947 - MERGE lane1 source written
+SLOW 14.012 fdb-merge-words write_records 201
+SLOW 14.130 - MERGE lane1 idx written
+SLOW 14.160 - MERGE lane1 end
+SLOW 14.278 - MERGE lane1 start 4
+SLOW 14.408 fdb-merge-words write_records 123
+SLOW 14.443 - MERGE lane1 source written
+SLOW 14.483 - MERGE lane1 idx written
+SLOW 14.498 - MERGE lane1 end
+SLOW 14.737 - MERGE lane1 start 4
+SLOW 14.821 fdb-merge-words write_records 78
+SLOW 14.871 - MERGE lane1 source written
+SLOW 14.909 - MERGE lane1 idx written
+SLOW 14.924 - MERGE lane1 end
+SLOW 14.957 - MERGE lane1 start 4
+SLOW 15.105 - MERGE lane1 source written
+SLOW 15.175 fdb-merge-words write_records 203
+SLOW 15.238 - MERGE lane1 idx written
+SLOW 15.276 - MERGE lane1 end
+SLOW 15.319 - MERGE lane1 start 5
+SLOW 15.615 - MERGE lane1 source written
+SLOW 15.836 fdb-merge-words write_records 495
+SLOW 16.014 - MERGE lane1 idx written
+SLOW 16.068 - MERGE lane1 end
+SLOW 16.125 - MERGE lane1 start 6
+SLOW 16.280 fdb-merge-words write_records 147
+SLOW 16.312 - MERGE lane1 source written
+SLOW 16.373 - MERGE lane1 idx written
+SLOW 16.394 - MERGE lane1 end
+SLOW 16.487 - MERGE lane1 start 6
+SLOW 17.203 - MERGE lane1 source written
+SLOW 17.612 fdb-merge-words write_records 1078
+SLOW 17.976 - MERGE lane1 idx written
+SLOW 18.022 - sync 45
+SLOW 18.065 fdb-sync sync 42
+SLOW 18.065 fdb-sync sync 42
+SLOW 18.067 - sync 44
+SLOW 18.067 fdb-sync sync 43
+SLOW 18.068 fdb-sync sync 41
+SLOW 18.080 - MERGE lane1 end
+SLOW 18.115 fdb-after REMOVE 26 MB 2 ms
+SLOW 18.118 fdb-after REMOVE 21 MB 2 ms
+SLOW 18.190 - MERGE lane1 start 8
+SLOW 18.340 main write_run 40
+SLOW 18.436 fdb-merge-words write_records 230
+SLOW 18.476 - MERGE lane1 source written
+SLOW 18.567 - MERGE lane1 idx written
+SLOW 18.584 - MERGE lane1 end
+SLOW 18.625 - MERGE lane1 start 7
+SLOW 18.775 fdb-merge-words write_records 139
+SLOW 18.842 - MERGE lane1 source written
+SLOW 18.911 - MERGE lane1 idx written
+SLOW 18.927 - MERGE lane1 end
+SLOW 18.979 - MERGE lane1 start 5
+SLOW 19.227 - MERGE lane1 source written
+SLOW 19.340 fdb-merge-words write_records 345
+SLOW 19.492 - MERGE lane1 idx written
+SLOW 19.534 - MERGE lane1 end
+SLOW 19.622 - MERGE lane1 start 5
+SLOW 19.784 fdb-merge-words write_records 153
+SLOW 19.799 - MERGE lane1 source written
+SLOW 19.884 - MERGE lane1 idx written
+SLOW 19.902 - MERGE lane1 end
+SLOW 20.126 - MERGE lane1 start 4
+SLOW 20.208 fdb-merge-words write_records 74
+SLOW 20.265 - MERGE lane1 source written
+SLOW 20.303 - MERGE lane1 idx written
+SLOW 20.320 - MERGE lane1 end
+SLOW 20.356 - MERGE lane1 start 4
+SLOW 20.501 - MERGE lane1 source written
+SLOW 20.582 fdb-merge-words write_records 215
+SLOW 20.673 - MERGE lane1 idx written
+SLOW 20.697 - MERGE lane1 end
+SLOW 20.816 - MERGE lane1 start 4
+SLOW 20.919 fdb-merge-words write_records 95
+SLOW 20.985 - MERGE lane1 source written
+SLOW 21.024 - MERGE lane1 idx written
+SLOW 21.039 - MERGE lane1 end
+SLOW 21.188 - MERGE lane1 start 6
+SLOW 21.653 - MERGE lane1 source written
+SLOW 21.932 fdb-merge-words write_records 714
+SLOW 22.176 - MERGE lane1 idx written
+SLOW 22.239 - MERGE lane1 end
+SLOW 22.274 - MERGE lane1 start 8
+SLOW 22.433 fdb-merge-words write_records 145
+SLOW 22.509 - MERGE lane1 source written
+SLOW 22.590 - MERGE lane1 idx written
+SLOW 22.610 - MERGE lane1 end
+SLOW 22.728 - MERGE lane1 start 4
+SLOW 22.825 fdb-merge-words write_records 90
+SLOW 22.860 - MERGE lane1 source written
+SLOW 22.920 - MERGE lane1 idx written
+SLOW 22.941 - MERGE lane1 end
+SLOW 23.200 - MERGE lane1 start 4
+SLOW 23.316 fdb-merge-words write_records 110
+SLOW 23.361 - MERGE lane1 source written
+SLOW 23.399 - MERGE lane1 idx written
+SLOW 23.416 - MERGE lane1 end
+SLOW 23.540 - MERGE lane1 start 5
+SLOW 23.735 - MERGE lane1 source written
+SLOW 23.834 fdb-merge-words write_records 277
+SLOW 23.942 - MERGE lane1 idx written
+SLOW 23.968 - MERGE lane1 end
+SLOW 24.080 - MERGE lane1 start 4
+SLOW 24.224 fdb-merge-words write_records 137
+SLOW 24.248 - MERGE lane1 source written
+SLOW 24.314 - MERGE lane1 idx written
+SLOW 24.334 - MERGE lane1 end
+SLOW 24.359 - MERGE lane1 start 5
+SLOW 24.646 - MERGE lane1 source written
+SLOW 24.837 fdb-merge-words write_records 456
+SLOW 24.960 - MERGE lane1 idx written
+SLOW 25.018 - MERGE lane1 end
+SLOW 25.139 - MERGE lane1 start 6
+SLOW 25.287 fdb-merge-words write_records 137
+SLOW 25.349 - MERGE lane1 source written
+SLOW 25.443 - MERGE lane1 idx written
+SLOW 25.458 - MERGE lane1 end
+SLOW 25.659 - MERGE lane1 start 4
+SLOW 25.775 fdb-merge-words write_records 108
+SLOW 25.805 - MERGE lane1 source written
+SLOW 25.845 - MERGE lane1 idx written
+SLOW 25.863 - MERGE lane1 end
+SLOW 25.901 - MERGE lane1 start 4
+SLOW 26.069 - MERGE lane1 source written
+SLOW 26.103 fdb-merge-words write_records 185
+SLOW 26.214 - MERGE lane1 idx written
+SLOW 26.238 - MERGE lane1 end
+SLOW 26.369 - MERGE lane1 start 4
+SLOW 26.508 fdb-merge-words write_records 132
+SLOW 26.539 - MERGE lane1 source written
+SLOW 26.607 - MERGE lane1 idx written
+SLOW 26.624 - MERGE lane1 end
+SLOW 26.863 - MERGE lane1 start 4
+SLOW 27.001 - MERGE lane1 source written
+SLOW 27.002 fdb-merge-words write_records 131
+SLOW 27.048 - MERGE lane1 idx written
+SLOW 27.066 - MERGE lane1 end
+SLOW 27.115 - MERGE lane1 start 4
+SLOW 27.253 - MERGE lane1 source written
+SLOW 27.310 fdb-merge-words write_records 181
+SLOW 27.408 - MERGE lane1 idx written
+SLOW 27.427 - MERGE lane1 end
+SLOW 27.481 - MERGE lane1 start 5
+SLOW 27.791 - MERGE lane1 source written
+SLOW 27.937 fdb-merge-words write_records 433
+SLOW 28.122 - MERGE lane1 idx written
+SLOW 28.172 - MERGE lane1 end
+SLOW 28.283 - MERGE lane1 start 6
+SLOW 28.488 fdb-merge-words write_records 194
+SLOW 28.528 - MERGE lane1 source written
+SLOW 28.613 - MERGE lane1 idx written
+SLOW 28.630 - MERGE lane1 end
+SLOW 28.688 - MERGE lane1 start 6
+SLOW 29.362 - MERGE lane1 source written
+SLOW 29.855 fdb-merge-words write_records 1115
+SLOW 30.090 - MERGE lane1 idx written
+SLOW 30.231 - sync 40
+SLOW 30.243 - MERGE lane1 end
+SLOW 30.272 fdb-after REMOVE 26 MB 3 ms
+SLOW 30.277 fdb-after REMOVE 26 MB 3 ms
+SLOW 30.334 - MERGE lane1 start 8
+SLOW 30.595 fdb-merge-words write_records 244
+SLOW 30.617 - MERGE lane1 source written
+SLOW 30.746 - MERGE lane1 idx written
+SLOW 30.809 - MERGE lane1 end
+SLOW 30.944 - MERGE lane1 start 7
+SLOW 31.151 fdb-merge-words write_records 195
+SLOW 31.166 - MERGE lane1 source written
+SLOW 31.281 - MERGE lane1 idx written
+SLOW 31.300 - MERGE lane1 end
+SLOW 31.380 - MERGE lane1 start 5
+SLOW 31.710 - MERGE lane1 source written
+SLOW 31.851 fdb-merge-words write_records 445
+SLOW 32.011 - MERGE lane1 idx written
+SLOW 32.050 - MERGE lane1 end
+SLOW 32.099 - MERGE lane1 start 5
+SLOW 32.199 fdb-merge-words write_records 92
+SLOW 32.258 - MERGE lane1 source written
+SLOW 32.304 - MERGE lane1 idx written
+SLOW 32.320 - MERGE lane1 end
+SLOW 32.553 - MERGE lane1 start 4
+SLOW 32.688 - MERGE lane1 source written
+SLOW 32.695 fdb-merge-words write_records 136
+SLOW 32.753 - MERGE lane1 idx written
+SLOW 32.771 - MERGE lane1 end
+SLOW 32.844 - MERGE lane1 start 4
+SLOW 33.001 - MERGE lane1 source written
+SLOW 33.174 - MERGE lane1 idx written
+SLOW 33.180 fdb-merge-words write_records 324
+SLOW 33.267 - MERGE lane1 end
+SLOW 33.391 - MERGE lane1 start 4
+SLOW 33.504 fdb-merge-words write_records 103
+SLOW 33.549 - MERGE lane1 source written
+SLOW 33.614 - MERGE lane1 idx written
+SLOW 33.629 - MERGE lane1 end
+SLOW 33.765 - MERGE lane1 start 6
+SLOW 33.909 main write_run 42
+SLOW 34.099 main write_run 43
+SLOW 34.249 - MERGE lane1 source written
+SLOW 34.596 fdb-merge-words write_records 779
+SLOW 34.784 - MERGE lane1 idx written
+SLOW 34.846 - MERGE lane1 end
+SLOW 34.944 - MERGE lane1 start 8
+SLOW 35.103 main write_run 41
+SLOW 35.171 fdb-merge-words write_records 216
+SLOW 35.238 - MERGE lane1 source written
+SLOW 35.344 - MERGE lane1 idx written
+SLOW 35.362 - MERGE lane1 end
+SLOW 35.523 - MERGE lane1 start 4
+SLOW 35.666 fdb-merge-words write_records 134
+SLOW 35.683 - MERGE lane1 source written
+SLOW 35.758 - MERGE lane1 idx written
+SLOW 35.777 - MERGE lane1 end
+SLOW 36.036 - MERGE lane1 start 4
+SLOW 36.133 fdb-merge-words write_records 89
+SLOW 36.187 - MERGE lane1 source written
+SLOW 36.227 - MERGE lane1 idx written
+SLOW 36.245 - MERGE lane1 end
+SLOW 36.314 - MERGE lane1 start 4
+SLOW 36.453 - MERGE lane1 source written
+SLOW 36.513 fdb-merge-words write_records 188
+SLOW 36.615 - MERGE lane1 idx written
+SLOW 36.633 - MERGE lane1 end
+SLOW 36.673 - MERGE lane1 start 5
+SLOW 36.952 - MERGE lane1 source written
+SLOW 37.113 fdb-merge-words write_records 421
+SLOW 37.263 - MERGE lane1 idx written
+SLOW 37.307 - MERGE lane1 end
+SLOW 37.341 - MERGE lane1 start 5
+SLOW 37.470 fdb-merge-words write_records 121
+SLOW 37.500 - MERGE lane1 source written
+SLOW 37.549 - MERGE lane1 idx written
+SLOW 37.566 - MERGE lane1 end
+SLOW 37.797 - MERGE lane1 start 4
+SLOW 37.916 fdb-merge-words write_records 112
+SLOW 37.969 - MERGE lane1 source written
+SLOW 38.019 - MERGE lane1 idx written
+SLOW 38.040 - MERGE lane1 end
+SLOW 38.067 - MERGE lane1 start 4
+SLOW 38.219 - MERGE lane1 source written
+SLOW 38.317 fdb-merge-words write_records 236
+SLOW 38.384 - MERGE lane1 idx written
+SLOW 38.428 - MERGE lane1 end
+SLOW 38.543 - MERGE lane1 start 4
+SLOW 38.650 fdb-merge-words write_records 100
+SLOW 38.702 - MERGE lane1 source written
+SLOW 38.773 - MERGE lane1 idx written
+SLOW 38.790 - MERGE lane1 end
+SLOW 38.999 - MERGE lane1 start 4
+SLOW 39.132 fdb-merge-words write_records 124
+SLOW 39.154 - MERGE lane1 source written
+SLOW 39.220 - MERGE lane1 idx written
+SLOW 39.244 - MERGE lane1 end
+SLOW 39.283 - MERGE lane1 start 4
+SLOW 39.434 - MERGE lane1 source written
+SLOW 39.512 fdb-merge-words write_records 218
+SLOW 39.574 - MERGE lane1 idx written
+SLOW 39.604 - MERGE lane1 end
+SLOW 39.691 - MERGE lane1 start 5
+SLOW 40.032 - MERGE lane1 source written
+SLOW 40.334 fdb-merge-words write_records 610
+SLOW 40.382 - MERGE lane1 idx written
+SLOW 40.495 - MERGE lane1 end
+SLOW 40.602 - MERGE lane1 start 6
+SLOW 40.794 - MERGE lane1 source written
+SLOW 40.800 fdb-merge-words write_records 187
+SLOW 40.900 - MERGE lane1 idx written
+SLOW 40.926 - MERGE lane1 end
+SLOW 41.051 - MERGE lane1 start 6
+SLOW 41.717 - MERGE lane1 source written
+SLOW 42.239 fdb-merge-words write_records 1118
+SLOW 42.504 - MERGE lane1 idx written
+SLOW 42.605 fdb-sync sync 72
+SLOW 42.605 fdb-sync sync 61
+SLOW 42.605 fdb-sync sync 61
+SLOW 42.606 fdb-sync sync 59
+SLOW 42.607 - sync 40
+SLOW 42.619 - MERGE lane1 end
+SLOW 42.652 fdb-after REMOVE 22 MB 2 ms
+SLOW 42.655 fdb-after REMOVE 25 MB 3 ms
+SLOW 42.719 - MERGE lane1 start 8
+SLOW 42.971 fdb-merge-words write_records 237
+SLOW 42.991 - MERGE lane1 source written
+SLOW 43.140 - MERGE lane1 idx written
+SLOW 43.154 - MERGE lane1 end
+SLOW 43.202 - MERGE lane1 start 6
+SLOW 43.323 fdb-merge-words write_records 112
+SLOW 43.399 - MERGE lane1 source written
+SLOW 43.458 - MERGE lane1 idx written
+SLOW 43.475 - MERGE lane1 end
+SLOW 43.593 - MERGE lane1 start 5
+SLOW 43.837 - MERGE lane1 source written
+SLOW 44.043 fdb-merge-words write_records 426
+SLOW 44.122 - MERGE lane1 idx written
+SLOW 44.195 - MERGE lane1 end
+SLOW 44.248 - MERGE lane1 start 4
+SLOW 44.347 fdb-merge-words write_records 93
+SLOW 44.379 - MERGE lane1 source written
+SLOW 44.418 - MERGE lane1 idx written
+SLOW 44.433 - MERGE lane1 end
+SLOW 44.680 - MERGE lane1 start 4
+SLOW 44.807 fdb-merge-words write_records 119
+SLOW 44.862 - MERGE lane1 source written
+SLOW 44.930 - MERGE lane1 idx written
+SLOW 44.945 - MERGE lane1 end
+SLOW 45.046 - MERGE lane1 start 5
+SLOW 45.233 - MERGE lane1 source written
+SLOW 45.351 fdb-merge-words write_records 289
+SLOW 45.463 - MERGE lane1 idx written
+SLOW 45.489 - MERGE lane1 end
+SLOW 45.611 - MERGE lane1 start 4
+SLOW 45.734 fdb-merge-words write_records 115
+SLOW 45.776 - MERGE lane1 source written
+SLOW 45.847 - MERGE lane1 idx written
+SLOW 45.862 - MERGE lane1 end
+SLOW 45.903 - MERGE lane1 start 5
+SLOW 46.304 - MERGE lane1 source written
+SLOW 46.658 fdb-merge-words write_records 709
+SLOW 46.845 - MERGE lane1 idx written
+SLOW 46.908 - MERGE lane1 end
+SLOW 47.007 - MERGE lane1 start 8
+SLOW 47.227 fdb-merge-words write_records 205
+SLOW 47.348 - MERGE lane1 source written
+SLOW 47.476 - MERGE lane1 idx written
+SLOW 47.491 - MERGE lane1 end
+SLOW 47.572 - MERGE lane3 start 8
+SLOW 47.697 - MERGE lane2 start 5
+SLOW 47.870 fdb-merge-words write_records 164
+SLOW 47.878 - MERGE lane2 source written
+SLOW 47.943 - MERGE lane2 idx written
+SLOW 47.959 - MERGE lane2 end
+SLOW 48.139 fdb-pace PACE 4 MB 7 ms
+SLOW 48.143 - MERGE lane2 start 5
+SLOW 48.197 fdb-pace PACE 6 MB 7 ms
+SLOW 48.258 fdb-pace PACE 6 MB 10 ms
+SLOW 48.328 fdb-pace PACE 7 MB 19 ms
+SLOW 48.366 fdb-commit-words commit_words 45
+SLOW 48.374 main write_run 55
+SLOW 48.391 fdb-pace PACE 5 MB 12 ms
+SLOW 48.452 fdb-pace PACE 5 MB 7 ms
+SLOW 48.509 fdb-pace PACE 4 MB 3 ms
+SLOW 48.557 - MERGE lane2 source written
+SLOW 48.572 fdb-pace PACE 5 MB 10 ms
+SLOW 48.632 fdb-pace PACE 5 MB 9 ms
+SLOW 48.633 fdb-commit-words commit_words 42
+SLOW 48.635 main write_run 45
+SLOW 48.696 fdb-pace PACE 6 MB 10 ms
+SLOW 48.707 fdb-pace PACE 4 MB 10 ms
+SLOW 48.722 fdb-merge-words write_records 550
+SLOW 48.762 fdb-pace PACE 5 MB 4 ms
+SLOW 48.824 fdb-pace PACE 4 MB 11 ms
+SLOW 48.882 fdb-pace PACE 6 MB 7 ms
+SLOW 48.912 - MERGE lane2 idx written
+SLOW 48.957 fdb-pace PACE 9 MB 23 ms
+SLOW 48.972 - MERGE lane2 end
+SLOW 49.026 fdb-pace PACE 11 MB 17 ms
+SLOW 49.090 fdb-pace PACE 8 MB 4 ms
+SLOW 49.093 - MERGE lane2 start 4
+SLOW 49.159 fdb-pace PACE 6 MB 15 ms
+SLOW 49.218 fdb-pace PACE 5 MB 8 ms
+SLOW 49.257 fdb-merge-words write_records 153
+SLOW 49.259 - MERGE lane2 source written
+SLOW 49.280 fdb-pace PACE 7 MB 8 ms
+SLOW 49.338 fdb-pace PACE 4 MB 7 ms
+SLOW 49.352 fdb-pace PACE 9 MB 14 ms
+SLOW 49.377 fdb-pace PACE 4 MB 24 ms
+SLOW 49.381 - MERGE lane2 idx written
+SLOW 49.411 - MERGE lane2 end
+SLOW 49.440 fdb-pace PACE 11 MB 1 ms
+SLOW 49.512 fdb-pace PACE 7 MB 20 ms
+SLOW 49.576 fdb-pace PACE 7 MB 13 ms
+SLOW 49.642 fdb-pace PACE 7 MB 15 ms
+SLOW 49.706 fdb-pace PACE 8 MB 13 ms
+SLOW 49.764 fdb-pace PACE 7 MB 7 ms
+SLOW 49.779 fdb-pace PACE 4 MB 14 ms
+SLOW 49.835 fdb-pace PACE 7 MB 5 ms
+SLOW 49.838 - MERGE lane2 start 4
+SLOW 49.896 fdb-pace PACE 5 MB 10 ms
+SLOW 49.969 fdb-pace PACE 9 MB 20 ms
+SLOW 50.003 fdb-merge-words write_records 155
+SLOW 50.035 fdb-pace PACE 7 MB 15 ms
+SLOW 50.050 fdb-commit-words write_records 48
+SLOW 50.050 fdb-commit-words commit_words 53
+SLOW 50.050 main write_run 53
+SLOW 50.104 - MERGE lane2 source written
+SLOW 50.110 fdb-pace PACE 7 MB 24 ms
+SLOW 50.169 fdb-pace PACE 4 MB 8 ms
+SLOW 50.219 - MERGE lane2 idx written
+SLOW 50.230 fdb-pace PACE 6 MB 10 ms
+SLOW 50.250 - MERGE lane2 end
+SLOW 50.287 fdb-pace PACE 7 MB 6 ms
+SLOW 50.301 fdb-pace PACE 4 MB 13 ms
+SLOW 50.357 fdb-pace PACE 7 MB 5 ms
+SLOW 50.402 - MERGE lane2 start 5
+SLOW 50.430 fdb-pace PACE 4 MB 22 ms
+SLOW 50.433 fdb-pace PACE 7 MB 2 ms
+SLOW 50.494 fdb-pace PACE 5 MB 9 ms
+SLOW 50.552 fdb-pace PACE 4 MB 7 ms
+SLOW 50.616 fdb-pace PACE 5 MB 12 ms
+SLOW 50.670 - MERGE lane2 source written
+SLOW 50.679 fdb-pace PACE 6 MB 12 ms
+SLOW 50.790 fdb-pace PACE 7 MB 8 ms
+SLOW 50.850 fdb-merge-words write_records 433
+SLOW 50.854 fdb-pace PACE 4 MB 9 ms
+SLOW 50.874 - MERGE lane2 idx written
+SLOW 50.916 fdb-pace PACE 6 MB 11 ms
+SLOW 50.935 fdb-pace PACE 4 MB 19 ms
+SLOW 51.008 fdb-pace PACE 8 MB 22 ms
+SLOW 51.017 - MERGE lane2 end
+SLOW 51.087 fdb-pace PACE 7 MB 27 ms
+SLOW 51.159 fdb-pace PACE 7 MB 18 ms
+SLOW 51.220 fdb-pace PACE 5 MB 10 ms
+SLOW 51.260 - MERGE lane2 start 4
+SLOW 51.285 fdb-pace PACE 7 MB 14 ms
+SLOW 51.345 fdb-pace PACE 4 MB 6 ms
+SLOW 51.406 fdb-pace PACE 5 MB 9 ms
+SLOW 51.425 fdb-merge-words write_records 153
+SLOW 51.428 fdb-pace PACE 4 MB 22 ms
+SLOW 51.499 fdb-pace PACE 7 MB 20 ms
+SLOW 51.517 fdb-commit-words write_records 58
+SLOW 51.517 fdb-commit-words commit_words 62
+SLOW 51.517 main write_run 64
+SLOW 51.522 - MERGE lane2 source written
+SLOW 51.567 fdb-pace PACE 7 MB 17 ms
+SLOW 51.637 fdb-pace PACE 8 MB 18 ms
+SLOW 51.640 - MERGE lane2 idx written
+SLOW 51.663 - MERGE lane2 end
+SLOW 51.708 fdb-pace PACE 8 MB 19 ms
+SLOW 51.760 fdb-pace PACE 6 MB 0 ms
+SLOW 51.821 fdb-pace PACE 4 MB 9 ms
+SLOW 51.835 fdb-pace PACE 4 MB 13 ms
+SLOW 51.877 - MERGE lane2 start 6
+SLOW 51.892 - MERGE lane3 source written
+SLOW 52.208 fdb-pace PACE 4 MB 8 ms
+SLOW 52.347 fdb-commit-words commit_words 46
+SLOW 52.347 main write_run 50
+SLOW 52.434 fdb-pace PACE 4 MB 17 ms
+SLOW 52.493 - MERGE lane2 source written
+SLOW 52.571 fdb-commit-words commit_words 40
+SLOW 52.572 main write_run 41
+SLOW 52.816 main write_run 44
+SLOW 53.121 fdb-pace PACE 4 MB 13 ms
+SLOW 53.138 fdb-pace PACE 4 MB 16 ms
+SLOW 53.142 fdb-merge-words write_records 1207
+SLOW 53.400 - MERGE lane2 idx written
+SLOW 53.473 - MERGE lane2 end
+SLOW 53.532 - MERGE lane2 start 7
+SLOW 53.716 fdb-pace PACE 4 MB 8 ms
+SLOW 53.730 fdb-pace PACE 4 MB 13 ms
+SLOW 53.847 fdb-merge-words write_records 298
+SLOW 53.970 - MERGE lane2 source written
+SLOW 54.143 - MERGE lane2 idx written
+SLOW 54.158 - MERGE lane2 end
+SLOW 54.312 fdb-pace PACE 4 MB 9 ms
+SLOW 54.313 - MERGE lane2 start 4
+SLOW 54.482 fdb-merge-words write_records 158
+SLOW 54.583 - MERGE lane2 source written
+SLOW 54.684 - MERGE lane2 idx written
+SLOW 54.700 - MERGE lane2 end
+SLOW 54.734 fdb-pace PACE 4 MB 6 ms
+SLOW 54.798 fdb-pace PACE 4 MB 11 ms
+SLOW 54.804 - MERGE lane2 start 5
+SLOW 54.914 fdb-pace PACE 4 MB 11 ms
+SLOW 55.027 fdb-commit-words write_records 58
+SLOW 55.028 fdb-commit-words commit_words 63
+SLOW 55.028 main write_run 64
+SLOW 55.162 - MERGE lane2 source written
+SLOW 55.195 fdb-pace PACE 4 MB 10 ms
+SLOW 55.285 main write_run 40
+SLOW 55.344 fdb-merge-words write_records 516
+SLOW 55.495 main write_run 41
+SLOW 55.551 - MERGE lane2 idx written
+SLOW 55.582 fdb-pace PACE 4 MB 21 ms
+SLOW 55.603 - MERGE lane2 end
+SLOW 55.640 fdb-pace PACE 4 MB 6 ms
+SLOW 55.694 - MERGE lane2 start 4
+SLOW 55.829 fdb-merge-words write_records 124
+SLOW 55.864 fdb-pace PACE 4 MB 12 ms
+SLOW 55.927 - MERGE lane2 source written
+SLOW 55.996 - MERGE lane2 idx written
+SLOW 56.021 - MERGE lane2 end
+SLOW 56.080 fdb-pace PACE 4 MB 10 ms
+SLOW 56.243 fdb-pace PACE 4 MB 8 ms
+SLOW 56.408 - MERGE lane2 start 4
+SLOW 56.458 fdb-pace PACE 4 MB 9 ms
+SLOW 56.581 fdb-merge-words write_records 164
+SLOW 56.632 fdb-pace PACE 4 MB 13 ms
+SLOW 56.658 - MERGE lane2 source written
+SLOW 56.693 fdb-pace PACE 4 MB 8 ms
+SLOW 56.730 - MERGE lane2 idx written
+SLOW 56.753 - MERGE lane2 end
+SLOW 56.894 - MERGE lane2 start 5
+SLOW 56.909 fdb-pace PACE 4 MB 9 ms
+SLOW 56.968 fdb-pace PACE 4 MB 7 ms
+SLOW 57.190 fdb-pace PACE 4 MB 14 ms
+SLOW 57.222 - MERGE lane2 source written
+SLOW 57.299 fdb-merge-words write_records 384
+SLOW 57.409 fdb-pace PACE 4 MB 12 ms
+SLOW 57.499 - MERGE lane2 idx written
+SLOW 57.529 - MERGE lane2 end
+SLOW 57.664 - MERGE lane2 start 4
+SLOW 57.676 fdb-pace PACE 4 MB 11 ms
+SLOW 57.804 - MERGE lane3 idx written
+SLOW 57.806 - MERGE lane2 source written
+SLOW 57.815 fdb-merge-words write_records 141
+SLOW 57.830 fdb-pace PACE 6 MB 0 ms
+SLOW 57.832 fdb-pace PACE 19 MB 1 ms
+SLOW 57.869 - MERGE lane2 idx written
+SLOW 57.887 - MERGE lane2 end
+SLOW 57.941 fdb-pace PACE 4 MB 6 ms
+SLOW 57.968 - MERGE lane2 start 5
+SLOW 58.054 fdb-pace PACE 33 MB 62 ms
+SLOW 58.192 fdb-merge-words write_records 10078
+SLOW 58.269 fdb-pace PACE 42 MB 162 ms
+SLOW 58.271 fdb-sync sync 107
+SLOW 58.271 fdb-sync sync 103
+SLOW 58.271 fdb-sync sync 120
+SLOW 58.271 - sync 151
+SLOW 58.272 fdb-sync sync 108
+SLOW 58.313 fdb-pace PACE 9 MB 43 ms
+SLOW 58.313 fdb-sync sync 41
+SLOW 58.313 fdb-sync sync 42
+{"at_s":58.317416042,"commit":426,"long":{"long_ms":305,"phases":[["stream.stage_frame",108],["run.source",15],["run.index",16],["stream.run_write",35],["manifest.publish",152]],"segments":15}}
+SLOW 58.399 fdb-pace PACE 13 MB 34 ms
+SLOW 58.453 fdb-pace PACE 4 MB 54 ms
+SLOW 58.456 - sync 48
+SLOW 58.586 fdb-pace PACE 5 MB 30 ms
+SLOW 58.635 - MERGE lane2 source written
+SLOW 58.704 fdb-pace PACE 5 MB 11 ms
+SLOW 58.818 fdb-pace PACE 4 MB 11 ms
+SLOW 58.982 fdb-merge-words write_records 967
+SLOW 58.986 fdb-pace PACE 5 MB 12 ms
+SLOW 59.099 fdb-pace PACE 4 MB 10 ms
+SLOW 59.188 - MERGE lane2 idx written
+SLOW 59.210 fdb-pace PACE 5 MB 8 ms
+SLOW 59.289 - MERGE lane2 end
+SLOW 59.341 fdb-pace PACE 6 MB 12 ms
+SLOW 59.386 - MERGE lane2 start 7
+SLOW 59.456 fdb-pace PACE 6 MB 12 ms
+SLOW 59.572 fdb-pace PACE 4 MB 11 ms
+SLOW 59.596 fdb-merge-words write_records 197
+SLOW 59.657 - MERGE lane2 source written
+SLOW 59.688 fdb-pace PACE 5 MB 13 ms
+SLOW 59.750 - MERGE lane2 idx written
+SLOW 59.768 - MERGE lane2 end
+SLOW 59.801 fdb-pace PACE 5 MB 11 ms
+SLOW 59.921 fdb-pace PACE 7 MB 18 ms
+SLOW 59.956 - MERGE lane2 start 4
+SLOW 59.982 fdb-pace PACE 4 MB 9 ms
+SLOW 60.106 - MERGE lane2 source written
+SLOW 60.107 fdb-pace PACE 4 MB 22 ms
+SLOW 60.118 fdb-merge-words write_records 154
+SLOW 60.178 - MERGE lane2 idx written
+SLOW 60.194 - MERGE lane2 end
+SLOW 60.209 fdb-pace PACE 90 MB 0 ms
+SLOW 60.265 fdb-pace PACE 4 MB 0 ms
+SLOW 60.267 - MERGE lane3 end
+SLOW 60.317 fdb-after REMOVE 38 MB 3 ms
+SLOW 60.322 fdb-after REMOVE 38 MB 3 ms
+SLOW 60.326 fdb-after REMOVE 21 MB 1 ms
+SLOW 60.328 fdb-after REMOVE 21 MB 2 ms
+SLOW 60.344 fdb-after REMOVE 62 MB 6 ms
+SLOW 60.350 fdb-after REMOVE 38 MB 3 ms
+SLOW 60.359 fdb-after REMOVE 56 MB 6 ms
+SLOW 60.363 fdb-after REMOVE 20 MB 2 ms
+SLOW 60.368 fdb-after REMOVE 36 MB 5 ms
+SLOW 60.380 fdb-after REMOVE 58 MB 8 ms
+SLOW 60.388 fdb-after REMOVE 53 MB 6 ms
+SLOW 60.389 - MERGE lane1 start 5
+SLOW 60.596 - MERGE lane1 source written
+SLOW 60.788 fdb-merge-words write_records 384
+SLOW 60.890 - MERGE lane1 idx written
+SLOW 60.950 - MERGE lane1 end
+SLOW 61.083 - MERGE lane1 start 5
+SLOW 61.243 fdb-merge-words write_records 150
+SLOW 61.245 - MERGE lane1 source written
+SLOW 61.325 - MERGE lane1 idx written
+SLOW 61.344 - MERGE lane1 end
+SLOW 61.552 - MERGE lane1 start 4
+SLOW 61.639 fdb-merge-words write_records 80
+SLOW 61.688 - MERGE lane1 source written
+SLOW 61.726 - MERGE lane1 idx written
+SLOW 61.741 - MERGE lane1 end
+SLOW 61.787 - MERGE lane1 start 4
+SLOW 61.948 - MERGE lane1 source written
+SLOW 61.981 fdb-merge-words write_records 179
+SLOW 62.099 - MERGE lane1 idx written
+SLOW 62.117 - MERGE lane1 end
+SLOW 62.152 - MERGE lane1 start 5
+SLOW 62.480 - MERGE lane1 source written
+SLOW 62.736 fdb-merge-words write_records 559
+SLOW 62.875 - MERGE lane1 idx written
+SLOW 62.950 - MERGE lane1 end
+SLOW 63.044 - MERGE lane1 start 7
+SLOW 63.215 fdb-merge-words write_records 158
+SLOW 63.266 - MERGE lane1 source written
+SLOW 63.387 - MERGE lane1 idx written
+SLOW 63.403 - MERGE lane1 end
+SLOW 63.566 - MERGE lane1 start 4
+SLOW 63.697 - MERGE lane1 source written
+SLOW 63.705 fdb-merge-words write_records 132
+SLOW 63.757 - MERGE lane1 idx written
+SLOW 63.771 - MERGE lane1 end
+SLOW 63.918 - MERGE lane1 start 5
+SLOW 64.152 - MERGE lane1 source written
+SLOW 64.315 fdb-merge-words write_records 377
+SLOW 64.386 main write_run 41
+SLOW 64.412 - MERGE lane1 idx written
+SLOW 64.457 - MERGE lane1 end
+SLOW 64.507 - MERGE lane1 start 4
+SLOW 64.623 fdb-merge-words write_records 106
+SLOW 64.644 - MERGE lane1 source written
+SLOW 64.690 - MERGE lane1 idx written
+SLOW 64.704 - MERGE lane1 end
+SLOW 64.938 - MERGE lane1 start 4
+SLOW 65.058 fdb-merge-words write_records 112
+SLOW 65.108 - MERGE lane1 source written
+SLOW 65.185 - MERGE lane1 idx written
+SLOW 65.202 - MERGE lane1 end
+SLOW 65.292 - MERGE lane1 start 5
+SLOW 65.460 - MERGE lane1 source written
+SLOW 65.550 fdb-merge-words write_records 241
+SLOW 65.610 - MERGE lane1 idx written
+SLOW 65.665 - MERGE lane1 end
+SLOW 65.700 - MERGE lane1 start 5
+SLOW 66.014 - MERGE lane1 source written
+SLOW 66.277 fdb-merge-words write_records 549
+SLOW 66.444 - MERGE lane1 idx written
+SLOW 66.500 - MERGE lane1 end
+SLOW 66.613 - MERGE lane1 start 7
+SLOW 66.837 fdb-merge-words write_records 214
+SLOW 66.891 - MERGE lane1 source written
+SLOW 66.971 - MERGE lane1 idx written
+SLOW 66.987 - MERGE lane1 end
+SLOW 67.173 - MERGE lane1 start 4
+SLOW 67.298 - MERGE lane1 source written
+SLOW 67.303 fdb-merge-words write_records 124
+SLOW 67.357 - MERGE lane1 idx written
+SLOW 67.371 - MERGE lane1 end
+SLOW 67.518 - MERGE lane1 start 5
+SLOW 67.690 main write_run 41
+SLOW 67.763 - MERGE lane1 source written
+SLOW 67.832 fdb-merge-words write_records 294
+SLOW 67.888 main write_run 40
+SLOW 68.020 - MERGE lane1 idx written
+SLOW 68.059 - MERGE lane1 end
+SLOW 68.144 - MERGE lane1 start 4
+SLOW 68.275 fdb-merge-words write_records 124
+SLOW 68.296 - MERGE lane1 source written
+SLOW 68.340 - MERGE lane1 idx written
+SLOW 68.356 - MERGE lane1 end
+SLOW 68.597 - MERGE lane1 start 4
+SLOW 68.713 fdb-merge-words write_records 108
+SLOW 68.732 - MERGE lane1 source written
+SLOW 68.803 - MERGE lane1 idx written
+SLOW 68.819 - MERGE lane1 end
+SLOW 68.883 - MERGE lane1 start 4
+SLOW 69.035 - MERGE lane1 source written
+SLOW 69.150 fdb-merge-words write_records 253
+SLOW 69.194 - MERGE lane1 idx written
+SLOW 69.235 - MERGE lane1 end
+SLOW 69.420 - MERGE lane1 start 4
+SLOW 69.527 fdb-merge-words write_records 100
+SLOW 69.546 - MERGE lane1 source written
+SLOW 69.603 - MERGE lane1 idx written
+SLOW 69.619 - MERGE lane1 end
+SLOW 69.704 - MERGE lane1 start 5
+SLOW 70.119 - MERGE lane1 source written
+SLOW 70.385 fdb-merge-words write_records 639
+SLOW 70.531 - MERGE lane1 idx written
+SLOW 70.605 - MERGE lane1 end
+SLOW 70.700 - MERGE lane1 start 7
+SLOW 70.960 fdb-merge-words write_records 248
+SLOW 70.965 - MERGE lane1 source written
+SLOW 71.104 - MERGE lane1 idx written
+SLOW 71.119 - MERGE lane1 end
+SLOW 71.263 - MERGE lane1 start 4
+SLOW 71.366 fdb-merge-words write_records 95
+SLOW 71.423 - MERGE lane1 source written
+SLOW 71.462 - MERGE lane1 idx written
+SLOW 71.477 - MERGE lane1 end
+SLOW 71.592 - MERGE lane1 start 5
+SLOW 71.732 fdb-commit-words commit_words 40
+SLOW 71.734 main write_run 42
+SLOW 71.827 - MERGE lane1 source written
+SLOW 71.962 fdb-merge-words write_records 351
+SLOW 72.072 - MERGE lane1 idx written
+SLOW 72.109 - MERGE lane1 end
+SLOW 72.206 - MERGE lane1 start 4
+SLOW 72.315 fdb-merge-words write_records 102
+SLOW 72.374 - MERGE lane1 source written
+SLOW 72.425 - MERGE lane1 idx written
+SLOW 72.442 - MERGE lane1 end
+SLOW 72.669 - MERGE lane1 start 4
+SLOW 72.799 - MERGE lane1 source written
+SLOW 72.806 fdb-merge-words write_records 130
+SLOW 72.867 - MERGE lane1 idx written
+SLOW 72.883 - MERGE lane1 end
+SLOW 72.964 - MERGE lane1 start 4
+SLOW 73.164 - MERGE lane1 source written
+SLOW 73.209 fdb-merge-words write_records 231
+SLOW 73.309 - MERGE lane1 idx written
+SLOW 73.327 - MERGE lane1 end
+SLOW 73.471 - MERGE lane1 start 4
+SLOW 73.570 fdb-merge-words write_records 93
+SLOW 73.624 - MERGE lane1 source written
+SLOW 73.693 - MERGE lane1 idx written
+SLOW 73.708 - MERGE lane1 end
+SLOW 73.757 - MERGE lane1 start 5
+SLOW 74.127 - MERGE lane1 source written
+SLOW 74.548 - MERGE lane1 idx written
+SLOW 74.563 fdb-merge-words write_records 779
+SLOW 74.745 - MERGE lane1 end
+SLOW 74.857 - MERGE lane1 start 8
+SLOW 75.140 fdb-merge-words write_records 271
+SLOW 75.145 - MERGE lane1 source written
+SLOW 75.299 - MERGE lane1 idx written
+SLOW 75.316 - MERGE lane1 end
+SLOW 75.470 - MERGE lane1 start 4
+SLOW 75.564 fdb-merge-words write_records 87
+SLOW 75.623 - MERGE lane1 source written
+SLOW 75.685 - MERGE lane1 idx written
+SLOW 75.702 - MERGE lane1 end
+SLOW 75.906 - MERGE lane1 start 4
+SLOW 76.014 fdb-merge-words write_records 100
+SLOW 76.067 - MERGE lane1 source written
+SLOW 76.141 - MERGE lane1 idx written
+SLOW 76.160 - MERGE lane1 end
+SLOW 76.270 - MERGE lane1 start 5
+SLOW 76.437 - MERGE lane1 source written
+SLOW 76.518 fdb-merge-words write_records 232
+SLOW 76.633 - MERGE lane1 idx written
+SLOW 76.654 - MERGE lane1 end
+SLOW 76.708 - MERGE lane1 start 5
+SLOW 76.989 - MERGE lane1 source written
+SLOW 77.159 fdb-merge-words write_records 427
+SLOW 77.315 - MERGE lane1 idx written
+SLOW 77.365 - MERGE lane1 end
+SLOW 77.469 - MERGE lane1 start 6
+SLOW 77.622 main write_run 41
+SLOW 77.635 fdb-merge-words write_records 155
+SLOW 77.667 - MERGE lane1 source written
+SLOW 77.765 - MERGE lane1 idx written
+SLOW 77.784 - MERGE lane1 end
+SLOW 77.997 - MERGE lane1 start 4
+SLOW 78.120 - MERGE lane1 source written
+SLOW 78.131 fdb-merge-words write_records 126
+SLOW 78.201 - MERGE lane1 idx written
+SLOW 78.219 - MERGE lane1 end
+SLOW 78.312 - MERGE lane1 start 4
+SLOW 78.515 - MERGE lane1 source written
+SLOW 78.654 fdb-merge-words write_records 325
+SLOW 78.701 - MERGE lane1 idx written
+SLOW 78.782 - MERGE lane1 end
+SLOW 78.900 - MERGE lane1 start 4
+SLOW 79.045 fdb-merge-words write_records 138
+SLOW 79.047 - MERGE lane1 source written
+SLOW 79.118 - MERGE lane1 idx written
+SLOW 79.132 - MERGE lane1 end
+SLOW 79.381 - MERGE lane1 start 4
+SLOW 79.489 fdb-merge-words write_records 101
+SLOW 79.532 - MERGE lane1 source written
+SLOW 79.607 - MERGE lane1 idx written
+SLOW 79.624 - MERGE lane1 end
+SLOW 79.674 - MERGE lane1 start 4
+SLOW 79.837 - MERGE lane1 source written
+SLOW 79.967 fdb-merge-words write_records 279
+SLOW 80.008 - MERGE lane1 idx written
+SLOW 80.057 - MERGE lane1 end
+SLOW 80.157 - MERGE lane1 start 5
+SLOW 80.522 fdb-commit-words commit_words 40
+SLOW 80.522 main write_run 41
+SLOW 80.563 - MERGE lane1 source written
+SLOW 80.855 fdb-merge-words write_records 662
+SLOW 80.935 main write_run 40
+SLOW 80.981 - MERGE lane1 idx written
+SLOW 81.061 - MERGE lane1 end
+SLOW 81.186 - MERGE lane1 start 6
+SLOW 81.350 fdb-commit-words commit_words 41
+SLOW 81.351 main write_run 42
+SLOW 81.384 fdb-merge-words write_records 186
+SLOW 81.427 - MERGE lane1 source written
+SLOW 81.511 - MERGE lane1 idx written
+SLOW 81.526 - MERGE lane1 end
+SLOW 81.623 - MERGE lane1 start 6
+SLOW 82.287 - MERGE lane1 source written
+SLOW 82.850 fdb-merge-words write_records 1154
+SLOW 83.106 - MERGE lane1 idx written
+SLOW 83.148 - sync 41
+SLOW 83.168 fdb-sync sync 52
+SLOW 83.197 fdb-sync sync 48
+SLOW 83.197 fdb-sync sync 48
+SLOW 83.198 - sync 49
+SLOW 83.210 - MERGE lane1 end
+SLOW 83.238 fdb-after REMOVE 26 MB 2 ms
+SLOW 83.241 fdb-after REMOVE 23 MB 2 ms
+SLOW 83.321 - MERGE lane1 start 8
+SLOW 83.557 fdb-merge-words write_records 221
+SLOW 83.625 - MERGE lane1 source written
+SLOW 83.765 - MERGE lane1 idx written
+SLOW 83.781 - MERGE lane1 end
+SLOW 83.935 - MERGE lane1 start 7
+SLOW 84.103 fdb-commit-words commit_words 44
+SLOW 84.104 main write_run 45
+SLOW 84.151 fdb-merge-words write_records 206
+SLOW 84.154 - MERGE lane1 source written
+SLOW 84.260 - MERGE lane1 idx written
+SLOW 84.281 - MERGE lane1 end
+SLOW 84.389 - MERGE lane1 start 5
+SLOW 84.672 - MERGE lane1 source written
+SLOW 84.873 fdb-merge-words write_records 458
+SLOW 84.984 - MERGE lane1 idx written
+SLOW 85.028 - MERGE lane1 end
+SLOW 85.093 - MERGE lane1 start 4
+SLOW 85.182 fdb-merge-words write_records 84
+SLOW 85.221 - MERGE lane1 source written
+SLOW 85.285 - MERGE lane1 idx written
+SLOW 85.300 - MERGE lane1 end
+SLOW 85.605 - MERGE lane1 start 4
+SLOW 85.724 fdb-merge-words write_records 112
+SLOW 85.778 - MERGE lane1 source written
+SLOW 85.823 - MERGE lane1 idx written
+SLOW 85.840 - MERGE lane1 end
+SLOW 85.886 - MERGE lane1 start 4
+SLOW 86.104 - MERGE lane1 source written
+SLOW 86.114 fdb-merge-words write_records 213
+SLOW 86.254 - MERGE lane1 idx written
+SLOW 86.273 - MERGE lane1 end
+SLOW 86.417 - MERGE lane1 start 4
+SLOW 86.533 fdb-merge-words write_records 110
+SLOW 86.556 - MERGE lane1 source written
+SLOW 86.612 - MERGE lane1 idx written
+SLOW 86.630 - MERGE lane1 end
+SLOW 86.964 - MERGE lane1 start 4
+SLOW 87.087 fdb-merge-words write_records 116
+SLOW 87.139 - MERGE lane1 source written
+SLOW 87.210 - MERGE lane1 idx written
+SLOW 87.226 - MERGE lane1 end
+SLOW 87.350 - MERGE lane1 start 5
+SLOW 87.563 - MERGE lane1 source written
+SLOW 87.653 fdb-merge-words write_records 291
+SLOW 87.771 - MERGE lane1 idx written
+SLOW 87.798 - MERGE lane1 end
+SLOW 87.934 - MERGE lane1 start 4
+SLOW 88.063 fdb-merge-words write_records 120
+SLOW 88.093 - MERGE lane1 source written
+SLOW 88.135 - MERGE lane1 idx written
+SLOW 88.150 - MERGE lane1 end
+SLOW 88.236 - MERGE lane1 start 5
+SLOW 88.539 - MERGE lane1 source written
+SLOW 88.804 fdb-merge-words write_records 538
+SLOW 88.957 - MERGE lane1 idx written
+SLOW 89.008 - MERGE lane1 end
+SLOW 89.048 - MERGE lane1 start 6
+SLOW 89.163 fdb-merge-words write_records 105
+SLOW 89.229 - MERGE lane1 source written
+SLOW 89.302 - MERGE lane1 idx written
+SLOW 89.321 - MERGE lane1 end
+SLOW 89.416 - MERGE lane1 start 6
+SLOW 90.116 - MERGE lane1 source written
+SLOW 90.788 fdb-merge-words write_records 1302
+SLOW 90.957 - MERGE lane1 idx written
+SLOW 91.147 - MERGE lane1 end
+SLOW 91.180 fdb-after REMOVE 28 MB 2 ms
+SLOW 91.267 - MERGE lane1 start 8
+SLOW 91.549 fdb-merge-words write_records 267
+SLOW 91.596 - MERGE lane1 source written
+SLOW 91.727 - MERGE lane1 idx written
+SLOW 91.751 - MERGE lane1 end
+SLOW 91.873 - MERGE lane1 start 7
+SLOW 92.102 fdb-merge-words write_records 216
+SLOW 92.152 - MERGE lane1 source written
+SLOW 92.248 - MERGE lane1 idx written
+SLOW 92.264 - MERGE lane1 end
+SLOW 92.311 - MERGE lane1 start 5
+SLOW 92.541 - MERGE lane1 source written
+SLOW 92.673 fdb-merge-words write_records 345
+SLOW 92.813 - MERGE lane1 idx written
+SLOW 92.856 - MERGE lane1 end
+SLOW 92.956 - MERGE lane1 start 5
+SLOW 93.120 - MERGE lane1 source written
+SLOW 93.126 fdb-commit-words commit_words 41
+SLOW 93.126 main write_run 44
+SLOW 93.131 fdb-merge-words write_records 166
+SLOW 93.207 - MERGE lane1 idx written
+SLOW 93.223 - MERGE lane1 end
+SLOW 93.481 - MERGE lane1 start 4
+SLOW 93.625 fdb-merge-words write_records 137
+SLOW 93.641 - MERGE lane1 source written
+SLOW 93.711 - MERGE lane1 idx written
+SLOW 93.728 - MERGE lane1 end
+SLOW 93.774 - MERGE lane1 start 4
+SLOW 93.914 - MERGE lane1 source written
+SLOW 93.994 fdb-merge-words write_records 210
+SLOW 94.079 - MERGE lane1 idx written
+SLOW 94.102 - MERGE lane1 end
+SLOW 94.296 - MERGE lane1 start 4
+SLOW 94.427 fdb-merge-words write_records 124
+SLOW 94.436 - MERGE lane1 source written
+SLOW 94.497 - MERGE lane1 idx written
+SLOW 94.512 - MERGE lane1 end
+SLOW 94.727 - MERGE lane1 start 6
+SLOW 95.183 - MERGE lane1 source written
+SLOW 95.596 fdb-merge-words write_records 838
+SLOW 95.743 - MERGE lane1 idx written
+SLOW 95.862 - MERGE lane1 end
+SLOW 95.989 - MERGE lane1 start 8
+SLOW 96.285 fdb-merge-words write_records 285
+SLOW 96.314 - MERGE lane1 source written
+SLOW 96.437 - MERGE lane1 idx written
+SLOW 96.461 - MERGE lane1 end
+SLOW 96.580 - MERGE lane1 start 4
+SLOW 96.696 fdb-merge-words write_records 109
+SLOW 96.748 - MERGE lane1 source written
+SLOW 96.792 - MERGE lane1 idx written
+SLOW 96.812 - MERGE lane1 end
+SLOW 97.080 - MERGE lane1 start 4
+SLOW 97.213 fdb-merge-words write_records 126
+SLOW 97.215 - MERGE lane1 source written
+SLOW 97.293 - MERGE lane1 idx written
+SLOW 97.309 - MERGE lane1 end
+SLOW 97.391 - MERGE lane1 start 4
+SLOW 97.553 - MERGE lane1 source written
+SLOW 97.708 fdb-merge-words write_records 303
+SLOW 97.749 - MERGE lane1 idx written
+SLOW 97.834 - MERGE lane1 end
+SLOW 97.901 - MERGE lane1 start 5
+SLOW 98.237 - MERGE lane1 source written
+SLOW 98.440 fdb-merge-words write_records 509
+SLOW 98.578 - MERGE lane1 idx written
+SLOW 98.633 - MERGE lane1 end
+SLOW 98.773 - MERGE lane1 start 6
+SLOW 98.974 fdb-merge-words write_records 190
+SLOW 99.012 - MERGE lane1 source written
+SLOW 99.129 - MERGE lane1 idx written
+SLOW 99.145 - MERGE lane1 end
+SLOW 99.347 - MERGE lane1 start 4
+SLOW 99.478 fdb-merge-words write_records 123
+SLOW 99.515 - MERGE lane1 source written
+SLOW 99.556 - MERGE lane1 idx written
+SLOW 99.571 - MERGE lane1 end
+SLOW 99.650 - MERGE lane1 start 4
+SLOW 99.802 - MERGE lane1 source written
+SLOW 99.952 fdb-merge-words write_records 290
+SLOW 99.981 - MERGE lane1 idx written
+SLOW 100.058 - MERGE lane1 end
+SLOW 100.164 - MERGE lane1 start 4
+SLOW 100.295 - MERGE lane1 source written
+SLOW 100.297 fdb-merge-words write_records 127
+SLOW 100.360 - MERGE lane1 idx written
+SLOW 100.375 - MERGE lane1 end
+SLOW 100.695 - MERGE lane1 start 4
+SLOW 100.831 fdb-merge-words write_records 128
+SLOW 100.876 - MERGE lane1 source written
+SLOW 100.947 - MERGE lane1 idx written
+SLOW 100.965 - MERGE lane1 end
+SLOW 101.001 - MERGE lane1 start 4
+SLOW 101.146 - MERGE lane1 source written
+SLOW 101.236 fdb-merge-words write_records 223
+SLOW 101.305 - MERGE lane1 idx written
+SLOW 101.342 - MERGE lane1 end
+SLOW 101.394 - MERGE lane1 start 5
+SLOW 101.691 - MERGE lane1 source written
+SLOW 101.974 fdb-merge-words write_records 553
+SLOW 102.098 - MERGE lane1 idx written
+SLOW 102.185 - MERGE lane1 end
+SLOW 102.235 - MERGE lane1 start 6
+SLOW 102.369 fdb-merge-words write_records 125
+SLOW 102.441 - MERGE lane1 source written
+SLOW 102.505 - MERGE lane1 idx written
+SLOW 102.523 - MERGE lane1 end
+SLOW 102.621 - MERGE lane1 start 6
+SLOW 102.953 main write_run 40
+SLOW 103.388 - MERGE lane1 source written
+SLOW 104.218 - MERGE lane1 idx written
+SLOW 104.218 fdb-merge-words write_records 1523
+SLOW 104.491 - sync 40
+SLOW 104.544 - sync 53
+SLOW 104.556 - MERGE lane1 end
+SLOW 104.592 fdb-after REMOVE 27 MB 3 ms
+SLOW 104.599 fdb-after REMOVE 22 MB 3 ms
+SLOW 104.661 - MERGE lane1 start 8
+SLOW 104.832 main write_run 44
+SLOW 104.880 fdb-merge-words write_records 209
+SLOW 104.994 - MERGE lane1 source written
+SLOW 105.133 - MERGE lane1 idx written
+SLOW 105.149 - MERGE lane1 end
+SLOW 105.278 - MERGE lane1 start 8
+SLOW 105.568 fdb-merge-words write_records 275
+SLOW 105.640 - MERGE lane1 source written
+SLOW 105.760 - MERGE lane1 idx written
+SLOW 105.776 - MERGE lane1 end
+SLOW 105.898 - MERGE lane3 start 11
+SLOW 106.027 - MERGE lane2 start 6
+SLOW 106.203 fdb-merge-words write_records 165
+SLOW 106.263 - MERGE lane2 source written
+SLOW 106.360 - MERGE lane2 idx written
+SLOW 106.374 - MERGE lane2 end
+SLOW 106.488 - MERGE lane2 start 5
+SLOW 106.811 - MERGE lane2 source written
+SLOW 107.020 fdb-merge-words write_records 501
+SLOW 107.096 - MERGE lane2 idx written
+SLOW 107.177 - MERGE lane2 end
+SLOW 107.359 fdb-pace PACE 8 MB 0 ms
+SLOW 107.364 - MERGE lane2 start 5
+SLOW 107.420 fdb-pace PACE 7 MB 9 ms
+SLOW 107.483 fdb-pace PACE 5 MB 9 ms
+SLOW 107.551 fdb-pace PACE 5 MB 17 ms
+SLOW 107.554 - MERGE lane2 source written
+SLOW 107.596 fdb-merge-words write_records 214
+SLOW 107.602 main write_run 46
+SLOW 107.612 fdb-pace PACE 7 MB 9 ms
+SLOW 107.664 - MERGE lane2 idx written
+SLOW 107.671 fdb-pace PACE 6 MB 9 ms
+SLOW 107.689 - MERGE lane2 end
+SLOW 107.739 fdb-pace PACE 7 MB 17 ms
+SLOW 107.805 fdb-pace PACE 7 MB 15 ms
+SLOW 107.884 fdb-pace PACE 7 MB 23 ms
+SLOW 107.899 fdb-pace PACE 4 MB 15 ms
+SLOW 107.953 fdb-pace PACE 8 MB 2 ms
+SLOW 108.006 fdb-pace PACE 7 MB 2 ms
+SLOW 108.073 fdb-pace PACE 5 MB 16 ms
+SLOW 108.107 - MERGE lane2 start 4
+SLOW 108.147 fdb-pace PACE 9 MB 23 ms
+SLOW 108.212 fdb-pace PACE 6 MB 10 ms
+SLOW 108.286 fdb-merge-words write_records 166
+SLOW 108.326 fdb-pace PACE 10 MB 11 ms
+SLOW 108.349 fdb-pace PACE 4 MB 16 ms
+SLOW 108.374 - MERGE lane2 source written
+SLOW 108.410 fdb-pace PACE 7 MB 10 ms
+SLOW 108.427 fdb-pace PACE 4 MB 16 ms
+SLOW 108.474 - MERGE lane2 idx written
+SLOW 108.479 fdb-pace PACE 7 MB 0 ms
+SLOW 108.505 - MERGE lane2 end
+SLOW 108.536 fdb-pace PACE 7 MB 6 ms
+SLOW 108.580 - MERGE lane2 start 4
+SLOW 108.598 fdb-pace PACE 7 MB 4 ms
+SLOW 108.657 fdb-pace PACE 7 MB 8 ms
+SLOW 108.722 fdb-pace PACE 5 MB 14 ms
+SLOW 108.842 fdb-pace PACE 8 MB 14 ms
+SLOW 108.876 - MERGE lane2 source written
+SLOW 108.904 fdb-pace PACE 5 MB 11 ms
+SLOW 108.965 fdb-pace PACE 6 MB 9 ms
+SLOW 109.025 fdb-pace PACE 6 MB 9 ms
+SLOW 109.034 fdb-merge-words write_records 427
+SLOW 109.085 fdb-pace PACE 4 MB 9 ms
+SLOW 109.142 - MERGE lane2 idx written
+SLOW 109.142 fdb-pace PACE 4 MB 5 ms
+SLOW 109.173 fdb-pace PACE 4 MB 31 ms
+SLOW 109.189 - MERGE lane2 end
+SLOW 109.232 fdb-pace PACE 9 MB 8 ms
+SLOW 109.257 - MERGE lane2 start 6
+SLOW 109.293 fdb-pace PACE 8 MB 7 ms
+SLOW 109.349 fdb-pace PACE 5 MB 4 ms
+SLOW 109.413 fdb-pace PACE 5 MB 13 ms
+SLOW 109.484 fdb-pace PACE 7 MB 18 ms
+SLOW 109.541 fdb-pace PACE 4 MB 6 ms
+SLOW 109.550 fdb-pace PACE 4 MB 8 ms
+SLOW 109.611 fdb-pace PACE 5 MB 8 ms
+SLOW 109.684 main write_run 41
+SLOW 109.727 fdb-pace PACE 7 MB 12 ms
+SLOW 109.792 fdb-pace PACE 5 MB 9 ms
+SLOW 109.850 fdb-pace PACE 4 MB 7 ms
+SLOW 109.864 fdb-pace PACE 4 MB 13 ms
+SLOW 109.927 main stage 166 [("add_view", 31), ("create", 0), ("encoder_put", 17), ("estimate", 1), ("finish", 0), ("reserve", 0), ("take", 0), ("version", 70), ("write_batch", 16), ("write_pending", 1)]
+SLOW 109.929 fdb-pace PACE 7 MB 2 ms
+SLOW 109.987 main write_run 56
+SLOW 109.990 - MERGE lane2 source written
+SLOW 110.003 fdb-pace PACE 7 MB 21 ms
+{"at_s":110.013680663,"commit":784,"long":{"long_ms":258,"phases":[["stream.stage_frame",166],["run.source",22],["run.index",33],["stream.run_write",58],["manifest.publish",24]],"segments":20}}
+SLOW 110.072 fdb-pace PACE 5 MB 17 ms
+SLOW 110.131 fdb-pace PACE 4 MB 8 ms
+SLOW 110.193 fdb-pace PACE 5 MB 11 ms
+SLOW 110.253 fdb-pace PACE 4 MB 8 ms
+SLOW 110.307 fdb-pace PACE 4 MB 3 ms
+SLOW 110.317 main stage 208 [("add_view", 67), ("create", 0), ("encoder_put", 12), ("estimate", 2), ("finish", 3), ("reserve", 0), ("take", 2), ("version", 75), ("write_batch", 0), ("write_pending", 8)]
+SLOW 110.366 fdb-commit-words write_records 40
+SLOW 110.366 fdb-commit-words commit_words 45
+SLOW 110.367 main write_run 48
+SLOW 110.369 fdb-pace PACE 5 MB 11 ms
+{"at_s":110.377311978,"commit":785,"long":{"long_ms":274,"phases":[["stream.stage_frame",208],["run.source",21],["run.index",26],["stream.run_write",49],["manifest.publish",13]],"segments":21}}
+SLOW 110.435 fdb-pace PACE 4 MB 10 ms
+SLOW 110.498 fdb-pace PACE 4 MB 12 ms
+SLOW 110.552 fdb-merge-words write_records 1243
+SLOW 110.625 fdb-pace PACE 8 MB 22 ms
+SLOW 110.650 fdb-commit-words write_records 61
+SLOW 110.650 fdb-commit-words commit_words 68
+SLOW 110.650 main write_run 69
+SLOW 110.696 fdb-pace PACE 6 MB 20 ms
+SLOW 110.714 fdb-pace PACE 4 MB 17 ms
+SLOW 110.778 fdb-pace PACE 8 MB 13 ms
+SLOW 110.841 fdb-pace PACE 5 MB 12 ms
+SLOW 110.904 fdb-pace PACE 9 MB 12 ms
+SLOW 110.946 - MERGE lane2 idx written
+SLOW 111.010 fdb-pace PACE 7 MB 54 ms
+SLOW 111.037 - MERGE lane2 end
+SLOW 111.070 fdb-pace PACE 9 MB 9 ms
+SLOW 111.085 fdb-pace PACE 4 MB 14 ms
+SLOW 111.148 fdb-pace PACE 8 MB 11 ms
+SLOW 111.158 - MERGE lane2 start 7
+SLOW 111.227 fdb-pace PACE 4 MB 18 ms
+SLOW 111.233 fdb-pace PACE 9 MB 6 ms
+SLOW 111.297 fdb-pace PACE 5 MB 13 ms
+SLOW 111.309 fdb-pace PACE 4 MB 11 ms
+SLOW 111.369 fdb-pace PACE 5 MB 9 ms
+SLOW 111.396 main write_run 40
+SLOW 111.455 fdb-merge-words write_records 275
+SLOW 111.478 fdb-pace PACE 6 MB 7 ms
+SLOW 111.550 - MERGE lane2 source written
+SLOW 111.551 fdb-pace PACE 6 MB 21 ms
+SLOW 111.610 fdb-pace PACE 7 MB 8 ms
+SLOW 111.678 fdb-pace PACE 7 MB 16 ms
+SLOW 111.683 - MERGE lane2 idx written
+SLOW 111.723 - MERGE lane2 end
+SLOW 111.743 fdb-pace PACE 7 MB 12 ms
+SLOW 111.806 fdb-pace PACE 8 MB 12 ms
+SLOW 111.871 fdb-pace PACE 7 MB 14 ms
+SLOW 111.888 fdb-pace PACE 4 MB 16 ms
+SLOW 111.949 fdb-pace PACE 10 MB 10 ms
+SLOW 111.999 - MERGE lane2 start 4
+SLOW 112.008 fdb-pace PACE 7 MB 8 ms
+SLOW 112.074 fdb-pace PACE 5 MB 14 ms
+SLOW 112.117 fdb-merge-words write_records 108
+SLOW 112.140 fdb-pace PACE 5 MB 15 ms
+SLOW 112.202 fdb-pace PACE 5 MB 11 ms
+SLOW 112.208 - MERGE lane2 source written
+SLOW 112.263 fdb-pace PACE 5 MB 9 ms
+SLOW 112.284 - MERGE lane2 idx written
+SLOW 112.311 - MERGE lane2 end
+SLOW 112.323 fdb-pace PACE 4 MB 9 ms
+SLOW 112.334 fdb-pace PACE 4 MB 10 ms
+SLOW 112.394 fdb-pace PACE 7 MB 8 ms
+SLOW 112.457 fdb-pace PACE 8 MB 12 ms
+SLOW 112.467 fdb-pace PACE 4 MB 10 ms
+SLOW 112.531 fdb-pace PACE 9 MB 9 ms
+SLOW 112.563 - MERGE lane2 start 5
+SLOW 112.594 fdb-pace PACE 8 MB 12 ms
+SLOW 112.662 fdb-pace PACE 4 MB 12 ms
+SLOW 112.730 fdb-pace PACE 4 MB 17 ms
+SLOW 112.761 fdb-commit-words write_records 47
+SLOW 112.761 fdb-commit-words commit_words 50
+SLOW 112.764 main write_run 52
+SLOW 112.852 fdb-pace PACE 7 MB 11 ms
+SLOW 112.940 - MERGE lane2 source written
+SLOW 112.964 fdb-pace PACE 7 MB 7 ms
+SLOW 113.083 fdb-pace PACE 6 MB 15 ms
+SLOW 113.149 fdb-pace PACE 4 MB 14 ms
+SLOW 113.171 fdb-merge-words write_records 579
+SLOW 113.186 main write_run 42
+SLOW 113.205 fdb-pace PACE 9 MB 1 ms
+SLOW 113.267 - MERGE lane2 idx written
+SLOW 113.269 fdb-pace PACE 5 MB 12 ms
+SLOW 113.337 fdb-pace PACE 5 MB 16 ms
+SLOW 113.343 - MERGE lane2 end
+SLOW 113.397 fdb-pace PACE 7 MB 9 ms
+SLOW 113.422 - MERGE lane2 start 4
+SLOW 113.458 fdb-pace PACE 5 MB 9 ms
+SLOW 113.525 fdb-pace PACE 6 MB 15 ms
+SLOW 113.557 fdb-merge-words write_records 121
+SLOW 113.588 fdb-pace PACE 6 MB 10 ms
+SLOW 113.641 - MERGE lane2 source written
+SLOW 113.648 fdb-pace PACE 4 MB 8 ms
+SLOW 113.710 fdb-pace PACE 6 MB 10 ms
+SLOW 113.728 fdb-pace PACE 4 MB 18 ms
+SLOW 113.733 - MERGE lane2 idx written
+SLOW 113.759 - MERGE lane2 end
+SLOW 113.801 fdb-pace PACE 7 MB 18 ms
+SLOW 113.818 fdb-pace PACE 4 MB 16 ms
+SLOW 113.879 fdb-pace PACE 8 MB 5 ms
+SLOW 113.879 fdb-commit-words write_records 40
+SLOW 113.879 fdb-commit-words commit_words 47
+SLOW 113.884 main write_run 54
+SLOW 113.942 fdb-pace PACE 7 MB 11 ms
+SLOW 114.001 fdb-pace PACE 7 MB 8 ms
+SLOW 114.067 fdb-pace PACE 7 MB 14 ms
+SLOW 114.135 fdb-pace PACE 7 MB 17 ms
+SLOW 114.151 fdb-pace PACE 4 MB 15 ms
+SLOW 114.215 fdb-pace PACE 7 MB 1 ms
+SLOW 114.220 - MERGE lane2 start 4
+SLOW 114.280 fdb-pace PACE 4 MB 13 ms
+SLOW 114.339 fdb-pace PACE 6 MB 7 ms
+SLOW 114.386 fdb-merge-words write_records 152
+SLOW 114.397 fdb-pace PACE 4 MB 6 ms
+SLOW 114.443 - MERGE lane2 source written
+SLOW 114.443 main write_run 40
+SLOW 114.470 fdb-pace PACE 6 MB 21 ms
+SLOW 114.506 - MERGE lane2 idx written
+SLOW 114.532 - MERGE lane2 end
+SLOW 114.533 fdb-pace PACE 6 MB 11 ms
+SLOW 114.596 fdb-pace PACE 9 MB 11 ms
+SLOW 114.655 fdb-pace PACE 5 MB 6 ms
+SLOW 114.668 fdb-pace PACE 4 MB 12 ms
+SLOW 114.673 - MERGE lane2 start 4
+SLOW 114.732 fdb-pace PACE 6 MB 12 ms
+SLOW 114.795 fdb-pace PACE 5 MB 11 ms
+SLOW 114.874 fdb-pace PACE 5 MB 25 ms
+SLOW 114.895 fdb-commit-words write_records 56
+SLOW 114.896 fdb-commit-words commit_words 64
+SLOW 114.898 main write_run 67
+SLOW 114.965 - MERGE lane2 source written
+SLOW 114.994 fdb-pace PACE 9 MB 12 ms
+SLOW 115.033 fdb-merge-words write_records 337
+SLOW 115.053 fdb-pace PACE 5 MB 8 ms
+SLOW 115.111 fdb-pace PACE 5 MB 6 ms
+SLOW 115.159 fdb-commit-words write_records 51
+SLOW 115.159 fdb-commit-words commit_words 58
+SLOW 115.160 main write_run 59
+SLOW 115.178 fdb-pace PACE 6 MB 15 ms
+SLOW 115.219 - MERGE lane2 idx written
+SLOW 115.255 fdb-pace PACE 5 MB 23 ms
+SLOW 115.264 - MERGE lane2 end
+SLOW 115.316 fdb-pace PACE 7 MB 9 ms
+SLOW 115.343 fdb-pace PACE 4 MB 27 ms
+SLOW 115.362 fdb-pace PACE 4 MB 18 ms
+SLOW 115.434 fdb-pace PACE 11 MB 20 ms
+SLOW 115.496 fdb-pace PACE 7 MB 10 ms
+SLOW 115.559 - MERGE lane2 start 4
+SLOW 115.725 fdb-merge-words write_records 159
+SLOW 115.772 - MERGE lane2 source written
+SLOW 115.810 - MERGE lane3 source written
+SLOW 115.869 fdb-pace PACE 4 MB 11 ms
+SLOW 115.891 - MERGE lane2 idx written
+SLOW 115.918 - MERGE lane2 end
+SLOW 116.095 - MERGE lane2 start 6
+SLOW 116.294 fdb-commit-words commit_words 40
+SLOW 116.295 main write_run 41
+SLOW 116.354 fdb-pace PACE 4 MB 10 ms
+SLOW 116.418 fdb-pace PACE 4 MB 12 ms
+SLOW 116.506 fdb-commit-words write_records 43
+SLOW 116.506 fdb-commit-words commit_words 44
+SLOW 116.509 main write_run 48
+SLOW 116.705 - MERGE lane2 source written
+SLOW 116.815 main write_run 43
+SLOW 117.063 fdb-pace PACE 4 MB 14 ms
+SLOW 117.077 fdb-pace PACE 4 MB 13 ms
+SLOW 117.141 fdb-pace PACE 4 MB 12 ms
+SLOW 117.246 fdb-merge-words write_records 1078
+SLOW 117.346 main stage 169 [("add_view", 48), ("create", 0), ("encoder_put", 1), ("estimate", 2), ("finish", 3), ("reserve", 0), ("take", 1), ("version", 71), ("write_batch", 1), ("write_pending", 5)]
+SLOW 117.348 - MERGE lane2 idx written
+SLOW 117.551 - MERGE lane2 end
+SLOW 117.611 - MERGE lane2 start 6
+SLOW 117.675 fdb-pace PACE 4 MB 14 ms
+SLOW 117.828 main write_run 47
+SLOW 117.884 fdb-merge-words write_records 255
+SLOW 117.905 - MERGE lane2 source written
+SLOW 118.091 - MERGE lane2 idx written
+SLOW 118.115 - MERGE lane2 end
+SLOW 118.158 fdb-pace PACE 4 MB 12 ms
+SLOW 118.221 fdb-pace PACE 4 MB 11 ms
+SLOW 118.392 - MERGE lane2 start 4
+SLOW 118.590 fdb-merge-words write_records 190
+SLOW 118.596 main write_run 44
+SLOW 118.670 - MERGE lane2 source written
+SLOW 118.702 fdb-pace PACE 4 MB 11 ms
+SLOW 118.742 - MERGE lane2 idx written
+SLOW 118.768 - MERGE lane2 end
+SLOW 118.832 - MERGE lane2 start 4
+SLOW 118.936 fdb-pace PACE 4 MB 23 ms
+SLOW 118.954 fdb-pace PACE 4 MB 17 ms
+SLOW 119.132 - MERGE lane2 source written
+SLOW 119.292 fdb-merge-words write_records 434
+SLOW 119.331 fdb-pace PACE 4 MB 11 ms
+SLOW 119.376 fdb-commit-words write_records 45
+SLOW 119.376 fdb-commit-words commit_words 49
+SLOW 119.377 main write_run 51
+SLOW 119.535 - MERGE lane2 idx written
+SLOW 119.575 - MERGE lane2 end
+SLOW 119.713 fdb-pace PACE 4 MB 10 ms
+SLOW 119.772 - MERGE lane2 start 4
+SLOW 119.970 fdb-merge-words write_records 190
+SLOW 120.016 main write_run 41
+SLOW 120.024 - MERGE lane2 source written
+SLOW 120.087 fdb-pace PACE 4 MB 9 ms
+SLOW 120.107 fdb-pace PACE 4 MB 19 ms
+SLOW 120.115 - MERGE lane2 idx written
+SLOW 120.184 - MERGE lane2 end
+SLOW 120.203 fdb-commit-words write_records 41
+SLOW 120.203 fdb-commit-words commit_words 43
+SLOW 120.204 main write_run 45
+SLOW 120.326 fdb-pace PACE 4 MB 12 ms
+SLOW 120.544 main write_run 41
+SLOW 120.546 fdb-pace PACE 4 MB 11 ms
+SLOW 120.554 - MERGE lane2 start 4
+SLOW 120.653 fdb-merge-words write_records 92
+SLOW 120.744 - MERGE lane2 source written
+SLOW 120.747 main stage 151 [("add_view", 36), ("create", 0), ("encoder_put", 0), ("estimate", 1), ("finish", 5), ("reserve", 0), ("take", 3), ("version", 83), ("write_batch", 1), ("write_pending", 1)]
+SLOW 120.819 - MERGE lane2 idx written
+SLOW 120.849 - MERGE lane2 end
+SLOW 120.870 fdb-pace PACE 4 MB 9 ms
+SLOW 120.979 - MERGE lane2 start 4
+SLOW 121.216 main write_run 46
+SLOW 121.241 - MERGE lane2 source written
+SLOW 121.257 fdb-pace PACE 4 MB 17 ms
+SLOW 121.395 fdb-merge-words write_records 398
+SLOW 121.470 main write_run 41
+SLOW 121.510 - MERGE lane2 idx written
+SLOW 121.566 - MERGE lane2 end
+SLOW 121.583 fdb-pace PACE 4 MB 13 ms
+SLOW 121.675 - MERGE lane2 start 5
+SLOW 121.696 fdb-pace PACE 4 MB 8 ms
+SLOW 121.967 fdb-pace PACE 4 MB 9 ms
+SLOW 122.099 - MERGE lane2 source written
+SLOW 122.108 fdb-commit-words write_records 50
+SLOW 122.108 fdb-commit-words commit_words 56
+SLOW 122.108 main write_run 57
+SLOW 122.362 main stage 154 [("add_view", 23), ("create", 0), ("encoder_put", 0), ("estimate", 4), ("finish", 5), ("reserve", 0), ("take", 4), ("version", 80), ("write_batch", 4), ("write_pending", 4)]
+SLOW 122.405 main write_run 40
+SLOW 122.407 fdb-pace PACE 4 MB 11 ms
+SLOW 122.469 fdb-merge-words write_records 760
+SLOW 122.585 fdb-pace PACE 4 MB 12 ms
+SLOW 122.660 - MERGE lane2 idx written
+SLOW 122.733 - MERGE lane2 end
+SLOW 122.860 fdb-pace PACE 4 MB 10 ms
+SLOW 122.877 - MERGE lane2 start 5
+SLOW 123.061 fdb-merge-words write_records 175
+SLOW 123.088 fdb-commit-words commit_words 42
+SLOW 123.088 main write_run 43
+SLOW 123.140 - MERGE lane2 source written
+SLOW 123.188 fdb-pace PACE 4 MB 8 ms
+SLOW 123.235 - MERGE lane2 idx written
+SLOW 123.267 - MERGE lane2 end
+SLOW 123.362 fdb-pace PACE 4 MB 12 ms
+SLOW 123.373 fdb-pace PACE 4 MB 11 ms
+SLOW 123.437 fdb-pace PACE 4 MB 12 ms
+SLOW 123.623 - MERGE lane2 start 4
+SLOW 123.763 fdb-merge-words write_records 129
+SLOW 123.825 fdb-pace PACE 4 MB 16 ms
+SLOW 123.857 main write_run 40
+SLOW 123.866 - MERGE lane2 source written
+SLOW 123.940 fdb-pace PACE 4 MB 11 ms
+SLOW 123.955 - MERGE lane2 idx written
+SLOW 123.977 - MERGE lane2 end
+SLOW 124.056 - MERGE lane2 start 4
+SLOW 124.263 fdb-pace PACE 4 MB 8 ms
+SLOW 124.277 fdb-commit-words write_records 46
+SLOW 124.277 fdb-commit-words commit_words 48
+SLOW 124.278 main write_run 51
+SLOW 124.304 - MERGE lane2 source written
+SLOW 124.429 fdb-pace PACE 4 MB 10 ms
+SLOW 124.452 fdb-merge-words write_records 381
+SLOW 124.479 fdb-commit-words commit_words 41
+SLOW 124.479 main write_run 43
+SLOW 124.563 - MERGE lane2 idx written
+SLOW 124.589 - MERGE lane2 end
+SLOW 124.700 fdb-pace PACE 4 MB 7 ms
+SLOW 124.759 fdb-pace PACE 4 MB 7 ms
+SLOW 124.833 - MERGE lane2 start 4
+SLOW 124.880 fdb-pace PACE 4 MB 14 ms
+SLOW 125.003 fdb-merge-words write_records 159
+SLOW 125.071 - MERGE lane2 source written
+SLOW 125.148 - MERGE lane2 idx written
+SLOW 125.151 fdb-pace PACE 4 MB 10 ms
+SLOW 125.173 - MERGE lane2 end
+SLOW 125.213 fdb-pace PACE 4 MB 10 ms
+SLOW 125.234 fdb-pace PACE 4 MB 20 ms
+SLOW 125.510 fdb-pace PACE 4 MB 13 ms
+SLOW 125.526 - MERGE lane2 start 4
+SLOW 125.574 fdb-pace PACE 4 MB 12 ms
+SLOW 125.683 fdb-merge-words write_records 149
+SLOW 125.762 - MERGE lane2 source written
+SLOW 125.833 - MERGE lane2 idx written
+SLOW 125.855 fdb-pace PACE 4 MB 11 ms
+SLOW 125.859 - MERGE lane2 end
+SLOW 125.918 fdb-pace PACE 4 MB 10 ms
+SLOW 125.933 - MERGE lane2 start 4
+SLOW 126.036 fdb-pace PACE 4 MB 14 ms
+SLOW 126.176 fdb-commit-words write_records 44
+SLOW 126.176 fdb-commit-words commit_words 45
+SLOW 126.177 main write_run 46
+SLOW 126.211 - MERGE lane2 source written
+SLOW 126.272 fdb-merge-words write_records 322
+SLOW 126.419 - MERGE lane2 idx written
+SLOW 126.447 - MERGE lane2 end
+SLOW 126.467 fdb-pace PACE 4 MB 7 ms
+SLOW 126.481 fdb-pace PACE 4 MB 13 ms
+SLOW 126.604 - MERGE lane2 start 5
+SLOW 126.652 fdb-pace PACE 4 MB 14 ms
+SLOW 126.776 fdb-commit-words commit_words 40
+SLOW 126.780 main write_run 46
+SLOW 126.998 fdb-pace PACE 4 MB 23 ms
+SLOW 127.046 main write_run 40
+SLOW 127.068 - MERGE lane2 source written
+SLOW 127.321 fdb-merge-words write_records 682
+SLOW 127.488 fdb-pace PACE 4 MB 10 ms
+SLOW 127.553 fdb-pace PACE 4 MB 13 ms
+SLOW 127.568 - MERGE lane3 idx written
+SLOW 127.598 - MERGE lane2 idx written
+SLOW 127.607 fdb-pace PACE 37 MB 2 ms
+SLOW 127.609 fdb-pace PACE 13 MB 0 ms
+SLOW 127.650 - MERGE lane2 end
+SLOW 127.720 fdb-pace PACE 4 MB 8 ms
+SLOW 127.816 fdb-pace PACE 20 MB 43 ms
+SLOW 127.825 - MERGE lane2 start 6
+SLOW 127.914 fdb-pace PACE 22 MB 40 ms
+SLOW 127.932 fdb-pace PACE 5 MB 18 ms
+SLOW 128.038 main write_run 43
+SLOW 128.098 fdb-pace PACE 43 MB 114 ms
+SLOW 128.109 fdb-merge-words write_records 267
+SLOW 128.119 fdb-sync sync 81
+SLOW 128.119 fdb-sync sync 105
+SLOW 128.119 fdb-sync sync 81
+SLOW 128.119 fdb-sync sync 81
+SLOW 128.125 fdb-pace PACE 5 MB 26 ms
+{"at_s":128.130888931,"commit":868,"long":{"long_ms":260,"phases":[["stream.stage_frame",101],["stream.words_finish",15],["run.source",19],["run.index",24],["stream.run_write",45],["manifest.publish",90]],"segments":22}}
+SLOW 128.337 main one create 133
+SLOW 128.340 - sync 158
+SLOW 128.343 - MERGE lane2 source written
+SLOW 128.346 fdb-pace PACE 44 MB 169 ms
+SLOW 128.358 fdb-pace PACE 4 MB 11 ms
+SLOW 128.400 fdb-merge-words write_records 21089
+SLOW 128.426 main stage 222 [("add_view", 15), ("create", 133), ("encoder_put", 0), ("estimate", 1), ("finish", 1), ("reserve", 0), ("take", 0), ("version", 45), ("write_batch", 0), ("write_pending", 2)]
+SLOW 128.557 fdb-pace PACE 45 MB 147 ms
+SLOW 128.559 fdb-sync sync 109
+SLOW 128.559 - sync 106
+SLOW 128.559 fdb-sync sync 122
+SLOW 128.559 fdb-sync sync 110
+SLOW 128.559 fdb-sync sync 110
+SLOW 128.607 fdb-sync sync 48
+SLOW 128.608 - sync 49
+SLOW 128.608 fdb-sync sync 49
+SLOW 128.609 - MERGE lane2 idx written
+SLOW 128.609 fdb-pace PACE 11 MB 51 ms
+{"at_s":128.617168132,"commit":869,"long":{"long_ms":419,"phases":[["stream.stage_frame",222],["run.index",13],["stream.run_write",23],["manifest.publish",170]],"segments":23}}
+SLOW 128.634 - MERGE lane2 end
+SLOW 128.733 fdb-pace PACE 6 MB 12 ms
+SLOW 128.744 - MERGE lane2 start 5
+SLOW 128.862 fdb-pace PACE 5 MB 25 ms
+SLOW 128.990 fdb-pace PACE 4 MB 21 ms
+SLOW 129.106 fdb-pace PACE 4 MB 11 ms
+SLOW 129.223 fdb-pace PACE 5 MB 11 ms
+SLOW 129.337 fdb-pace PACE 4 MB 10 ms
+SLOW 129.401 - MERGE lane2 source written
+SLOW 129.458 fdb-pace PACE 5 MB 13 ms
+SLOW 129.573 fdb-pace PACE 5 MB 11 ms
+SLOW 129.629 main write_run 45
+SLOW 129.690 fdb-pace PACE 4 MB 13 ms
+SLOW 129.807 fdb-pace PACE 4 MB 12 ms
+SLOW 129.923 fdb-pace PACE 4 MB 11 ms
+SLOW 130.042 fdb-pace PACE 4 MB 12 ms
+SLOW 130.158 fdb-pace PACE 5 MB 11 ms
+SLOW 130.275 fdb-pace PACE 4 MB 11 ms
+SLOW 130.324 fdb-merge-words write_records 1530
+SLOW 130.340 - MERGE lane2 idx written
+SLOW 130.390 fdb-pace PACE 5 MB 11 ms
+SLOW 130.508 fdb-pace PACE 5 MB 11 ms
+SLOW 130.567 fdb-pace PACE 4 MB 6 ms
+SLOW 130.667 - sync 41
+SLOW 130.716 fdb-sync sync 62
+SLOW 130.716 fdb-sync sync 51
+SLOW 130.716 fdb-sync sync 49
+SLOW 130.739 fdb-sync sync 71
+SLOW 130.739 - sync 71
+SLOW 130.740 fdb-pace PACE 5 MB 49 ms
+SLOW 130.753 - MERGE lane2 end
+SLOW 130.789 fdb-after REMOVE 25 MB 3 ms
+SLOW 130.794 fdb-after REMOVE 27 MB 3 ms
+SLOW 130.805 fdb-pace PACE 6 MB 13 ms
+SLOW 130.865 fdb-pace PACE 4 MB 8 ms
+SLOW 130.888 - MERGE lane2 start 8
+SLOW 130.987 fdb-pace PACE 6 MB 13 ms
+SLOW 131.100 fdb-pace PACE 4 MB 8 ms
+SLOW 131.135 fdb-merge-words write_records 234
+SLOW 131.221 fdb-pace PACE 5 MB 16 ms
+SLOW 131.224 - MERGE lane2 source written
+SLOW 131.341 fdb-pace PACE 6 MB 15 ms
+SLOW 131.351 - MERGE lane2 idx written
+SLOW 131.378 - MERGE lane2 end
+SLOW 131.459 fdb-pace PACE 7 MB 14 ms
+SLOW 131.520 fdb-pace PACE 4 MB 8 ms
+SLOW 131.539 - MERGE lane2 start 7
+SLOW 131.634 fdb-pace PACE 5 MB 9 ms
+SLOW 131.745 fdb-merge-words write_records 192
+SLOW 131.784 - MERGE lane2 source written
+SLOW 131.804 fdb-pace PACE 4 MB 13 ms
+SLOW 131.905 - MERGE lane2 idx written
+SLOW 131.933 fdb-pace PACE 5 MB 25 ms
+SLOW 131.945 - MERGE lane2 end
+SLOW 131.994 fdb-pace PACE 4 MB 9 ms
+SLOW 132.076 - MERGE lane2 start 5
+SLOW 132.148 fdb-pace PACE 186 MB 0 ms
+SLOW 132.322 fdb-pace PACE 6 MB 19 ms
+SLOW 132.330 - MERGE lane3 end
+SLOW 132.345 - MERGE lane2 source written
+SLOW 132.436 fdb-after REMOVE 20 MB 4 ms
+SLOW 132.449 fdb-after REMOVE 38 MB 8 ms
+SLOW 132.463 fdb-after REMOVE 126 MB 14 ms
+SLOW 132.474 fdb-after REMOVE 33 MB 4 ms
+SLOW 132.479 fdb-after REMOVE 32 MB 4 ms
+SLOW 132.492 fdb-after REMOVE 90 MB 13 ms
+SLOW 132.502 fdb-after REMOVE 57 MB 8 ms
+SLOW 132.510 fdb-after REMOVE 21 MB 4 ms
+SLOW 132.522 fdb-merge-words write_records 422
+SLOW 132.522 fdb-after REMOVE 32 MB 11 ms
+SLOW 132.538 fdb-after REMOVE 29 MB 8 ms
+SLOW 132.553 fdb-after REMOVE 59 MB 15 ms
+SLOW 132.563 fdb-after REMOVE 60 MB 9 ms
+SLOW 132.629 fdb-after REMOVE 382 MB 57 ms
+SLOW 132.639 fdb-after REMOVE 36 MB 4 ms
+SLOW 132.650 fdb-after REMOVE 29 MB 3 ms
+SLOW 132.656 fdb-after REMOVE 22 MB 2 ms
+SLOW 132.657 - MERGE lane2 idx written
+SLOW 132.694 - MERGE lane2 end
+SLOW 132.765 - MERGE lane1 start 4
+SLOW 132.903 - MERGE lane1 source written
+SLOW 132.915 fdb-merge-words write_records 143
+SLOW 132.973 - MERGE lane1 idx written
+SLOW 132.990 - MERGE lane1 end
+SLOW 133.272 - MERGE lane1 start 4
+SLOW 133.401 - MERGE lane1 source written
+SLOW 133.449 main write_run 40
+SLOW 133.454 fdb-merge-words write_records 176
+SLOW 133.469 - MERGE lane1 idx written
+SLOW 133.520 - MERGE lane1 end
+SLOW 133.574 - MERGE lane1 start 4
+SLOW 133.744 - MERGE lane1 source written
+SLOW 133.872 fdb-merge-words write_records 282
+SLOW 133.899 - MERGE lane1 idx written
+SLOW 133.973 - MERGE lane1 end
+SLOW 134.081 - MERGE lane1 start 4
+SLOW 134.191 fdb-merge-words write_records 103
+SLOW 134.212 - MERGE lane1 source written
+SLOW 134.279 - MERGE lane1 idx written
+SLOW 134.296 - MERGE lane1 end
+SLOW 134.538 - MERGE lane1 start 4
+SLOW 134.646 fdb-merge-words write_records 100
+SLOW 134.662 - MERGE lane1 source written
+SLOW 134.736 - MERGE lane1 idx written
+SLOW 134.752 - MERGE lane1 end
+SLOW 134.802 - MERGE lane1 start 4
+SLOW 134.969 - MERGE lane1 source written
+SLOW 135.075 fdb-merge-words write_records 263
+SLOW 135.158 - MERGE lane1 idx written
+SLOW 135.175 - MERGE lane1 end
+SLOW 135.246 - MERGE lane1 start 5
+SLOW 135.572 - MERGE lane1 source written
+SLOW 135.767 fdb-merge-words write_records 490
+SLOW 135.860 - MERGE lane1 idx written
+SLOW 135.970 - MERGE lane1 end
+SLOW 136.056 - MERGE lane1 start 6
+SLOW 136.247 - MERGE lane1 source written
+SLOW 136.298 fdb-merge-words write_records 233
+SLOW 136.353 - MERGE lane1 idx written
+SLOW 136.371 - MERGE lane1 end
+SLOW 136.512 - MERGE lane1 start 6
+SLOW 137.020 fdb-commit-words commit_words 40
+SLOW 137.021 main write_run 41
+SLOW 137.190 - MERGE lane1 source written
+SLOW 137.778 fdb-merge-words write_records 1198
+SLOW 137.962 - MERGE lane1 idx written
+SLOW 138.111 - MERGE lane1 end
+SLOW 138.151 fdb-after REMOVE 24 MB 2 ms
+SLOW 138.218 - MERGE lane1 start 8
+SLOW 138.485 - MERGE lane1 source written
+SLOW 138.494 fdb-merge-words write_records 265
+SLOW 138.622 - MERGE lane1 idx written
+SLOW 138.642 - MERGE lane1 end
+SLOW 138.678 - MERGE lane1 start 6
+SLOW 138.838 fdb-merge-words write_records 151
+SLOW 138.918 - MERGE lane1 source written
+SLOW 139.008 - MERGE lane1 idx written
+SLOW 139.025 - MERGE lane1 end
+SLOW 139.108 - MERGE lane1 start 5
+SLOW 139.375 - MERGE lane1 source written
+SLOW 139.565 fdb-merge-words write_records 434
+SLOW 139.689 - MERGE lane1 idx written
+SLOW 139.731 - MERGE lane1 end
+SLOW 139.843 - MERGE lane1 start 5
+SLOW 140.000 - MERGE lane1 source written
+SLOW 140.004 fdb-merge-words write_records 151
+SLOW 140.070 - MERGE lane1 idx written
+SLOW 140.086 - MERGE lane1 end
+SLOW 140.377 - MERGE lane1 start 4
+SLOW 140.512 fdb-merge-words write_records 128
+SLOW 140.559 - MERGE lane1 source written
+SLOW 140.630 - MERGE lane1 idx written
+SLOW 140.646 - MERGE lane1 end
+SLOW 140.760 - MERGE lane1 start 5
+SLOW 140.988 - MERGE lane1 source written
+SLOW 141.052 fdb-merge-words write_records 275
+SLOW 141.209 - MERGE lane1 idx written
+SLOW 141.242 - MERGE lane1 end
+SLOW 141.348 - MERGE lane1 start 4
+SLOW 141.458 fdb-merge-words write_records 102
+SLOW 141.476 - MERGE lane1 source written
+SLOW 141.549 - MERGE lane1 idx written
+SLOW 141.564 - MERGE lane1 end
+SLOW 141.615 - MERGE lane1 start 5
+SLOW 141.800 fdb-commit-words write_records 46
+SLOW 141.800 fdb-commit-words commit_words 50
+SLOW 141.800 main write_run 51
+SLOW 142.000 main write_run 40
+SLOW 142.021 - MERGE lane1 source written
+SLOW 142.573 fdb-merge-words write_records 912
+SLOW 142.654 - MERGE lane1 idx written
+SLOW 142.841 - MERGE lane1 end
+SLOW 142.947 - MERGE lane1 start 8
+SLOW 143.210 fdb-merge-words write_records 247
+SLOW 143.267 - MERGE lane1 source written
+SLOW 143.353 - MERGE lane1 idx written
+SLOW 143.370 - MERGE lane1 end
+SLOW 143.532 - MERGE lane1 start 4
+SLOW 143.674 fdb-merge-words write_records 133
+SLOW 143.694 - MERGE lane1 source written
+SLOW 143.764 - MERGE lane1 idx written
+SLOW 143.779 - MERGE lane1 end
+SLOW 144.025 - MERGE lane1 start 4
+SLOW 144.140 fdb-merge-words write_records 107
+SLOW 144.182 - MERGE lane1 source written
+SLOW 144.221 - MERGE lane1 idx written
+SLOW 144.240 - MERGE lane1 end
+SLOW 144.298 - MERGE lane1 start 4
+SLOW 144.448 - MERGE lane1 source written
+SLOW 144.480 fdb-merge-words write_records 168
+SLOW 144.598 - MERGE lane1 idx written
+SLOW 144.617 - MERGE lane1 end
+SLOW 144.676 - MERGE lane1 start 5
+SLOW 144.957 - MERGE lane1 source written
+SLOW 145.080 fdb-merge-words write_records 385
+SLOW 145.266 - MERGE lane1 idx written
+SLOW 145.308 - MERGE lane1 end
+SLOW 145.432 - MERGE lane1 start 6
+SLOW 145.614 fdb-merge-words write_records 174
+SLOW 145.617 - MERGE lane1 source written
+SLOW 145.729 - MERGE lane1 idx written
+SLOW 145.749 - MERGE lane1 end
+SLOW 145.952 - MERGE lane1 start 4
+SLOW 146.093 - MERGE lane1 source written
+SLOW 146.094 fdb-merge-words write_records 134
+SLOW 146.154 - MERGE lane1 idx written
+SLOW 146.170 - MERGE lane1 end
+SLOW 146.261 - MERGE lane1 start 4
+SLOW 146.437 - MERGE lane1 source written
+SLOW 146.619 fdb-merge-words write_records 341
+SLOW 146.654 - MERGE lane1 idx written
+SLOW 146.740 - MERGE lane1 end
+SLOW 146.840 - MERGE lane1 start 4
+SLOW 146.952 fdb-merge-words write_records 105
+SLOW 147.007 - MERGE lane1 source written
+SLOW 147.079 - MERGE lane1 idx written
+SLOW 147.099 - MERGE lane1 end
+SLOW 147.344 - MERGE lane1 start 4
+SLOW 147.470 fdb-merge-words write_records 120
+SLOW 147.479 - MERGE lane1 source written
+SLOW 147.546 - MERGE lane1 idx written
+SLOW 147.563 - MERGE lane1 end
+SLOW 147.645 - MERGE lane1 start 4
+SLOW 147.833 - MERGE lane1 source written
+SLOW 147.910 fdb-merge-words write_records 251
+SLOW 148.052 - MERGE lane1 idx written
+SLOW 148.076 - MERGE lane1 end
+SLOW 148.118 - MERGE lane1 start 3
+SLOW 148.205 - MERGE lane1 source written
+SLOW 148.236 - MERGE lane1 idx written
+SLOW 148.251 - MERGE lane1 end
+SLOW 148.254 - MERGE lane1 start 3
+SLOW 148.425 - MERGE lane1 source written
+SLOW 148.635 - MERGE lane1 idx written
+SLOW 148.662 fdb-merge-words write_records 388
+SLOW 148.801 - MERGE lane1 end
+SLOW 148.804 - MERGE lane1 start 2
+SLOW 149.172 - MERGE lane1 source written
+SLOW 149.492 fdb-merge-words write_records 654
+SLOW 149.659 - MERGE lane1 idx written
+SLOW 149.739 - MERGE lane1 end
+SLOW 149.748 fdb-after REMOVE 22 MB 2 ms
+SLOW 149.756 fdb-after REMOVE 27 MB 3 ms

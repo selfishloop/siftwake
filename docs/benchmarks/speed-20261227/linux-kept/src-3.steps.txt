@@ -1,0 +1,2 @@
+{"at_s":65.512876871,"commit":493,"long":{"long_ms":268,"phases":[["stream.stage_frame",194],["run.source",16],["run.index",21],["stream.run_write",39],["manifest.publish",25]],"segments":20}}
+{"at_s":74.298816545,"commit":531,"long":{"long_ms":408,"phases":[["stream.stage_frame",88],["stream.run_write",19],["manifest.publish",256],["stream.stage_drop",43]],"segments":27}}

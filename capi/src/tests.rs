@@ -142,7 +142,20 @@ fn list(h: u64) -> Vec<u64> {
     ids
 }
 
+/// Byte fields are absent while files are being removed in the background:
+/// detailed figures are asked for again until they are there.
 fn stats(h: u64, detailed: bool) -> ContentStatsV1 {
+    const BYTES: u64 = 0xF << 5;
+    for _ in 0..500 {
+        let data = stats_once(h, detailed);
+        if !detailed || data.valid_mask & BYTES == BYTES {
+            return data;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the byte figures stayed absent");
+}
+fn stats_once(h: u64, detailed: bool) -> ContentStatsV1 {
     let mut data = ContentStatsV1 {
         struct_size: mem::size_of::<ContentStatsV1>() as u32,
         ..Default::default()
@@ -178,7 +191,7 @@ fn upsert_batch(h: u64, bytes: &[u8]) -> (i32, u32) {
 
 #[test]
 fn layouts_and_bad_arguments() {
-    assert_eq!(sw_abi_version(), 8);
+    assert_eq!(sw_abi_version(), 9);
     assert_eq!(sw_format_version(), 2);
     assert_eq!(
         (
@@ -1074,7 +1087,7 @@ fn open_with(path: &Path, flags: u32) -> (i32, u64) {
 #[test]
 fn open_options_are_checked() {
     let dir = Temp::new();
-    assert_eq!(open_with(&dir.0, 1 << 2), (code::INVALID_ARG, 0));
+    assert_eq!(open_with(&dir.0, 1 << 3), (code::INVALID_ARG, 0));
     let path = dir.0.to_str().unwrap();
     let mut handle = u64::MAX;
     let short = OpenOptionsV1 {
@@ -2079,7 +2092,12 @@ fn backup_and_recovery_through_the_abi() {
 
 #[test]
 fn relevance_order_before_and_after_ticks_and_with_titles() {
-    for flags in [0, OPEN_DIRECT_COMMITS, OPEN_STORE_TITLES] {
+    for flags in [
+        0,
+        OPEN_DIRECT_COMMITS,
+        OPEN_STORE_TITLES,
+        OPEN_NO_LARGE_MERGES,
+    ] {
         let dir = Temp::new();
         let (status, h) = open_with(&dir.0, flags);
         assert_eq!(status, code::OK, "{}", session::last_error(0));

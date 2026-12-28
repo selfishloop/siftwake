@@ -33,7 +33,7 @@ fn main() {
         "range" => perf::range(&dir, arg(3, 10_000), arg(4, 30)),
         "ram" => perf::ram(&dir, &name(), arg(4, 10_000)),
         #[cfg(merge_all)]
-        "merge" => perf::merge(&dir, arg(3, 10_000), arg(4, 0) == 1),
+        "merge" => perf::merge(&dir, arg(3, 10_000), arg(4, 0)),
         "commit" => perf::commit(
             &dir,
             &name(),

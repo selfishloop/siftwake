@@ -284,11 +284,7 @@ pub(crate) fn check_content(path: &Path) -> Result<()> {
     }
 }
 
-pub(crate) fn open(path: &Path, light: bool, titles: bool) -> Result<u64> {
-    let options = siftwake::Options {
-        streamed_wal_layer: light,
-        ..Default::default()
-    };
+pub(crate) fn open(path: &Path, options: siftwake::Options, titles: bool) -> Result<u64> {
     let mut writer = Database::open_with_options(path, options).map_err(|error| {
         if matches!(&error, siftwake::Error::Io(io) if io.kind() == std::io::ErrorKind::NotFound)
             && path.join(PROFILE_NAME).is_file()

@@ -827,6 +827,7 @@ impl Database {
             small_job: None,
             part_rows: self.part_rows,
             merge_all: None,
+            large_merges: Default::default(),
             large_merge: self.large_merge,
             background_revision: background_revision::State::default(),
             revision_reclamation: false,
@@ -842,6 +843,7 @@ impl Database {
             light_flush: None,
             write_profile: None,
             syncers: Default::default(),
+            helpers: Default::default(),
             derived: super::derived::State {
                 disabled: true,
                 ..Default::default()

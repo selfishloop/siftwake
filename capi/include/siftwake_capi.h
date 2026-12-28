@@ -65,10 +65,16 @@ enum sw_search_flags {
  * SW_OPEN_STORE_TITLES: writes store the title, and searches match it like the
  *   text; SW_CONTENT_ONLY is then SW_INVALID_ARG. Documents written without
  *   the flag keep an empty title until they are written again.
+ * SW_OPEN_NO_LARGE_MERGES: ticks do not merge full files (about 100,000
+ *   documents or 64 MiB each) into larger ones by themselves. Without it they
+ *   do once eight have come together: searches visit fewer files, each
+ *   document is written about once more, and the merge needs free space for a
+ *   second copy of its files; without that space they stay. ABI version 9.
  */
 enum sw_open_flags {
     SW_OPEN_DIRECT_COMMITS = 1,
-    SW_OPEN_STORE_TITLES = 1 << 1
+    SW_OPEN_STORE_TITLES = 1 << 1,
+    SW_OPEN_NO_LARGE_MERGES = 1 << 2
 };
 typedef struct sw_open_options_v1 {
     uint32_t struct_size;

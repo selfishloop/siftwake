@@ -1,0 +1,24 @@
+commit of 1000: median 29.7 p99 66.2 longest 176 ms
+15 files after 1.8 s of maintain_idle
+write_bytes: 3003371520
+sift0 1000000 documents 40.9 s 461 MB
+own memory peak 51 MB
+commit of 1000: median 31.4 p99 63.7 longest 73 ms
+8 files after 2.6 s of maintain_idle
+write_bytes: 3253587968
+sift 1000000 documents 42.1 s 437 MB
+own memory peak 72 MB
+commit of 1000: median 29.6 p99 64.5 longest 75 ms
+14 files after 2.3 s of maintain_idle
+write_bytes: 3025801216
+sift0 1000000 documents 40.7 s 461 MB
+own memory peak 54 MB
+commit of 1000: median 30.8 p99 65.1 longest 81 ms
+7 files after 2.6 s of maintain_idle
+write_bytes: 3271475200
+sift 1000000 documents 42.2 s 437 MB
+own memory peak 76 MB
+commit of 1000: median 30.1 p99 64.3 longest 224 ms
+7 files after 3.3 s of maintain_idle
+write_bytes: 3793108992
+sift1 1000000 documents 49.7 s 414 MB

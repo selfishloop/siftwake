@@ -16,7 +16,9 @@ pub mod diag;
 mod durable;
 mod engine;
 mod format;
+mod free_space;
 mod heap;
+mod helpers;
 mod index;
 mod json_stream;
 mod manifest;
@@ -189,6 +191,12 @@ pub struct Options {
     pub derived_indexes: bool,
     /// Automatic stale-revision reclamation. Default `true`.
     pub revision_reclamation: bool,
+    /// Maintenance merges full runs (about 100,000 documents or 64 MiB each)
+    /// into larger ones of up to about a million documents once eight have
+    /// come together. It runs beside reads and writes, writes each document
+    /// about once more, and needs free disk space for a second copy of what it
+    /// merges; without that space the runs stay. Default `true`.
+    pub large_merges: bool,
     /// Commits of at most 128 mutations and 8 MiB are one synced append to the
     /// log and are indexed later, by a background flush; searches read them
     /// from the log until then. `false`: every commit writes its own index
@@ -226,6 +234,7 @@ impl Options {
             check: Check::default(),
             derived_indexes: true,
             revision_reclamation: true,
+            large_merges: true,
             // Unit tests look into the run each commit wrote, or turn this
             // on; the default itself is tested from outside, in `tests/`.
             streamed_wal_layer: !cfg!(test),

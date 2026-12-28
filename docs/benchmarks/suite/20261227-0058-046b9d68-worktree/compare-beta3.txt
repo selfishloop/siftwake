@@ -1,0 +1,266 @@
+1351 numbers in both runs; smaller is better in every one. Moved by more than 10%:
+  worse:
+  scale siftwake 100000 zero Filter p50 ms                          0.005      0.304 +6454%
+  scale old 100000 zero Filter p50 ms                               0.006      0.306 +5222%
+  scale siftwake 100000 1 hits Filter p50 ms                        0.011      0.309 +2660%
+  scale old 100000 1 hits Filter p50 ms                             0.012      0.309 +2440%
+  scale siftwake 100000 10 hits Filter p50 ms                       0.047      0.347 +647%
+  scale old 100000 10 hits Filter p50 ms                            0.047      0.349 +643%
+  scale siftwake 1000000 maintenance s                              5.749     16.951 +195%
+  scale siftwake 500000 maintenance s                               3.589      6.997 +95%
+  scale old 100000 100 hits Filter p50 ms                           0.379      0.734 +94%
+  scale trigram 100000 10000 hits One p50 ms                        0.029      0.053 +84%
+  scale siftwake 100000 10000 hits Filter p50 ms                    0.418      0.753 +80%
+  scale siftwake 100000 100 hits Filter p50 ms                      0.408      0.732 +80%
+  scale old 100000 10% Filter p50 ms                                0.419      0.748 +78%
+  scale old 100000 10000 hits Filter p50 ms                         0.424      0.753 +78%
+  scale siftwake 100000 10% Filter p50 ms                           0.429      0.746 +74%
+  scale old 100000 1000 hits Filter p50 ms                          0.494      0.857 +74%
+  scale old 100000 50% Filter p50 ms                                0.470      0.797 +69%
+  scale old 100000 1% Filter p50 ms                                 0.509      0.861 +69%
+? commit tantivy batch 10 written kB                              261.974    438.906 +68%
+  scale siftwake 100000 1000 hits Filter p50 ms                     0.517      0.851 +65%
+  scale siftwake 100000 50% Filter p50 ms                           0.486      0.786 +62%
+? commit tantivy batch 10 cpu ms                                   19.788     31.986 +62%
+  scale mixed-tantivy 100000 10% One p50 ms                         0.015      0.024 +56%
+  scale siftwake 100000 1% Filter p50 ms                            0.539      0.838 +55%
+  scale trigram 100000 10000 hits Ten p50 ms                        0.037      0.057 +53%
+  scale mixed-siftwake 100000 50% One p50 ms                        0.047      0.071 +50%
+  scale old 100000 10 hits Substring p50 ms                         0.018      0.026 +45%
+  scale siftwake 100000 10 hits Substring p50 ms                    0.018      0.025 +38%
+  scale old 100000 100 hits Substring p50 ms                        0.053      0.071 +33%
+  scale siftwake 100000 50% Substring p50 ms                        0.103      0.134 +29%
+  scale old 100000 100 hits Count p50 ms                            0.045      0.057 +28%
+  scale siftwake 100000 50% Prefix p50 ms                           0.101      0.128 +28%
+  scale mixed-siftwake 100000 50% Substring p50 ms                  0.111      0.139 +26%
+  scale mixed-siftwake 100000 50% Prefix p50 ms                     0.106      0.132 +25%
+  scale siftwake 100000 10000 hits Substring p50 ms                 0.059      0.073 +24%
+  scale siftwake 1000000 write amplification                        7.067      8.745 +24%
+  scale old 100000 100 hits Hundred p50 ms                          0.091      0.112 +24%
+  scale old 100000 1000 hits Substring p50 ms                       0.055      0.068 +22%
+? commit tantivy batch 1000 written kB                           2644.444   3222.372 +22%
+  scale old 100000 1000 hits Hundred p50 ms                         0.093      0.112 +21%
+  scale old 100000 100 hits Prefix p50 ms                           0.050      0.059 +19%
+  scale old 100000 1% Hundred p50 ms                                0.092      0.110 +19%
+  scale old 100000 10000 hits Substring p50 ms                      0.059      0.071 +19%
+? commit tantivy batch 1 written kB                               365.437    434.998 +19%
+  scale tantivy 500000 50% One p50 ms                               0.069      0.082 +19%
+  scale siftwake 100000 1000 hits Substring p50 ms                  0.056      0.065 +18%
+  scale siftwake 100000 10% Substring p50 ms                        0.059      0.069 +18%
+  concurrent default 32 readers p50 ms                              0.115      0.135 +17%
+  scale siftwake 100000 1% Substring p50 ms                         0.054      0.063 +17%
+  scale siftwake 500000 50% Prefix p50 ms                           0.413      0.484 +17%
+  scale siftwake 100000 10000 hits Prefix p50 ms                    0.054      0.063 +17%
+  concurrent default 64 readers p50 ms                              0.117      0.137 +17%
+  scale old 100000 1000 hits Newest p50 ms                          0.104      0.122 +17%
+? commit tantivy batch 1000 p95 ms                                139.521    162.986 +17%
+  scale mixed-tantivy 100000 10 hits Prefix p50 ms                  0.115      0.134 +16%
+  concurrent default 16 readers p50 ms                              0.115      0.134 +16%
+  concurrent default 2 readers p50 ms                               0.064      0.074 +16%
+? commit light batch 1 p95 ms                                       2.314      2.673 +16%
+? commit tantivy batch 100 written kB                            1001.999   1151.493 +15%
+  concurrent default 8 readers p50 ms                               0.114      0.131 +15%
+? commit tantivy batch 10 p95 ms                                   37.863     43.401 +15%
+  scale tantivy 10000 1000 hits Ten p50 ms                          0.023      0.026 +14%
+  scale tantivy 10000 10 hits Hundred p50 ms                        0.022      0.025 +14%
+  scale siftwake 500000 write amplification                         7.115      8.126 +14%
+? commit new batch 1 p95 ms                                        10.820     12.324 +14%
+  scale old 100000 10% Substring p50 ms                             0.060      0.068 +14%
+? commit old batch 1 written kB                                   172.973    196.617 +14%
+  concurrent default 4 readers p50 ms                               0.112      0.127 +14%
+  scale old 100000 1% Newest p50 ms                                 0.106      0.119 +13%
+  scale old 100000 10000 hits Newest p50 ms                         0.113      0.128 +13%
+  scale siftwake 100000 10% Ten p50 ms                              0.020      0.022 +13%
+  scale siftwake 100000 100 hits Substring p50 ms                   0.061      0.069 +13%
+  scale siftwake 100000 10000 hits Ten p50 ms                       0.019      0.022 +13%
+  concurrent light 64 readers + writer commit p50 ms               54.123     60.959 +13%
+  scale siftwake 100000 10% Prefix p50 ms                           0.055      0.062 +13%
+  scale siftwake 500000 50% Substring p50 ms                        0.444      0.498 +12%
+  concurrent default 8 readers p99 ms                               3.419      3.815 +12%
+? commit tantivy batch 10 p50 ms                                   30.745     34.280 +11%
+? commit tantivy batch 100 p95 ms                                  66.450     74.057 +11%
+  scale siftwake 100000 10 hits Newest p50 ms                       0.020      0.023 +11%
+  scale tantivy 500000 1% Count p50 ms                              2.336      2.594 +11%
+  concurrent default 1 readers p50 ms                               0.062      0.068 +11%
+  scale old 100000 100 hits Newest p50 ms                           0.120      0.133 +11%
+  scale mixed-siftwake 100000 10% Prefix p50 ms                     0.060      0.067 +10%
+? commit tantivy batch 1000 cpu ms                                157.791    174.145 +10%
+  scale tantivy 1000000 1 hits Filter p50 ms                        0.116      0.128 +10%
+  scale old 100000 1000 hits Prefix p50 ms                          0.052      0.057 +10%
+  scale old 100000 50% Newest p50 ms                                0.199      0.219 +10%
+  better:
+  scale siftwake 1000000 zero Filter p50 ms                         0.082      0.015 -82%
+  scale siftwake 1000000 10 hits Substring p50 ms                   0.167      0.031 -82%
+  scale siftwake 1000000 zero Substring p50 ms                      0.059      0.011 -81%
+  scale siftwake 1000000 zero Newest p50 ms                         0.048      0.010 -79%
+  scale siftwake 1000000 100 hits One p50 ms                        0.053      0.012 -78%
+  scale siftwake 1000000 zero Hundred p50 ms                        0.040      0.009 -77%
+  scale siftwake 1000000 10 hits One p50 ms                         0.048      0.011 -77%
+  scale siftwake 1000000 zero Prefix p50 ms                         0.041      0.009 -77%
+  scale siftwake 1000000 zero One p50 ms                            0.040      0.009 -77%
+  scale siftwake 1000000 zero Ten p50 ms                            0.040      0.009 -77%
+  scale siftwake 1000000 1 hits Filter p50 ms                       0.086      0.021 -75%
+  scale siftwake 1000000 1000 hits One p50 ms                       0.055      0.014 -75%
+  scale tantivy 500000 zero Prefix p50 ms                           0.084      0.022 -74%
+  scale siftwake 1000000 1 hits Newest p50 ms                       0.050      0.013 -73%
+  scale siftwake 1000000 1 hits Hundred p50 ms                      0.042      0.011 -73%
+  scale siftwake 1000000 1 hits Ten p50 ms                          0.042      0.012 -72%
+  scale siftwake 1000000 1 hits One p50 ms                          0.041      0.011 -72%
+  scale siftwake 500000 zero Filter p50 ms                          0.040      0.011 -72%
+  scale siftwake 1000000 10 hits Filter p50 ms                      0.210      0.060 -71%
+  scale siftwake 500000 zero Substring p50 ms                       0.030      0.009 -71%
+  scale siftwake 1000000 1 hits Prefix p50 ms                       0.043      0.013 -70%
+  scale siftwake 500000 zero Newest p50 ms                          0.025      0.008 -70%
+  scale siftwake 1000000 1 hits Substring p50 ms                    0.050      0.015 -69%
+  scale siftwake 500000 10 hits Substring p50 ms                    0.090      0.028 -69%
+  scale siftwake 1000000 100 hits Ten p50 ms                        0.065      0.020 -69%
+  scale siftwake 1000000 10000 hits One p50 ms                      0.065      0.020 -69%
+  scale siftwake 500000 10 hits One p50 ms                          0.027      0.009 -69%
+  scale siftwake 1000000 1% One p50 ms                              0.064      0.020 -68%
+  scale siftwake 1000000 100 hits Substring p50 ms                  0.230      0.074 -68%
+  scale siftwake 500000 zero Prefix p50 ms                          0.021      0.007 -68%
+  scale siftwake 1000000 10 hits Prefix p50 ms                      0.063      0.021 -67%
+  scale siftwake 500000 zero Ten p50 ms                             0.021      0.007 -67%
+  scale siftwake 500000 zero Hundred p50 ms                         0.021      0.007 -67%
+  scale siftwake 500000 zero One p50 ms                             0.020      0.007 -67%
+  scale siftwake 1000000 1000 hits Ten p50 ms                       0.066      0.022 -67%
+  scale siftwake 1000000 10 hits Hundred p50 ms                     0.055      0.019 -66%
+  scale siftwake 1000000 10 hits Ten p50 ms                         0.055      0.019 -66%
+  scale siftwake 1000000 1000 hits Substring p50 ms                 0.241      0.083 -65%
+  scale siftwake 1000000 10000 hits Substring p50 ms                0.258      0.091 -65%
+  scale siftwake 500000 100 hits One p50 ms                         0.028      0.010 -65%
+  scale siftwake 500000 1 hits Newest p50 ms                        0.028      0.010 -63%
+  scale siftwake 500000 1000 hits One p50 ms                        0.030      0.011 -63%
+  scale siftwake 500000 1 hits Filter p50 ms                        0.047      0.018 -62%
+  scale siftwake 500000 1 hits One p50 ms                           0.023      0.009 -62%
+  scale siftwake 500000 1 hits Hundred p50 ms                       0.023      0.009 -62%
+  scale siftwake 1000000 1% Ten p50 ms                              0.076      0.029 -62%
+  scale siftwake 500000 1 hits Ten p50 ms                           0.023      0.009 -62%
+  scale siftwake 1000000 1% Substring p50 ms                        0.213      0.082 -61%
+  scale siftwake 500000 1% One p50 ms                               0.035      0.014 -61%
+  scale siftwake 1000000 zero Count p50 ms                          0.040      0.016 -61%
+  scale siftwake 1000000 10000 hits Ten p50 ms                      0.075      0.030 -61%
+  scale siftwake 1000000 10 hits Newest p50 ms                      0.071      0.029 -60%
+  scale siftwake 500000 1 hits Prefix p50 ms                        0.025      0.010 -59%
+  scale siftwake 500000 10 hits Filter p50 ms                       0.127      0.052 -59%
+  scale tantivy 100000 zero Prefix p50 ms                           0.035      0.015 -58%
+  scale siftwake 500000 10 hits Prefix p50 ms                       0.045      0.019 -58%
+  scale siftwake 1000000 1 hits Count p50 ms                        0.041      0.017 -58%
+  scale siftwake 1000000 50% One p50 ms                             1.081      0.459 -58%
+  scale siftwake 1000000 50% Ten p50 ms                             1.090      0.470 -57%
+  scale siftwake 1000000 50% Hundred p50 ms                         1.219      0.530 -57%
+  scale siftwake 500000 1 hits Substring p50 ms                     0.029      0.013 -56%
+  scale siftwake 1000000 50% Filter p50 ms                          2.022      0.929 -54%
+  scale siftwake 500000 10 hits Hundred p50 ms                      0.035      0.016 -54%
+  scale siftwake 1000000 10 hits Count p50 ms                       0.052      0.024 -53%
+  scale siftwake 500000 10000 hits One p50 ms                       0.038      0.018 -53%
+  scale siftwake 500000 10 hits Ten p50 ms                          0.035      0.017 -53%
+  scale siftwake 500000 1000 hits Ten p50 ms                        0.041      0.020 -52%
+  scale siftwake 500000 zero Count p50 ms                           0.021      0.010 -52%
+  scale siftwake 500000 100 hits Ten p50 ms                         0.037      0.018 -51%
+  scale siftwake 500000 1000 hits Substring p50 ms                  0.142      0.069 -51%
+  scale siftwake 1000000 1000 hits Prefix p50 ms                    0.133      0.065 -51%
+  scale siftwake 500000 1% Ten p50 ms                               0.044      0.022 -51%
+  scale siftwake 500000 1 hits Count p50 ms                         0.023      0.011 -50%
+  scale siftwake 1000000 100 hits Prefix p50 ms                     0.129      0.065 -50%
+  scale siftwake 1000000 1% Prefix p50 ms                           0.149      0.077 -48%
+  scale siftwake 500000 10000 hits Ten p50 ms                       0.049      0.025 -48%
+  scale old 100000 50% Count p50 ms                                 0.786      0.412 -48%
+  scale siftwake 1000000 10000 hits Prefix p50 ms                   0.144      0.076 -48%
+  scale siftwake 500000 10000 hits Substring p50 ms                 0.154      0.082 -47%
+  scale siftwake 500000 1% Substring p50 ms                         0.130      0.071 -46%
+  scale siftwake 500000 100 hits Substring p50 ms                   0.134      0.073 -46%
+  scale siftwake 1000000 1000 hits Newest p50 ms                    0.399      0.217 -46%
+  scale siftwake 1000000 1000 hits Filter p50 ms                    0.817      0.446 -45%
+  scale siftwake 1000000 1000 hits Count p50 ms                     0.131      0.075 -43%
+  scale siftwake 500000 10 hits Count p50 ms                        0.031      0.018 -42%
+  scale siftwake 1000000 1% Filter p50 ms                           0.979      0.575 -41%
+  scale siftwake 500000 10 hits Newest p50 ms                       0.043      0.025 -41%
+  scale siftwake 1000000 1% Newest p50 ms                           0.265      0.158 -40%
+  scale siftwake 1000000 1% Hundred p50 ms                          0.199      0.119 -40%
+  scale siftwake 1000000 10000 hits Filter p50 ms                   0.978      0.588 -40%
+  scale siftwake 1000000 10% Filter p50 ms                          0.892      0.547 -39%
+  scale siftwake 1000000 10000 hits Newest p50 ms                   0.262      0.162 -38%
+  scale old 100000 10% Count p50 ms                                 0.195      0.122 -38%
+  scale siftwake 1000000 10000 hits Hundred p50 ms                  0.189      0.120 -36%
+  scale tantivy 500000 1 hits Count p50 ms                          0.081      0.052 -36%
+  scale siftwake 1000000 100 hits Filter p50 ms                     0.789      0.501 -36%
+  scale siftwake 500000 1000 hits Prefix p50 ms                     0.093      0.059 -36%
+  scale siftwake 1000000 50% Newest p50 ms                          2.092      1.339 -36%
+  scale siftwake 1000000 100 hits Hundred p50 ms                    0.173      0.111 -36%
+  scale old 100000 10000 hits Count p50 ms                          0.192      0.124 -35%
+  scale siftwake 500000 1% Prefix p50 ms                            0.099      0.064 -35%
+  scale tantivy 500000 1 hits Prefix p50 ms                         0.109      0.071 -35%
+  scale siftwake 1000000 10% Ten p50 ms                             0.156      0.101 -35%
+  scale siftwake 1000000 1000 hits Hundred p50 ms                   0.186      0.121 -35%
+  scale siftwake 1000000 10% One p50 ms                             0.141      0.094 -33%
+  scale siftwake 500000 10000 hits Prefix p50 ms                    0.106      0.071 -33%
+  scale siftwake 1000000 10% Hundred p50 ms                         0.246      0.167 -32%
+  scale tantivy 500000 1 hits Newest p50 ms                         0.090      0.061 -32%
+  scale siftwake 1000000 50% Substring p50 ms                       1.414      0.972 -31%
+  scale siftwake 500000 100 hits Prefix p50 ms                      0.088      0.061 -31%
+  scale siftwake 1000000 10000 hits Count p50 ms                    0.189      0.131 -30%
+  scale siftwake 1000000 1% Count p50 ms                            0.184      0.129 -30%
+  scale siftwake 500000 10% One p50 ms                              0.072      0.050 -30%
+  scale siftwake 1000000 100 hits Newest p50 ms                     0.199      0.139 -30%
+  scale siftwake 500000 1000 hits Count p50 ms                      0.086      0.060 -30%
+  scale siftwake 500000 10000 hits Hundred p50 ms                   0.146      0.103 -30%
+  scale siftwake 500000 10% Ten p50 ms                              0.081      0.057 -30%
+  scale siftwake 500000 10000 hits Newest p50 ms                    0.177      0.124 -29%
+  scale siftwake 1000000 50% Prefix p50 ms                          1.336      0.953 -29%
+  scale siftwake 1000000 10% Newest p50 ms                          0.459      0.328 -29%
+  scale siftwake 1000000 100 hits Count p50 ms                      0.095      0.068 -29%
+  scale siftwake 1000000 10% Substring p50 ms                       0.326      0.235 -28%
+  scale siftwake 500000 1% Newest p50 ms                            0.181      0.132 -27%
+  scale siftwake 500000 10% Filter p50 ms                           0.660      0.484 -27%
+  scale siftwake 500000 1000 hits Hundred p50 ms                    0.151      0.111 -26%
+  scale tantivy 100000 1 hits Prefix p50 ms                         0.035      0.026 -25%
+  scale siftwake 500000 1% Hundred p50 ms                           0.154      0.115 -25%
+? commit old batch 10 written kB                                  242.428    182.306 -25%
+  scale siftwake 500000 1000 hits Filter p50 ms                     0.701      0.528 -25%
+  scale siftwake 500000 10% Substring p50 ms                        0.183      0.138 -25%
+  scale siftwake 500000 1000 hits Newest p50 ms                     0.206      0.156 -24%
+  scale siftwake 500000 1% Filter p50 ms                            0.725      0.550 -24%
+  scale siftwake 500000 10000 hits Filter p50 ms                    0.691      0.526 -24%
+  scale siftwake 500000 1% Count p50 ms                             0.115      0.087 -24%
+  scale siftwake 500000 10% Hundred p50 ms                          0.162      0.126 -22%
+  scale siftwake 500000 10% Newest p50 ms                           0.257      0.201 -22%
+  scale siftwake 500000 50% Filter p50 ms                           0.864      0.683 -21%
+  scale siftwake 500000 10000 hits Count p50 ms                     0.153      0.123 -20%
+  concurrent default 1 readers + writer p99 ms                      3.338      2.716 -19%
+  scale siftwake 500000 50% One p50 ms                              0.264      0.218 -18%
+  scale siftwake 500000 100 hits Filter p50 ms                      0.595      0.493 -17%
+  scale siftwake 500000 100 hits Hundred p50 ms                     0.130      0.108 -17%
+  scale siftwake 500000 50% Ten p50 ms                              0.272      0.226 -17%
+  scale siftwake 500000 50% Hundred p50 ms                          0.351      0.296 -16%
+  concurrent default 2 readers + writer p99 ms                      3.110      2.658 -15%
+  scale tantivy 1000000 100 hits Filter p50 ms                      5.348      4.603 -14%
+  scale mixed-sqlite 100000 10% Prefix p50 ms                       0.375      0.324 -14%
+  concurrent light 2 readers + writer p99 ms                        3.072      2.690 -12%
+  commit old batch 100 p50 ms                                      16.229     14.235 -12%
+? commit sqlite batch 10 cpu ms                                     3.474      3.050 -12%
+  scale mixed-sqlite 100000 50% Prefix p50 ms                       1.855      1.630 -12%
+  concurrent default 64 readers + writer p99 ms                    93.984     82.719 -12%
+  scale sqlite 500000 1000 hits Prefix p50 ms                       0.049      0.043 -12%
+  scale sqlite 1000000 10% Prefix p50 ms                            3.432      3.025 -12%
+  scale sqlite 500000 1% Prefix p50 ms                              0.179      0.158 -12%
+  scale siftwake 500000 100 hits Count p50 ms                       0.070      0.061 -12%
+  scale sqlite 1000000 10000 hits Prefix p50 ms                     0.345      0.305 -12%
+? commit old batch 10 cpu ms                                       14.838     13.103 -12%
+  scale siftwake 500000 100 hits Newest p50 ms                      0.145      0.128 -12%
+  concurrent light 16 readers + writer p50 ms                       0.252      0.222 -12%
+  scale sqlite 500000 10000 hits Prefix p50 ms                      0.343      0.303 -12%
+  scale sqlite 500000 10% Prefix p50 ms                             1.674      1.480 -12%
+  scale sqlite 100000 10000 hits Prefix p50 ms                      0.343      0.305 -11%
+? commit new batch 10000 p95 ms                                   784.391    697.308 -11%
+  scale sqlite 10000 50% Prefix p50 ms                              0.177      0.158 -11%
+? commit tantivy batch 1 cpu ms                                    27.036     24.066 -11%
+  scale sqlite 500000 50% Prefix p50 ms                             8.844      7.886 -11%
+  scale sqlite 100000 10% Prefix p50 ms                             0.338      0.302 -11%
+? commit light batch 10000 cpu ms                                1477.500   1319.306 -11%
+  scale sqlite 100000 50% Prefix p50 ms                             1.690      1.510 -11%
+  scale sqlite 1000000 1% Prefix p50 ms                             0.340      0.304 -11%
+  scale sqlite 100000 1% Prefix p50 ms                              0.046      0.042 -10%
+  scale sqlite 1000000 50% Prefix p50 ms                           17.771     15.940 -10%
+? commit old batch 10 p50 ms                                        9.195      8.260 -10%
+  scale sqlite 10000 1000 hits Prefix p50 ms                        0.047      0.042 -10%

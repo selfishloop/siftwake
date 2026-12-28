@@ -2,7 +2,8 @@
 //! source are removed; WAL/delta state never authorizes removing a barrier.
 use super::*;
 
-const MAP_LIMIT: usize = 1024 * 1024;
+/// Records of the largest run a revision rewrites.
+pub(super) const RECORDS: usize = 256 * 1024;
 const SOURCE_LIMIT: u64 = 256 * 1024 * 1024;
 
 #[cfg(test)]
@@ -69,7 +70,7 @@ impl Database {
             return Ok(false);
         }
         let responsive = self.revision_responsive;
-        let Some(plan) = plan(&self.runs, responsive)? else {
+        let Some(plan) = plan(&self.runs, responsive, RECORDS)?.0 else {
             return Ok(false);
         };
         let inputs = self.runs[plan.start..plan.end].to_vec();
@@ -154,7 +155,12 @@ pub(super) struct RevisionPlan {
     retire: bool,
 }
 
-pub(super) fn plan(runs: &[Run], responsive: bool) -> Result<Option<RevisionPlan>> {
+/// The run to rewrite, and the first one that needs it but is too large.
+pub(super) fn plan(
+    runs: &[Run],
+    responsive: bool,
+    most: usize,
+) -> Result<(Option<RevisionPlan>, Option<usize>)> {
     let mut visible = if responsive {
         revision_masks(runs)?
     } else {
@@ -196,20 +202,24 @@ pub(super) fn plan(runs: &[Run], responsive: bool) -> Result<Option<RevisionPlan
         .map(|s| s.payload_bytes - s.dead_payload_bytes)
         .sum();
     let over_budget = dead.saturating_mul(5) > live;
+    let fits = |s: &crate::SegmentLiveness| s.records <= most && s.source_bytes <= SOURCE_LIMIT;
+    let wanted = |n: usize, s: &crate::SegmentLiveness| {
+        (responsive && s.live_records == 0)
+            || (barriers[n] >= 128 && barriers[n] * 5 >= s.records)
+            || (s.dead_payload_bytes >= 64 * 1024
+                && s.dead_payload_bytes.saturating_mul(5) >= s.payload_bytes
+                && (!responsive
+                    || over_budget
+                    || s.dead_payload_bytes.saturating_mul(2) >= s.payload_bytes))
+    };
+    // A merge drops the deletions of the oldest run only: for them alone any
+    // other would be rewritten again and again.
+    let oversized = (stats.iter().enumerate())
+        .position(|(n, s)| !fits(s) && wanted(n, s) && (n == 0 || s.dead_payload_bytes > 0));
     let Some((selected, _)) = stats
         .iter()
         .enumerate()
-        .filter(|(n, s)| {
-            s.records <= MAP_LIMIT / 4
-                && s.source_bytes <= SOURCE_LIMIT
-                && ((responsive && s.live_records == 0)
-                    || (barriers[*n] >= 128 && barriers[*n] * 5 >= s.records)
-                    || (s.dead_payload_bytes >= 64 * 1024
-                        && s.dead_payload_bytes.saturating_mul(5) >= s.payload_bytes
-                        && (!responsive
-                            || over_budget
-                            || s.dead_payload_bytes.saturating_mul(2) >= s.payload_bytes)))
-        })
+        .filter(|(n, s)| fits(s) && wanted(*n, s))
         .max_by(|(a, x), (b, y)| {
             if responsive {
                 // An all-dead prefix can retire together without any output.
@@ -226,7 +236,7 @@ pub(super) fn plan(runs: &[Run], responsive: bool) -> Result<Option<RevisionPlan
             }
         })
     else {
-        return Ok(None);
+        return Ok((None, oversized));
     };
     let keep_mask = if responsive {
         visible[selected].clone()
@@ -251,12 +261,13 @@ pub(super) fn plan(runs: &[Run], responsive: bool) -> Result<Option<RevisionPlan
             end += 1;
         }
     }
-    Ok(Some(RevisionPlan {
+    let plan = RevisionPlan {
         start: selected,
         end,
         keep_mask,
         retire,
-    }))
+    };
+    Ok((Some(plan), oversized))
 }
 
 /// The rewritten run: its ID, whether readers pace the copy, and whether it

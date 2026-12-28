@@ -1,8 +1,13 @@
-//! Merging every run of the database, when the host asks for it.
+//! Merges beyond `LARGE_MERGE`: of every run when the host asks for it, and of
+//! full runs by itself.
 //!
-//! Automatic merges stop at `LARGE_MERGE`, so that no document is rewritten
-//! again and again, and a large database keeps many runs. Searches visit each
-//! of them. Here neighbours are merged in one pass into runs of up to
+//! The usual automatic merges stop at `LARGE_MERGE`, so that no document is
+//! rewritten again and again, and a large database keeps many runs. Searches
+//! visit each of them. Once `FULL_RUNS` full ones have come together,
+//! maintenance merges them, one group at a time. The output is too large for
+//! another such group, so a document is written about once more.
+//!
+//! When the host asks, neighbours are merged in one pass into runs of up to
 //! `MergeSize` below, without the versions and deletions nothing needs.
 use super::*;
 
@@ -13,8 +18,13 @@ const LARGEST: MergeSize = MergeSize {
     bytes: 1024 * 1024 * 1024,
 };
 
-/// A merge of all runs the host asked for, until no group is left.
+/// Full runs one automatic large merge takes at least.
+const FULL_RUNS: usize = 8;
+
+/// A merge of all runs the host asked for, until no group is left; or one
+/// group that maintenance chose.
 pub(super) struct Request {
+    automatic: bool,
     /// Runs of later commits stay out: writes could prolong it for ever.
     through: u64,
     /// The newest run done with; the next group begins behind it.
@@ -22,7 +32,125 @@ pub(super) struct Request {
     size: MergeSize,
 }
 
+#[derive(Default)]
+pub(super) struct Automatic {
+    enabled: bool,
+    /// The runs the step under way merges, and the ID of its output.
+    step: Option<(u64, Vec<u64>)>,
+    /// Runs a step could not merge: it failed, or the disk has no room for the
+    /// output. The same runs are not tried again and again.
+    given_up: Option<Vec<u64>>,
+    #[cfg(test)]
+    free: Option<u64>,
+}
+impl Automatic {
+    pub(super) fn new(enabled: bool) -> Self {
+        Self {
+            enabled,
+            ..Self::default()
+        }
+    }
+    pub(super) fn retry(&mut self) {
+        self.given_up = None;
+    }
+}
+
+/// The oldest neighbours with `FULL_RUNS` full runs among them that fit in
+/// one, as many as do. `full`: the limit of the usual merges.
+fn select_full(
+    sources: &[Source],
+    blocked: &BTreeSet<u64>,
+    full: MergeSize,
+    size: MergeSize,
+) -> Option<std::ops::Range<usize>> {
+    let is_full = |s: &Source| s.keys > full.keys / 2 || s.end > full.bytes / 2;
+    for start in 0..sources.len() {
+        if !is_full(&sources[start]) {
+            continue;
+        }
+        let (mut keys, mut bytes, mut largest, mut count) = (0usize, 0u64, 0u64, 0);
+        let mut best = None;
+        for (at, source) in sources.iter().enumerate().skip(start) {
+            keys = keys.saturating_add(source.keys);
+            bytes = bytes.saturating_add(source.end);
+            if blocked.contains(&source.id) || keys > size.keys || bytes > size.bytes {
+                break;
+            }
+            largest = largest.max(source.end);
+            if is_full(source) {
+                count += 1;
+                // None larger than the others together, as in `select_group`.
+                if count >= FULL_RUNS && largest <= bytes - largest {
+                    best = Some(start..at + 1);
+                }
+            }
+        }
+        if best.is_some() {
+            return best;
+        }
+    }
+    None
+}
+
 impl Database {
+    /// The runs maintenance would merge into a large one now.
+    fn large_merge_range(&self) -> Option<std::ops::Range<usize>> {
+        if !self.large_merges.enabled {
+            return None;
+        }
+        let blocked = self.unmergeable();
+        let runs = self.descriptors();
+        let given_up = self.large_merges.given_up.as_deref();
+        let new = |range: &std::ops::Range<usize>| {
+            let ids = runs[range.clone()].iter().map(|run| run.id);
+            !given_up.is_some_and(|old| ids.eq(old.iter().copied()))
+        };
+        let stale = self.background_revision.oversized.and_then(|id| {
+            let at = runs.iter().position(|run| run.id == id)?;
+            (!blocked.contains(&id)).then_some(at..at + 1)
+        });
+        stale
+            .filter(new)
+            .or_else(|| select_full(&runs, &blocked, self.large_merge, LARGEST).filter(new))
+    }
+    pub(super) fn large_merge_due(&self) -> bool {
+        self.merge_all.is_none() && self.job.is_none() && self.large_merge_range().is_some()
+    }
+    /// Asks for an automatic large merge when one is due. `advance_merge_all`
+    /// begins it.
+    pub(super) fn request_large_merge(&mut self) -> bool {
+        if self.large_merge_due() {
+            self.merge_all = Some(Request {
+                automatic: true,
+                through: self.sequence,
+                done: None,
+                size: LARGEST,
+            });
+        }
+        self.merge_all.as_ref().is_some_and(|r| r.automatic)
+    }
+    /// Room for the output beside its inputs, and as much again for commits.
+    fn room_for(&self, inputs: &[Run]) -> Result<bool> {
+        let free = crate::free_space::of(&self.dir);
+        #[cfg(test)]
+        let free = self.large_merges.free.or(free);
+        let Some(free) = free else {
+            return Ok(true);
+        };
+        let names: Vec<_> = (inputs.iter())
+            .map(|run| format!("run-{:016x}.", run.source.id))
+            .collect();
+        let mut bytes = 0u64;
+        for entry in std::fs::read_dir(&self.dir)? {
+            let entry = entry?;
+            let file = entry.file_name();
+            if (file.to_str()).is_some_and(|f| names.iter().any(|n| f.starts_with(n))) {
+                bytes += entry.metadata().map_or(0, |m| m.len());
+            }
+        }
+        Ok(free / 2 >= bytes)
+    }
+
     /// Begin merging all runs into as few as possible: one for up to about a
     /// million documents and 1 GiB of stored text. Searches then have fewer
     /// files to visit and use less memory, and the space of replaced and
@@ -40,6 +168,7 @@ impl Database {
         self.ensure_sources()?;
         self.flush()?;
         self.merge_all = Some(Request {
+            automatic: false,
             through: self.sequence,
             done: None,
             size: LARGEST,
@@ -58,9 +187,18 @@ impl Database {
     }
     /// Whether a merge begun by `start_merge_all` still has steps to do.
     pub fn merge_all_running(&self) -> bool {
-        self.merge_all.is_some()
+        (self.merge_all.as_ref()).is_some_and(|request| !request.automatic)
     }
 
+    /// A group is to begin once the merges and revisions under way end. New
+    /// ones wait for it: under steady commits one is always under way, and
+    /// the group never began. Not while so many runs have come together that
+    /// a commit would wait for a merge.
+    pub(super) fn merge_all_waits(&self) -> bool {
+        self.merge_all.is_some()
+            && self.jobs().all(|job| job.stop.is_none())
+            && !self.too_many_runs()
+    }
     /// Starts the next group when no other merge is running, or ends the
     /// request.
     pub(super) fn advance_merge_all(&mut self) -> Result<bool> {
@@ -80,16 +218,31 @@ impl Database {
     fn start_merge_all_group(&mut self) -> Result<bool> {
         self.healthy()?;
         self.ensure_sources()?;
-        let Some(range) = self.merge_all_range()? else {
+        let automatic = self.merge_all.as_ref().is_some_and(|r| r.automatic);
+        let range = if automatic {
+            self.large_merge_range()
+        } else {
+            self.merge_all_range()?
+        };
+        let Some(range) = range else {
             return Ok(false);
         };
+        let ids: Vec<_> = (self.runs[range.clone()].iter())
+            .map(|run| run.source.id)
+            .collect();
+        if automatic && !self.room_for(&self.runs[range.clone()])? {
+            self.large_merges.given_up = Some(ids);
+            return Ok(false);
+        }
         let whole = Whole {
             newer: self.runs[range.end..].to_vec(),
             oldest: range.start == 0,
             stop: Arc::new(maintenance::Control::new(self.maintenance_activity.clone())),
         };
         let inputs = self.runs[range].to_vec();
-        self.job = Some(self.spawn_merge_of(inputs, Lane::Whole, Some(whole))?);
+        let job = self.spawn_merge_of(inputs, Lane::Whole, Some(whole))?;
+        self.large_merges.step = automatic.then_some((job.output_id, ids));
+        self.job = Some(job);
         Ok(true)
     }
     /// How many slots of run `n` something newer hides. The view of the readers
@@ -147,6 +300,15 @@ impl Database {
     /// After the installation of a job of the request: `before` is the run in
     /// front of its inputs, `output` the one that replaced them.
     pub(super) fn merged_group(&mut self, result: &Result<bool>, before: Option<u64>, output: u64) {
+        if let Some((_, ids)) = (self.large_merges.step).take_if(|(id, _)| *id == output) {
+            // The host may have asked for a merge of everything since: that
+            // request goes on whatever became of this step.
+            if self.merge_all.as_ref().is_some_and(|r| r.automatic) {
+                self.merge_all = None;
+            }
+            self.large_merges.given_up = (!matches!(result, Ok(true))).then_some(ids);
+            return;
+        }
         let Some(request) = &mut self.merge_all else {
             return;
         };

@@ -1,0 +1,5 @@
+{"at_s":62.418331353,"commit":454,"long":{"long_ms":279,"phases":[["stream.stage_frame",65],["run.source",21],["run.index",11],["stream.run_write",35],["manifest.publish",169]],"segments":16}}
+{"at_s":125.240084312,"commit":859,"long":{"long_ms":276,"phases":[["stream.stage_frame",181],["stream.words_finish",22],["run.source",19],["run.index",26],["stream.run_write",47],["manifest.publish",12]],"segments":19}}
+{"at_s":125.570005063,"commit":860,"long":{"long_ms":256,"phases":[["stream.stage_frame",159],["run.source",21],["run.words",28],["run.index",49],["stream.run_write",73],["manifest.publish",15]],"segments":20}}
+{"at_s":127.626109205,"commit":869,"long":{"long_ms":254,"phases":[["stream.stage_frame",200],["run.source",10],["run.words",12],["run.index",24],["stream.run_write",36],["manifest.publish",12]],"segments":24}}
+{"at_s":132.590490657,"commit":893,"long":{"long_ms":312,"phases":[["stream.stage_frame",171],["run.source",17],["run.words",72],["run.index",97],["stream.run_write",117],["manifest.publish",15]],"segments":20}}

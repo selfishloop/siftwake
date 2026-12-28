@@ -82,6 +82,10 @@ fn disk(dir: &Path) -> f64 {
 pub trait Engine {
     fn commit(&mut self, docs: &[Document]) -> Result<()>;
     fn finish(&mut self) -> Result<()>;
+    /// Commits since the last call that took at least this long, with their steps.
+    fn long(&mut self, _least: Duration) -> Result<Vec<Value>> {
+        Ok(vec![])
+    }
     /// (hits on the page, total when counted)
     fn query(&self, term: &str, how: How) -> Result<(usize, Option<usize>)>;
 }
@@ -172,6 +176,20 @@ fn delete(id: usize) -> Mutation {
 }
 struct Ours(Database);
 impl Engine for Ours {
+    fn long(&mut self, least: Duration) -> Result<Vec<Value>> {
+        let trace = DiagnosticInfo::take_write_profile(&mut self.0);
+        let mut long = vec![];
+        for f in trace.into_iter().flat_map(|t| t.frames) {
+            if f.elapsed_ns >= least.as_nanos() as u64 {
+                let phases = f.phases.iter().filter(|p| p.elapsed_ns > 10_000_000);
+                let phases: Vec<_> = (phases.map(|p| (p.name, p.elapsed_ns / 1_000_000))).collect();
+                long.push(json!({"long_ms": f.elapsed_ns / 1_000_000,
+                    "segments": self.0.stats()?.segments, "phases": phases}));
+            }
+        }
+        DiagnosticInfo::start_write_profile(&mut self.0, 16)?;
+        Ok(long)
+    }
     fn commit(&mut self, docs: &[Document]) -> Result<()> {
         self.0.commit(docs.iter().cloned().map(put))?;
         Ok(())
@@ -310,11 +328,16 @@ fn engine(name: &str, dir: &Path) -> Result<Box<dyn Engine>> {
     })
 }
 
+/// Commits of a load at least this long are told with their steps, on stderr.
+const LONG: Duration = Duration::from_millis(250);
+
 /// Bulk load, then maintenance, then a cold and a warm open.
 pub fn load(dir: &str, name: &str, n: usize, bytes: usize, batch: usize) -> Result<()> {
     let dir = Path::new(dir);
     let _ = std::fs::remove_dir_all(dir);
     let mut db = engine(name, dir)?;
+    db.long(LONG)?;
+    let began = Instant::now();
     let (mut commits, mut text) = (vec![], 0usize);
     let base = memory();
     let (w0, mut busy, mut cpu_busy, mut largest) = (written(), 0.0, 0.0, 0f64);
@@ -328,6 +351,12 @@ pub fn load(dir: &str, name: &str, n: usize, bytes: usize, batch: usize) -> Resu
         let (t, c) = (Instant::now(), cpu());
         db.commit(&docs)?;
         commits.push(ms(t));
+        for long in db.long(LONG)? {
+            eprintln!(
+                "{}",
+                json!({"at_s": began.elapsed().as_secs_f64(), "commit": commits.len(), "long": long})
+            );
+        }
         busy += t.elapsed().as_secs_f64();
         cpu_busy += cpu() - c;
         if commits.len().is_multiple_of(20) {
@@ -993,9 +1022,11 @@ pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool, pace: u
 
 /// One `merge_all` on a database written by `load`: its time, writes and
 /// peaks. `busy`: with ticks beside a steady writer and a searching thread,
-/// whose waits are compared with those of the seconds before.
+/// whose waits are compared with those of the seconds before. More `readers`
+/// than one search without a pause, to leave the merge no idle core.
 #[cfg(merge_all)]
-pub fn merge(dir: &str, n: usize, busy: bool) -> Result<()> {
+pub fn merge(dir: &str, n: usize, readers: usize) -> Result<()> {
+    let busy = readers > 0;
     let path = Path::new(dir);
     let mut db = open(path, false)?;
     let before = json!({"runs": db.stats()?.segments, "disk_mb": disk(path) / 1e6});
@@ -1015,9 +1046,11 @@ pub fn merge(dir: &str, n: usize, busy: bool) -> Result<()> {
                 std::thread::sleep(Duration::from_millis(100));
             }
         });
-        if busy {
-            s.spawn(|| {
-                let mut r = Rng::new(9, 9);
+        for k in 0..readers {
+            let (stop, searches, wrong) = (&stop, &searches, &wrong);
+            let (list, reader) = (&list, reader.clone());
+            s.spawn(move || {
+                let mut r = Rng::new(9 + k as u64, 9);
                 while !stop.load(Ordering::Relaxed) {
                     let (_, term, count) = &list[r.below(list.len())];
                     let t = Instant::now();
@@ -1025,7 +1058,9 @@ pub fn merge(dir: &str, n: usize, busy: bool) -> Result<()> {
                     searches.lock().unwrap().push(ms(t));
                     let right = page.is_ok_and(|p| p.hits.len() == (*count).min(10));
                     wrong.fetch_add(u64::from(!right), Ordering::Relaxed);
-                    std::thread::sleep(Duration::from_millis(1));
+                    if readers == 1 {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
                 }
             });
         }
@@ -1103,7 +1138,7 @@ pub fn merge(dir: &str, n: usize, busy: bool) -> Result<()> {
     let sound = db.check_now()?.is_sound();
     println!(
         "{}",
-        json!({"mode": "merge", "documents": n, "busy": busy, "before": before, "runs": runs,
+        json!({"mode": "merge", "documents": n, "busy": busy, "readers": readers, "before": before, "runs": runs,
             "seconds": seconds, "written_mb": bytes / 1e6, "disk_mb": disk(path) / 1e6,
             "largest_disk_seen_mb": largest / 1e6, "largest_anon_seen_mb": anon, "memory": peak,
             "without": quiet, "during": during, "wrong": bad, "full_check_sound": sound,

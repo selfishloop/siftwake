@@ -1,0 +1,16 @@
+01:04:50 == speed-commit
+01:21:22 commit-default PASS
+01:21:22 concurrent-default PASS
+01:21:22 concurrent-light PASS
+01:21:22 == speed-scale
+01:45:24 scale-default PASS
+01:45:24 == speed-churn
+01:59:43 churn-default PASS
+02:24:23 correct-large-default PASS
+02:49:16 correct-large-light PASS
+02:49:16 == soak-default
+03:49:55 soak-fixed-default PASS
+03:49:55 soak-fixed-default pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 116 ms
+03:49:55 soak-grow-default PASS
+03:49:55 soak-grow-default pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 109 ms
+03:49:55 FINISHED PASS

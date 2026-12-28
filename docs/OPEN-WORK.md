@@ -1,5 +1,20 @@
 # Siftwake açık işler
 
+## 0.4.0 (28 Aralık; yayınlanmadı)
+
+Standart paket son kodda iki commit modunda geçti: Linux 539 ve Windows 547 test, 30
+zorla kapatma, 0 kayıp. 2 ve 8 saatlik yükler iki modda ilk kez koşuldu, hepsi PASS
+([sürüm notları](RELEASE-0.4.0.md)). C ABI: v9 (`SW_OPEN_NO_LARGE_MERGES`), testleri geçti;
+DLL aramaları beta 3 ile aynı, 500'lük commit 110–112 → 103–104 ms.
+Üç motor: [rapor](THREE-ENGINE-50K-20261227.md); 50 bin ve 1 milyon belgede alaka
+sırası: [ölçüm](benchmarks/final-20261228/results.txt).
+
+- [ ] **Eski modda (doğrudan commit) büyüyen veritabanında uzun commit.** 2 saatlik yükte, Linux, 200 → 510 bin belge: 718 dilimin 8'inde 300 ms üstü, en uzunu **1.572 ms**; çoğu son 3 dakikada, disk %34 meşgul. Hafif modda (varsayılan) aynı yükte en uzun 110 ms; boyutu sabit 8 saatte eski modda 112, hafif modda 277 ms. Nedeni bilinmiyor. Finali bekletmez (28 Aralık, kullanıcı kararı); 0.4.0'dan sonra bakılacak.
+- [ ] **Windows, 1 milyon belge yükleme: nadir 0,70 s'lik commit** (3 koşunun birinde; beta 3 0,43–0,48). `run.source` içinde bekledi, disk boştu; nedeni bilinmiyor ([ölçüm](benchmarks/speed-20261227/README.md#uzun-commitin-nedeni-ve-düzeltmesi)). İşlemciyi dolduran 8 okuyucunun yanında en uzun commit 1,5–1,7 s.
+- [ ] **Yazarken bellek arttı** (büyük kısmı otomatik büyük birleştirmeden). 1 milyon belge yükleme: Windows'ta özel bellek tepesi 48–50 → 103–147 MB; Linux'ta tepe RSS (eşlenmiş dosyalar dahil) beta 2'de 101, şimdi 210, bakımda 352 MB, bakım sonrası özel bellek 56 → 119 MB. 2 saatlik büyüyen yükte özel bellek 180–190 MB, 60. dakikadan sonra sabit.
+- [ ] **Aralık filtresi:** +0,3–0,4 ms bu sürümde 500 bin belgede de görüldü (0,48 → 0,88 ms); nedeni bilinmiyor (beta 2 maddesi aşağıda).
+- [ ] **Bitmemiş kıyaslar:** soğuk önbellek, 5 ve 10 milyon belge, 1 milyon *uzun* gerçek belge (corpus 50 bin; 1 milyonluk ölçüm aynı metinlerin 300 baytlık parçaları), dörtten az çekirdek.
+
 ## 0.4.0-beta.3 sonucu (26 Aralık)
 
 Standart paket son kodda, iki commit modunda geçti: Linux 527 ve Windows 534 test,
@@ -78,6 +93,10 @@ Bütün açık işlerin sırası ve bitiş ölçütleri: [yol haritası](ROADMAP
   - **(a) İki harfli parçalar: kod yazıldı, standart paket geçti** (26 Aralık; [ham veri](benchmarks/short-terms-20261226/)). İki harf artık hazır üç harfli listelerden bulunuyor; geniş parçalarda önce yalnız yüksek puan alabilecek belgeler aranıyor. Dosya biçimi aynı, 330 aramanın ilk 10 sonucu eskiyle aynı. Linux, 50 bin gerçek belge, sıcak: `ve bir` 19,8 → 1,8 ms, `ka mi` 45 → 5,3, `ol ka` 65 → 7,9, `an ve su` 98 → 7,6; 130 rastgele parça aramasının ortalaması 36 → 10 ms, en yavaşı 120 → 55 ms. Kalan: üç geniş parça (10–55 ms); dört ve daha çok geniş parça eski yolda.
   - **(b) Yalnız anahtar: önceki kıyas eşit iş değildi** (26 Aralık; aynı ham veri). Tantivy'nin 0,026 ms'si yalnız tam kelimeyi arıyor ve yalnız iç belge numarası veriyor; varsayılan mod kelime başlarını da arıyor. Aynı iş, ortalama ms, Siftwake / Tantivy: tam kelimede tek kelime 0,013–0,023 / 0,005–0,009 (geride), iki kelime 0,057 / 0,087, üç 0,060 / 0,081, başlıktan 0,028 / 0,033; kelime başında 0,017–0,19 / 0,21–1,01. Kod değişmedi. Kelime başı sorgusunu Tantivy'de biz kurduk, daha hızlısı olabilir.
   - **Final'den önce hızlara yeniden bakılacak** (27 Aralık, kullanıcı kararı). Ölçülmemiş olanlar: 1 milyon belgede alaka araması, Windows'ta alaka aramasında Tantivy kıyası; 41 sorgu üç motorla yinelenecek. Hâlâ geride: tek tam kelimede yalnız anahtar, varsayılan modda başlıktan gelen aramalar; yavaş: üç geniş parça (10–55 ms).
+    - 27 Aralık ölçümü ([sonuç](benchmarks/speed-20261227/README.md)): 600 arama, belgelerle, tam kelime, ortanca ms, Siftwake / Tantivy. 1 milyon kısa gerçek belge, Linux: birleştirilmemiş 0,158 / 0,269, birleştirilmiş 0,054 / 0,160. Windows: 50 bin belge 0,083 / 0,162; 1 milyonda birleştirilmiş 0,050 / 0,110, birleştirilmemiş Siftwake 0,184 (birleştirilmemiş Tantivy orada ölçülmedi).
+    - Geride: tek tam kelimede yalnız anahtar, ikisi de birleştirilmişken 0,019 / 0,007 ms. Parça sayısı 1 milyonda en büyük bedel (13 parça, arama başına sözlüğe 13 kez bakılıyor).
+    - Otomatik büyük birleştirme (27 Aralık, kullanıcı kararı): sekiz dolu dosya birikince bakım kendisi birleştiriyor (`Options::large_merges`, C ABI v9 `SW_OPEN_NO_LARGE_MERGES`). 1 milyon kısa belgede 14–15 → 7–8 dosya, belgelerle tam kelime ortancası 0,167 → 0,106 ms; yükleme %3 uzun, %8 fazla yazma, bellek tepesi 51–54 → 72–76 MB. Standart paket Linux ve Windows'ta PASS (`20261227-0130`, `20261227-0058`, `20261227-0131-…-windows`; zorla kapatma 20/20 ve 10/10); Windows'ta 1 milyon belgelik yüklemede en uzun commit 393–481 → 744–984 ms olmuştu; aynı gün kısaltıldı (yukarıda) ([ölçüm](benchmarks/speed-20261227/README.md)).
+    - Kod: gizli belge yoksa maske kurulmuyor; 1 milyonda arama ortalaması %5–8 kısa, sonuçlar aynı. Standart paket ve DLL ölçümü 0.4.0 koduyla yapıldı.
   - C ABI kelime içi aramada üç harften kısa parçayı reddediyor (`SW_TERM_TOO_SHORT`); iki harflideki hızlanma DLL'den görünmez, geniş üç harflilerdeki görünür.
 - [ ] **0.4.0-beta.3: alaka aramasının ikinci hız turu: kod yazıldı, standart paket geçti** (26 Aralık; [ham veri](benchmarks/relevance-20261226/)). Dosya biçimi aynı.
   - Kıyas: aynı 600 arama, gerçek 50 bin Vikipedi belgesi, ilk 10, sıcak, Linux VM, 3 tur, medyan, beta 2 → şimdi. Tantivy yalnız tam kelime arıyor. Bütün aramalarda ilk 10 sonuç beta 2 ile aynı.

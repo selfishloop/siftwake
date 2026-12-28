@@ -46,7 +46,8 @@ const SEARCH_FLAGS: u32 =
 /// Options of `sw_content_open_with`.
 const OPEN_DIRECT_COMMITS: u32 = 1;
 const OPEN_STORE_TITLES: u32 = 1 << 1;
-const OPEN_FLAGS: u32 = OPEN_DIRECT_COMMITS | OPEN_STORE_TITLES;
+const OPEN_NO_LARGE_MERGES: u32 = 1 << 2;
+const OPEN_FLAGS: u32 = OPEN_DIRECT_COMMITS | OPEN_STORE_TITLES | OPEN_NO_LARGE_MERGES;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -332,7 +333,7 @@ impl From<ContentStats> for ContentStatsV1 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_abi_version() -> u32 {
-    8
+    9
 }
 
 /// Newest storage format this library writes; it reads every earlier one.
@@ -392,7 +393,11 @@ pub unsafe extern "C" fn sw_content_open_with(
         let path = unsafe { folder(dir, len)? };
         let handle = session::open(
             path,
-            flags & OPEN_DIRECT_COMMITS == 0,
+            siftwake::Options {
+                streamed_wal_layer: flags & OPEN_DIRECT_COMMITS == 0,
+                large_merges: flags & OPEN_NO_LARGE_MERGES == 0,
+                ..Default::default()
+            },
             flags & OPEN_STORE_TITLES != 0,
         )?;
         unsafe { out.write(handle) };

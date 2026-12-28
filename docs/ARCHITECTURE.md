@@ -209,15 +209,23 @@ worker8MiB/intake6MiB bütçesi. Eski snapshot eski adres/WAL pinini korur.
 Kalıcı format değişmedi; eski okuyucu testi şartı korunur.
 `start_merge_all()` / `merge_all()` (0.4.0-beta.3, 26 Aralık 2026 kullanıcı kararı)
 bütün run'ları tek geçişte en çok 2^20 canlı belge ve 1 GiB kaynaklık run'lara
-birleştirir. Kendiliğinden çalışmaz. Kendi şeridi (`Lane::Whole`) vardır:
+birleştirir. Kendi şeridi (`Lane::Whole`) vardır:
 commit'ler ve küçük birleştirmeler onu beklemez; istekten sonra gelen run'lar
 girmez. Daha yeni *run'ların* örttüğü sürümler ve en eski girdiyi içeren grupta
 silme kayıtları yazılmaz; yalnız WAL'ın örttükleri kalır. Unix'te çıktı dosyaları
 yazılırken 50 ms'de bir diske itilir (`Pace`): itilmezse ext4 yüzlerce MB'ı bir
 commit'in sync'i içinde yazıyordu (1 s). Kapanış adımı iptal eder. Büyük çıktı
-262.144 kayıttan büyükse arka plan sürüm temizliği ona bakmaz; içindeki eski
-sürümlerin yeri bir sonraki çağrıda geri gelir (en az beşte biri örtülüyse tek
-run da yeniden yazılır). Dosya biçimi aynıdır.
+262.144 kayıttan büyükse arka plan sürüm temizliği onu yazamaz; en az beşte biri
+örtülüyse aynı şeritte tek başına yeniden yazılır. Dosya biçimi aynıdır.
+
+Otomatik büyük birleştirme (`Options::large_merges`, varsayılan açık; 27 Aralık
+2026 kullanıcı kararı): yan yana en az 8 dolu run (anahtar ya da bayt olarak
+`LARGE_MERGE`'ün yarısından büyük) birikince bakım onları aynı kodla tek run'a
+birleştirir (`select_full`). En büyük girdi ötekilerin toplamını aşamaz ve çıktı
+2^20 belge / 1 GiB'ı geçemez; bu yüzden bir belge yaklaşık bir kez daha yazılır.
+Diskte girdilerin iki katı boş yer yoksa ya da adım hata verirse aynı run'lar
+yeniden denenmez; yeni bir dolu run, `maintain_idle` ya da yeni açılış dener.
+`maintain_idle` sırası gelmiş birleştirmeyi bitirir. `merge_all` elle kalır.
 `maintain_idle()` açık bakım+future-orphan GC'sini tek çağrıda bitirir; süre
 bütçesi garanti etmez. Yalnız mührü olmayan (yeni yazılmış) koşuları ve bozuk
 olduğu bilinenleri baştan okuyup doğrular (0.4.0-beta.3, 26 Aralık 2026
@@ -1800,6 +1808,21 @@ belge uyuşmazlığı reddedilir, normal reopen otomatik olarak JSON yolunu kull
 Commit'in gereksiz bıraktığı dosyalar Windows'ta `fdb-after` iş parçacığında
 silinir; commit beklemez. Veritabanı başına aynı anda tek silme çalışır, bekleyenin
 yerine yenisi geçer, kapanış sonuncuyu bekler. Linux'ta commit içinde silinir.
+
+### Commit'in yardımcı iş parçacıkları (0.4.0)
+
+Commit'in kısa işleri (belge sıkıştırma, kelimeleri kesme ve yazma) `src/helpers.rs`
+içindeki iş parçacıklarında çalışır. Veritabanı bunları açık kaldıkça tutar; sayıları
+bir commit'in aynı anda gerektirdiği kadardır, kapanışta biterler. Her commit'te yeni
+açılanlar Windows'ta büyük birleştirmenin yanında 0,2 s'ye kadar geç başlıyordu.
+Öncelikleri diğer iş parçacıklarının önündedir; birleştirmelerinki değişmez.
+
+Büyük birleştirmenin çıktısı Unix'te 4 MiB'da bir diske indirilir (`Paced`,
+`words_build.rs`), yoksa ~45 MB bir commit'in sync'i içinde yazılıyordu. Sırası gelmiş
+büyük birleştirme varken yeni küçük birleştirme ve sürüm temizliği başlamaz
+(`merge_all_waits`); yoksa sürekli yazmada ona sıra gelmiyordu. Commit'i bekletecek
+kadar çok run birikmişse kural uygulanmaz
+([ölçüm](benchmarks/speed-20261227/README.md#uzun-commitin-nedeni-ve-düzeltmesi)).
 
 ## İsteğe bağlı okunabilir snapshot — 26 Ekim 2026
 

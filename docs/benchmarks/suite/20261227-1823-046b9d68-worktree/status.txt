@@ -1,0 +1,4 @@
+18:27:06 == long-8h-light
+02:27:36 soak-8h-light PASS
+02:27:36 soak-8h-light pauses: of 2875 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 277 ms
+02:27:37 FINISHED PASS

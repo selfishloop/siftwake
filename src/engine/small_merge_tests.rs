@@ -130,7 +130,12 @@ fn a_commit_at_the_run_limit_merges_small_runs_of_any_sizes() {
 fn full_runs_do_not_make_commits_wait() {
     let dir = std::env::temp_dir().join(format!("fdb-full-runs-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let mut db = Database::open(&dir).unwrap();
+    // The full runs stay: maintenance does not merge them either.
+    let options = crate::Options {
+        large_merges: false,
+        ..Default::default()
+    };
+    let mut db = Database::open_with_options(&dir, options).unwrap();
     db.large_merge.keys = 8;
     let full = PENDING_RUN_LIMIT + 4;
     for run in 0..full {

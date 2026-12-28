@@ -495,6 +495,16 @@ impl Database {
         }
         Ok(mask)
     }
+    /// Whether `first_mask` is known to have no slot at all, so that a search
+    /// need not make it.
+    pub(super) fn hides_nothing(&self, n: usize) -> Result<bool> {
+        let run = &self.runs[n];
+        let newest = self.runs[self.runs.len() - 1].source.id;
+        let cache = (self.mask_cache.lock())
+            .map_err(|_| Error::Corrupt("visibility cache poisoned".into()))?;
+        let none = cache.hides_nothing(run.source.id, newest, self.shadow.is_empty());
+        Ok(none && run.index.skipped.slots().is_empty())
+    }
     /// The slots of run `n` that a newer run or the active WAL hides. Only
     /// runs newer than the remembered mask are looked at.
     pub(super) fn hidden_mask(&self, n: usize) -> Result<Vec<u64>> {

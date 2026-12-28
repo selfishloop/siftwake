@@ -234,6 +234,7 @@ uses a new token. Cancellation timing depends on the current work unit.
 | `wait_for_derived_indexes()` | Wait until every run has its derived caches (tests, comparisons). |
 | `start_merge_all()` | Merge every run into as few as possible (one for up to about a million documents and 1 GiB of stored text), after a large load or from time to time. Returns at once; polls carry it out and `merge_all_running()` tells when it is over. Rewrites the files and needs free space for a second copy meanwhile. |
 | `merge_all()` | The same, waiting for its end; then `maintain_idle`. |
+| `Options::large_merges` | On by default: maintenance merges full runs (about 100,000 documents or 64 MiB each) into larger ones once eight have come together. `false` leaves that to `merge_all`. |
 | `flush()` | Write the light WAL layer as a run now. |
 | `check_integrity()` | Full integrity pass; source bytes are never repaired. |
 | `stats()` | Counters, including derived cache bytes. |

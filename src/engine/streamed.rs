@@ -728,6 +728,7 @@ impl Database {
         parts: &mut super::parts::Parts,
     ) -> Result<u64> {
         let _writer = crate::access::WriterScope::enter();
+        let _helpers = self.helpers.enter();
         let _profile = super::profile::Scope::enter(&self.write_profile, self.sequence);
         self.healthy()?;
         self.ensure_sources()?;
@@ -835,7 +836,7 @@ impl Database {
             );
             let revised = self.finish_background_revision(false);
             self.beside_commit(revised)?;
-            if self.runs.len() > 1 {
+            if self.runs.len() > 1 && !self.merge_all_waits() {
                 let scheduled = self.schedule_background_revision();
                 self.beside_commit(scheduled)?;
             }

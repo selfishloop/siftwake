@@ -1,0 +1,3388 @@
+SLOW 0.129 main write_run 46
+SLOW 0.379 main write_run 45
+SLOW 0.531 - MERGE lane1 start 4
+SLOW 0.601 fdb-merge-words write_records 62
+SLOW 0.680 - MERGE lane1 source written
+SLOW 0.704 main write_run 52
+SLOW 0.746 - MERGE lane1 idx written
+SLOW 0.789 - MERGE lane1 end
+SLOW 0.986 main write_run 41
+SLOW 1.116 - MERGE lane1 start 4
+SLOW 1.174 fdb-merge-words write_records 50
+SLOW 1.234 - MERGE lane1 source written
+SLOW 1.251 main write_run 51
+SLOW 1.293 - MERGE lane1 idx written
+SLOW 1.331 - MERGE lane1 end
+SLOW 1.401 main write_run 44
+SLOW 1.420 - MERGE lane1 start 4
+SLOW 1.562 - sync 60
+SLOW 1.588 main one take 96
+SLOW 1.591 main one finish 99
+SLOW 1.604 fdb-merge-words write_records 166
+SLOW 1.624 - MERGE lane1 source written
+SLOW 1.661 main write_run 62
+SLOW 1.776 - MERGE lane1 idx written
+SLOW 1.819 main write_run 49
+SLOW 1.839 - MERGE lane1 end
+SLOW 1.958 main write_run 40
+SLOW 2.096 - MERGE lane1 start 4
+SLOW 2.158 fdb-merge-words write_records 55
+SLOW 2.219 - MERGE lane1 source written
+SLOW 2.223 main write_run 46
+SLOW 2.283 - MERGE lane1 idx written
+SLOW 2.322 - MERGE lane1 end
+SLOW 2.626 - MERGE lane1 start 4
+SLOW 2.689 fdb-merge-words write_records 55
+SLOW 2.749 - MERGE lane1 source written
+SLOW 2.754 main write_run 45
+SLOW 2.812 - MERGE lane1 idx written
+SLOW 2.854 - MERGE lane1 end
+SLOW 3.050 - MERGE lane1 start 5
+SLOW 3.185 - sync 50
+SLOW 3.231 fdb-merge-words write_records 167
+SLOW 3.237 main one take 89
+SLOW 3.247 main one finish 99
+SLOW 3.284 - MERGE lane1 source written
+SLOW 3.304 main write_run 50
+SLOW 3.430 - MERGE lane1 idx written
+SLOW 3.459 main write_run 59
+SLOW 3.491 - MERGE lane1 end
+SLOW 3.613 main write_run 47
+SLOW 3.631 - MERGE lane1 start 5
+SLOW 3.762 - sync 70
+SLOW 3.806 main write_run 85
+SLOW 3.841 - sync 41
+SLOW 3.965 - sync 40
+SLOW 4.005 - MERGE lane1 source written
+SLOW 4.034 main write_run 58
+SLOW 4.066 fdb-merge-words write_records 409
+SLOW 4.194 main write_run 43
+SLOW 4.359 - MERGE lane1 idx written
+SLOW 4.399 - sync 40
+SLOW 4.453 fdb-sync sync 43
+SLOW 4.460 - sync 60
+SLOW 4.475 main write_run 74
+SLOW 4.478 - MERGE lane1 end
+SLOW 4.644 - MERGE lane1 start 6
+SLOW 4.774 fdb-merge-words write_records 121
+SLOW 4.793 main one take 69
+SLOW 4.796 main one finish 72
+SLOW 4.829 - MERGE lane1 source written
+SLOW 4.849 main write_run 43
+SLOW 4.919 - MERGE lane1 idx written
+SLOW 4.976 - MERGE lane1 end
+SLOW 5.261 main write_run 42
+SLOW 5.280 - MERGE lane1 start 4
+SLOW 5.354 fdb-merge-words write_records 68
+SLOW 5.417 - MERGE lane1 source written
+SLOW 5.453 main write_run 45
+SLOW 5.480 - MERGE lane1 idx written
+SLOW 5.530 - MERGE lane1 end
+SLOW 5.612 main write_run 44
+SLOW 5.649 - MERGE lane1 start 4
+SLOW 5.756 - sync 58
+SLOW 5.853 main one take 129
+SLOW 5.856 main one finish 132
+SLOW 5.856 main stage 167 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 132), ("reserve", 0), ("take", 131), ("version", 6), ("write_batch", 0), ("write_pending", 4)]
+SLOW 5.857 fdb-merge-words write_records 195
+SLOW 5.885 - MERGE lane1 source written
+SLOW 5.924 main write_run 60
+{"at_s":5.9314119,"commit":37,"long":{"long_ms":254,"phases":[["stream.stage_frame",167],["run.source",26],["run.index",33],["stream.run_write",61],["manifest.publish",13]],"segments":6}}
+SLOW 6.076 - MERGE lane1 idx written
+SLOW 6.076 main write_run 52
+SLOW 6.140 - MERGE lane1 end
+SLOW 6.254 main write_run 56
+SLOW 6.382 main write_run 44
+SLOW 6.406 - MERGE lane1 start 4
+SLOW 6.483 fdb-merge-words write_records 71
+SLOW 6.542 - MERGE lane1 source written
+SLOW 6.583 main write_run 60
+SLOW 6.602 - MERGE lane1 idx written
+SLOW 6.644 - MERGE lane1 end
+SLOW 6.748 main write_run 46
+SLOW 6.889 main write_run 51
+SLOW 7.023 main write_run 53
+SLOW 7.042 - MERGE lane1 start 4
+SLOW 7.119 fdb-merge-words write_records 70
+SLOW 7.189 - MERGE lane1 source written
+SLOW 7.229 main write_run 65
+SLOW 7.251 - MERGE lane1 idx written
+SLOW 7.296 - MERGE lane1 end
+SLOW 7.401 main write_run 53
+SLOW 7.423 - MERGE lane1 start 4
+SLOW 7.544 - sync 46
+SLOW 7.607 - MERGE lane1 source written
+SLOW 7.607 fdb-merge-words write_records 172
+SLOW 7.627 main one take 125
+SLOW 7.630 main one finish 128
+SLOW 7.630 main stage 164 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 128), ("reserve", 0), ("take", 126), ("version", 8), ("write_batch", 0), ("write_pending", 2)]
+SLOW 7.693 main write_run 57
+SLOW 7.775 - MERGE lane1 idx written
+SLOW 7.844 - MERGE lane1 end
+SLOW 7.849 main write_run 56
+SLOW 8.004 main write_run 52
+SLOW 8.025 - MERGE lane1 start 5
+SLOW 8.125 - sync 41
+SLOW 8.206 - sync 44
+SLOW 8.222 main write_run 112
+SLOW 8.342 - sync 59
+SLOW 8.402 - MERGE lane1 source written
+SLOW 8.423 fdb-commit-words write_records 44
+SLOW 8.424 fdb-commit-words commit_words 45
+SLOW 8.424 main write_run 46
+SLOW 8.508 fdb-merge-words write_records 456
+SLOW 8.597 main write_run 48
+SLOW 8.752 - MERGE lane1 idx written
+SLOW 8.774 main write_run 72
+SLOW 8.815 - sync 62
+SLOW 8.862 - sync 41
+SLOW 8.879 - MERGE lane1 end
+SLOW 8.963 main write_run 48
+SLOW 8.982 - MERGE lane1 start 5
+SLOW 9.064 fdb-merge-words write_records 74
+SLOW 9.147 - MERGE lane1 source written
+SLOW 9.165 main write_run 48
+SLOW 9.222 - MERGE lane1 idx written
+SLOW 9.265 - MERGE lane1 end
+SLOW 9.438 main write_run 42
+SLOW 9.457 - MERGE lane1 start 6
+SLOW 9.600 - sync 43
+SLOW 9.680 - sync 41
+SLOW 9.759 - sync 42
+SLOW 9.790 main write_run 65
+SLOW 9.843 - sync 46
+SLOW 9.936 - sync 56
+SLOW 9.989 main write_run 48
+SLOW 10.062 - sync 48
+SLOW 10.176 main write_run 47
+SLOW 10.221 - MERGE lane1 source written
+SLOW 10.486 fdb-merge-words write_records 964
+SLOW 10.633 main write_run 46
+SLOW 10.773 main write_run 40
+SLOW 10.918 main write_run 42
+SLOW 10.999 - MERGE lane1 idx written
+SLOW 11.117 - sync 118
+SLOW 11.119 main write_run 100
+SLOW 11.229 - sync 111
+SLOW 11.251 - MERGE lane1 end
+SLOW 11.277 main write_run 41
+SLOW 11.436 main write_run 53
+SLOW 11.459 - MERGE lane1 start 8
+SLOW 11.611 fdb-merge-words write_records 142
+SLOW 11.649 main one take 92
+SLOW 11.653 main one finish 96
+SLOW 11.699 - sync 50
+SLOW 11.705 - MERGE lane1 source written
+SLOW 11.732 main write_run 69
+SLOW 11.806 - MERGE lane1 idx written
+SLOW 11.855 - MERGE lane1 end
+SLOW 11.885 main write_run 50
+SLOW 12.052 main write_run 53
+SLOW 12.073 - MERGE lane1 start 7
+SLOW 12.221 fdb-merge-words write_records 138
+SLOW 12.253 main one take 101
+SLOW 12.255 main one finish 103
+SLOW 12.316 - sync 44
+SLOW 12.317 fdb-commit-words commit_words 44
+SLOW 12.318 - MERGE lane1 source written
+SLOW 12.344 main write_run 71
+{"at_s":12.3530904,"commit":73,"long":{"long_ms":253,"phases":[["stream.stage_frame",142],["stream.words_finish",12],["run.source",42],["run.index",29],["stream.run_write",76],["manifest.publish",14]],"segments":10}}
+SLOW 12.406 - MERGE lane1 idx written
+SLOW 12.458 - MERGE lane1 end
+SLOW 12.633 main write_run 49
+SLOW 12.655 - MERGE lane1 start 5
+SLOW 12.763 - sync 49
+SLOW 12.888 main write_run 113
+SLOW 12.931 - MERGE lane1 source written
+{"at_s":12.9341221,"commit":76,"long":{"long_ms":250,"phases":[["stream.stage_frame",73],["run.source",12],["run.words",79],["run.index",101],["stream.run_write",114],["stream.new_active",12],["manifest.publish",23],["stream.reclaim",18]],"segments":7}}
+SLOW 13.038 fdb-merge-words write_records 363
+SLOW 13.082 main write_run 45
+SLOW 13.198 - MERGE lane1 idx written
+SLOW 13.259 main write_run 77
+SLOW 13.278 - sync 40
+SLOW 13.306 - MERGE lane1 end
+SLOW 13.436 main write_run 50
+SLOW 13.460 - MERGE lane1 start 4
+SLOW 13.546 fdb-merge-words write_records 76
+SLOW 13.587 - MERGE lane1 source written
+SLOW 13.618 main write_run 65
+SLOW 13.650 - MERGE lane1 idx written
+SLOW 13.696 - MERGE lane1 end
+SLOW 13.800 main write_run 64
+SLOW 13.917 main write_run 40
+SLOW 14.041 main write_run 41
+SLOW 14.062 - MERGE lane1 start 4
+SLOW 14.141 fdb-merge-words write_records 72
+SLOW 14.183 main one take 41
+SLOW 14.185 main one finish 44
+SLOW 14.205 - MERGE lane1 source written
+SLOW 14.245 main write_run 49
+SLOW 14.275 - MERGE lane1 idx written
+SLOW 14.313 - MERGE lane1 end
+SLOW 14.407 main write_run 43
+SLOW 14.435 - MERGE lane1 start 4
+SLOW 14.599 - sync 57
+SLOW 14.601 main one take 91
+SLOW 14.603 main one finish 92
+SLOW 14.606 fdb-merge-words write_records 155
+SLOW 14.645 - MERGE lane1 source written
+SLOW 14.682 main write_run 64
+SLOW 14.798 - MERGE lane1 idx written
+SLOW 14.848 main write_run 57
+SLOW 14.872 - MERGE lane1 end
+SLOW 15.016 main write_run 49
+SLOW 15.143 main write_run 40
+SLOW 15.161 - MERGE lane1 start 4
+SLOW 15.242 fdb-merge-words write_records 74
+SLOW 15.278 main one finish 40
+SLOW 15.309 - MERGE lane1 source written
+SLOW 15.328 main write_run 40
+SLOW 15.380 - MERGE lane1 idx written
+SLOW 15.416 - MERGE lane1 end
+SLOW 15.607 main write_run 44
+SLOW 15.737 main write_run 40
+SLOW 15.764 - MERGE lane1 start 4
+SLOW 15.840 fdb-merge-words write_records 68
+SLOW 15.888 - MERGE lane1 source written
+SLOW 15.938 main write_run 43
+SLOW 15.963 - MERGE lane1 idx written
+SLOW 15.998 - MERGE lane1 end
+SLOW 16.116 - MERGE lane1 start 4
+SLOW 16.251 - sync 53
+SLOW 16.282 main one take 83
+SLOW 16.285 main one finish 87
+SLOW 16.309 fdb-merge-words write_records 175
+SLOW 16.311 - MERGE lane1 source written
+SLOW 16.365 main write_run 73
+SLOW 16.452 - MERGE lane1 idx written
+SLOW 16.506 main write_run 48
+SLOW 16.509 - MERGE lane1 end
+SLOW 16.662 main write_run 48
+SLOW 16.682 - MERGE lane1 start 5
+SLOW 16.807 - sync 42
+SLOW 16.841 main write_run 85
+SLOW 16.906 - sync 60
+SLOW 17.032 - sync 46
+SLOW 17.048 main write_run 44
+SLOW 17.071 - MERGE lane1 source written
+SLOW 17.153 fdb-merge-words write_records 427
+SLOW 17.226 main write_run 48
+SLOW 17.381 main write_run 52
+SLOW 17.415 - MERGE lane1 idx written
+SLOW 17.457 - sync 41
+SLOW 17.513 - MERGE lane1 end
+SLOW 17.530 main write_run 53
+SLOW 17.687 main write_run 61
+SLOW 17.712 - MERGE lane1 start 6
+SLOW 17.827 fdb-merge-words write_records 104
+SLOW 17.856 main one take 51
+SLOW 17.859 main one finish 54
+SLOW 17.885 - MERGE lane1 source written
+SLOW 17.934 main write_run 57
+SLOW 17.979 - MERGE lane1 idx written
+SLOW 18.018 - MERGE lane1 end
+SLOW 18.113 main write_run 42
+SLOW 18.133 - MERGE lane1 start 5
+SLOW 18.269 main write_run 64
+SLOW 18.270 - sync 43
+SLOW 18.352 - sync 43
+SLOW 18.465 main write_run 64
+SLOW 18.509 - sync 40
+SLOW 18.628 - sync 44
+SLOW 18.656 main write_run 44
+SLOW 18.765 - MERGE lane1 source written
+SLOW 18.877 main write_run 58
+SLOW 18.997 fdb-merge-words write_records 818
+SLOW 19.051 main write_run 61
+SLOW 19.221 main write_run 55
+SLOW 19.373 main write_run 56
+SLOW 19.426 - MERGE lane1 idx written
+SLOW 19.556 - sync 129
+SLOW 19.578 main write_run 106
+SLOW 19.646 - sync 89
+SLOW 19.669 - MERGE lane1 end
+SLOW 19.751 main write_run 48
+SLOW 19.772 - MERGE lane1 start 8
+SLOW 19.925 fdb-merge-words write_records 140
+SLOW 19.952 main one take 90
+SLOW 19.954 main one finish 92
+SLOW 20.054 main write_run 84
+{"at_s":20.0588725,"commit":116,"long":{"long_ms":252,"phases":[["stream.stage_frame",135],["stream.words_finish",14],["run.source",24],["run.words",11],["run.index",60],["stream.run_write",85],["manifest.publish",10]],"segments":12}}
+SLOW 20.072 - MERGE lane1 source written
+SLOW 20.167 - MERGE lane1 idx written
+SLOW 20.207 main write_run 57
+SLOW 20.230 - MERGE lane1 end
+SLOW 20.387 main write_run 58
+SLOW 20.409 - MERGE lane1 start 4
+SLOW 20.533 fdb-merge-words write_records 116
+SLOW 20.535 - MERGE lane1 source written
+SLOW 20.554 fdb-commit-words write_records 47
+SLOW 20.554 fdb-commit-words commit_words 48
+SLOW 20.569 main write_run 75
+SLOW 20.603 - MERGE lane1 idx written
+SLOW 20.647 - MERGE lane1 end
+SLOW 20.737 main write_run 52
+SLOW 20.863 main write_run 42
+SLOW 20.993 main write_run 41
+SLOW 21.017 - MERGE lane1 start 4
+SLOW 21.104 fdb-merge-words write_records 79
+SLOW 21.147 main one take 51
+SLOW 21.149 main one finish 54
+SLOW 21.176 - MERGE lane1 source written
+SLOW 21.219 main write_run 54
+SLOW 21.246 - MERGE lane1 idx written
+SLOW 21.283 - MERGE lane1 end
+SLOW 21.381 main write_run 52
+SLOW 21.403 - MERGE lane1 start 4
+SLOW 21.526 - sync 50
+SLOW 21.579 - MERGE lane1 source written
+SLOW 21.586 fdb-merge-words write_records 171
+SLOW 21.605 main one take 117
+SLOW 21.609 main one finish 121
+SLOW 21.609 main stage 158 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 121), ("reserve", 0), ("take", 120), ("version", 9), ("write_batch", 0), ("write_pending", 2)]
+SLOW 21.665 main write_run 47
+SLOW 21.752 - MERGE lane1 idx written
+SLOW 21.818 - MERGE lane1 end
+SLOW 21.829 main write_run 44
+SLOW 21.982 - MERGE lane1 start 5
+SLOW 22.113 - sync 61
+SLOW 22.114 main write_run 57
+SLOW 22.229 - sync 58
+SLOW 22.332 - MERGE lane1 source written
+SLOW 22.343 fdb-commit-words write_records 47
+SLOW 22.344 fdb-commit-words commit_words 48
+SLOW 22.344 main write_run 80
+SLOW 22.496 fdb-merge-words write_records 480
+SLOW 22.533 main write_run 54
+SLOW 22.653 - MERGE lane1 idx written
+SLOW 22.710 - sync 56
+SLOW 22.719 main write_run 79
+SLOW 22.772 - MERGE lane1 end
+SLOW 22.900 main write_run 49
+SLOW 22.919 - MERGE lane1 start 5
+SLOW 23.032 fdb-merge-words write_records 104
+SLOW 23.068 main one take 66
+SLOW 23.071 main one finish 68
+SLOW 23.071 - MERGE lane1 source written
+SLOW 23.134 main write_run 54
+SLOW 23.154 - MERGE lane1 idx written
+SLOW 23.199 - MERGE lane1 end
+SLOW 23.307 main write_run 54
+SLOW 23.437 main write_run 46
+SLOW 23.576 main write_run 51
+SLOW 23.596 - MERGE lane1 start 4
+SLOW 23.685 fdb-merge-words write_records 84
+SLOW 23.717 main one take 40
+SLOW 23.720 main one finish 43
+SLOW 23.733 - MERGE lane1 source written
+SLOW 23.794 main write_run 68
+SLOW 23.805 - MERGE lane1 idx written
+SLOW 23.846 - MERGE lane1 end
+SLOW 23.957 main write_run 53
+SLOW 23.977 - MERGE lane1 start 4
+SLOW 24.092 - sync 49
+SLOW 24.137 main one take 78
+SLOW 24.139 main one finish 81
+SLOW 24.204 fdb-sync sync 52
+SLOW 24.205 fdb-merge-words write_records 211
+SLOW 24.227 - MERGE lane1 source written
+SLOW 24.248 main write_run 107
+{"at_s":24.2621028,"commit":139,"long":{"long_ms":253,"phases":[["stream.stage_frame",119],["run.source",24],["run.words",34],["run.index",82],["stream.run_write",108],["manifest.publish",16]],"segments":8}}
+SLOW 24.394 - MERGE lane1 idx written
+SLOW 24.417 main write_run 57
+SLOW 24.460 - MERGE lane1 end
+SLOW 24.588 main write_run 54
+SLOW 24.734 main write_run 52
+SLOW 24.751 - MERGE lane1 start 4
+SLOW 24.834 fdb-merge-words write_records 73
+SLOW 24.901 - MERGE lane1 source written
+SLOW 24.928 main write_run 51
+SLOW 24.956 - MERGE lane1 idx written
+SLOW 25.012 - MERGE lane1 end
+SLOW 25.213 main write_run 53
+SLOW 25.369 main write_run 47
+SLOW 25.395 - MERGE lane1 start 4
+SLOW 25.517 fdb-merge-words write_records 114
+SLOW 25.521 main one take 45
+SLOW 25.522 main one finish 47
+SLOW 25.525 - MERGE lane1 source written
+SLOW 25.590 main write_run 67
+SLOW 25.611 - MERGE lane1 idx written
+SLOW 25.660 - MERGE lane1 end
+SLOW 25.744 main write_run 44
+SLOW 25.770 - MERGE lane1 start 4
+SLOW 25.902 - sync 63
+SLOW 25.956 main one take 91
+SLOW 25.957 main one finish 92
+SLOW 25.962 fdb-merge-words write_records 181
+SLOW 25.964 - MERGE lane1 source written
+SLOW 26.024 main write_run 44
+SLOW 26.102 - MERGE lane1 idx written
+SLOW 26.166 - MERGE lane1 end
+SLOW 26.186 main write_run 52
+SLOW 26.322 main write_run 43
+SLOW 26.351 - MERGE lane1 start 5
+SLOW 26.469 - sync 42
+SLOW 26.479 main write_run 49
+SLOW 26.566 - sync 56
+SLOW 26.660 main one take 54
+SLOW 26.663 main one finish 57
+SLOW 26.688 - sync 43
+SLOW 26.736 main write_run 64
+SLOW 26.752 - MERGE lane1 source written
+SLOW 26.848 fdb-merge-words write_records 450
+SLOW 27.062 main write_run 43
+SLOW 27.084 - MERGE lane1 idx written
+SLOW 27.141 - sync 56
+SLOW 27.190 - sync 48
+SLOW 27.208 - MERGE lane1 end
+SLOW 27.213 main write_run 54
+SLOW 27.362 main write_run 43
+SLOW 27.388 - MERGE lane1 start 6
+SLOW 27.490 fdb-merge-words write_records 91
+SLOW 27.551 main one take 87
+SLOW 27.552 main one finish 88
+SLOW 27.608 main write_run 50
+SLOW 27.610 - MERGE lane1 source written
+SLOW 27.709 - MERGE lane1 idx written
+SLOW 27.760 main write_run 54
+SLOW 27.761 - MERGE lane1 end
+SLOW 27.924 main write_run 48
+SLOW 27.954 - MERGE lane1 start 6
+SLOW 28.132 - sync 53
+SLOW 28.222 - sync 53
+SLOW 28.271 main one take 69
+SLOW 28.274 main one finish 72
+SLOW 28.302 - sync 40
+SLOW 28.354 main write_run 71
+SLOW 28.383 - sync 42
+SLOW 28.481 - sync 61
+SLOW 28.538 main write_run 46
+SLOW 28.615 - sync 54
+SLOW 28.704 - sync 51
+SLOW 28.759 - MERGE lane1 source written
+SLOW 28.777 fdb-commit-words write_records 52
+SLOW 28.777 fdb-commit-words commit_words 53
+SLOW 28.797 main write_run 90
+SLOW 28.972 fdb-merge-words write_records 926
+SLOW 28.987 main write_run 76
+SLOW 29.303 main write_run 44
+SLOW 29.416 - MERGE lane1 idx written
+SLOW 29.475 main write_run 67
+SLOW 29.546 - sync 128
+SLOW 29.635 - sync 89
+SLOW 29.660 - MERGE lane1 end
+SLOW 29.677 main write_run 54
+SLOW 29.850 main write_run 57
+SLOW 29.867 - MERGE lane1 start 8
+SLOW 30.041 fdb-merge-words write_records 158
+SLOW 30.096 main one take 139
+SLOW 30.098 main one finish 141
+SLOW 30.098 main stage 188 [("add_view", 11), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 141), ("reserve", 0), ("take", 140), ("version", 17), ("write_batch", 0), ("write_pending", 2)]
+SLOW 30.143 - sync 57
+SLOW 30.172 main write_run 72
+SLOW 30.173 - MERGE lane1 source written
+{"at_s":30.1859732,"commit":171,"long":{"long_ms":288,"phases":[["stream.stage_frame",188],["run.source",45],["run.index",26],["stream.run_write",74]],"segments":14}}
+SLOW 30.284 - MERGE lane1 idx written
+SLOW 30.316 main write_run 47
+SLOW 30.346 - MERGE lane1 end
+SLOW 30.491 main write_run 48
+SLOW 30.517 - MERGE lane1 start 5
+SLOW 30.628 fdb-merge-words write_records 101
+SLOW 30.670 main one take 73
+SLOW 30.672 main one finish 76
+SLOW 30.678 - MERGE lane1 source written
+SLOW 30.748 main write_run 61
+SLOW 30.770 - MERGE lane1 idx written
+SLOW 30.811 - MERGE lane1 end
+SLOW 30.916 main write_run 52
+SLOW 31.063 main write_run 48
+SLOW 31.086 - MERGE lane1 start 5
+SLOW 31.200 - sync 57
+SLOW 31.206 main one finish 40
+SLOW 31.332 - sync 52
+SLOW 31.363 main write_run 140
+SLOW 31.369 fdb-merge-words write_records 265
+SLOW 31.372 - MERGE lane1 source written
+{"at_s":31.3818688,"commit":177,"long":{"long_ms":267,"phases":[["stream.stage_frame",79],["stream.words_finish",15],["run.source",12],["run.words",106],["run.index",128],["stream.run_write",142],["stream.new_active",14]],"segments":9}}
+SLOW 31.522 main write_run 53
+SLOW 31.620 - MERGE lane1 idx written
+SLOW 31.687 main write_run 72
+SLOW 31.715 - MERGE lane1 end
+SLOW 31.849 main write_run 48
+SLOW 31.874 - MERGE lane1 start 4
+SLOW 31.960 fdb-merge-words write_records 78
+SLOW 31.997 - MERGE lane1 source written
+SLOW 32.047 main write_run 58
+SLOW 32.071 - MERGE lane1 idx written
+SLOW 32.112 - MERGE lane1 end
+SLOW 32.203 main write_run 46
+SLOW 32.343 main write_run 59
+SLOW 32.485 main write_run 52
+SLOW 32.502 - MERGE lane1 start 4
+SLOW 32.557 fdb-merge-words write_records 49
+SLOW 32.622 - MERGE lane1 source written
+SLOW 32.651 main write_run 56
+SLOW 32.685 - MERGE lane1 idx written
+SLOW 32.721 - MERGE lane1 end
+SLOW 32.822 main write_run 54
+SLOW 32.842 - MERGE lane1 start 4
+SLOW 32.980 - sync 60
+SLOW 33.000 fdb-merge-words write_records 146
+SLOW 33.011 main one take 74
+SLOW 33.014 main one finish 77
+SLOW 33.020 - MERGE lane1 source written
+SLOW 33.067 main write_run 44
+SLOW 33.163 - MERGE lane1 idx written
+SLOW 33.203 main write_run 48
+SLOW 33.225 - MERGE lane1 end
+SLOW 33.357 main write_run 47
+SLOW 33.513 - MERGE lane1 start 4
+SLOW 33.595 fdb-merge-words write_records 75
+SLOW 33.637 - MERGE lane1 source written
+SLOW 33.670 main write_run 46
+SLOW 33.695 - MERGE lane1 idx written
+SLOW 33.740 - MERGE lane1 end
+SLOW 33.835 main write_run 53
+SLOW 33.857 - MERGE lane1 start 5
+SLOW 33.996 - sync 52
+SLOW 34.000 main write_run 51
+SLOW 34.089 - sync 53
+SLOW 34.225 main write_run 87
+SLOW 34.284 - sync 46
+SLOW 34.339 - MERGE lane1 source written
+SLOW 34.409 main write_run 47
+SLOW 34.420 fdb-merge-words write_records 529
+SLOW 34.565 main write_run 54
+SLOW 34.708 main write_run 59
+SLOW 34.763 - MERGE lane1 idx written
+SLOW 34.817 - sync 53
+SLOW 34.903 - sync 85
+SLOW 34.913 main write_run 106
+SLOW 34.924 - MERGE lane1 end
+SLOW 35.081 main write_run 51
+SLOW 35.101 - MERGE lane1 start 7
+SLOW 35.265 fdb-merge-words write_records 152
+SLOW 35.300 main one take 117
+SLOW 35.302 main one finish 119
+SLOW 35.302 main stage 162 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 119), ("reserve", 0), ("take", 118), ("version", 15), ("write_batch", 0), ("write_pending", 2)]
+SLOW 35.323 - MERGE lane1 source written
+SLOW 35.390 main write_run 74
+{"at_s":35.4036346,"commit":200,"long":{"long_ms":275,"phases":[["stream.stage_frame",162],["stream.words_finish",13],["run.source",38],["run.index",35],["stream.run_write",75]],"segments":12}}
+SLOW 35.440 - MERGE lane1 idx written
+SLOW 35.490 - MERGE lane1 end
+SLOW 35.689 main write_run 47
+SLOW 35.827 main write_run 52
+SLOW 35.852 - MERGE lane1 start 4
+SLOW 35.936 fdb-merge-words write_records 77
+SLOW 35.974 - MERGE lane1 source written
+SLOW 36.007 main write_run 58
+SLOW 36.040 - MERGE lane1 idx written
+SLOW 36.090 - MERGE lane1 end
+SLOW 36.161 main write_run 43
+SLOW 36.289 main write_run 44
+SLOW 36.313 - MERGE lane1 start 5
+SLOW 36.413 - sync 44
+SLOW 36.542 - MERGE lane1 source written
+SLOW 36.543 main one take 147
+SLOW 36.546 main one finish 149
+SLOW 36.546 main stage 191 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 149), ("reserve", 0), ("take", 148), ("version", 12), ("write_batch", 0), ("write_pending", 3)]
+SLOW 36.586 fdb-merge-words write_records 255
+SLOW 36.635 fdb-sync sync 77
+SLOW 36.675 main write_run 127
+{"at_s":36.6930921,"commit":207,"long":{"long_ms":350,"phases":[["stream.stage_frame",191],["run.source",26],["run.words",38],["run.index",101],["stream.run_write",128],["stream.new_active",10],["manifest.publish",10]],"segments":10}}
+SLOW 36.770 - MERGE lane1 idx written
+SLOW 36.847 main write_run 69
+SLOW 36.854 - MERGE lane1 end
+SLOW 36.997 main write_run 50
+SLOW 37.136 main write_run 48
+SLOW 37.159 - MERGE lane1 start 4
+SLOW 37.220 fdb-merge-words write_records 53
+SLOW 37.311 - MERGE lane1 source written
+SLOW 37.311 main write_run 57
+SLOW 37.372 - MERGE lane1 idx written
+SLOW 37.416 - MERGE lane1 end
+SLOW 37.450 main write_run 42
+SLOW 37.596 main write_run 44
+SLOW 37.732 main write_run 47
+SLOW 37.751 - MERGE lane1 start 4
+SLOW 37.841 fdb-merge-words write_records 80
+SLOW 37.882 - MERGE lane1 source written
+SLOW 37.899 main write_run 51
+SLOW 37.936 - MERGE lane1 idx written
+SLOW 37.979 - MERGE lane1 end
+SLOW 38.053 main write_run 40
+SLOW 38.072 - MERGE lane1 start 4
+SLOW 38.225 fdb-merge-words write_records 136
+SLOW 38.225 - sync 50
+SLOW 38.230 main one take 61
+SLOW 38.232 main one finish 64
+SLOW 38.271 - MERGE lane1 source written
+SLOW 38.294 main write_run 48
+SLOW 38.425 - MERGE lane1 idx written
+SLOW 38.447 main write_run 47
+SLOW 38.485 - MERGE lane1 end
+SLOW 38.756 - MERGE lane1 start 4
+SLOW 38.870 fdb-merge-words write_records 106
+SLOW 38.897 main one take 60
+SLOW 38.899 main one finish 62
+SLOW 38.905 - MERGE lane1 source written
+SLOW 38.946 main write_run 46
+SLOW 38.975 - MERGE lane1 idx written
+SLOW 39.021 - MERGE lane1 end
+SLOW 39.104 main write_run 51
+SLOW 39.122 - MERGE lane1 start 5
+SLOW 39.273 main write_run 64
+SLOW 39.276 - sync 51
+SLOW 39.363 - sync 49
+SLOW 39.465 main write_run 62
+SLOW 39.555 - sync 52
+SLOW 39.566 - MERGE lane1 source written
+SLOW 39.658 main write_run 51
+SLOW 39.666 fdb-merge-words write_records 499
+SLOW 39.850 main write_run 61
+SLOW 39.963 - MERGE lane1 idx written
+SLOW 40.010 main write_run 66
+SLOW 40.027 - sync 63
+SLOW 40.075 - sync 48
+SLOW 40.096 - MERGE lane1 end
+SLOW 40.163 main write_run 48
+SLOW 40.183 - MERGE lane1 start 6
+SLOW 40.284 fdb-merge-words write_records 90
+SLOW 40.317 main one take 54
+SLOW 40.318 main one finish 56
+SLOW 40.394 - MERGE lane1 source written
+SLOW 40.395 main write_run 71
+SLOW 40.474 - MERGE lane1 idx written
+SLOW 40.517 - MERGE lane1 end
+SLOW 40.540 main write_run 49
+SLOW 40.704 main write_run 51
+SLOW 40.836 main write_run 43
+SLOW 40.857 - MERGE lane1 start 4
+SLOW 40.947 fdb-merge-words write_records 83
+SLOW 40.980 - MERGE lane1 source written
+SLOW 41.031 main write_run 57
+SLOW 41.048 - MERGE lane1 idx written
+SLOW 41.094 - MERGE lane1 end
+SLOW 41.193 main write_run 49
+SLOW 41.209 - MERGE lane1 start 4
+SLOW 41.334 - sync 56
+SLOW 41.392 main one take 90
+SLOW 41.395 main one finish 93
+SLOW 41.402 fdb-merge-words write_records 178
+SLOW 41.453 - MERGE lane1 source written
+SLOW 41.477 main write_run 70
+SLOW 41.618 - MERGE lane1 idx written
+SLOW 41.629 main write_run 64
+SLOW 41.684 - MERGE lane1 end
+SLOW 41.804 main write_run 51
+SLOW 41.960 main write_run 54
+SLOW 41.982 - MERGE lane1 start 4
+SLOW 42.081 fdb-merge-words write_records 91
+SLOW 42.107 main one take 45
+SLOW 42.108 main one finish 47
+SLOW 42.141 - MERGE lane1 source written
+SLOW 42.181 main write_run 63
+SLOW 42.203 - MERGE lane1 idx written
+SLOW 42.242 - MERGE lane1 end
+SLOW 42.344 main write_run 43
+SLOW 42.494 main write_run 52
+SLOW 42.637 main write_run 53
+SLOW 42.663 - MERGE lane1 start 4
+SLOW 42.740 fdb-merge-words write_records 69
+SLOW 42.784 - MERGE lane1 source written
+SLOW 42.792 main one take 40
+SLOW 42.795 main one finish 44
+SLOW 42.858 main write_run 52
+SLOW 42.873 - MERGE lane1 idx written
+SLOW 42.913 - MERGE lane1 end
+SLOW 43.024 main write_run 43
+SLOW 43.045 - MERGE lane1 start 4
+SLOW 43.166 - sync 44
+SLOW 43.222 - MERGE lane1 source written
+SLOW 43.243 fdb-merge-words write_records 181
+SLOW 43.290 main one take 162
+SLOW 43.293 main one finish 165
+SLOW 43.293 main stage 208 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 165), ("reserve", 0), ("take", 164), ("version", 14), ("write_batch", 0), ("write_pending", 2)]
+SLOW 43.388 main write_run 79
+SLOW 43.404 - MERGE lane1 idx written
+{"at_s":43.3974513,"commit":245,"long":{"long_ms":324,"phases":[["stream.stage_frame",208],["stream.words_finish",13],["run.source",10],["run.words",46],["run.index",69],["stream.run_write",80],["manifest.publish",13]],"segments":11}}
+SLOW 43.467 - MERGE lane1 end
+SLOW 43.549 main write_run 41
+SLOW 43.566 - MERGE lane1 start 4
+SLOW 43.701 - sync 64
+SLOW 43.717 fdb-commit-words write_records 42
+SLOW 43.717 fdb-commit-words commit_words 43
+SLOW 43.725 main write_run 53
+SLOW 43.823 - sync 49
+SLOW 43.890 main write_run 50
+SLOW 43.942 - sync 53
+SLOW 43.978 - MERGE lane1 source written
+SLOW 44.008 fdb-merge-words write_records 412
+SLOW 44.081 main write_run 44
+SLOW 44.227 main write_run 40
+SLOW 44.276 - MERGE lane1 idx written
+SLOW 44.319 - sync 42
+SLOW 44.366 - sync 46
+SLOW 44.372 main write_run 55
+SLOW 44.386 - MERGE lane1 end
+SLOW 44.525 main write_run 48
+SLOW 44.545 - MERGE lane1 start 6
+SLOW 44.662 fdb-merge-words write_records 102
+SLOW 44.719 - MERGE lane1 source written
+SLOW 44.720 main one take 84
+SLOW 44.723 main one finish 86
+SLOW 44.779 fdb-sync sync 40
+SLOW 44.794 main write_run 65
+SLOW 44.834 - MERGE lane1 idx written
+SLOW 44.884 - MERGE lane1 end
+SLOW 44.976 main write_run 46
+SLOW 45.119 main write_run 48
+SLOW 45.279 main write_run 56
+SLOW 45.297 - MERGE lane1 start 4
+SLOW 45.389 fdb-merge-words write_records 85
+SLOW 45.450 - MERGE lane1 source written
+SLOW 45.457 main write_run 66
+SLOW 45.525 - MERGE lane1 idx written
+SLOW 45.564 - MERGE lane1 end
+SLOW 45.640 main write_run 52
+SLOW 45.662 - MERGE lane1 start 4
+SLOW 45.766 - sync 42
+SLOW 45.851 main one take 105
+SLOW 45.861 main one finish 114
+SLOW 45.861 main stage 157 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 114), ("reserve", 0), ("take", 113), ("version", 14), ("write_batch", 0), ("write_pending", 2)]
+SLOW 45.861 - MERGE lane1 source written
+SLOW 45.872 fdb-merge-words write_records 192
+SLOW 45.933 main write_run 66
+{"at_s":45.9468337,"commit":259,"long":{"long_ms":255,"phases":[["stream.stage_frame",157],["run.source",12],["run.words",10],["run.index",53],["stream.run_write",67]],"segments":11}}
+SLOW 46.031 - MERGE lane1 idx written
+SLOW 46.096 - MERGE lane1 end
+SLOW 46.100 main write_run 65
+SLOW 46.258 main write_run 45
+SLOW 46.414 main write_run 53
+SLOW 46.439 - MERGE lane1 start 4
+SLOW 46.519 fdb-merge-words write_records 72
+SLOW 46.567 main one take 43
+SLOW 46.569 main one finish 45
+SLOW 46.633 - MERGE lane1 source written
+SLOW 46.636 main write_run 58
+SLOW 46.690 - MERGE lane1 idx written
+SLOW 46.737 - MERGE lane1 end
+SLOW 46.776 main write_run 40
+SLOW 46.933 main write_run 43
+SLOW 47.070 main write_run 41
+SLOW 47.095 - MERGE lane1 start 4
+SLOW 47.199 fdb-merge-words write_records 96
+SLOW 47.228 main one take 49
+SLOW 47.230 main one finish 51
+SLOW 47.238 - MERGE lane1 source written
+SLOW 47.292 main write_run 60
+SLOW 47.311 - MERGE lane1 idx written
+SLOW 47.346 - MERGE lane1 end
+SLOW 47.451 main write_run 51
+SLOW 47.471 - MERGE lane1 start 4
+SLOW 47.595 - sync 46
+SLOW 47.639 - MERGE lane1 source written
+SLOW 47.712 fdb-merge-words write_records 224
+SLOW 47.761 main write_run 168
+{"at_s":47.7777701,"commit":269,"long":{"long_ms":275,"phases":[["stream.stage_frame",77],["run.source",13],["run.words",119],["run.index",154],["stream.run_write",169],["manifest.publish",12]],"segments":12}}
+SLOW 47.863 - MERGE lane1 idx written
+SLOW 47.923 - MERGE lane1 end
+SLOW 47.937 main write_run 49
+SLOW 48.084 main write_run 43
+SLOW 48.113 - MERGE lane1 start 5
+SLOW 48.289 - sync 47
+SLOW 48.367 main one take 170
+SLOW 48.370 main one finish 173
+SLOW 48.370 main stage 216 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 173), ("reserve", 0), ("take", 172), ("version", 15), ("write_batch", 0), ("write_pending", 2)]
+SLOW 48.375 - sync 40
+SLOW 48.466 fdb-sync sync 54
+SLOW 48.520 main write_run 141
+SLOW 48.548 - MERGE lane1 source written
+{"at_s":48.54822,"commit":272,"long":{"long_ms":406,"phases":[["stream.stage_frame",216],["run.source",10],["run.words",97],["run.index",131],["stream.run_write",142],["stream.new_active",16],["manifest.publish",10],["stream.reclaim",11]],"segments":12}}
+SLOW 48.576 fdb-merge-words write_records 424
+SLOW 48.713 main write_run 52
+SLOW 48.859 main write_run 42
+SLOW 48.889 - MERGE lane1 idx written
+SLOW 48.947 - sync 57
+SLOW 48.995 - sync 48
+SLOW 49.012 - MERGE lane1 end
+SLOW 49.018 main write_run 60
+SLOW 49.167 main write_run 45
+SLOW 49.186 - MERGE lane1 start 5
+SLOW 49.316 fdb-merge-words write_records 114
+SLOW 49.333 main one take 56
+SLOW 49.335 main one finish 58
+SLOW 49.342 - MERGE lane1 source written
+SLOW 49.426 main write_run 76
+SLOW 49.443 - MERGE lane1 idx written
+SLOW 49.486 - MERGE lane1 end
+SLOW 49.593 main write_run 41
+SLOW 49.610 - MERGE lane1 start 5
+SLOW 49.763 main write_run 47
+SLOW 49.777 - sync 53
+SLOW 49.947 - sync 53
+SLOW 49.956 main write_run 62
+SLOW 50.107 - sync 44
+SLOW 50.132 main write_run 52
+SLOW 50.215 - sync 43
+SLOW 50.291 - sync 40
+SLOW 50.327 main write_run 49
+SLOW 50.359 - MERGE lane1 source written
+SLOW 50.511 main write_run 53
+SLOW 50.551 fdb-merge-words write_records 886
+SLOW 50.690 main write_run 54
+SLOW 50.862 main write_run 52
+SLOW 51.025 main write_run 44
+SLOW 51.080 - MERGE lane1 idx written
+SLOW 51.216 - sync 135
+SLOW 51.219 main write_run 96
+SLOW 51.303 - sync 86
+SLOW 51.327 - MERGE lane1 end
+SLOW 51.401 main write_run 46
+SLOW 51.431 - MERGE lane1 start 8
+SLOW 51.579 fdb-merge-words write_records 137
+SLOW 51.627 main one take 97
+SLOW 51.629 main one finish 99
+SLOW 51.629 main stage 154 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 99), ("reserve", 0), ("take", 98), ("version", 22), ("write_batch", 0), ("write_pending", 7)]
+SLOW 51.664 - sync 52
+SLOW 51.686 fdb-commit-words commit_words 50
+SLOW 51.686 main write_run 51
+SLOW 51.689 - MERGE lane1 source written
+SLOW 51.805 - MERGE lane1 idx written
+SLOW 51.843 main write_run 51
+SLOW 51.884 - MERGE lane1 end
+SLOW 52.022 main write_run 47
+SLOW 52.049 - MERGE lane1 start 5
+SLOW 52.148 fdb-merge-words write_records 89
+SLOW 52.197 main one take 56
+SLOW 52.201 main one finish 60
+SLOW 52.217 - MERGE lane1 source written
+SLOW 52.277 main write_run 61
+SLOW 52.320 - MERGE lane1 idx written
+SLOW 52.365 - MERGE lane1 end
+SLOW 52.456 main write_run 50
+SLOW 52.597 main write_run 52
+SLOW 52.619 - MERGE lane1 start 5
+SLOW 52.752 - sync 48
+SLOW 52.868 main write_run 125
+SLOW 52.911 - MERGE lane1 source written
+SLOW 53.066 fdb-merge-words write_records 421
+SLOW 53.090 main one take 99
+SLOW 53.092 main one finish 102
+SLOW 53.157 main write_run 59
+SLOW 53.204 - MERGE lane1 idx written
+SLOW 53.287 - MERGE lane1 end
+SLOW 53.311 main write_run 41
+SLOW 53.467 main write_run 47
+SLOW 53.489 - MERGE lane1 start 4
+SLOW 53.618 - MERGE lane1 source written
+SLOW 53.622 fdb-merge-words write_records 125
+SLOW 53.691 main write_run 87
+SLOW 53.701 - MERGE lane1 idx written
+SLOW 53.742 - MERGE lane1 end
+SLOW 53.861 main write_run 53
+SLOW 53.992 main write_run 42
+SLOW 54.153 main write_run 53
+SLOW 54.176 - MERGE lane1 start 4
+SLOW 54.248 fdb-merge-words write_records 64
+SLOW 54.301 main one finish 41
+SLOW 54.307 - MERGE lane1 source written
+SLOW 54.361 main write_run 50
+SLOW 54.384 - MERGE lane1 idx written
+SLOW 54.445 - MERGE lane1 end
+SLOW 54.521 main write_run 41
+SLOW 54.544 - MERGE lane1 start 4
+SLOW 54.684 - sync 53
+SLOW 54.734 - MERGE lane1 source written
+SLOW 54.746 fdb-merge-words write_records 190
+SLOW 54.783 main write_run 93
+SLOW 54.898 - MERGE lane1 idx written
+SLOW 54.924 main write_run 47
+SLOW 54.961 - MERGE lane1 end
+SLOW 55.070 main write_run 44
+SLOW 55.216 - MERGE lane1 start 4
+SLOW 55.275 fdb-merge-words write_records 50
+SLOW 55.333 - MERGE lane1 source written
+SLOW 55.383 main write_run 57
+SLOW 55.403 - MERGE lane1 idx written
+SLOW 55.439 - MERGE lane1 end
+SLOW 55.551 main write_run 43
+SLOW 55.569 - MERGE lane1 start 5
+SLOW 55.695 main one write_pending 87
+SLOW 55.804 - sync 64
+SLOW 55.820 main write_run 66
+{"at_s":55.8470657,"commit":311,"long":{"long_ms":254,"phases":[["stream.stage_frame",148],["run.source",48],["run.index",17],["stream.run_write",67],["manifest.publish",27]],"segments":12}}
+SLOW 55.884 - sync 40
+SLOW 55.970 - sync 43
+SLOW 55.996 main one take 54
+SLOW 55.998 main one finish 55
+SLOW 56.102 - sync 44
+SLOW 56.107 main write_run 101
+SLOW 56.153 - MERGE lane1 source written
+SLOW 56.286 fdb-merge-words write_records 594
+SLOW 56.287 main write_run 48
+SLOW 56.453 main write_run 45
+SLOW 56.602 - MERGE lane1 idx written
+SLOW 56.611 main write_run 49
+SLOW 56.669 - sync 66
+SLOW 56.723 - sync 54
+SLOW 56.741 - MERGE lane1 end
+SLOW 56.818 main write_run 48
+SLOW 56.840 - MERGE lane1 start 6
+SLOW 56.943 fdb-merge-words write_records 93
+SLOW 57.026 main write_run 47
+SLOW 57.068 - MERGE lane1 source written
+SLOW 57.151 - MERGE lane1 idx written
+SLOW 57.186 main write_run 56
+SLOW 57.200 - MERGE lane1 end
+SLOW 57.352 main write_run 55
+SLOW 57.486 main write_run 46
+SLOW 57.512 - MERGE lane1 start 4
+SLOW 57.616 fdb-merge-words write_records 96
+SLOW 57.638 - MERGE lane1 source written
+SLOW 57.677 main write_run 64
+SLOW 57.719 - MERGE lane1 idx written
+SLOW 57.759 - MERGE lane1 end
+SLOW 57.842 main write_run 41
+SLOW 57.860 - MERGE lane1 start 4
+SLOW 57.967 - sync 47
+SLOW 58.059 - MERGE lane1 source written
+SLOW 58.065 fdb-sync sync 49
+SLOW 58.082 fdb-sync sync 48
+SLOW 58.089 fdb-merge-words write_records 210
+SLOW 58.110 main write_run 131
+SLOW 58.264 - MERGE lane1 idx written
+SLOW 58.265 main write_run 50
+SLOW 58.334 - MERGE lane1 end
+SLOW 58.434 main write_run 46
+SLOW 58.573 main write_run 45
+SLOW 58.597 - MERGE lane1 start 4
+SLOW 58.661 fdb-merge-words write_records 56
+SLOW 58.749 - MERGE lane1 source written
+SLOW 58.778 main write_run 62
+SLOW 58.836 - MERGE lane1 idx written
+SLOW 58.874 - MERGE lane1 end
+SLOW 58.954 main write_run 46
+SLOW 59.093 main write_run 50
+SLOW 59.255 main write_run 51
+SLOW 59.277 - MERGE lane1 start 4
+SLOW 59.366 fdb-merge-words write_records 81
+SLOW 59.400 - MERGE lane1 source written
+SLOW 59.432 main write_run 62
+SLOW 59.464 - MERGE lane1 idx written
+SLOW 59.502 - MERGE lane1 end
+SLOW 59.617 main write_run 55
+SLOW 59.638 - MERGE lane1 start 4
+SLOW 59.788 - sync 61
+SLOW 59.825 - MERGE lane1 source written
+SLOW 59.852 fdb-merge-words write_records 197
+SLOW 59.865 main one take 133
+SLOW 59.868 main one finish 136
+SLOW 59.868 main stage 182 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 136), ("reserve", 0), ("take", 134), ("version", 16), ("write_batch", 0), ("write_pending", 2)]
+SLOW 59.938 main write_run 68
+{"at_s":59.9507421,"commit":333,"long":{"long_ms":276,"phases":[["stream.stage_frame",182],["run.source",28],["run.index",40],["stream.run_write",69],["manifest.publish",15]],"segments":13}}
+SLOW 60.002 - MERGE lane1 idx written
+SLOW 60.060 - MERGE lane1 end
+SLOW 60.081 main write_run 43
+SLOW 60.231 main write_run 47
+SLOW 60.247 - MERGE lane1 start 5
+SLOW 60.405 - sync 82
+SLOW 60.413 main write_run 77
+SLOW 60.488 - sync 44
+SLOW 60.648 - MERGE lane1 source written
+SLOW 60.723 main one take 183
+SLOW 60.727 main one finish 187
+SLOW 60.727 main stage 234 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 187), ("reserve", 0), ("take", 186), ("version", 19), ("write_batch", 0), ("write_pending", 2)]
+SLOW 60.739 fdb-merge-words write_records 452
+SLOW 60.830 main write_run 96
+{"at_s":60.8511959,"commit":337,"long":{"long_ms":370,"phases":[["stream.stage_frame",234],["run.source",22],["run.words",49],["run.index",74],["stream.run_write",98],["manifest.publish",10],["stream.reclaim",12]],"segments":14}}
+SLOW 61.019 - MERGE lane1 idx written
+SLOW 61.066 - sync 46
+SLOW 61.107 - sync 40
+SLOW 61.121 - MERGE lane1 end
+SLOW 61.121 main write_run 52
+SLOW 61.270 main write_run 44
+SLOW 61.288 - MERGE lane1 start 5
+SLOW 61.365 - source_head 67
+SLOW 61.487 fdb-merge-words write_records 189
+SLOW 61.496 main one take 66
+SLOW 61.499 main one finish 69
+SLOW 61.499 main stage 169 [("add_view", 11), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 69), ("reserve", 0), ("take", 68), ("version", 18), ("write_batch", 0), ("write_pending", 53)]
+SLOW 61.563 main write_run 62
+SLOW 61.573 - MERGE lane1 source written
+{"at_s":61.5748655,"commit":341,"long":{"long_ms":257,"phases":[["stream.stage_frame",169],["run.source",25],["run.index",37],["stream.run_write",64],["manifest.publish",14]],"segments":14}}
+SLOW 61.670 - MERGE lane1 idx written
+SLOW 61.719 - MERGE lane1 end
+SLOW 61.732 main write_run 59
+SLOW 61.887 main write_run 51
+SLOW 62.035 main write_run 50
+SLOW 62.066 - MERGE lane1 start 4
+SLOW 62.128 fdb-merge-words write_records 56
+SLOW 62.219 - MERGE lane1 source written
+SLOW 62.257 main write_run 71
+SLOW 62.305 - MERGE lane1 idx written
+SLOW 62.344 - MERGE lane1 end
+SLOW 62.431 main write_run 49
+SLOW 62.453 - MERGE lane1 start 4
+SLOW 62.581 - sync 59
+SLOW 62.631 fdb-merge-words write_records 165
+SLOW 62.647 main one take 104
+SLOW 62.650 main one finish 107
+SLOW 62.650 main stage 153 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 107), ("reserve", 0), ("take", 106), ("version", 16), ("write_batch", 0), ("write_pending", 2)]
+SLOW 62.663 - MERGE lane1 source written
+SLOW 62.736 main write_run 71
+{"at_s":62.7444699,"commit":347,"long":{"long_ms":260,"phases":[["stream.stage_frame",153],["stream.words_finish",13],["run.source",30],["run.words",10],["run.index",41],["stream.run_write",72],["manifest.publish",12]],"segments":13}}
+SLOW 62.814 - MERGE lane1 idx written
+SLOW 62.878 - MERGE lane1 end
+SLOW 62.886 main write_run 52
+SLOW 63.050 main write_run 48
+SLOW 63.185 main write_run 45
+SLOW 63.209 - MERGE lane1 start 4
+SLOW 63.293 fdb-merge-words write_records 74
+SLOW 63.338 - MERGE lane1 source written
+SLOW 63.411 main write_run 59
+SLOW 63.421 - MERGE lane1 idx written
+SLOW 63.464 - MERGE lane1 end
+SLOW 63.587 main write_run 44
+SLOW 63.721 main write_run 40
+SLOW 63.867 main write_run 45
+SLOW 63.893 - MERGE lane1 start 4
+SLOW 63.981 fdb-merge-words write_records 79
+SLOW 64.020 - MERGE lane1 source written
+SLOW 64.087 main write_run 55
+SLOW 64.088 - MERGE lane1 idx written
+SLOW 64.137 - MERGE lane1 end
+SLOW 64.254 main write_run 42
+SLOW 64.283 - MERGE lane1 start 4
+SLOW 64.408 - sync 47
+SLOW 64.465 - MERGE lane1 source written
+SLOW 64.491 fdb-merge-words write_records 193
+SLOW 64.543 main one take 171
+SLOW 64.547 main one finish 175
+SLOW 64.547 main stage 221 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 175), ("reserve", 0), ("take", 173), ("version", 18), ("write_batch", 0), ("write_pending", 2)]
+SLOW 64.605 main write_run 51
+{"at_s":64.6219338,"commit":357,"long":{"long_ms":307,"phases":[["stream.stage_frame",221],["run.source",26],["run.index",24],["stream.run_write",52],["manifest.publish",19]],"segments":14}}
+SLOW 64.683 - MERGE lane1 idx written
+SLOW 64.741 - MERGE lane1 end
+SLOW 64.773 main write_run 45
+SLOW 64.910 fdb-sync sync 136
+SLOW 64.912 fdb-sync sync 138
+SLOW 65.056 main write_run 42
+SLOW 65.080 - MERGE lane1 start 5
+SLOW 65.217 - sync 44
+SLOW 65.276 fdb-sync sync 79
+SLOW 65.307 - sync 50
+SLOW 65.344 main write_run 157
+{"at_s":65.3655515,"commit":360,"long":{"long_ms":259,"phases":[["stream.stage_frame",68],["run.source",33],["run.words",109],["run.index",124],["stream.run_write",158],["stream.new_active",10],["manifest.publish",13]],"segments":14}}
+SLOW 65.434 - sync 45
+SLOW 65.477 - MERGE lane1 source written
+SLOW 65.559 fdb-merge-words write_records 440
+SLOW 65.589 main one take 122
+SLOW 65.591 main one finish 123
+SLOW 65.591 main stage 174 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 123), ("reserve", 0), ("take", 123), ("version", 19), ("write_batch", 0), ("write_pending", 4)]
+SLOW 65.678 main write_run 81
+{"at_s":65.6874995,"commit":361,"long":{"long_ms":282,"phases":[["stream.stage_frame",174],["run.source",25],["run.words",14],["run.index",56],["stream.run_write",82],["manifest.publish",10]],"segments":15}}
+SLOW 65.853 main write_run 49
+SLOW 65.872 - MERGE lane1 idx written
+SLOW 65.918 - sync 45
+SLOW 65.959 - sync 41
+SLOW 65.977 - MERGE lane1 end
+SLOW 66.001 main write_run 43
+SLOW 66.178 main write_run 52
+SLOW 66.197 - MERGE lane1 start 5
+SLOW 66.358 fdb-merge-words write_records 150
+SLOW 66.373 - MERGE lane1 source written
+SLOW 66.377 fdb-sync sync 41
+SLOW 66.415 main write_run 89
+SLOW 66.487 - MERGE lane1 idx written
+SLOW 66.537 - MERGE lane1 end
+SLOW 66.579 main write_run 42
+SLOW 66.744 main write_run 43
+SLOW 66.766 - MERGE lane1 start 6
+SLOW 66.914 fdb-commit-words write_records 60
+SLOW 66.914 fdb-commit-words commit_words 62
+SLOW 66.946 - sync 51
+SLOW 66.948 main write_run 95
+SLOW 67.101 - sync 40
+SLOW 67.187 - sync 44
+SLOW 67.224 fdb-commit-words write_records 41
+SLOW 67.224 fdb-commit-words commit_words 41
+SLOW 67.242 main write_run 126
+SLOW 67.267 - sync 44
+{"at_s":67.2906826,"commit":369,"long":{"long_ms":260,"phases":[["stream.stage_frame",67],["run.source",28],["run.words",15],["run.index",98],["stream.run_write",127],["stream.new_active",18],["manifest.publish",15],["stream.reclaim",16]],"segments":15}}
+SLOW 67.388 - sync 40
+SLOW 67.470 - sync 45
+SLOW 67.506 main write_run 76
+SLOW 67.554 - MERGE lane1 source written
+SLOW 67.708 main write_run 49
+SLOW 67.785 fdb-merge-words write_records 928
+SLOW 67.880 main write_run 41
+SLOW 68.070 main write_run 49
+SLOW 68.229 main write_run 53
+SLOW 68.310 - MERGE lane1 idx written
+SLOW 68.445 main write_run 110
+SLOW 68.452 - sync 142
+SLOW 68.546 - sync 93
+SLOW 68.572 - MERGE lane1 end
+SLOW 68.596 main write_run 40
+SLOW 68.770 main write_run 54
+SLOW 68.790 - MERGE lane1 start 8
+SLOW 68.985 fdb-merge-words write_records 173
+SLOW 69.024 main one take 135
+SLOW 69.027 main one finish 138
+SLOW 69.027 main stage 193 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 138), ("reserve", 0), ("take", 137), ("version", 25), ("write_batch", 0), ("write_pending", 3)]
+SLOW 69.029 - sync 49
+SLOW 69.048 - MERGE lane1 source written
+SLOW 69.100 main write_run 60
+{"at_s":69.1125315,"commit":378,"long":{"long_ms":290,"phases":[["stream.stage_frame",193],["stream.words_finish",11],["run.source",26],["run.index",34],["stream.run_write",61],["manifest.publish",12]],"segments":19}}
+SLOW 69.169 - MERGE lane1 idx written
+SLOW 69.276 main write_run 51
+SLOW 69.276 - MERGE lane1 end
+SLOW 69.444 - MERGE lane1 start 5
+SLOW 69.580 fdb-merge-words write_records 120
+SLOW 69.603 - MERGE lane1 source written
+SLOW 69.617 main one take 71
+SLOW 69.621 main one finish 76
+SLOW 69.700 main write_run 62
+SLOW 69.718 - MERGE lane1 idx written
+SLOW 69.759 - MERGE lane1 end
+SLOW 70.003 - MERGE lane1 start 5
+SLOW 70.099 - sync 43
+SLOW 70.275 main write_run 158
+SLOW 70.295 fdb-merge-words write_records 276
+{"at_s":70.284916,"commit":384,"long":{"long_ms":256,"phases":[["stream.stage_frame",71],["run.source",19],["run.words",119],["run.index",138],["stream.run_write",159],["manifest.publish",10]],"segments":14}}
+SLOW 70.310 - MERGE lane1 source written
+SLOW 70.424 main write_run 40
+SLOW 70.517 - MERGE lane1 idx written
+SLOW 70.588 main write_run 62
+SLOW 70.596 - MERGE lane1 end
+SLOW 70.731 main write_run 42
+SLOW 70.755 - MERGE lane1 start 4
+SLOW 70.862 fdb-merge-words write_records 99
+SLOW 70.878 - MERGE lane1 source written
+SLOW 70.899 main one take 55
+SLOW 70.901 main one finish 57
+SLOW 70.957 main write_run 49
+SLOW 70.967 - MERGE lane1 idx written
+SLOW 71.004 - MERGE lane1 end
+SLOW 71.120 main write_run 45
+SLOW 71.253 main write_run 43
+SLOW 71.382 main write_run 45
+SLOW 71.401 - MERGE lane1 start 4
+SLOW 71.490 fdb-merge-words write_records 77
+SLOW 71.522 - MERGE lane1 source written
+SLOW 71.541 main one take 51
+SLOW 71.544 main one finish 53
+SLOW 71.596 main write_run 46
+SLOW 71.620 - MERGE lane1 idx written
+SLOW 71.658 - MERGE lane1 end
+SLOW 71.764 main write_run 40
+SLOW 71.782 - MERGE lane1 start 4
+SLOW 71.906 - sync 43
+SLOW 71.959 - MERGE lane1 source written
+SLOW 71.974 fdb-merge-words write_records 175
+SLOW 72.054 main one take 186
+SLOW 72.057 main one finish 188
+SLOW 72.057 main stage 235 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 188), ("reserve", 0), ("take", 187), ("version", 19), ("write_batch", 0), ("write_pending", 2)]
+SLOW 72.128 main write_run 65
+SLOW 72.136 - MERGE lane1 idx written
+{"at_s":72.1510067,"commit":394,"long":{"long_ms":341,"phases":[["stream.stage_frame",235],["run.source",22],["run.words",14],["run.index",43],["stream.run_write",66],["manifest.publish",20]],"segments":14}}
+SLOW 72.193 - MERGE lane1 end
+SLOW 72.289 main write_run 40
+SLOW 72.428 main write_run 41
+SLOW 72.571 main write_run 41
+SLOW 72.601 - MERGE lane1 start 4
+SLOW 72.675 fdb-merge-words write_records 66
+SLOW 72.729 main one take 40
+SLOW 72.730 main one finish 41
+SLOW 72.738 - MERGE lane1 source written
+SLOW 72.798 main write_run 58
+SLOW 72.813 - MERGE lane1 idx written
+SLOW 72.863 - MERGE lane1 end
+SLOW 72.960 main write_run 47
+SLOW 72.980 - MERGE lane1 start 5
+SLOW 73.115 - sync 45
+SLOW 73.147 main write_run 70
+SLOW 73.274 - sync 43
+SLOW 73.334 main one finish 41
+SLOW 73.396 fdb-sync sync 41
+SLOW 73.402 main write_run 62
+SLOW 73.404 - sync 63
+SLOW 73.449 - MERGE lane1 source written
+SLOW 73.620 fdb-merge-words write_records 591
+SLOW 73.631 main write_run 67
+SLOW 73.806 main write_run 58
+SLOW 73.896 - MERGE lane1 idx written
+SLOW 73.963 fdb-sync sync 40
+SLOW 73.964 - sync 67
+SLOW 74.021 main write_run 109
+SLOW 74.025 - sync 61
+SLOW 74.050 - MERGE lane1 end
+SLOW 74.183 main write_run 52
+SLOW 74.202 - MERGE lane1 start 6
+SLOW 74.366 fdb-merge-words write_records 150
+SLOW 74.401 - MERGE lane1 source written
+SLOW 74.411 main one take 118
+SLOW 74.414 main one finish 120
+SLOW 74.414 main stage 168 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 120), ("reserve", 0), ("take", 119), ("version", 20), ("write_batch", 0), ("write_pending", 2)]
+SLOW 74.485 main write_run 66
+{"at_s":74.4951027,"commit":406,"long":{"long_ms":262,"phases":[["stream.stage_frame",169],["run.source",25],["run.index",41],["stream.run_write",67],["manifest.publish",12]],"segments":16}}
+SLOW 74.522 - MERGE lane1 idx written
+SLOW 74.572 - MERGE lane1 end
+SLOW 74.666 main write_run 46
+SLOW 74.817 main write_run 50
+SLOW 74.835 - MERGE lane3 start 9
+SLOW 74.972 main write_run 45
+SLOW 74.995 - MERGE lane2 start 4
+SLOW 75.102 fdb-merge-words write_records 99
+SLOW 75.127 - MERGE lane2 source written
+SLOW 75.159 main write_run 60
+SLOW 75.206 - MERGE lane2 idx written
+SLOW 75.246 - MERGE lane2 end
+SLOW 75.345 main write_run 55
+SLOW 75.362 - MERGE lane2 start 4
+SLOW 75.461 - sync 43
+SLOW 75.555 - MERGE lane2 source written
+SLOW 75.556 main one take 110
+SLOW 75.559 main one finish 113
+SLOW 75.559 main stage 158 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 113), ("reserve", 0), ("take", 111), ("version", 18), ("write_batch", 0), ("write_pending", 1)]
+SLOW 75.597 fdb-merge-words write_records 216
+SLOW 75.693 main write_run 132
+SLOW 75.696 - sync 46
+{"at_s":75.709612,"commit":412,"long":{"long_ms":321,"phases":[["stream.stage_frame",158],["run.source",23],["run.words",51],["run.index",109],["stream.run_write",133],["manifest.publish",15]],"segments":14}}
+SLOW 75.782 - sync 44
+SLOW 75.870 - sync 45
+SLOW 75.882 - MERGE lane2 idx written
+SLOW 75.890 main one take 65
+SLOW 75.893 main one finish 68
+SLOW 75.930 - sync 41
+SLOW 75.968 fdb-commit-words write_records 41
+SLOW 75.968 fdb-commit-words commit_words 42
+SLOW 76.004 main write_run 103
+SLOW 76.005 fdb-sync sync 47
+SLOW 76.008 - sync 78
+SLOW 76.012 fdb-sync sync 43
+SLOW 76.015 - sync 85
+SLOW 76.051 - MERGE lane2 end
+{"at_s":76.0427492,"commit":413,"long":{"long_ms":288,"phases":[["stream.stage_frame",126],["run.words",10],["run.index",57],["run.open",36],["stream.run_write",104],["manifest.publish",29]],"segments":15}}
+SLOW 76.095 - sync 43
+SLOW 76.174 - sync 41
+SLOW 76.256 - sync 41
+SLOW 76.291 main write_run 92
+SLOW 76.337 - sync 42
+SLOW 76.495 - sync 41
+SLOW 76.534 main write_run 95
+SLOW 76.574 - sync 40
+SLOW 76.615 - MERGE lane2 start 4
+SLOW 76.654 - sync 40
+SLOW 76.775 main one take 83
+SLOW 76.795 main one finish 103
+SLOW 76.795 main stage 153 [("add_view", 10), ("create", 0), ("encoder_put", 1), ("estimate", 0), ("finish", 103), ("reserve", 0), ("take", 83), ("version", 20), ("write_batch", 0), ("write_pending", 2)]
+SLOW 76.795 - sync 65
+SLOW 76.797 - MERGE lane2 source written
+SLOW 76.798 - sync 66
+SLOW 76.899 fdb-sync sync 58
+SLOW 76.904 fdb-sync sync 41
+SLOW 76.910 fdb-sync sync 47
+SLOW 76.912 - sync 74
+SLOW 76.935 fdb-merge-words write_records 238
+SLOW 76.963 fdb-commit-words write_records 86
+SLOW 76.964 fdb-commit-words commit_words 87
+SLOW 76.964 main write_run 135
+SLOW 77.002 - sync 49
+SLOW 77.010 - MERGE lane2 idx written
+{"at_s":77.0174356,"commit":416,"long":{"long_ms":388,"phases":[["stream.stage_frame",153],["stream.words_finish",32],["run.source",11],["run.words",58],["run.index",124],["stream.run_write",136],["manifest.publish",42],["stream.reclaim",20]],"segments":15}}
+SLOW 77.090 - sync 48
+SLOW 77.137 - sync 86
+SLOW 77.172 - MERGE lane2 end
+SLOW 77.176 - sync 41
+SLOW 77.204 main write_run 60
+SLOW 77.491 main write_run 78
+SLOW 77.646 - sync 50
+SLOW 77.680 main write_run 74
+SLOW 77.719 - MERGE lane2 start 4
+SLOW 77.807 - sync 43
+SLOW 77.878 main one take 74
+SLOW 77.880 main one finish 76
+SLOW 77.911 - sync 49
+SLOW 77.912 - MERGE lane2 source written
+SLOW 77.917 - sync 69
+SLOW 77.949 fdb-sync sync 44
+SLOW 77.952 fdb-merge-words write_records 151
+SLOW 78.001 - MERGE lane2 idx written
+SLOW 78.085 - sync 54
+SLOW 78.088 main write_run 194
+{"at_s":78.121941,"commit":420,"long":{"long_ms":378,"phases":[["stream.stage_frame",124],["stream.words_finish",12],["run.source",10],["run.words",145],["run.index",183],["stream.run_write",195],["stream.new_active",15],["manifest.publish",15]],"segments":16}}
+SLOW 78.171 - MERGE lane2 end
+SLOW 78.176 - sync 53
+SLOW 78.360 - sync 72
+SLOW 78.391 main write_run 120
+{"at_s":78.4196139,"commit":421,"long":{"long_ms":251,"phases":[["manifest.publish",13],["merge.install",26],["stream.merge_poll",26],["stream.stage_frame",62],["run.source",33],["run.words",18],["run.index",87],["stream.run_write",121],["stream.new_active",12],["manifest.publish",16]],"segments":14}}
+SLOW 78.438 - MERGE lane2 start 4
+SLOW 78.439 - sync 44
+SLOW 78.523 - sync 44
+SLOW 78.582 main one take 53
+SLOW 78.587 main one finish 58
+SLOW 78.661 - sync 101
+SLOW 78.669 - sync 96
+SLOW 78.675 fdb-commit-words write_records 41
+SLOW 78.691 fdb-commit-words commit_words 61
+SLOW 78.719 - MERGE lane2 source written
+SLOW 78.756 fdb-sync sync 44
+SLOW 78.770 - sync 59
+SLOW 78.777 main write_run 150
+{"at_s":78.83681,"commit":422,"long":{"long_ms":370,"phases":[["stream.stage_frame",109],["stream.words_finish",37],["run.source",86],["run.index",64],["stream.run_write",152],["manifest.publish",58],["stream.reclaim",10]],"segments":15}}
+SLOW 78.896 - sync 77
+SLOW 78.914 - MERGE lane2 idx written
+SLOW 78.980 - sync 44
+SLOW 78.985 fdb-merge-words write_records 463
+SLOW 79.083 main one take 128
+SLOW 79.088 main one finish 133
+SLOW 79.088 main stage 197 [("add_view", 10), ("create", 9), ("encoder_put", 0), ("estimate", 0), ("finish", 133), ("reserve", 0), ("take", 129), ("version", 21), ("write_batch", 2), ("write_pending", 6)]
+SLOW 79.089 - sync 43
+SLOW 79.171 - sync 41
+SLOW 79.210 main write_run 113
+SLOW 79.252 fdb-sync sync 41
+SLOW 79.256 - sync 46
+SLOW 79.269 - sync 54
+{"at_s":79.2605904,"commit":423,"long":{"long_ms":381,"phases":[["stream.stage_frame",197],["run.source",26],["run.words",22],["run.index",87],["stream.run_write",114],["manifest.publish",47],["stream.reclaim",11]],"segments":16}}
+SLOW 79.344 - MERGE lane2 end
+SLOW 79.354 - sync 59
+SLOW 79.435 - sync 41
+SLOW 79.508 fdb-commit-words commit_words 46
+SLOW 79.517 - sync 41
+SLOW 79.525 main write_run 74
+SLOW 79.575 - MERGE lane2 start 5
+SLOW 79.607 - sync 52
+SLOW 79.700 - sync 53
+SLOW 79.719 fdb-commit-words write_records 41
+SLOW 79.719 fdb-commit-words commit_words 50
+SLOW 79.749 fdb-sync sync 72
+SLOW 79.815 - sync 83
+SLOW 79.817 fdb-sync sync 50
+SLOW 79.822 - sync 79
+SLOW 79.895 fdb-sync sync 73
+SLOW 79.895 main write_run 227
+SLOW 79.909 fdb-sync sync 44
+SLOW 79.939 - sync 86
+SLOW 79.941 - sync 76
+SLOW 79.962 fdb-sync sync 55
+SLOW 79.966 fdb-sync sync 58
+{"at_s":80.0054547,"commit":425,"long":{"long_ms":416,"phases":[["stream.stage_frame",65],["run.source",76],["run.index",114],["run.open",36],["stream.run_write",228],["stream.new_active",11],["manifest.publish",93]],"segments":15}}
+SLOW 80.021 - sync 40
+SLOW 80.108 - sync 92
+SLOW 80.110 - sync 51
+SLOW 80.264 main one take 137
+SLOW 80.270 main one finish 143
+SLOW 80.270 main stage 202 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 3), ("finish", 143), ("reserve", 0), ("take", 137), ("version", 20), ("write_batch", 0), ("write_pending", 5)]
+SLOW 80.331 fdb-sync sync 44
+SLOW 80.346 fdb-merge-words write_records 663
+SLOW 80.369 - sync 62
+SLOW 80.370 - sync 40
+SLOW 80.380 - MERGE lane2 source written
+SLOW 80.440 fdb-commit-words write_records 77
+SLOW 80.473 fdb-commit-words commit_words 127
+SLOW 80.474 main write_run 197
+{"at_s":80.5174421,"commit":426,"long":{"long_ms":461,"phases":[["stream.stage_frame",202],["run.source",23],["run.index",174],["stream.run_write",198],["manifest.publish",39]],"segments":16}}
+SLOW 80.732 - MERGE lane3 source written
+SLOW 80.780 main one take 149
+SLOW 80.782 main one finish 151
+SLOW 80.782 main stage 212 [("add_view", 10), ("create", 4), ("encoder_put", 0), ("estimate", 0), ("finish", 151), ("reserve", 0), ("take", 150), ("version", 22), ("write_batch", 0), ("write_pending", 7)]
+SLOW 80.820 - MERGE lane2 idx written
+SLOW 80.871 main write_run 88
+SLOW 80.874 - sync 53
+{"at_s":80.9209407,"commit":427,"long":{"long_ms":363,"phases":[["stream.stage_frame",212],["run.source",23],["run.words",13],["run.index",64],["stream.run_write",89],["manifest.publish",37],["stream.reclaim",18]],"segments":17}}
+SLOW 80.937 - MERGE lane2 end
+SLOW 81.185 main write_run 97
+SLOW 81.242 - MERGE lane2 start 4
+SLOW 81.378 - MERGE lane2 source written
+SLOW 81.460 - MERGE lane2 idx written
+SLOW 81.478 main one take 172
+SLOW 81.495 main one finish 189
+SLOW 81.495 main stage 239 [("add_view", 10), ("create", 0), ("encoder_put", 1), ("estimate", 0), ("finish", 189), ("reserve", 0), ("take", 172), ("version", 20), ("write_batch", 0), ("write_pending", 2)]
+SLOW 81.542 fdb-merge-words write_records 220
+SLOW 81.567 main write_run 66
+{"at_s":81.5868841,"commit":429,"long":{"long_ms":343,"phases":[["stream.stage_frame",239],["run.source",27],["run.words",13],["run.index",38],["stream.run_write",67],["manifest.publish",13]],"segments":15}}
+SLOW 81.634 - MERGE lane2 end
+SLOW 81.773 main write_run 50
+SLOW 81.936 main write_run 40
+SLOW 82.116 - MERGE lane2 start 4
+SLOW 82.262 fdb-merge-words write_records 107
+SLOW 82.269 - MERGE lane2 source written
+SLOW 82.284 fdb-sync sync 59
+SLOW 82.388 - MERGE lane2 idx written
+SLOW 82.449 main write_run 234
+{"at_s":82.4645371,"commit":433,"long":{"long_ms":326,"phases":[["stream.stage_frame",63],["run.source",24],["run.words",180],["run.index",209],["stream.run_write",235],["stream.new_active",10]],"segments":16}}
+SLOW 82.528 - MERGE lane2 end
+SLOW 82.681 - MERGE lane2 start 4
+SLOW 82.850 - MERGE lane2 source written
+SLOW 82.942 fdb-merge-words write_records 204
+SLOW 83.022 main one take 261
+SLOW 83.027 main one finish 266
+SLOW 83.027 main stage 316 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 266), ("reserve", 0), ("take", 261), ("version", 20), ("write_batch", 0), ("write_pending", 2)]
+SLOW 82.963 fdb-merge-words write_records 7297
+SLOW 83.190 fdb-commit-words write_records 71
+SLOW 83.191 fdb-commit-words commit_words 71
+SLOW 83.236 main write_run 202
+{"at_s":83.2709963,"commit":435,"long":{"long_ms":572,"phases":[["stream.stage_frame",316],["run.source",76],["run.words",73],["run.index",125],["stream.run_write",204],["manifest.publish",32],["stream.reclaim",11]],"segments":15}}
+SLOW 83.301 - MERGE lane2 idx written
+SLOW 83.392 - MERGE lane2 end
+SLOW 83.442 main write_run 53
+SLOW 83.644 main write_run 60
+SLOW 83.811 main write_run 59
+SLOW 83.843 - MERGE lane2 start 4
+SLOW 83.966 - MERGE lane2 source written
+SLOW 83.973 main one finish 42
+SLOW 84.024 fdb-merge-words write_records 139
+SLOW 84.065 fdb-sync sync 53
+SLOW 84.095 - MERGE lane2 idx written
+SLOW 84.127 main write_run 148
+{"at_s":84.1444107,"commit":439,"long":{"long_ms":276,"phases":[["stream.stage_frame",92],["run.words",98],["run.index",137],["stream.run_write",149],["stream.new_active",10],["manifest.publish",10]],"segments":16}}
+SLOW 84.172 - MERGE lane2 end
+SLOW 84.337 main write_run 56
+SLOW 84.524 fdb-sync sync 43
+SLOW 84.613 main write_run 146
+{"at_s":84.6615221,"commit":441,"long":{"long_ms":259,"phases":[["stream.stage_frame",51],["run.source",58],["run.words",17],["run.index",88],["stream.run_write",147],["stream.new_active",24],["manifest.publish",27]],"segments":15}}
+SLOW 84.811 main write_run 54
+SLOW 84.836 - MERGE lane2 start 4
+SLOW 84.915 fdb-merge-words write_records 71
+SLOW 84.960 - MERGE lane2 source written
+SLOW 85.009 main write_run 47
+SLOW 85.035 - MERGE lane2 idx written
+SLOW 85.073 - MERGE lane2 end
+SLOW 85.199 main write_run 49
+SLOW 85.224 - MERGE lane2 start 4
+SLOW 85.349 - sync 52
+SLOW 85.391 - MERGE lane2 source written
+SLOW 85.397 fdb-commit-words write_records 46
+SLOW 85.397 fdb-commit-words commit_words 48
+SLOW 85.398 main write_run 84
+SLOW 85.461 fdb-merge-words write_records 225
+SLOW 85.575 - MERGE lane2 idx written
+SLOW 85.636 main write_run 55
+SLOW 85.691 - MERGE lane2 end
+SLOW 85.902 fdb-sync sync 60
+SLOW 85.950 fdb-sync sync 48
+SLOW 86.009 fdb-sync sync 58
+SLOW 86.009 main write_run 229
+{"at_s":86.0185585,"commit":447,"long":{"long_ms":327,"phases":[["manifest.publish",15],["merge.install",23],["stream.merge_poll",23],["stream.stage_frame",52],["run.source",39],["run.words",58],["run.index",190],["stream.run_write",230],["manifest.publish",14]],"segments":15}}
+SLOW 86.031 - MERGE lane2 start 5
+SLOW 86.139 - sync 42
+SLOW 86.211 fdb-commit-words write_records 63
+SLOW 86.211 fdb-commit-words commit_words 74
+SLOW 86.211 main write_run 76
+SLOW 86.258 fdb-sync sync 46
+SLOW 86.260 - sync 138
+SLOW 86.262 - sync 83
+SLOW 86.265 fdb-sync sync 47
+SLOW 86.266 fdb-sync sync 50
+SLOW 86.405 - sync 56
+SLOW 86.459 - MERGE lane2 source written
+SLOW 86.469 - sync 203
+SLOW 86.470 - MERGE lane3 idx written
+SLOW 86.499 fdb-merge-words write_records 438
+SLOW 86.549 main write_run 119
+SLOW 86.789 main write_run 112
+SLOW 86.854 - sync 55
+SLOW 86.856 - MERGE lane2 idx written
+SLOW 86.953 - sync 96
+SLOW 87.042 fdb-sync sync 84
+SLOW 87.044 - sync 90
+SLOW 87.101 - sync 53
+SLOW 87.107 fdb-sync sync 49
+SLOW 87.114 - MERGE lane2 end
+SLOW 87.123 main write_run 175
+{"at_s":87.160426,"commit":451,"long":{"long_ms":272,"phases":[["stream.stage_frame",46],["run.source",94],["run.index",81],["stream.run_write",176],["manifest.publish",41]],"segments":19}}
+SLOW 87.228 - sync 742
+SLOW 87.303 - MERGE lane3 end
+SLOW 87.346 - MERGE lane2 start 5
+SLOW 87.471 fdb-merge-words write_records 118
+SLOW 87.510 - MERGE lane2 source written
+SLOW 87.571 main write_run 70
+SLOW 87.621 - MERGE lane2 idx written
+SLOW 87.676 - MERGE lane2 end
+SLOW 87.755 main write_run 48
+SLOW 87.775 - MERGE lane1 start 5
+SLOW 87.896 main write_run 46
+SLOW 88.044 - sync 40
+SLOW 88.111 main one take 93
+SLOW 88.117 main one finish 99
+SLOW 88.201 - sync 42
+SLOW 88.265 main write_run 140
+{"at_s":88.28340969999999,"commit":456,"long":{"long_ms":317,"phases":[["stream.stage_frame",139],["run.source",24],["run.words",75],["run.index",115],["stream.run_write",141],["stream.new_active",12]],"segments":8}}
+SLOW 88.452 main one take 65
+SLOW 88.456 main one finish 69
+SLOW 88.459 - sync 41
+SLOW 88.525 main write_run 60
+SLOW 88.525 - MERGE lane1 source written
+SLOW 88.708 main write_run 52
+SLOW 88.772 fdb-merge-words write_records 909
+SLOW 88.885 main write_run 62
+SLOW 89.058 main write_run 57
+SLOW 89.206 main write_run 48
+SLOW 89.279 - MERGE lane1 idx written
+SLOW 89.352 fdb-sync sync 51
+SLOW 89.398 main write_run 108
+SLOW 89.422 - sync 142
+SLOW 89.510 - sync 87
+SLOW 89.534 - MERGE lane1 end
+SLOW 89.579 main write_run 54
+SLOW 89.728 main write_run 43
+SLOW 89.754 - MERGE lane1 start 8
+SLOW 89.945 main one take 100
+SLOW 89.948 main one finish 103
+SLOW 89.948 main stage 150 [("add_view", 11), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 103), ("reserve", 0), ("take", 102), ("version", 16), ("write_batch", 0), ("write_pending", 2)]
+SLOW 89.967 fdb-merge-words write_records 192
+SLOW 89.998 - sync 52
+SLOW 90.025 - MERGE lane1 source written
+SLOW 90.054 main write_run 104
+{"at_s":90.0689092,"commit":465,"long":{"long_ms":283,"phases":[["stream.stage_frame",150],["run.source",55],["run.words",25],["run.index",48],["stream.run_write",106],["manifest.publish",14]],"segments":13}}
+SLOW 90.171 - MERGE lane1 idx written
+SLOW 90.233 main write_run 67
+SLOW 90.253 - MERGE lane1 end
+SLOW 90.398 main write_run 54
+SLOW 90.423 - MERGE lane1 start 5
+SLOW 90.583 main write_run 72
+SLOW 90.586 - MERGE lane1 source written
+SLOW 90.598 fdb-merge-words write_records 130
+SLOW 90.684 - MERGE lane1 idx written
+SLOW 90.725 - MERGE lane1 end
+SLOW 90.730 main write_run 44
+SLOW 90.894 main write_run 59
+SLOW 90.913 - MERGE lane1 start 5
+SLOW 91.020 - sync 40
+SLOW 91.039 main one finish 41
+SLOW 91.163 - sync 46
+SLOW 91.195 - MERGE lane1 source written
+SLOW 91.257 main write_run 216
+SLOW 91.277 fdb-merge-words write_records 332
+{"at_s":91.2763075,"commit":471,"long":{"long_ms":330,"phases":[["stream.stage_frame",81],["run.source",76],["run.words",106],["run.index",140],["stream.run_write",217],["manifest.publish",10]],"segments":8}}
+SLOW 91.448 main write_run 51
+SLOW 91.499 - MERGE lane1 idx written
+SLOW 91.593 - MERGE lane1 end
+SLOW 91.617 main write_run 62
+SLOW 91.771 main write_run 47
+SLOW 91.796 - MERGE lane1 start 4
+SLOW 91.884 fdb-merge-words write_records 77
+SLOW 91.921 - MERGE lane1 source written
+SLOW 91.922 main one take 47
+SLOW 91.931 main one finish 55
+SLOW 91.999 main write_run 59
+SLOW 92.019 - MERGE lane1 idx written
+SLOW 92.058 - MERGE lane1 end
+SLOW 92.184 main write_run 55
+SLOW 92.321 main write_run 43
+SLOW 92.458 main write_run 50
+SLOW 92.481 - MERGE lane1 start 4
+SLOW 92.599 fdb-merge-words write_records 100
+SLOW 92.610 - MERGE lane1 source written
+SLOW 92.614 main one take 47
+SLOW 92.617 main one finish 49
+SLOW 92.681 main write_run 63
+SLOW 92.697 - MERGE lane1 idx written
+SLOW 92.737 - MERGE lane1 end
+SLOW 92.833 main write_run 42
+SLOW 92.860 - MERGE lane1 start 4
+SLOW 93.039 fdb-merge-words write_records 162
+SLOW 93.043 main one take 101
+SLOW 93.046 main one finish 104
+SLOW 93.069 - sync 44
+SLOW 93.114 - MERGE lane1 source written
+SLOW 93.152 main write_run 86
+{"at_s":93.1637151,"commit":481,"long":{"long_ms":272,"phases":[["stream.stage_frame",143],["stream.words_finish",17],["run.source",25],["run.index",60],["stream.run_write",87]],"segments":8}}
+SLOW 93.300 - MERGE lane1 idx written
+SLOW 93.318 main write_run 55
+SLOW 93.361 - MERGE lane1 end
+SLOW 93.472 main write_run 42
+SLOW 93.618 main write_run 46
+SLOW 93.645 - MERGE lane1 start 4
+SLOW 93.736 fdb-merge-words write_records 84
+SLOW 93.773 - MERGE lane1 source written
+SLOW 93.792 main one take 70
+SLOW 93.795 main one finish 72
+SLOW 93.861 main write_run 60
+SLOW 93.872 - MERGE lane1 idx written
+SLOW 93.918 - MERGE lane1 end
+SLOW 94.033 main write_run 52
+SLOW 94.051 - MERGE lane1 start 5
+SLOW 94.203 - sync 43
+SLOW 94.219 main write_run 55
+SLOW 94.286 - sync 42
+SLOW 94.371 - sync 44
+SLOW 94.472 main write_run 92
+SLOW 94.483 - sync 45
+SLOW 94.525 - MERGE lane1 source written
+SLOW 94.617 fdb-merge-words write_records 531
+SLOW 94.643 main write_run 46
+SLOW 94.803 main write_run 59
+SLOW 94.946 main write_run 47
+SLOW 94.973 - MERGE lane1 idx written
+SLOW 95.026 - sync 53
+SLOW 95.097 - sync 71
+SLOW 95.117 - MERGE lane1 end
+SLOW 95.122 main write_run 68
+SLOW 95.283 main write_run 52
+SLOW 95.305 - MERGE lane1 start 7
+SLOW 95.454 fdb-merge-words write_records 131
+SLOW 95.509 main one take 120
+SLOW 95.511 main one finish 122
+SLOW 95.511 main stage 163 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 122), ("reserve", 0), ("take", 121), ("version", 13), ("write_batch", 0), ("write_pending", 2)]
+SLOW 95.515 - MERGE lane1 source written
+SLOW 95.582 main write_run 66
+{"at_s":95.5966241,"commit":494,"long":{"long_ms":261,"phases":[["stream.stage_frame",163],["run.source",24],["run.index",41],["stream.run_write",67],["manifest.publish",16]],"segments":11}}
+SLOW 95.639 - MERGE lane1 idx written
+SLOW 95.690 - MERGE lane1 end
+SLOW 95.766 main write_run 51
+SLOW 95.909 main write_run 50
+SLOW 96.071 main write_run 57
+SLOW 96.091 - MERGE lane1 start 4
+SLOW 96.165 fdb-merge-words write_records 66
+SLOW 96.229 - MERGE lane1 source written
+SLOW 96.267 main write_run 41
+SLOW 96.301 - MERGE lane1 idx written
+SLOW 96.341 - MERGE lane1 end
+SLOW 96.423 main write_run 40
+SLOW 96.551 main write_run 47
+SLOW 96.580 - MERGE lane1 start 5
+SLOW 96.680 - sync 50
+SLOW 96.826 - MERGE lane1 source written
+SLOW 96.856 main one take 198
+SLOW 96.859 main one finish 200
+SLOW 96.859 main stage 238 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 200), ("reserve", 0), ("take", 199), ("version", 10), ("write_batch", 0), ("write_pending", 2)]
+SLOW 96.903 fdb-merge-words write_records 308
+SLOW 96.942 main write_run 77
+{"at_s":96.9650554,"commit":501,"long":{"long_ms":356,"phases":[["stream.stage_frame",238],["run.source",25],["run.index",51],["stream.run_write",78],["manifest.publish",13],["stream.reclaim",10]],"segments":9}}
+SLOW 97.109 - MERGE lane1 idx written
+SLOW 97.140 main write_run 71
+SLOW 97.188 - MERGE lane1 end
+SLOW 97.327 main write_run 51
+SLOW 97.466 main write_run 55
+SLOW 97.488 - MERGE lane1 start 4
+SLOW 97.564 fdb-merge-words write_records 66
+SLOW 97.611 main one take 45
+SLOW 97.612 main one finish 47
+SLOW 97.617 - MERGE lane1 source written
+SLOW 97.688 main write_run 69
+SLOW 97.698 - MERGE lane1 idx written
+SLOW 97.738 - MERGE lane1 end
+SLOW 97.860 main write_run 56
+SLOW 98.021 main write_run 61
+SLOW 98.170 main write_run 50
+SLOW 98.195 - MERGE lane1 start 4
+SLOW 98.296 fdb-merge-words write_records 89
+SLOW 98.322 - MERGE lane1 source written
+SLOW 98.359 main write_run 61
+SLOW 98.383 - MERGE lane1 idx written
+SLOW 98.427 - MERGE lane1 end
+SLOW 98.531 main write_run 47
+SLOW 98.556 - MERGE lane1 start 4
+SLOW 98.680 - sync 44
+SLOW 98.726 - MERGE lane1 source written
+SLOW 98.736 fdb-merge-words write_records 163
+SLOW 98.760 main one take 124
+SLOW 98.763 main one finish 126
+SLOW 98.763 main stage 166 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 126), ("reserve", 0), ("take", 125), ("version", 11), ("write_batch", 0), ("write_pending", 2)]
+SLOW 98.865 main write_run 95
+{"at_s":98.8819792,"commit":511,"long":{"long_ms":297,"phases":[["stream.stage_frame",166],["run.source",25],["run.words",44],["run.index",70],["stream.run_write",96],["stream.new_active",10]],"segments":9}}
+SLOW 98.933 - MERGE lane1 idx written
+SLOW 98.991 - MERGE lane1 end
+SLOW 99.026 main write_run 50
+SLOW 99.196 main write_run 57
+SLOW 99.351 main write_run 63
+SLOW 99.372 - MERGE lane1 start 4
+SLOW 99.451 fdb-merge-words write_records 73
+SLOW 99.515 main one take 58
+SLOW 99.517 main one finish 60
+SLOW 99.526 - MERGE lane1 source written
+SLOW 99.584 main write_run 57
+SLOW 99.610 - MERGE lane1 idx written
+SLOW 99.657 - MERGE lane1 end
+SLOW 99.755 main write_run 55
+SLOW 99.779 - MERGE lane1 start 5
+SLOW 99.906 - sync 44
+SLOW 99.988 - sync 42
+SLOW 100.005 main write_run 146
+SLOW 100.087 - sync 46
+SLOW 100.193 - sync 52
+SLOW 100.215 main write_run 58
+SLOW 100.218 - MERGE lane1 source written
+SLOW 100.355 fdb-merge-words write_records 528
+SLOW 100.397 main write_run 45
+SLOW 100.567 main write_run 52
+SLOW 100.658 - MERGE lane1 idx written
+SLOW 100.722 - sync 64
+SLOW 100.732 main write_run 59
+SLOW 100.792 - sync 69
+SLOW 100.813 - MERGE lane1 end
+SLOW 100.890 main write_run 42
+SLOW 100.914 - MERGE lane1 start 6
+SLOW 101.033 fdb-merge-words write_records 109
+SLOW 101.068 main one take 60
+SLOW 101.071 main one finish 63
+SLOW 101.115 - MERGE lane1 source written
+SLOW 101.148 main write_run 62
+SLOW 101.204 - MERGE lane1 idx written
+SLOW 101.255 - MERGE lane1 end
+SLOW 101.283 main write_run 44
+SLOW 101.448 main write_run 57
+SLOW 101.588 main write_run 43
+SLOW 101.615 - MERGE lane1 start 4
+SLOW 101.692 fdb-merge-words write_records 70
+SLOW 101.742 main one finish 41
+SLOW 101.745 - MERGE lane1 source written
+SLOW 101.815 main write_run 62
+SLOW 101.835 - MERGE lane1 idx written
+SLOW 101.882 - MERGE lane1 end
+SLOW 101.993 main write_run 54
+SLOW 102.011 - MERGE lane1 start 4
+SLOW 102.133 - sync 50
+SLOW 102.161 main one take 69
+SLOW 102.167 main one finish 75
+SLOW 102.248 fdb-sync sync 69
+SLOW 102.259 fdb-merge-words write_records 228
+SLOW 102.289 - MERGE lane1 source written
+SLOW 102.295 main write_run 126
+{"at_s":102.3109098,"commit":529,"long":{"long_ms":270,"phases":[["stream.stage_frame",114],["run.source",25],["run.words",70],["run.index",101],["stream.run_write",127],["manifest.publish",19]],"segments":9}}
+SLOW 102.462 main write_run 62
+SLOW 102.472 - MERGE lane1 idx written
+SLOW 102.551 - MERGE lane1 end
+SLOW 102.633 main write_run 55
+SLOW 102.789 main write_run 63
+SLOW 102.815 - MERGE lane1 start 4
+SLOW 102.898 fdb-merge-words write_records 75
+SLOW 102.947 main one take 47
+SLOW 102.950 main one finish 50
+SLOW 102.968 - MERGE lane1 source written
+SLOW 103.011 main write_run 50
+SLOW 103.044 - MERGE lane1 idx written
+SLOW 103.085 - MERGE lane1 end
+SLOW 103.197 main write_run 54
+SLOW 103.342 main write_run 56
+SLOW 103.492 main write_run 53
+SLOW 103.510 - MERGE lane1 start 4
+SLOW 103.629 fdb-merge-words write_records 106
+SLOW 103.633 main one finish 40
+SLOW 103.637 - MERGE lane1 source written
+SLOW 103.702 main write_run 67
+SLOW 103.722 - MERGE lane1 idx written
+SLOW 103.773 - MERGE lane1 end
+SLOW 103.883 main write_run 57
+SLOW 103.906 - MERGE lane1 start 4
+SLOW 104.028 - sync 47
+SLOW 104.065 main one take 72
+SLOW 104.072 - MERGE lane1 source written
+SLOW 104.095 main one finish 102
+SLOW 104.118 fdb-merge-words write_records 199
+SLOW 104.206 main write_run 109
+{"at_s":104.2252851,"commit":539,"long":{"long_ms":286,"phases":[["stream.stage_frame",144],["run.source",10],["run.words",69],["run.index",99],["stream.run_write",111],["stream.new_active",10],["manifest.publish",10]],"segments":10}}
+SLOW 104.260 - MERGE lane1 idx written
+SLOW 104.324 - MERGE lane1 end
+SLOW 104.400 main write_run 58
+SLOW 104.419 - MERGE lane1 start 4
+SLOW 104.543 - sync 55
+SLOW 104.574 main write_run 56
+SLOW 104.626 - sync 43
+SLOW 104.737 - sync 45
+SLOW 104.779 - MERGE lane1 source written
+SLOW 104.801 main write_run 64
+SLOW 104.861 fdb-merge-words write_records 417
+SLOW 104.959 main write_run 41
+SLOW 105.107 main write_run 45
+SLOW 105.107 - MERGE lane1 idx written
+SLOW 105.164 - sync 56
+SLOW 105.218 - MERGE lane1 end
+SLOW 105.252 main write_run 40
+SLOW 105.395 main write_run 49
+SLOW 105.418 - MERGE lane1 start 6
+SLOW 105.547 fdb-merge-words write_records 116
+SLOW 105.595 - MERGE lane1 source written
+SLOW 105.612 main one take 114
+SLOW 105.613 main one finish 115
+SLOW 105.613 main stage 157 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 115), ("reserve", 0), ("take", 114), ("version", 14), ("write_batch", 0), ("write_pending", 2)]
+SLOW 105.686 fdb-commit-words write_records 40
+SLOW 105.686 fdb-commit-words commit_words 41
+SLOW 105.686 main write_run 68
+{"at_s":105.7056936,"commit":547,"long":{"long_ms":262,"phases":[["stream.stage_frame",157],["run.source",19],["run.words",16],["run.index",48],["stream.run_write",69],["manifest.publish",22]],"segments":12}}
+SLOW 105.730 - MERGE lane1 idx written
+SLOW 105.782 - MERGE lane1 end
+SLOW 105.889 main write_run 59
+SLOW 106.072 main write_run 71
+SLOW 106.222 main write_run 53
+SLOW 106.241 - MERGE lane1 start 4
+SLOW 106.301 fdb-merge-words write_records 55
+SLOW 106.372 - MERGE lane1 source written
+SLOW 106.417 main write_run 56
+SLOW 106.442 - MERGE lane1 idx written
+SLOW 106.485 - MERGE lane1 end
+SLOW 106.569 main write_run 40
+SLOW 106.591 - MERGE lane1 start 4
+SLOW 106.682 - sync 41
+SLOW 106.791 fdb-merge-words write_records 186
+SLOW 106.800 main one take 126
+SLOW 106.803 main one finish 129
+SLOW 106.803 main stage 170 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 129), ("reserve", 0), ("take", 128), ("version", 12), ("write_batch", 0), ("write_pending", 2)]
+SLOW 106.812 - MERGE lane1 source written
+SLOW 106.887 main write_run 71
+{"at_s":106.9016923,"commit":553,"long":{"long_ms":281,"phases":[["stream.stage_frame",170],["stream.words_finish",12],["run.source",30],["run.index",40],["stream.run_write",72],["manifest.publish",20]],"segments":10}}
+SLOW 106.982 - MERGE lane1 idx written
+SLOW 107.060 - MERGE lane1 end
+SLOW 107.066 main write_run 68
+SLOW 107.217 main write_run 50
+SLOW 107.354 main write_run 51
+SLOW 107.379 - MERGE lane1 start 4
+SLOW 107.450 fdb-merge-words write_records 62
+SLOW 107.511 - MERGE lane1 source written
+SLOW 107.584 main write_run 71
+SLOW 107.594 - MERGE lane1 idx written
+SLOW 107.641 - MERGE lane1 end
+SLOW 107.761 main write_run 53
+SLOW 107.914 main write_run 59
+SLOW 108.040 main write_run 42
+SLOW 108.068 - MERGE lane1 start 4
+SLOW 108.171 fdb-merge-words write_records 91
+SLOW 108.204 main one take 52
+SLOW 108.205 main one finish 53
+SLOW 108.233 - MERGE lane1 source written
+SLOW 108.267 main write_run 60
+SLOW 108.297 - MERGE lane1 idx written
+SLOW 108.342 - MERGE lane1 end
+SLOW 108.445 main write_run 49
+SLOW 108.470 - MERGE lane1 start 4
+SLOW 108.601 - sync 50
+SLOW 108.621 main one take 67
+SLOW 108.628 main one finish 74
+SLOW 108.664 - MERGE lane1 source written
+SLOW 108.671 fdb-merge-words write_records 184
+SLOW 108.763 main write_run 133
+{"at_s":108.7927286,"commit":563,"long":{"long_ms":297,"phases":[["stream.stage_frame",120],["run.source",70],["run.words",25],["run.index",63],["stream.run_write",134],["manifest.publish",22],["stream.reclaim",15]],"segments":11}}
+SLOW 108.852 - MERGE lane1 idx written
+SLOW 108.913 - MERGE lane1 end
+SLOW 108.956 main write_run 47
+SLOW 109.108 main write_run 43
+SLOW 109.131 - MERGE lane1 start 5
+SLOW 109.279 - sync 43
+SLOW 109.372 - sync 44
+SLOW 109.373 main one take 157
+SLOW 109.376 main one finish 160
+SLOW 109.376 main stage 203 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 160), ("reserve", 0), ("take", 159), ("version", 14), ("write_batch", 0), ("write_pending", 2)]
+SLOW 109.508 - sync 45
+SLOW 109.521 main write_run 139
+{"at_s":109.5394267,"commit":566,"long":{"long_ms":378,"phases":[["stream.stage_frame",203],["run.source",25],["run.words",59],["run.index",113],["stream.run_write",140],["manifest.publish",21]],"segments":11}}
+SLOW 109.559 - MERGE lane1 source written
+SLOW 109.595 fdb-merge-words write_records 433
+SLOW 109.680 main one take 44
+SLOW 109.682 main one finish 46
+SLOW 109.742 main write_run 54
+SLOW 109.917 main write_run 66
+SLOW 109.963 - MERGE lane1 idx written
+SLOW 110.018 - sync 55
+SLOW 110.064 - sync 45
+SLOW 110.086 - MERGE lane1 end
+SLOW 110.097 main write_run 68
+SLOW 110.254 main write_run 40
+SLOW 110.275 - MERGE lane1 start 5
+SLOW 110.418 fdb-merge-words write_records 119
+SLOW 110.423 main one take 58
+SLOW 110.425 main one finish 60
+SLOW 110.431 - MERGE lane1 source written
+SLOW 110.487 main write_run 60
+SLOW 110.523 - MERGE lane1 idx written
+SLOW 110.563 - MERGE lane1 end
+SLOW 110.655 main write_run 44
+SLOW 110.675 - MERGE lane1 start 5
+SLOW 110.849 - sync 54
+SLOW 110.865 main write_run 106
+SLOW 110.950 - sync 64
+SLOW 111.041 - sync 52
+SLOW 111.082 main write_run 76
+SLOW 111.121 - sync 41
+SLOW 111.203 - sync 43
+SLOW 111.348 main write_run 80
+SLOW 111.403 - sync 61
+SLOW 111.498 - MERGE lane1 source written
+SLOW 111.615 main write_run 71
+SLOW 111.734 fdb-merge-words write_records 976
+SLOW 111.809 main write_run 74
+SLOW 111.961 main write_run 48
+SLOW 112.125 main write_run 46
+SLOW 112.228 - MERGE lane1 idx written
+SLOW 112.303 fdb-sync sync 66
+SLOW 112.353 main write_run 127
+SLOW 112.377 - sync 149
+SLOW 112.460 - sync 83
+SLOW 112.485 - MERGE lane1 end
+SLOW 112.520 main write_run 44
+SLOW 112.680 main write_run 52
+SLOW 112.707 - MERGE lane1 start 8
+SLOW 112.899 fdb-merge-words write_records 173
+SLOW 112.900 main one take 107
+SLOW 112.902 main one finish 108
+SLOW 112.902 main stage 159 [("add_view", 11), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 108), ("reserve", 0), ("take", 107), ("version", 19), ("write_batch", 0), ("write_pending", 4)]
+SLOW 112.957 - sync 48
+SLOW 112.975 - MERGE lane1 source written
+SLOW 112.990 main write_run 86
+{"at_s":113.0019334,"commit":583,"long":{"long_ms":271,"phases":[["stream.stage_frame",159],["run.source",31],["run.words",24],["run.index",54],["stream.run_write",87],["manifest.publish",15]],"segments":16}}
+SLOW 113.133 - MERGE lane1 idx written
+SLOW 113.167 main write_run 60
+SLOW 113.198 - MERGE lane1 end
+SLOW 113.357 main write_run 56
+SLOW 113.380 - MERGE lane1 start 5
+SLOW 113.472 fdb-merge-words write_records 82
+SLOW 113.539 main one take 70
+SLOW 113.542 main one finish 73
+SLOW 113.599 - MERGE lane1 source written
+SLOW 113.605 main write_run 55
+SLOW 113.681 - MERGE lane1 idx written
+SLOW 113.729 - MERGE lane1 end
+SLOW 113.773 main write_run 52
+SLOW 113.931 main write_run 51
+SLOW 113.955 - MERGE lane1 start 5
+SLOW 114.072 - sync 49
+SLOW 114.167 fdb-commit-words write_records 62
+SLOW 114.168 fdb-commit-words commit_words 76
+SLOW 114.191 fdb-sync sync 103
+SLOW 114.204 - sync 43
+SLOW 114.214 main write_run 160
+SLOW 114.243 - MERGE lane1 source written
+SLOW 114.282 fdb-sync sync 82
+SLOW 114.282 fdb-sync sync 67
+{"at_s":114.2842456,"commit":589,"long":{"long_ms":293,"phases":[["stream.stage_frame",50],["run.source",10],["run.words",119],["run.index",149],["stream.run_write",161],["stream.new_active",11],["manifest.publish",61]],"segments":11}}
+SLOW 114.344 fdb-merge-words write_records 365
+SLOW 114.434 main one take 43
+SLOW 114.439 main one finish 48
+SLOW 114.504 main write_run 58
+SLOW 114.533 - MERGE lane1 idx written
+SLOW 114.616 - MERGE lane1 end
+SLOW 114.672 main write_run 58
+SLOW 114.838 main write_run 55
+SLOW 114.858 - MERGE lane1 start 4
+SLOW 114.925 fdb-merge-words write_records 59
+SLOW 115.003 - MERGE lane1 source written
+SLOW 115.050 main write_run 66
+SLOW 115.067 - MERGE lane1 idx written
+SLOW 115.108 - MERGE lane1 end
+SLOW 115.211 main write_run 48
+SLOW 115.342 main write_run 41
+SLOW 115.493 main write_run 53
+SLOW 115.514 - MERGE lane1 start 4
+SLOW 115.621 fdb-merge-words write_records 100
+SLOW 115.640 - MERGE lane1 source written
+SLOW 115.648 main one take 46
+SLOW 115.652 main one finish 49
+SLOW 115.716 main write_run 57
+SLOW 115.739 - MERGE lane1 idx written
+SLOW 115.785 - MERGE lane1 end
+SLOW 115.917 main write_run 62
+SLOW 115.940 - MERGE lane1 start 4
+SLOW 116.061 - sync 47
+SLOW 116.072 fdb-sync sync 43
+SLOW 116.093 main write_run 74
+SLOW 116.123 - MERGE lane1 source written
+SLOW 116.183 fdb-merge-words write_records 226
+SLOW 116.282 main write_run 43
+SLOW 116.310 - MERGE lane1 idx written
+SLOW 116.387 - MERGE lane1 end
+SLOW 116.451 main write_run 46
+SLOW 116.593 main write_run 52
+SLOW 116.619 - MERGE lane1 start 4
+SLOW 116.727 fdb-merge-words write_records 98
+SLOW 116.775 - MERGE lane1 source written
+SLOW 116.778 main write_run 68
+SLOW 116.862 - MERGE lane1 idx written
+SLOW 116.906 - MERGE lane1 end
+SLOW 116.939 main write_run 50
+SLOW 117.094 main write_run 44
+SLOW 117.115 - MERGE lane1 start 6
+SLOW 117.256 - sync 53
+SLOW 117.341 - sync 47
+SLOW 117.353 main write_run 144
+SLOW 117.362 fdb-sync sync 40
+{"at_s":117.3993034,"commit":606,"long":{"long_ms":260,"phases":[["stream.stage_frame",56],["run.source",86],["run.index",58],["stream.run_write",145],["stream.new_active",11],["manifest.publish",35]],"segments":12}}
+SLOW 117.428 - sync 45
+SLOW 117.560 - sync 51
+SLOW 117.596 main write_run 55
+SLOW 117.633 - MERGE lane1 source written
+SLOW 117.767 fdb-merge-words write_records 587
+SLOW 118.088 - MERGE lane1 idx written
+SLOW 118.089 main write_run 51
+SLOW 118.156 - sync 67
+SLOW 118.210 - sync 53
+SLOW 118.230 - MERGE lane1 end
+SLOW 118.250 main write_run 51
+SLOW 118.413 main write_run 53
+SLOW 118.438 - MERGE lane1 start 7
+SLOW 118.633 fdb-merge-words write_records 179
+SLOW 118.641 fdb-sync sync 77
+SLOW 118.685 - sync 40
+SLOW 118.687 - MERGE lane1 source written
+SLOW 118.690 main write_run 135
+SLOW 118.820 - MERGE lane1 idx written
+SLOW 118.880 main write_run 61
+SLOW 118.888 - MERGE lane1 end
+SLOW 119.056 main write_run 49
+SLOW 119.207 main write_run 43
+SLOW 119.232 - MERGE lane1 start 4
+SLOW 119.294 fdb-merge-words write_records 55
+SLOW 119.357 - MERGE lane1 source written
+SLOW 119.404 main write_run 53
+SLOW 119.433 - MERGE lane1 idx written
+SLOW 119.485 - MERGE lane1 end
+SLOW 119.574 main write_run 51
+SLOW 119.709 main write_run 50
+SLOW 119.735 - MERGE lane1 start 5
+SLOW 119.858 - sync 67
+SLOW 119.878 main one take 53
+SLOW 119.884 main one finish 59
+SLOW 119.986 fdb-sync sync 60
+SLOW 120.006 fdb-merge-words write_records 253
+SLOW 120.030 - MERGE lane1 source written
+SLOW 120.054 main write_run 168
+{"at_s":120.0687671,"commit":620,"long":{"long_ms":298,"phases":[["stream.stage_frame",102],["run.source",26],["run.words",99],["run.index",141],["stream.run_write",169],["manifest.publish",15]],"segments":12}}
+SLOW 120.228 main write_run 52
+SLOW 120.264 - MERGE lane1 idx written
+SLOW 120.337 - MERGE lane1 end
+SLOW 120.409 main write_run 51
+SLOW 120.535 main write_run 42
+SLOW 120.556 - MERGE lane1 start 4
+SLOW 120.630 fdb-merge-words write_records 68
+SLOW 120.680 - MERGE lane1 source written
+SLOW 120.681 main one take 41
+SLOW 120.684 main one finish 43
+SLOW 120.738 main write_run 47
+SLOW 120.763 - MERGE lane1 idx written
+SLOW 120.804 - MERGE lane1 end
+SLOW 121.188 main write_run 46
+SLOW 121.209 - MERGE lane1 start 4
+SLOW 121.293 fdb-merge-words write_records 76
+SLOW 121.328 - MERGE lane1 source written
+SLOW 121.368 main write_run 61
+SLOW 121.406 - MERGE lane1 idx written
+SLOW 121.456 - MERGE lane1 end
+SLOW 121.546 main write_run 50
+SLOW 121.572 - MERGE lane1 start 4
+SLOW 121.709 - sync 56
+SLOW 121.761 fdb-merge-words write_records 173
+SLOW 121.762 - MERGE lane1 source written
+SLOW 121.778 main one take 124
+SLOW 121.780 main one finish 127
+SLOW 121.780 main stage 170 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 127), ("reserve", 0), ("take", 126), ("version", 15), ("write_batch", 0), ("write_pending", 2)]
+SLOW 121.858 main write_run 57
+{"at_s":121.8688787,"commit":630,"long":{"long_ms":270,"phases":[["stream.stage_frame",170],["stream.words_finish",18],["run.source",23],["run.index",34],["stream.run_write",59],["manifest.publish",15]],"segments":12}}
+SLOW 121.934 - MERGE lane1 idx written
+SLOW 121.993 - MERGE lane1 end
+SLOW 122.008 main write_run 47
+SLOW 122.172 main write_run 49
+SLOW 122.316 main write_run 50
+SLOW 122.340 - MERGE lane1 start 4
+SLOW 122.467 fdb-merge-words write_records 121
+SLOW 122.475 main one take 48
+SLOW 122.477 main one finish 50
+SLOW 122.480 - MERGE lane1 source written
+SLOW 122.563 main write_run 84
+SLOW 122.572 - MERGE lane1 idx written
+SLOW 122.617 - MERGE lane1 end
+SLOW 122.733 main write_run 49
+SLOW 122.755 - MERGE lane1 start 5
+SLOW 122.895 main write_run 58
+SLOW 122.910 - sync 60
+SLOW 122.998 - sync 49
+SLOW 123.089 main one take 49
+SLOW 123.092 main one finish 52
+SLOW 123.181 fdb-sync sync 41
+SLOW 123.196 - MERGE lane1 source written
+SLOW 123.252 main write_run 153
+{"at_s":123.2722157,"commit":637,"long":{"long_ms":295,"phases":[["stream.stage_frame",103],["run.source",26],["run.words",88],["run.index",126],["stream.run_write",154],["manifest.publish",14]],"segments":13}}
+SLOW 123.344 fdb-merge-words write_records 528
+SLOW 123.447 main write_run 59
+SLOW 123.599 main write_run 43
+SLOW 123.629 - MERGE lane1 idx written
+SLOW 123.694 - sync 65
+SLOW 123.748 main write_run 62
+SLOW 123.750 - sync 55
+SLOW 123.771 - MERGE lane1 end
+SLOW 123.908 main write_run 50
+SLOW 123.928 - MERGE lane1 start 6
+SLOW 124.056 fdb-merge-words write_records 110
+SLOW 124.111 - MERGE lane1 source written
+SLOW 124.112 main one take 98
+SLOW 124.115 main one finish 101
+SLOW 124.173 main write_run 47
+SLOW 124.234 - MERGE lane1 idx written
+SLOW 124.277 - MERGE lane1 end
+SLOW 124.496 main write_run 53
+SLOW 124.636 main write_run 43
+SLOW 124.656 - MERGE lane1 start 4
+SLOW 124.724 fdb-merge-words write_records 58
+SLOW 124.805 - MERGE lane1 source written
+SLOW 124.824 main write_run 42
+SLOW 124.868 - MERGE lane1 idx written
+SLOW 124.908 - MERGE lane1 end
+SLOW 124.992 - MERGE lane1 start 4
+SLOW 125.090 - sync 46
+SLOW 125.192 - MERGE lane1 source written
+SLOW 125.193 fdb-merge-words write_records 188
+SLOW 125.196 main one take 116
+SLOW 125.202 main one finish 123
+SLOW 125.202 main stage 169 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 123), ("reserve", 0), ("take", 121), ("version", 16), ("write_batch", 0), ("write_pending", 2)]
+SLOW 125.271 main write_run 55
+{"at_s":125.2820896,"commit":648,"long":{"long_ms":261,"phases":[["stream.stage_frame",169],["stream.words_finish",12],["run.source",25],["run.index",29],["stream.run_write",56],["manifest.publish",14]],"segments":12}}
+SLOW 125.368 - MERGE lane1 idx written
+SLOW 125.428 - MERGE lane1 end
+SLOW 125.436 main write_run 59
+SLOW 125.588 main write_run 46
+SLOW 125.723 main write_run 47
+SLOW 125.742 - MERGE lane1 start 4
+SLOW 125.817 fdb-merge-words write_records 67
+SLOW 125.891 main one take 63
+SLOW 125.893 main one finish 65
+SLOW 125.919 - MERGE lane1 source written
+SLOW 125.947 main write_run 48
+SLOW 125.995 - MERGE lane1 idx written
+SLOW 126.032 - MERGE lane1 end
+SLOW 126.125 main write_run 47
+SLOW 126.253 main write_run 40
+SLOW 126.416 - MERGE lane1 start 4
+SLOW 126.475 fdb-merge-words write_records 54
+SLOW 126.542 - MERGE lane1 source written
+SLOW 126.577 main write_run 66
+SLOW 126.602 - MERGE lane1 idx written
+SLOW 126.649 - MERGE lane1 end
+SLOW 126.740 main write_run 43
+SLOW 126.766 - MERGE lane1 start 4
+SLOW 126.887 - sync 51
+SLOW 126.939 fdb-merge-words write_records 162
+SLOW 126.941 - MERGE lane1 source written
+SLOW 126.954 main one take 97
+SLOW 126.957 main one finish 101
+SLOW 127.015 main write_run 50
+SLOW 127.090 - MERGE lane1 idx written
+SLOW 127.157 - MERGE lane1 end
+SLOW 127.184 main write_run 59
+SLOW 127.327 main write_run 41
+SLOW 127.349 - MERGE lane1 start 5
+SLOW 127.471 - sync 45
+SLOW 127.486 main write_run 51
+SLOW 127.559 - sync 44
+SLOW 127.734 - MERGE lane1 source written
+SLOW 127.852 main one take 246
+SLOW 127.855 main one finish 249
+SLOW 127.855 main stage 293 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 249), ("reserve", 0), ("take", 248), ("version", 17), ("write_batch", 0), ("write_pending", 2)]
+SLOW 127.862 fdb-merge-words write_records 458
+SLOW 127.945 main write_run 82
+{"at_s":127.9592365,"commit":662,"long":{"long_ms":409,"phases":[["stream.stage_frame",293],["run.source",25],["run.words",14],["run.index",56],["stream.run_write",83],["manifest.publish",11]],"segments":14}}
+SLOW 128.123 main write_run 56
+SLOW 128.187 - MERGE lane1 idx written
+SLOW 128.243 - sync 55
+SLOW 128.306 - sync 62
+SLOW 128.320 main write_run 88
+SLOW 128.326 - MERGE lane1 end
+SLOW 128.494 main write_run 53
+SLOW 128.514 - MERGE lane1 start 5
+SLOW 128.597 fdb-merge-words write_records 77
+SLOW 128.666 - MERGE lane1 source written
+SLOW 128.707 main write_run 51
+SLOW 128.741 - MERGE lane1 idx written
+SLOW 128.785 - MERGE lane1 end
+SLOW 128.877 main write_run 41
+SLOW 129.034 main write_run 62
+SLOW 129.184 main write_run 56
+SLOW 129.205 - MERGE lane1 start 4
+SLOW 129.308 fdb-merge-words write_records 95
+SLOW 129.333 - MERGE lane1 source written
+SLOW 129.368 main write_run 61
+SLOW 129.396 - MERGE lane1 idx written
+SLOW 129.435 - MERGE lane1 end
+SLOW 129.561 main write_run 60
+SLOW 129.579 - MERGE lane1 start 4
+SLOW 129.695 - sync 43
+SLOW 129.770 - MERGE lane1 source written
+SLOW 129.812 fdb-merge-words write_records 214
+SLOW 129.898 main write_run 197
+{"at_s":129.9159835,"commit":672,"long":{"long_ms":309,"phases":[["stream.stage_frame",80],["run.source",25],["run.words",133],["run.index",171],["stream.run_write",198],["manifest.publish",16],["stream.reclaim",11]],"segments":13}}
+SLOW 129.961 - MERGE lane1 idx written
+SLOW 130.023 - MERGE lane1 end
+SLOW 130.207 main write_run 41
+SLOW 130.367 main write_run 54
+SLOW 130.385 - MERGE lane1 start 4
+SLOW 130.490 fdb-merge-words write_records 97
+SLOW 130.514 - MERGE lane1 source written
+SLOW 130.516 main one take 45
+SLOW 130.518 main one finish 47
+SLOW 130.578 main write_run 59
+SLOW 130.610 - MERGE lane1 idx written
+SLOW 130.650 - MERGE lane1 end
+SLOW 130.764 main write_run 49
+SLOW 130.899 main write_run 45
+SLOW 131.052 main write_run 51
+SLOW 131.075 - MERGE lane1 start 4
+SLOW 131.166 fdb-merge-words write_records 83
+SLOW 131.199 - MERGE lane1 source written
+SLOW 131.209 main one take 43
+SLOW 131.212 main one finish 46
+SLOW 131.257 main write_run 40
+SLOW 131.285 - MERGE lane1 idx written
+SLOW 131.321 - MERGE lane1 end
+SLOW 131.406 main write_run 40
+SLOW 131.422 - MERGE lane1 start 4
+SLOW 131.578 - sync 49
+SLOW 131.587 fdb-merge-words write_records 154
+SLOW 131.603 main one take 88
+SLOW 131.607 main one finish 92
+SLOW 131.636 - MERGE lane1 source written
+SLOW 131.670 main write_run 48
+SLOW 131.782 - MERGE lane1 idx written
+SLOW 131.939 fdb-sync sync 122
+SLOW 131.950 - MERGE lane1 end
+SLOW 131.954 main write_run 179
+SLOW 132.102 main write_run 44
+SLOW 132.126 - MERGE lane1 start 5
+SLOW 132.249 - sync 48
+SLOW 132.269 main write_run 49
+SLOW 132.276 fdb-sync sync 41
+SLOW 132.317 fdb-sync sync 40
+SLOW 132.506 - MERGE lane1 source written
+SLOW 132.617 fdb-sync sync 46
+SLOW 132.617 fdb-sync sync 40
+SLOW 132.660 fdb-merge-words write_records 494
+SLOW 132.676 main write_run 145
+{"at_s":132.6853528,"commit":686,"long":{"long_ms":265,"phases":[["stream.stage_frame",84],["stream.words_finish",12],["run.source",25],["run.words",95],["run.index",120],["stream.run_write",146],["manifest.publish",11]],"segments":15}}
+SLOW 132.889 main write_run 62
+SLOW 132.927 - MERGE lane1 idx written
+SLOW 133.001 - sync 74
+SLOW 133.051 - sync 49
+SLOW 133.076 - MERGE lane1 end
+SLOW 133.083 main write_run 77
+SLOW 133.265 - MERGE lane1 start 5
+SLOW 133.345 fdb-merge-words write_records 73
+SLOW 133.438 - MERGE lane1 source written
+SLOW 133.475 main write_run 70
+SLOW 133.511 - MERGE lane1 idx written
+SLOW 133.557 - MERGE lane1 end
+SLOW 133.649 main write_run 43
+SLOW 133.668 - MERGE lane1 start 5
+SLOW 133.784 fdb-commit-words commit_words 42
+SLOW 133.814 - sync 44
+SLOW 133.814 main write_run 72
+SLOW 133.893 - sync 42
+SLOW 133.973 - sync 41
+SLOW 133.981 main write_run 47
+SLOW 134.057 - sync 42
+SLOW 134.202 main write_run 92
+SLOW 134.233 - sync 43
+SLOW 134.318 - sync 47
+SLOW 134.396 main write_run 43
+SLOW 134.398 - MERGE lane1 source written
+SLOW 134.594 main write_run 50
+SLOW 134.718 fdb-merge-words write_records 985
+SLOW 134.776 main write_run 61
+SLOW 134.961 main write_run 56
+SLOW 135.106 main write_run 44
+SLOW 135.169 - MERGE lane1 idx written
+SLOW 135.255 fdb-sync sync 42
+SLOW 135.302 main write_run 97
+SLOW 135.315 - sync 145
+SLOW 135.398 - sync 83
+SLOW 135.421 - MERGE lane1 end
+SLOW 135.448 main write_run 40
+SLOW 135.610 main write_run 50
+SLOW 135.630 - MERGE lane1 start 8
+SLOW 135.820 fdb-merge-words write_records 168
+SLOW 135.822 main one take 91
+SLOW 135.825 main one finish 94
+SLOW 135.861 - sync 47
+SLOW 135.897 - MERGE lane1 source written
+SLOW 135.914 main write_run 73
+{"at_s":135.9281067,"commit":703,"long":{"long_ms":263,"phases":[["stream.stage_frame",148],["stream.words_finish",15],["run.source",28],["run.words",19],["run.index",44],["stream.run_write",74],["manifest.publish",14]],"segments":20}}
+SLOW 136.047 - MERGE lane1 idx written
+SLOW 136.103 main write_run 62
+SLOW 136.104 - MERGE lane1 end
+SLOW 136.287 - MERGE lane1 start 6
+SLOW 136.452 fdb-merge-words write_records 153
+SLOW 136.469 main one take 87
+SLOW 136.472 main one finish 90
+SLOW 136.506 - MERGE lane1 source written
+SLOW 136.548 fdb-sync sync 44
+SLOW 136.587 main write_run 94
+{"at_s":136.5986979,"commit":706,"long":{"long_ms":278,"phases":[["stream.stage_frame",139],["stream.words_finish",19],["run.source",23],["run.words",44],["run.index",71],["stream.run_write",95]],"segments":16}}
+SLOW 136.622 - MERGE lane1 idx written
+SLOW 136.674 - MERGE lane1 end
+SLOW 136.768 main write_run 43
+SLOW 136.787 - MERGE lane1 start 4
+SLOW 137.027 main one take 163
+SLOW 137.028 - MERGE lane1 source written
+SLOW 137.029 main one finish 165
+SLOW 137.029 main stage 209 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 165), ("reserve", 0), ("take", 163), ("version", 17), ("write_batch", 0), ("write_pending", 2)]
+SLOW 137.116 main write_run 80
+{"at_s":137.1249427,"commit":708,"long":{"long_ms":317,"phases":[["stream.stage_frame",209],["run.source",20],["run.words",45],["run.index",60],["stream.run_write",82],["manifest.publish",12]],"segments":13}}
+SLOW 137.155 fdb-merge-words write_records 342
+SLOW 137.276 main write_run 45
+SLOW 137.299 - MERGE lane1 idx written
+SLOW 137.376 - MERGE lane1 end
+SLOW 137.563 main write_run 42
+SLOW 137.581 - MERGE lane1 start 4
+SLOW 137.670 fdb-merge-words write_records 80
+SLOW 137.722 - MERGE lane1 source written
+SLOW 137.729 main one take 55
+SLOW 137.732 main one finish 58
+SLOW 137.788 main write_run 50
+SLOW 137.815 - MERGE lane1 idx written
+SLOW 137.854 - MERGE lane1 end
+SLOW 137.962 main write_run 45
+SLOW 138.110 main write_run 46
+SLOW 138.276 main write_run 53
+SLOW 138.301 - MERGE lane1 start 4
+SLOW 138.399 fdb-merge-words write_records 89
+SLOW 138.427 - MERGE lane1 source written
+SLOW 138.450 main one take 57
+SLOW 138.453 main one finish 61
+SLOW 138.515 main write_run 55
+SLOW 138.534 - MERGE lane1 idx written
+SLOW 138.573 - MERGE lane1 end
+SLOW 138.681 main write_run 46
+SLOW 138.706 - MERGE lane1 start 4
+SLOW 138.827 - sync 46
+SLOW 138.886 - MERGE lane1 source written
+SLOW 138.907 fdb-merge-words write_records 184
+SLOW 138.967 main one take 164
+SLOW 138.969 main one finish 166
+SLOW 138.969 main stage 221 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 166), ("reserve", 0), ("take", 165), ("version", 21), ("write_batch", 0), ("write_pending", 2)]
+SLOW 139.041 main write_run 66
+SLOW 139.066 - MERGE lane1 idx written
+{"at_s":139.0564953,"commit":718,"long":{"long_ms":321,"phases":[["stream.stage_frame",221],["run.source",21],["run.index",45],["stream.run_write",67],["manifest.publish",16]],"segments":14}}
+SLOW 139.124 - MERGE lane1 end
+SLOW 139.221 main write_run 49
+SLOW 139.359 main write_run 48
+SLOW 139.503 main write_run 48
+SLOW 139.526 - MERGE lane1 start 4
+SLOW 139.616 fdb-merge-words write_records 81
+SLOW 139.654 - MERGE lane1 source written
+SLOW 139.658 main one finish 40
+SLOW 139.734 main write_run 57
+SLOW 139.735 - MERGE lane1 idx written
+SLOW 139.790 - MERGE lane1 end
+SLOW 139.909 main write_run 45
+SLOW 139.930 - MERGE lane1 start 5
+SLOW 140.096 - sync 62
+SLOW 140.113 fdb-sync sync 46
+SLOW 140.164 main write_run 113
+SLOW 140.175 - sync 40
+SLOW 140.370 - sync 49
+SLOW 140.422 fdb-sync sync 41
+SLOW 140.422 - MERGE lane1 source written
+SLOW 140.490 main write_run 121
+{"at_s":140.5411575,"commit":725,"long":{"long_ms":291,"phases":[["stream.stage_frame",88],["stream.words_finish",17],["run.source",30],["run.words",74],["run.index",90],["stream.run_write",122],["stream.new_active",41],["manifest.publish",12]],"segments":15}}
+SLOW 140.626 fdb-merge-words write_records 646
+SLOW 140.766 main write_run 67
+SLOW 140.964 main write_run 59
+SLOW 140.985 - MERGE lane1 idx written
+SLOW 141.064 - sync 79
+SLOW 141.122 - sync 57
+SLOW 141.136 main write_run 51
+SLOW 141.141 - MERGE lane1 end
+SLOW 141.300 main write_run 54
+SLOW 141.330 - MERGE lane1 start 6
+SLOW 141.500 fdb-merge-words write_records 149
+SLOW 141.521 - MERGE lane1 source written
+SLOW 141.536 main one take 99
+SLOW 141.541 main one finish 104
+SLOW 141.541 main stage 158 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 104), ("reserve", 0), ("take", 102), ("version", 22), ("write_batch", 0), ("write_pending", 3)]
+SLOW 141.625 main write_run 67
+{"at_s":141.6355702,"commit":730,"long":{"long_ms":265,"phases":[["stream.stage_frame",158],["stream.words_finish",16],["run.source",25],["run.index",41],["stream.run_write",68],["manifest.publish",14]],"segments":16}}
+SLOW 141.658 - MERGE lane1 idx written
+SLOW 141.713 - MERGE lane1 end
+SLOW 141.805 main write_run 47
+SLOW 141.958 main write_run 50
+SLOW 142.111 main write_run 44
+SLOW 142.138 - MERGE lane1 start 4
+SLOW 142.307 - MERGE lane1 source written
+SLOW 142.314 fdb-merge-words write_records 115
+SLOW 142.359 main write_run 93
+SLOW 142.399 - MERGE lane1 idx written
+SLOW 142.448 - MERGE lane1 end
+SLOW 142.521 main write_run 40
+SLOW 142.541 - MERGE lane1 start 4
+SLOW 142.637 - sync 49
+SLOW 142.756 - MERGE lane1 source written
+SLOW 142.759 fdb-merge-words write_records 205
+SLOW 142.767 main one take 130
+SLOW 142.770 main one finish 133
+SLOW 142.770 main stage 185 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 133), ("reserve", 0), ("take", 132), ("version", 18), ("write_batch", 0), ("write_pending", 6)]
+SLOW 142.842 main write_run 65
+{"at_s":142.8575327,"commit":736,"long":{"long_ms":284,"phases":[["stream.stage_frame",185],["run.source",33],["run.index",32],["stream.run_write",66],["manifest.publish",20]],"segments":14}}
+SLOW 142.950 - MERGE lane1 idx written
+SLOW 143.011 main write_run 70
+SLOW 143.018 - MERGE lane1 end
+SLOW 143.157 main write_run 48
+SLOW 143.305 main write_run 45
+SLOW 143.325 - MERGE lane1 start 4
+SLOW 143.415 fdb-merge-words write_records 82
+SLOW 143.470 main one take 56
+SLOW 143.473 main one finish 59
+SLOW 143.498 - MERGE lane1 source written
+SLOW 143.537 main write_run 51
+SLOW 143.570 - MERGE lane1 idx written
+SLOW 143.606 - MERGE lane1 end
+SLOW 143.726 main write_run 49
+SLOW 143.875 main write_run 55
+SLOW 144.018 main write_run 45
+SLOW 144.043 - MERGE lane1 start 4
+SLOW 144.126 fdb-merge-words write_records 75
+SLOW 144.168 - MERGE lane1 source written
+SLOW 144.218 main write_run 51
+SLOW 144.238 - MERGE lane1 idx written
+SLOW 144.284 - MERGE lane1 end
+SLOW 144.381 main write_run 44
+SLOW 144.400 - MERGE lane1 start 4
+SLOW 144.526 - sync 50
+SLOW 144.572 fdb-merge-words write_records 160
+SLOW 144.576 - MERGE lane1 source written
+SLOW 144.586 main one take 88
+SLOW 144.589 main one finish 92
+SLOW 144.671 main write_run 65
+{"at_s":144.6805309,"commit":746,"long":{"long_ms":250,"phases":[["stream.stage_frame",147],["stream.words_finish",16],["run.source",31],["run.index",33],["stream.run_write",66],["manifest.publish",13]],"segments":15}}
+SLOW 144.728 - MERGE lane1 idx written
+SLOW 144.790 - MERGE lane1 end
+SLOW 144.837 main write_run 56
+SLOW 144.987 main write_run 45
+SLOW 145.012 - MERGE lane1 start 5
+SLOW 145.151 - sync 59
+SLOW 145.164 main write_run 67
+SLOW 145.246 - sync 55
+SLOW 145.368 - sync 42
+SLOW 145.383 main one take 92
+SLOW 145.387 main one finish 96
+SLOW 145.387 main stage 150 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 96), ("reserve", 0), ("take", 95), ("version", 21), ("write_batch", 0), ("write_pending", 6)]
+SLOW 145.443 - MERGE lane1 source written
+SLOW 145.490 fdb-sync sync 87
+SLOW 145.512 fdb-merge-words write_records 462
+SLOW 145.512 fdb-commit-words into_groups 47
+SLOW 145.530 fdb-commit-words commit_words 65
+SLOW 145.538 main write_run 145
+{"at_s":145.5536633,"commit":750,"long":{"long_ms":328,"phases":[["stream.stage_frame",150],["run.source",28],["run.words",30],["run.index",116],["stream.run_write",146],["manifest.publish",17]],"segments":16}}
+SLOW 145.740 main write_run 58
+SLOW 145.893 - MERGE lane1 idx written
+SLOW 145.926 main write_run 73
+SLOW 145.951 - sync 58
+SLOW 145.993 - sync 40
+SLOW 146.014 - MERGE lane1 end
+SLOW 146.122 main write_run 53
+SLOW 146.144 - MERGE lane1 start 5
+SLOW 146.269 fdb-merge-words write_records 115
+SLOW 146.284 main one take 47
+SLOW 146.287 main one finish 50
+SLOW 146.294 - MERGE lane1 source written
+SLOW 146.351 main write_run 63
+SLOW 146.396 - MERGE lane1 idx written
+SLOW 146.440 - MERGE lane1 end
+SLOW 146.532 main write_run 43
+SLOW 146.667 main write_run 48
+SLOW 146.815 main write_run 45
+SLOW 146.836 - MERGE lane1 start 4
+SLOW 146.967 fdb-merge-words write_records 123
+SLOW 146.969 - MERGE lane1 source written
+SLOW 146.974 main one take 48
+SLOW 146.977 main one finish 50
+SLOW 147.038 main write_run 60
+SLOW 147.057 - MERGE lane1 idx written
+SLOW 147.092 - MERGE lane1 end
+SLOW 147.222 main write_run 41
+SLOW 147.246 - MERGE lane1 start 4
+SLOW 147.364 - sync 50
+SLOW 147.395 main one take 58
+SLOW 147.399 main one finish 62
+SLOW 147.462 fdb-merge-words write_records 197
+SLOW 147.470 fdb-sync sync 59
+SLOW 147.478 - MERGE lane1 source written
+SLOW 147.531 main write_run 131
+{"at_s":147.5438396,"commit":760,"long":{"long_ms":268,"phases":[["stream.stage_frame",111],["run.source",22],["run.words",86],["run.index",108],["stream.run_write",132],["manifest.publish",14]],"segments":15}}
+SLOW 147.690 - MERGE lane1 idx written
+SLOW 147.715 main write_run 57
+SLOW 147.755 - MERGE lane1 end
+SLOW 147.912 main write_run 45
+SLOW 148.047 main write_run 42
+SLOW 148.065 - MERGE lane1 start 4
+SLOW 148.144 fdb-merge-words write_records 66
+SLOW 148.202 - MERGE lane1 source written
+SLOW 148.251 main write_run 48
+SLOW 148.279 - MERGE lane1 idx written
+SLOW 148.317 - MERGE lane1 end
+SLOW 148.424 main write_run 45
+SLOW 148.713 main write_run 50
+SLOW 148.731 - MERGE lane1 start 4
+SLOW 148.805 fdb-merge-words write_records 66
+SLOW 148.881 - MERGE lane1 source written
+SLOW 148.911 main write_run 54
+SLOW 148.955 - MERGE lane1 idx written
+SLOW 148.995 - MERGE lane1 end
+SLOW 149.088 main write_run 41
+SLOW 149.109 - MERGE lane1 start 4
+SLOW 149.250 - sync 45
+SLOW 149.278 fdb-merge-words write_records 153
+SLOW 149.296 main one take 98
+SLOW 149.300 main one finish 101
+SLOW 149.300 main stage 150 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 101), ("reserve", 0), ("take", 99), ("version", 21), ("write_batch", 0), ("write_pending", 2)]
+SLOW 149.324 - MERGE lane1 source written
+SLOW 149.360 main write_run 54
+SLOW 149.473 - MERGE lane1 idx written
+SLOW 149.526 main write_run 48
+SLOW 149.533 - MERGE lane1 end
+SLOW 149.697 main write_run 48
+SLOW 149.722 - MERGE lane1 start 5
+SLOW 149.843 - sync 41
+SLOW 149.864 main write_run 47
+SLOW 149.947 - sync 44
+SLOW 150.106 - MERGE lane1 source written
+SLOW 150.219 fdb-merge-words write_records 459
+SLOW 150.220 main one take 232
+SLOW 150.223 main one finish 235
+SLOW 150.223 main stage 288 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 235), ("reserve", 0), ("take", 234), ("version", 24), ("write_batch", 0), ("write_pending", 3)]
+SLOW 150.293 main write_run 63
+{"at_s":150.3087276,"commit":774,"long":{"long_ms":386,"phases":[["stream.stage_frame",288],["run.source",25],["run.index",38],["stream.run_write",65],["manifest.publish",11]],"segments":17}}
+SLOW 150.485 main write_run 61
+SLOW 150.541 - MERGE lane1 idx written
+SLOW 150.592 - sync 50
+SLOW 150.650 fdb-sync sync 43
+SLOW 150.666 - sync 73
+SLOW 150.683 main write_run 84
+SLOW 150.696 - MERGE lane1 end
+SLOW 150.861 main write_run 53
+SLOW 150.885 - MERGE lane1 start 5
+SLOW 151.018 fdb-merge-words write_records 124
+SLOW 151.048 main one take 67
+SLOW 151.048 - MERGE lane1 source written
+SLOW 151.050 main one finish 70
+SLOW 151.125 main write_run 58
+SLOW 151.140 - MERGE lane1 idx written
+SLOW 151.189 - MERGE lane1 end
+SLOW 151.289 main write_run 45
+SLOW 151.322 - MERGE lane1 start 5
+SLOW 151.499 fdb-commit-words write_records 70
+SLOW 151.499 fdb-sync sync 62
+SLOW 151.499 fdb-commit-words commit_words 72
+SLOW 151.504 - sync 77
+SLOW 151.568 main write_run 141
+SLOW 151.593 - sync 49
+SLOW 151.680 - sync 47
+SLOW 151.763 - sync 44
+SLOW 151.795 main write_run 77
+SLOW 151.948 - sync 46
+SLOW 152.018 main write_run 70
+SLOW 152.091 - MERGE lane1 source written
+SLOW 152.263 main write_run 49
+SLOW 152.402 fdb-merge-words write_records 1010
+SLOW 152.451 main write_run 55
+SLOW 152.646 main write_run 60
+SLOW 152.815 main write_run 44
+SLOW 152.866 - MERGE lane1 idx written
+SLOW 152.969 fdb-sync sync 42
+SLOW 153.005 - sync 139
+SLOW 153.009 main write_run 90
+SLOW 153.102 - sync 96
+SLOW 153.123 - MERGE lane1 end
+SLOW 153.201 main write_run 49
+SLOW 153.221 - MERGE lane3 start 9
+SLOW 153.360 main write_run 47
+SLOW 153.385 - MERGE lane2 start 8
+SLOW 153.553 fdb-merge-words write_records 153
+SLOW 153.617 - sync 44
+SLOW 153.633 main one take 148
+SLOW 153.636 main one finish 151
+SLOW 153.636 main stage 208 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 151), ("reserve", 0), ("take", 150), ("version", 28), ("write_batch", 0), ("write_pending", 2)]
+SLOW 153.637 - MERGE lane2 source written
+SLOW 153.702 main write_run 59
+{"at_s":153.7183648,"commit":790,"long":{"long_ms":303,"phases":[["stream.stage_frame",208],["run.source",23],["run.words",11],["run.index",35],["stream.run_write",60],["manifest.publish",18]],"segments":21}}
+SLOW 153.784 - MERGE lane2 idx written
+SLOW 153.835 - MERGE lane2 end
+SLOW 153.875 main write_run 44
+SLOW 154.120 main write_run 77
+SLOW 154.153 - sync 67
+SLOW 154.193 - MERGE lane2 start 5
+SLOW 154.233 - sync 40
+SLOW 154.320 - sync 40
+SLOW 154.331 main one take 55
+SLOW 154.332 main one finish 56
+SLOW 154.375 - sync 46
+SLOW 154.393 - MERGE lane2 source written
+SLOW 154.421 fdb-merge-words write_records 203
+SLOW 154.423 - sync 60
+SLOW 154.446 fdb-commit-words write_records 41
+SLOW 154.446 fdb-commit-words commit_words 65
+SLOW 154.483 main write_run 145
+{"at_s":154.5431054,"commit":793,"long":{"long_ms":332,"phases":[["stream.stage_frame",109],["run.source",21],["run.words",89],["run.index",124],["stream.run_write",147],["stream.new_active",17],["manifest.publish",42]],"segments":17}}
+SLOW 154.563 - MERGE lane2 idx written
+SLOW 154.596 - sync 56
+SLOW 154.630 - MERGE lane2 end
+SLOW 154.761 - sync 40
+SLOW 154.774 main write_run 78
+SLOW 154.874 - sync 76
+SLOW 154.963 - sync 49
+SLOW 155.017 - MERGE lane2 start 5
+SLOW 155.044 - sync 46
+SLOW 155.119 main one finish 40
+SLOW 155.145 - sync 58
+SLOW 155.164 - sync 58
+SLOW 155.247 - sync 46
+SLOW 155.318 - MERGE lane2 source written
+SLOW 155.335 fdb-sync sync 184
+SLOW 155.423 - sync 41
+SLOW 155.458 fdb-merge-words write_records 341
+SLOW 155.507 - sync 44
+SLOW 155.545 main write_run 404
+{"at_s":155.5855266,"commit":796,"long":{"long_ms":567,"phases":[["stream.stage_frame",89],["stream.words_finish",20],["run.source",29],["run.words",343],["run.index",374],["stream.run_write",405],["stream.new_active",10],["manifest.publish",33]],"segments":16}}
+SLOW 155.720 - sync 91
+SLOW 155.750 main one take 57
+SLOW 155.751 main one finish 58
+SLOW 155.797 - sync 122
+SLOW 155.803 - sync 45
+SLOW 155.804 - MERGE lane2 idx written
+SLOW 155.841 fdb-commit-words write_records 42
+SLOW 155.842 fdb-commit-words commit_words 43
+SLOW 155.871 main write_run 114
+SLOW 155.893 - sync 52
+SLOW 155.893 - sync 51
+{"at_s":155.905719,"commit":797,"long":{"long_ms":276,"phases":[["stream.stage_frame",109],["run.words",28],["run.index",104],["stream.run_write",116],["manifest.publish",37]],"segments":17}}
+SLOW 155.941 - MERGE lane2 end
+SLOW 155.981 - sync 48
+SLOW 156.071 - sync 53
+SLOW 156.152 - sync 40
+SLOW 156.174 main write_run 66
+{"at_s":156.1998772,"commit":798,"long":{"long_ms":257,"phases":[["manifest.publish",24],["merge.install",71],["stream.merge_poll",71],["stream.stage_frame",81],["run.source",39],["run.index",26],["stream.run_write",67],["manifest.publish",18],["stream.reclaim",16]],"segments":14}}
+SLOW 156.232 - sync 41
+SLOW 156.324 - sync 52
+SLOW 156.400 main write_run 56
+SLOW 156.407 - sync 46
+SLOW 156.448 - MERGE lane2 start 4
+SLOW 156.496 - sync 51
+SLOW 156.612 fdb-merge-words write_records 129
+SLOW 156.618 - MERGE lane2 source written
+SLOW 156.717 - MERGE lane2 idx written
+SLOW 156.726 main one take 206
+SLOW 156.729 main one finish 210
+SLOW 156.729 main stage 262 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 210), ("reserve", 0), ("take", 208), ("version", 21), ("write_batch", 0), ("write_pending", 4)]
+SLOW 156.769 - sync 51
+SLOW 156.794 main write_run 57
+{"at_s":156.8275566,"commit":800,"long":{"long_ms":372,"phases":[["stream.stage_frame",262],["run.source",11],["run.index",46],["stream.run_write",58],["manifest.publish",36]],"segments":16}}
+SLOW 156.843 - MERGE lane2 end
+SLOW 156.932 - sync 49
+SLOW 157.017 - sync 42
+SLOW 157.066 main write_run 50
+SLOW 157.259 main write_run 49
+SLOW 157.259 - sync 44
+SLOW 157.335 - sync 44
+SLOW 157.493 - sync 43
+SLOW 157.497 main write_run 84
+SLOW 157.533 - MERGE lane2 start 4
+SLOW 157.653 - sync 45
+SLOW 157.675 main one take 48
+SLOW 157.682 - MERGE lane2 source written
+SLOW 157.699 main one finish 72
+SLOW 157.742 - sync 43
+SLOW 157.773 - MERGE lane2 idx written
+SLOW 157.799 fdb-commit-words commit_words 54
+SLOW 157.819 main write_run 103
+SLOW 157.830 fdb-merge-words write_records 190
+SLOW 157.839 - sync 52
+{"at_s":157.8679594,"commit":804,"long":{"long_ms":307,"phases":[["stream.stage_frame",126],["stream.words_finish",15],["run.source",35],["run.index",67],["stream.run_write",104],["stream.new_active",11],["manifest.publish",33],["stream.reclaim",14]],"segments":17}}
+SLOW 157.934 - sync 58
+SLOW 158.001 - MERGE lane2 end
+SLOW 158.026 - sync 53
+SLOW 158.049 main write_run 54
+SLOW 158.110 - sync 47
+SLOW 158.189 - sync 43
+SLOW 158.269 - sync 42
+SLOW 158.330 main write_run 56
+SLOW 158.351 - sync 40
+SLOW 158.402 - MERGE lane2 start 5
+SLOW 158.516 - sync 47
+SLOW 158.578 - sync 53
+SLOW 158.629 main one take 158
+SLOW 158.631 main one finish 160
+SLOW 158.631 main stage 218 [("add_view", 11), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 160), ("reserve", 0), ("take", 159), ("version", 23), ("write_batch", 0), ("write_pending", 7)]
+SLOW 158.662 fdb-merge-words write_records 240
+SLOW 158.667 - MERGE lane2 source written
+SLOW 158.668 - MERGE lane3 source written
+SLOW 158.911 main write_run 278
+SLOW 158.920 - MERGE lane2 idx written
+SLOW 158.972 fdb-sync sync 69
+{"at_s":158.9772794,"commit":807,"long":{"long_ms":577,"phases":[["stream.stage_frame",218],["run.source",11],["run.words",232],["run.index",267],["stream.run_write",280],["manifest.publish",65]],"segments":17}}
+SLOW 159.089 - MERGE lane2 end
+SLOW 159.183 main write_run 52
+SLOW 159.376 main write_run 49
+SLOW 159.593 main write_run 43
+SLOW 159.692 - MERGE lane2 start 4
+SLOW 159.845 main write_run 90
+SLOW 159.858 - MERGE lane2 source written
+SLOW 159.877 fdb-merge-words write_records 81
+SLOW 159.941 - MERGE lane2 idx written
+SLOW 160.047 - MERGE lane2 end
+SLOW 160.071 main write_run 57
+SLOW 160.281 main write_run 41
+SLOW 160.314 - MERGE lane2 start 6
+SLOW 160.446 - sync 45
+SLOW 160.516 fdb-commit-words commit_words 51
+SLOW 160.550 main write_run 135
+SLOW 160.552 - sync 48
+SLOW 160.632 - sync 40
+SLOW 160.751 - sync 41
+SLOW 160.819 - MERGE lane2 source written
+SLOW 161.166 fdb-merge-words write_records 755
+SLOW 161.230 main one take 545
+SLOW 161.253 main one finish 569
+SLOW 161.253 main stage 625 [("add_view", 9), ("create", 4), ("encoder_put", 0), ("estimate", 0), ("finish", 569), ("reserve", 0), ("take", 545), ("version", 25), ("write_batch", 0), ("write_pending", 2)]
+SLOW 161.309 fdb-merge-words write_records 7324
+SLOW 161.496 main write_run 236
+SLOW 161.517 - MERGE lane2 idx written
+{"at_s":161.5211783,"commit":815,"long":{"long_ms":905,"phases":[["stream.stage_frame",625],["run.source",11],["run.words",200],["run.index",224],["stream.run_write",237],["stream.new_active",11],["manifest.publish",16]],"segments":18}}
+SLOW 161.574 - sync 56
+SLOW 161.624 - sync 49
+SLOW 161.647 - MERGE lane2 end
+SLOW 161.722 main write_run 55
+SLOW 161.903 main write_run 58
+SLOW 161.935 - MERGE lane2 start 4
+SLOW 162.081 - MERGE lane2 source written
+SLOW 162.110 fdb-merge-words write_records 134
+SLOW 162.169 - MERGE lane2 idx written
+SLOW 162.216 main write_run 145
+{"at_s":162.2287212,"commit":818,"long":{"long_ms":269,"phases":[["stream.stage_frame",83],["stream.words_finish",15],["run.source",13],["run.words",102],["run.index",131],["stream.run_write",146],["manifest.publish",14]],"segments":16}}
+SLOW 162.293 - MERGE lane2 end
+SLOW 162.395 main write_run 41
+SLOW 162.574 main write_run 75
+SLOW 162.777 fdb-sync sync 56
+SLOW 162.809 main write_run 104
+SLOW 162.845 - MERGE lane2 start 4
+SLOW 162.972 - MERGE lane2 source written
+SLOW 162.992 fdb-merge-words write_records 115
+SLOW 163.009 main write_run 58
+SLOW 163.058 - MERGE lane2 idx written
+SLOW 163.096 - MERGE lane2 end
+SLOW 163.218 - MERGE lane2 start 4
+SLOW 163.335 - sync 40
+SLOW 163.409 fdb-merge-words write_records 173
+SLOW 163.451 - MERGE lane2 source written
+SLOW 163.454 main one take 142
+SLOW 163.458 main one finish 146
+SLOW 163.458 main stage 197 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 146), ("reserve", 0), ("take", 144), ("version", 22), ("write_batch", 0), ("write_pending", 2)]
+SLOW 163.539 main write_run 66
+{"at_s":163.5453132,"commit":824,"long":{"long_ms":296,"phases":[["stream.stage_frame",197],["stream.words_finish",13],["run.source",22],["run.words",21],["run.index",44],["stream.run_write",67]],"segments":16}}
+SLOW 163.639 - MERGE lane2 idx written
+SLOW 163.700 - MERGE lane2 end
+SLOW 163.709 main write_run 61
+SLOW 164.098 fdb-sync sync 104
+SLOW 164.190 fdb-sync sync 65
+SLOW 164.204 main write_run 222
+{"at_s":164.2109604,"commit":827,"long":{"long_ms":294,"phases":[["stream.stage_frame",51],["run.source",116],["run.index",106],["stream.run_write",223],["manifest.publish",12]],"segments":16}}
+SLOW 164.224 - MERGE lane2 start 4
+SLOW 164.231 - sync 114
+SLOW 164.299 fdb-merge-words write_records 70
+SLOW 164.375 - MERGE lane2 source written
+SLOW 164.395 - sync 164
+SLOW 164.397 - MERGE lane3 idx written
+SLOW 164.408 fdb-commit-words commit_words 40
+SLOW 164.408 main write_run 42
+SLOW 164.463 - MERGE lane2 idx written
+SLOW 164.559 - MERGE lane2 end
+SLOW 164.613 fdb-sync sync 50
+SLOW 164.650 main write_run 105
+SLOW 164.940 main write_run 121
+SLOW 165.048 - sync 639
+SLOW 165.105 main write_run 51
+SLOW 165.108 - MERGE lane3 end
+SLOW 165.129 - MERGE lane2 start 4
+SLOW 165.182 fdb-merge-words write_records 47
+SLOW 165.278 - MERGE lane2 source written
+SLOW 165.291 main write_run 49
+SLOW 165.393 - MERGE lane2 idx written
+SLOW 165.441 - MERGE lane2 end
+SLOW 165.647 - MERGE lane1 start 5
+SLOW 165.759 - sync 44
+SLOW 165.863 fdb-merge-words write_records 197
+SLOW 165.865 main one take 132
+SLOW 165.868 main one finish 136
+SLOW 165.868 main stage 178 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 136), ("reserve", 0), ("take", 135), ("version", 12), ("write_batch", 0), ("write_pending", 2)]
+SLOW 165.896 - MERGE lane1 source written
+SLOW 165.941 fdb-sync sync 51
+SLOW 165.981 main write_run 106
+{"at_s":166.0012837,"commit":835,"long":{"long_ms":323,"phases":[["stream.stage_frame",178],["run.source",28],["run.words",45],["run.index",77],["stream.run_write",107],["manifest.publish",15],["stream.reclaim",14]],"segments":10}}
+SLOW 166.095 - MERGE lane1 idx written
+SLOW 166.157 - MERGE lane1 end
+SLOW 166.175 main write_run 65
+SLOW 166.360 main write_run 54
+SLOW 166.380 - MERGE lane1 start 5
+SLOW 166.488 - sync 41
+SLOW 166.497 main one take 45
+SLOW 166.499 main one finish 47
+SLOW 166.574 - sync 40
+SLOW 166.607 fdb-sync sync 73
+SLOW 166.674 main write_run 169
+{"at_s":166.7162195,"commit":838,"long":{"long_ms":315,"phases":[["stream.stage_frame",86],["run.source",11],["run.words",100],["run.index",158],["stream.run_write",170],["stream.new_active",23],["manifest.publish",21]],"segments":9}}
+SLOW 166.740 - sync 40
+SLOW 166.791 - MERGE lane1 source written
+SLOW 166.842 fdb-merge-words write_records 431
+SLOW 166.863 main one take 49
+SLOW 166.865 main one finish 51
+SLOW 166.942 main write_run 65
+SLOW 167.110 main write_run 55
+SLOW 167.142 - MERGE lane1 idx written
+SLOW 167.188 - sync 45
+SLOW 167.233 - sync 44
+SLOW 167.271 main write_run 61
+SLOW 167.391 - MERGE lane1 end
+SLOW 167.412 main write_run 44
+SLOW 167.569 main write_run 55
+SLOW 167.593 - MERGE lane1 start 6
+SLOW 167.733 fdb-merge-words write_records 127
+SLOW 167.742 main one take 58
+SLOW 167.745 main one finish 62
+SLOW 167.779 - MERGE lane1 source written
+SLOW 167.848 main write_run 82
+SLOW 167.883 - MERGE lane1 idx written
+SLOW 167.940 - MERGE lane1 end
+SLOW 168.027 main write_run 48
+SLOW 168.171 main write_run 54
+SLOW 168.330 main write_run 63
+SLOW 168.351 - MERGE lane1 start 4
+SLOW 168.451 fdb-merge-words write_records 92
+SLOW 168.474 - MERGE lane1 source written
+SLOW 168.494 main one take 47
+SLOW 168.497 main one finish 50
+SLOW 168.556 main write_run 48
+SLOW 168.583 - MERGE lane1 idx written
+SLOW 168.626 - MERGE lane1 end
+SLOW 168.735 main write_run 43
+SLOW 168.760 - MERGE lane1 start 4
+SLOW 168.883 - sync 50
+SLOW 168.964 main one take 118
+SLOW 168.967 main one finish 121
+SLOW 168.968 main stage 161 [("add_view", 10), ("create", 0), ("encoder_put", 1), ("estimate", 0), ("finish", 121), ("reserve", 0), ("take", 120), ("version", 11), ("write_batch", 0), ("write_pending", 2)]
+SLOW 168.969 fdb-merge-words write_records 194
+SLOW 169.006 - MERGE lane1 source written
+SLOW 169.030 main write_run 50
+{"at_s":169.046779,"commit":850,"long":{"long_ms":253,"phases":[["stream.stage_frame",161],["stream.words_finish",11],["run.source",26],["run.index",23],["stream.run_write",51],["manifest.publish",20]],"segments":9}}
+SLOW 169.195 - MERGE lane1 idx written
+SLOW 169.195 main write_run 54
+SLOW 169.254 - MERGE lane1 end
+SLOW 169.363 main write_run 41
+SLOW 169.495 main write_run 46
+SLOW 169.524 - MERGE lane1 start 4
+SLOW 169.632 fdb-merge-words write_records 98
+SLOW 169.653 - MERGE lane1 source written
+SLOW 169.681 main one take 67
+SLOW 169.685 main one finish 72
+SLOW 169.759 - MERGE lane1 idx written
+SLOW 169.760 fdb-commit-words write_records 47
+SLOW 169.760 fdb-commit-words commit_words 47
+SLOW 169.771 main write_run 79
+SLOW 169.810 - MERGE lane1 end
+SLOW 169.933 main write_run 46
+SLOW 170.087 main write_run 55
+SLOW 170.240 main write_run 51
+SLOW 170.264 - MERGE lane1 start 4
+SLOW 170.337 fdb-merge-words write_records 65
+SLOW 170.397 main one take 47
+SLOW 170.400 main one finish 49
+SLOW 170.411 - MERGE lane1 source written
+SLOW 170.453 main write_run 47
+SLOW 170.484 - MERGE lane1 idx written
+SLOW 170.531 - MERGE lane1 end
+SLOW 170.671 main write_run 68
+SLOW 170.690 - MERGE lane1 start 4
+SLOW 170.863 - MERGE lane1 source written
+SLOW 170.895 fdb-merge-words write_records 179
+SLOW 170.959 main one take 180
+SLOW 170.961 main one finish 182
+SLOW 170.961 main stage 224 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 182), ("reserve", 0), ("take", 181), ("version", 13), ("write_batch", 0), ("write_pending", 2)]
+SLOW 171.037 main write_run 70
+{"at_s":171.0498151,"commit":860,"long":{"long_ms":324,"phases":[["stream.stage_frame",224],["run.source",22],["run.index",47],["stream.run_write",71],["manifest.publish",16]],"segments":10}}
+SLOW 171.068 - MERGE lane1 idx written
+SLOW 171.134 - MERGE lane1 end
+SLOW 171.219 main write_run 49
+SLOW 171.241 - MERGE lane1 start 4
+SLOW 171.374 - sync 56
+SLOW 171.418 fdb-sync sync 63
+SLOW 171.459 fdb-commit-words into_groups 76
+SLOW 171.467 - sync 46
+SLOW 171.486 fdb-commit-words commit_words 102
+SLOW 171.519 main write_run 176
+{"at_s":171.5537765,"commit":862,"long":{"long_ms":284,"phases":[["stream.stage_frame",43],["stream.words_finish",16],["run.source",28],["run.words",75],["run.index",147],["stream.run_write",177],["stream.new_active",13],["manifest.publish",21],["stream.reclaim",10]],"segments":9}}
+SLOW 171.614 - MERGE lane1 source written
+SLOW 171.729 fdb-merge-words write_records 449
+SLOW 171.729 main one take 79
+SLOW 171.732 main one finish 82
+SLOW 171.790 main write_run 53
+SLOW 171.971 main write_run 62
+SLOW 172.024 - MERGE lane1 idx written
+SLOW 172.071 - sync 47
+SLOW 172.133 - MERGE lane1 end
+SLOW 172.141 main write_run 55
+SLOW 172.309 main write_run 54
+SLOW 172.336 - MERGE lane1 start 5
+SLOW 172.463 fdb-merge-words write_records 117
+SLOW 172.493 - MERGE lane1 source written
+SLOW 172.503 main one take 75
+SLOW 172.507 main one finish 79
+SLOW 172.583 main write_run 66
+SLOW 172.593 - MERGE lane1 idx written
+SLOW 172.637 - MERGE lane1 end
+SLOW 172.744 main write_run 44
+SLOW 172.766 - MERGE lane1 start 5
+SLOW 172.884 main write_run 41
+SLOW 172.934 - sync 44
+SLOW 173.089 - sync 43
+SLOW 173.149 main one take 70
+SLOW 173.151 main one finish 72
+SLOW 173.182 - sync 53
+SLOW 173.215 main write_run 58
+SLOW 173.222 fdb-sync sync 48
+SLOW 173.261 - sync 40
+SLOW 173.447 - sync 43
+SLOW 173.490 main write_run 112
+SLOW 173.516 - MERGE lane1 source written
+SLOW 173.710 main one take 106
+SLOW 173.713 main one finish 109
+SLOW 173.713 main stage 152 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 109), ("reserve", 0), ("take", 108), ("version", 15), ("write_batch", 0), ("write_pending", 2)]
+SLOW 173.810 main write_run 82
+SLOW 173.840 fdb-merge-words write_records 989
+{"at_s":173.8308465,"commit":872,"long":{"long_ms":282,"phases":[["stream.stage_frame",152],["stream.words_finish",13],["run.source",22],["run.words",19],["run.index",59],["stream.run_write",83],["manifest.publish",10]],"segments":12}}
+SLOW 174.042 main write_run 74
+SLOW 174.197 main write_run 55
+SLOW 174.342 - MERGE lane1 idx written
+SLOW 174.348 main write_run 46
+SLOW 174.441 - sync 99
+SLOW 174.519 main write_run 71
+SLOW 174.520 - sync 78
+SLOW 174.545 - MERGE lane1 end
+SLOW 174.685 main write_run 54
+SLOW 174.706 - MERGE lane1 start 8
+SLOW 174.867 fdb-merge-words write_records 142
+SLOW 174.928 main one take 134
+SLOW 174.931 main one finish 137
+SLOW 174.931 main stage 184 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 137), ("reserve", 0), ("take", 136), ("version", 17), ("write_batch", 0), ("write_pending", 3)]
+SLOW 174.981 - sync 42
+SLOW 175.002 - MERGE lane1 source written
+SLOW 175.006 main write_run 69
+{"at_s":175.0188882,"commit":878,"long":{"long_ms":284,"phases":[["stream.stage_frame",184],["run.source",31],["run.index",37],["stream.run_write",70],["manifest.publish",10]],"segments":14}}
+SLOW 175.149 - MERGE lane1 idx written
+SLOW 175.183 main write_run 52
+SLOW 175.219 - MERGE lane1 end
+SLOW 175.348 main write_run 49
+SLOW 175.372 - MERGE lane1 start 4
+SLOW 175.465 fdb-merge-words write_records 85
+SLOW 175.499 - MERGE lane1 source written
+SLOW 175.508 main one take 52
+SLOW 175.511 main one finish 55
+SLOW 175.578 main write_run 60
+SLOW 175.599 - MERGE lane1 idx written
+SLOW 175.639 - MERGE lane1 end
+SLOW 175.763 main write_run 61
+SLOW 175.913 main write_run 56
+SLOW 176.051 main write_run 47
+SLOW 176.078 - MERGE lane1 start 4
+SLOW 176.170 fdb-merge-words write_records 81
+SLOW 176.210 - MERGE lane1 source written
+SLOW 176.283 main write_run 71
+SLOW 176.304 - MERGE lane1 idx written
+SLOW 176.354 - MERGE lane1 end
+SLOW 176.449 main write_run 53
+SLOW 176.473 - MERGE lane1 start 4
+SLOW 176.598 - sync 46
+SLOW 176.660 fdb-merge-words write_records 171
+SLOW 176.689 - MERGE lane1 source written
+SLOW 176.696 main one take 136
+SLOW 176.701 main one finish 140
+SLOW 176.701 main stage 181 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 140), ("reserve", 0), ("take", 139), ("version", 12), ("write_batch", 0), ("write_pending", 2)]
+SLOW 176.851 main write_run 144
+{"at_s":176.8626015,"commit":887,"long":{"long_ms":355,"phases":[["stream.stage_frame",181],["run.source",23],["run.words",50],["run.index",120],["stream.run_write",145],["manifest.publish",14]],"segments":10}}
+SLOW 176.893 - MERGE lane1 idx written
+SLOW 176.955 - MERGE lane1 end
+SLOW 177.006 main write_run 53
+SLOW 177.174 main write_run 48
+SLOW 177.196 - MERGE lane1 start 5
+SLOW 177.310 - sync 43
+SLOW 177.419 - sync 48
+SLOW 177.491 fdb-sync sync 87
+SLOW 177.491 main write_run 219
+SLOW 177.521 - MERGE lane1 source written
+SLOW 177.534 fdb-sync sync 42
+{"at_s":177.5715311,"commit":890,"long":{"long_ms":356,"phases":[["stream.stage_frame",44],["run.source",44],["run.index",99],["run.open",75],["stream.run_write",220],["stream.new_active",68],["manifest.publish",14]],"segments":10}}
+SLOW 177.643 fdb-merge-words write_records 414
+SLOW 177.720 main write_run 43
+SLOW 177.849 - MERGE lane1 idx written
+SLOW 177.877 main write_run 54
+SLOW 177.892 - sync 42
+SLOW 177.944 - MERGE lane1 end
+SLOW 178.036 main write_run 49
+SLOW 178.056 - MERGE lane1 start 4
+SLOW 178.128 fdb-merge-words write_records 65
+SLOW 178.200 - MERGE lane1 source written
+SLOW 178.248 main write_run 61
+SLOW 178.267 - MERGE lane1 idx written
+SLOW 178.311 - MERGE lane1 end
+SLOW 178.425 main write_run 44
+SLOW 178.566 main write_run 41
+SLOW 178.709 main write_run 44
+SLOW 178.729 - MERGE lane1 start 4
+SLOW 178.833 fdb-merge-words write_records 96
+SLOW 178.859 - MERGE lane1 source written
+SLOW 178.883 main one take 70
+SLOW 178.885 main one finish 72
+SLOW 178.950 main write_run 60
+SLOW 178.962 - MERGE lane1 idx written
+SLOW 179.004 - MERGE lane1 end
+SLOW 179.125 main write_run 41
+SLOW 179.145 - MERGE lane1 start 4
+SLOW 179.266 - sync 50
+SLOW 179.363 fdb-merge-words write_records 201
+SLOW 179.364 - MERGE lane1 source written
+SLOW 179.385 main one take 163
+SLOW 179.387 main one finish 165
+SLOW 179.387 main stage 206 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 165), ("reserve", 0), ("take", 164), ("version", 14), ("write_batch", 0), ("write_pending", 2)]
+SLOW 179.468 main write_run 75
+{"at_s":179.4930182,"commit":900,"long":{"long_ms":324,"phases":[["stream.stage_frame",206],["run.source",25],["run.index",49],["stream.run_write",76],["manifest.publish",22],["stream.reclaim",12]],"segments":10}}
+SLOW 179.563 - MERGE lane1 idx written
+SLOW 179.630 - MERGE lane1 end
+SLOW 179.652 main write_run 66
+SLOW 179.946 main write_run 54
+SLOW 179.970 - MERGE lane1 start 4
+SLOW 180.069 fdb-merge-words write_records 86
+SLOW 180.097 - MERGE lane1 source written
+SLOW 180.130 main write_run 61
+SLOW 180.169 - MERGE lane1 idx written
+SLOW 180.211 - MERGE lane1 end
+SLOW 180.290 main write_run 45
+SLOW 180.560 main write_run 45
+SLOW 180.585 - MERGE lane1 start 4
+SLOW 180.669 fdb-merge-words write_records 76
+SLOW 180.704 - MERGE lane1 source written
+SLOW 180.756 main write_run 54
+SLOW 180.785 - MERGE lane1 idx written
+SLOW 180.820 - MERGE lane1 end
+SLOW 180.931 main write_run 49
+SLOW 180.948 - MERGE lane1 start 4
+SLOW 181.110 - sync 45
+SLOW 181.114 main one take 79
+SLOW 181.118 main one finish 83
+SLOW 181.137 fdb-merge-words write_records 172
+SLOW 181.151 - MERGE lane1 source written
+SLOW 181.185 fdb-sync sync 55
+SLOW 181.226 main write_run 107
+{"at_s":181.2407911,"commit":910,"long":{"long_ms":261,"phases":[["stream.stage_frame",126],["run.source",26],["run.words",57],["run.index",80],["stream.run_write",108],["stream.reclaim",12]],"segments":11}}
+SLOW 181.326 - MERGE lane1 idx written
+SLOW 181.382 main write_run 46
+SLOW 181.385 - MERGE lane1 end
+SLOW 181.527 main write_run 42
+SLOW 181.549 - MERGE lane1 start 5
+SLOW 181.664 - sync 41
+SLOW 181.745 main write_run 118
+SLOW 181.891 - MERGE lane1 source written
+SLOW 182.004 main one take 119
+SLOW 182.006 main one finish 121
+SLOW 182.006 main stage 167 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 121), ("reserve", 0), ("take", 120), ("version", 15), ("write_batch", 0), ("write_pending", 4)]
+SLOW 182.060 fdb-merge-words write_records 469
+SLOW 182.105 main write_run 92
+{"at_s":182.123266,"commit":914,"long":{"long_ms":296,"phases":[["stream.stage_frame",167],["run.source",25],["run.words",28],["run.index",67],["stream.run_write",94],["manifest.publish",17],["stream.reclaim",10]],"segments":12}}
+SLOW 182.289 main write_run 60
+SLOW 182.368 - MERGE lane1 idx written
+SLOW 182.421 - sync 52
+SLOW 182.469 main write_run 72
+SLOW 182.478 - MERGE lane1 end
+SLOW 182.632 - MERGE lane1 start 5
+SLOW 182.733 fdb-merge-words write_records 91
+SLOW 182.797 - MERGE lane1 source written
+SLOW 182.800 main one take 74
+SLOW 182.803 main one finish 77
+SLOW 182.870 main write_run 62
+SLOW 182.895 - MERGE lane1 idx written
+SLOW 182.942 - MERGE lane1 end
+SLOW 183.057 main write_run 46
+SLOW 183.083 - MERGE lane1 start 5
+SLOW 183.228 main write_run 57
+SLOW 183.228 - sync 44
+SLOW 183.313 - sync 48
+SLOW 183.395 - sync 44
+SLOW 183.423 main write_run 58
+SLOW 183.475 - sync 41
+SLOW 183.577 - sync 57
+SLOW 183.683 - sync 44
+SLOW 183.777 main write_run 42
+SLOW 183.786 - MERGE lane1 source written
+SLOW 183.975 main write_run 50
+SLOW 184.035 fdb-merge-words write_records 887
+SLOW 184.156 main write_run 63
+SLOW 184.322 main write_run 56
+SLOW 184.481 - MERGE lane1 idx written
+SLOW 184.489 main write_run 55
+SLOW 184.579 - sync 98
+SLOW 184.659 - sync 79
+SLOW 184.663 main write_run 64
+SLOW 184.681 - MERGE lane1 end
+SLOW 184.840 main write_run 48
+SLOW 184.863 - MERGE lane1 start 8
+SLOW 185.029 fdb-merge-words write_records 151
+SLOW 185.082 main one take 126
+SLOW 185.086 main one finish 130
+SLOW 185.086 main stage 182 [("add_view", 11), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 130), ("reserve", 0), ("take", 129), ("version", 20), ("write_batch", 0), ("write_pending", 3)]
+SLOW 185.132 - sync 45
+SLOW 185.154 - MERGE lane1 source written
+SLOW 185.168 main write_run 80
+{"at_s":185.1809191,"commit":930,"long":{"long_ms":288,"phases":[["stream.stage_frame",182],["run.source",39],["run.index",40],["stream.run_write",81],["manifest.publish",15]],"segments":16}}
+SLOW 185.301 - MERGE lane1 idx written
+SLOW 185.344 main write_run 56
+SLOW 185.360 - MERGE lane1 end
+SLOW 185.525 main write_run 42
+SLOW 185.545 - MERGE lane1 start 5
+SLOW 185.645 fdb-merge-words write_records 89
+SLOW 185.706 main one take 74
+SLOW 185.709 main one finish 76
+SLOW 185.766 - MERGE lane1 source written
+SLOW 185.784 main write_run 66
+SLOW 185.858 - MERGE lane1 idx written
+SLOW 185.905 - MERGE lane1 end
+SLOW 185.945 main write_run 50
+SLOW 186.117 main write_run 46
+SLOW 186.137 - MERGE lane1 start 5
+SLOW 186.251 - sync 59
+SLOW 186.358 main one take 136
+SLOW 186.361 main one finish 139
+SLOW 186.361 main stage 181 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 139), ("reserve", 0), ("take", 138), ("version", 14), ("write_batch", 0), ("write_pending", 2)]
+SLOW 186.371 - sync 41
+SLOW 186.414 - MERGE lane1 source written
+SLOW 186.437 fdb-merge-words write_records 282
+SLOW 186.448 main write_run 79
+{"at_s":186.4625175,"commit":936,"long":{"long_ms":295,"phases":[["stream.stage_frame",181],["run.source",11],["run.words",50],["run.index",67],["stream.run_write",80],["manifest.publish",10]],"segments":11}}
+SLOW 186.601 main write_run 41
+SLOW 186.648 - MERGE lane1 idx written
+SLOW 186.722 - MERGE lane1 end
+SLOW 186.752 main write_run 47
+SLOW 186.912 main write_run 50
+SLOW 186.930 - MERGE lane1 start 4
+SLOW 186.993 fdb-merge-words write_records 55
+SLOW 187.051 - MERGE lane1 source written
+SLOW 187.104 main write_run 56
+SLOW 187.145 - MERGE lane1 idx written
+SLOW 187.193 - MERGE lane1 end
+SLOW 187.300 main write_run 62
+SLOW 187.432 main write_run 43
+SLOW 187.599 main write_run 58
+SLOW 187.621 - MERGE lane1 start 4
+SLOW 187.723 fdb-merge-words write_records 95
+SLOW 187.753 - MERGE lane1 source written
+SLOW 187.761 main one take 54
+SLOW 187.765 main one finish 58
+SLOW 187.835 main write_run 63
+SLOW 187.840 - MERGE lane1 idx written
+SLOW 187.886 - MERGE lane1 end
+SLOW 188.015 main write_run 47
+SLOW 188.037 - MERGE lane1 start 4
+SLOW 188.172 - sync 55
+SLOW 188.201 fdb-sync sync 49
+SLOW 188.248 - MERGE lane1 source written
+SLOW 188.261 fdb-merge-words write_records 207
+SLOW 188.261 fdb-sync sync 78
+SLOW 188.269 main write_run 131
+SLOW 188.310 fdb-sync sync 48
+SLOW 188.445 - MERGE lane1 idx written
+SLOW 188.473 main write_run 59
+SLOW 188.513 - MERGE lane1 end
+SLOW 188.643 main write_run 54
+SLOW 188.812 main write_run 56
+SLOW 188.830 - MERGE lane1 start 4
+SLOW 188.910 fdb-merge-words write_records 70
+SLOW 188.955 - MERGE lane1 source written
+SLOW 188.960 main one take 42
+SLOW 188.962 main one finish 45
+SLOW 189.040 main write_run 63
+SLOW 189.051 - MERGE lane1 idx written
+SLOW 189.090 - MERGE lane1 end
+SLOW 189.212 main write_run 48
+SLOW 189.234 - MERGE lane1 start 5
+SLOW 189.373 main write_run 57
+SLOW 189.374 - sync 52
+SLOW 189.374 fdb-sync sync 48
+SLOW 189.429 fdb-sync sync 54
+SLOW 189.454 - sync 40
+SLOW 189.541 - sync 40
+SLOW 189.650 - sync 40
+SLOW 189.695 - MERGE lane1 source written
+SLOW 189.729 main one take 184
+SLOW 189.732 main one finish 187
+SLOW 189.732 main stage 242 [("add_view", 11), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 187), ("reserve", 0), ("take", 186), ("version", 16), ("write_batch", 0), ("write_pending", 9)]
+SLOW 189.805 main write_run 65
+SLOW 189.826 fdb-merge-words write_records 517
+{"at_s":189.821552,"commit":953,"long":{"long_ms":343,"phases":[["stream.stage_frame",242],["run.source",26],["run.index",39],["stream.run_write",66],["manifest.publish",16]],"segments":12}}
+SLOW 190.021 main write_run 70
+SLOW 190.182 main write_run 51
+SLOW 190.270 - MERGE lane1 idx written
+SLOW 190.331 - sync 61
+SLOW 190.366 main write_run 72
+SLOW 190.381 - sync 49
+SLOW 190.405 - MERGE lane1 end
+SLOW 190.537 main write_run 58
+SLOW 190.559 - MERGE lane1 start 6
+SLOW 190.705 fdb-merge-words write_records 136
+SLOW 190.755 main one take 112
+SLOW 190.758 main one finish 114
+SLOW 190.758 main stage 159 [("add_view", 9), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 114), ("reserve", 0), ("take", 113), ("version", 16), ("write_batch", 0), ("write_pending", 2)]
+SLOW 190.762 - MERGE lane1 source written
+SLOW 190.837 main write_run 64
+{"at_s":190.8443815,"commit":958,"long":{"long_ms":257,"phases":[["stream.stage_frame",159],["stream.words_finish",13],["run.source",20],["run.index",43],["stream.run_write",65]],"segments":13}}
+SLOW 190.867 - MERGE lane1 idx written
+SLOW 190.916 - MERGE lane1 end
+SLOW 191.001 main write_run 44
+SLOW 191.130 main write_run 47
+SLOW 191.298 main write_run 46
+SLOW 191.316 - MERGE lane1 start 4
+SLOW 191.435 fdb-merge-words write_records 110
+SLOW 191.441 main one take 41
+SLOW 191.444 main one finish 44
+SLOW 191.452 - MERGE lane1 source written
+SLOW 191.502 main write_run 57
+SLOW 191.532 - MERGE lane1 idx written
+SLOW 191.568 - MERGE lane1 end
+SLOW 191.667 main write_run 45
+SLOW 191.685 - MERGE lane1 start 4
+SLOW 191.876 - MERGE lane1 source written
+SLOW 191.880 main one take 116
+SLOW 191.882 main one finish 118
+SLOW 191.882 main stage 160 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 118), ("reserve", 0), ("take", 117), ("version", 13), ("write_batch", 0), ("write_pending", 2)]
+SLOW 191.937 fdb-merge-words write_records 232
+SLOW 191.959 fdb-sync sync 49
+SLOW 191.959 fdb-sync sync 44
+SLOW 192.013 main write_run 129
+{"at_s":192.0245028,"commit":964,"long":{"long_ms":314,"phases":[["stream.stage_frame",160],["run.words",88],["run.index",119],["stream.run_write",130],["manifest.publish",12]],"segments":11}}
+SLOW 192.091 - MERGE lane1 idx written
+SLOW 192.161 - MERGE lane1 end
+SLOW 192.188 main write_run 53
+SLOW 192.460 main write_run 42
+SLOW 192.479 - MERGE lane1 start 4
+SLOW 192.551 fdb-merge-words write_records 64
+SLOW 192.623 main one take 62
+SLOW 192.625 main one finish 64
+SLOW 192.655 - MERGE lane1 source written
+SLOW 192.697 main write_run 63
+SLOW 192.742 - MERGE lane1 idx written
+SLOW 192.789 - MERGE lane1 end
+SLOW 192.882 main write_run 53
+SLOW 193.039 main write_run 54
+SLOW 193.182 main write_run 55
+SLOW 193.208 - MERGE lane1 start 4
+SLOW 193.307 fdb-merge-words write_records 91
+SLOW 193.338 main one take 45
+SLOW 193.341 main one finish 47
+SLOW 193.352 - MERGE lane1 source written
+SLOW 193.414 main write_run 57
+SLOW 193.437 - MERGE lane1 idx written
+SLOW 193.478 - MERGE lane1 end
+SLOW 193.594 main write_run 56
+SLOW 193.619 - MERGE lane1 start 4
+SLOW 193.740 - sync 43
+SLOW 193.741 main one take 40
+SLOW 193.743 main one finish 42
+SLOW 193.789 - MERGE lane1 source written
+SLOW 193.840 fdb-merge-words write_records 204
+SLOW 193.858 main write_run 109
+SLOW 193.964 - MERGE lane1 idx written
+SLOW 194.022 main write_run 56
+SLOW 194.028 - MERGE lane1 end
+SLOW 194.187 main write_run 47
+SLOW 194.208 - MERGE lane1 start 5
+SLOW 194.328 - sync 42
+SLOW 194.343 main write_run 53
+SLOW 194.522 - sync 40
+SLOW 194.578 - MERGE lane1 source written
+SLOW 194.690 main one take 206
+SLOW 194.692 main one finish 209
+SLOW 194.692 main stage 254 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 209), ("reserve", 0), ("take", 208), ("version", 17), ("write_batch", 0), ("write_pending", 2)]
+SLOW 194.720 fdb-merge-words write_records 464
+SLOW 194.758 main write_run 60
+{"at_s":194.7786954,"commit":978,"long":{"long_ms":353,"phases":[["stream.stage_frame",254],["run.source",24],["run.index",35],["stream.run_write",61],["manifest.publish",16],["stream.reclaim",13]],"segments":13}}
+SLOW 194.959 main write_run 55
+SLOW 195.002 - MERGE lane1 idx written
+SLOW 195.046 - sync 44
+SLOW 195.102 - MERGE lane1 end
+SLOW 195.121 main write_run 47
+SLOW 195.291 main write_run 51
+SLOW 195.317 - MERGE lane1 start 5
+SLOW 195.405 fdb-merge-words write_records 79
+SLOW 195.475 main one take 67
+SLOW 195.478 main one finish 70
+SLOW 195.526 - MERGE lane1 source written
+SLOW 195.557 main write_run 72
+SLOW 195.618 - MERGE lane1 idx written
+SLOW 195.667 - MERGE lane1 end
+SLOW 195.751 main write_run 56
+SLOW 195.887 main write_run 45
+SLOW 196.036 main write_run 49
+SLOW 196.055 - MERGE lane1 start 4
+SLOW 196.161 fdb-merge-words write_records 98
+SLOW 196.187 - MERGE lane1 source written
+SLOW 196.205 main one take 64
+SLOW 196.208 main one finish 68
+SLOW 196.277 - MERGE lane1 idx written
+SLOW 196.277 main write_run 58
+SLOW 196.320 - MERGE lane1 end
+SLOW 196.463 main write_run 61
+SLOW 196.490 - MERGE lane1 start 4
+SLOW 196.618 - sync 59
+SLOW 196.686 fdb-merge-words write_records 177
+SLOW 196.690 - MERGE lane1 source written
+SLOW 196.722 main one take 148
+SLOW 196.723 main one finish 149
+SLOW 196.723 main stage 193 [("add_view", 10), ("create", 0), ("encoder_put", 0), ("estimate", 0), ("finish", 149), ("reserve", 0), ("take", 148), ("version", 16), ("write_batch", 0), ("write_pending", 2)]
+SLOW 196.802 main write_run 68
+{"at_s":196.819079,"commit":988,"long":{"long_ms":301,"phases":[["stream.stage_frame",193],["run.source",24],["run.index",44],["stream.run_write",69],["manifest.publish",10]],"segments":12}}
+SLOW 196.882 - MERGE lane1 idx written
+SLOW 196.946 - MERGE lane1 end
+SLOW 196.969 main write_run 43
+SLOW 197.121 main write_run 42
+SLOW 197.255 main write_run 42
+SLOW 197.275 - MERGE lane1 start 4
+SLOW 197.338 fdb-merge-words write_records 55
+SLOW 197.395 - MERGE lane1 source written
+SLOW 197.415 main write_run 46
+SLOW 197.467 - MERGE lane1 idx written
+SLOW 197.506 - MERGE lane1 end
+SLOW 197.708 main write_run 44
+SLOW 197.840 main write_run 41
+SLOW 197.860 - MERGE lane1 start 4
+SLOW 197.970 fdb-merge-words write_records 101
+SLOW 198.002 - MERGE lane1 source written
+SLOW 198.003 main one take 51
+SLOW 198.006 main one finish 54
+SLOW 198.063 main write_run 56
+SLOW 198.090 - MERGE lane1 idx written
+SLOW 198.124 - MERGE lane1 end
+SLOW 198.253 - MERGE lane1 start 4
+SLOW 198.380 - sync 42
+SLOW 198.425 - MERGE lane1 source written
+SLOW 198.491 fdb-merge-words write_records 222
+SLOW 198.548 main write_run 167
+{"at_s":198.5769339,"commit":998,"long":{"long_ms":290,"phases":[["stream.stage_frame",77],["run.source",11],["run.words",121],["run.index",155],["stream.run_write",168],["manifest.publish",22],["stream.reclaim",15]],"segments":13}}
+SLOW 198.623 - MERGE lane1 idx written
+SLOW 198.682 - MERGE lane1 end
+SLOW 198.752 main write_run 42
+SLOW 198.781 - MERGE lane1 start 4
+SLOW 198.922 - sync 41
+SLOW 198.924 main one take 52
+SLOW 198.927 main one finish 55
+SLOW 198.993 fdb-sync sync 54
+SLOW 199.071 main write_run 143
+{"at_s":199.1095114,"commit":1000,"long":{"long_ms":293,"phases":[["stream.stage_frame",99],["run.source",27],["run.words",75],["run.index",115],["stream.run_write",144],["manifest.publish",34]],"segments":12}}
+SLOW 199.141 - MERGE lane1 source written
+SLOW 199.225 fdb-merge-words write_records 408
+SLOW 199.469 - MERGE lane1 idx written
+SLOW 199.518 - sync 49
+SLOW 199.570 - MERGE lane1 end
+SLOW 199.582 - MERGE lane1 start 2
+SLOW 199.857 - sync 202
+SLOW 199.939 - sync 47
+SLOW 200.017 - sync 42
+SLOW 200.090 - sync 41
+SLOW 200.161 - sync 40
+SLOW 200.236 - sync 42
+SLOW 200.285 - MERGE lane1 source written
+SLOW 200.431 fdb-merge-words write_records 805
+SLOW 200.718 - MERGE lane1 idx written
+SLOW 200.797 - sync 78
+SLOW 200.855 - sync 58
+SLOW 200.874 - MERGE lane1 end

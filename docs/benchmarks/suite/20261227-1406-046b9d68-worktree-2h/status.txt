@@ -1,0 +1,6 @@
+14:15:53 == long-2h
+18:17:27 soak-2h-default PASS
+18:17:27 soak-2h-default pauses: of 718 slices, longest commit over 300 ms in 8, search p99 over 150 ms in 0; longest commit 1571 ms
+18:17:27 soak-2h-light PASS
+18:17:27 soak-2h-light pauses: of 718 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 110 ms
+18:17:28 FINISHED PASS

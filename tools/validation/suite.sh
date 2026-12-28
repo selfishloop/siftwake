@@ -2,7 +2,8 @@
 # The standard validation on the Linux VM; run.sh starts it from the PC.
 # usage: suite.sh RUN_DIR LEVEL...   levels: safety speed soak long, or parts
 # of them for several machines: speed-commit speed-scale speed-memory
-# speed-churn (together speed), soak-default soak-light (together soak)
+# speed-churn (together speed), soak-default soak-light (together soak),
+# long-2h long-8h (together long); long-8h-light, the 8 hours with the light WAL
 # RUN_DIR/src is the engine under test, RUN_DIR/base the earlier version (may
 # be missing). Results: RUN_DIR/results; status.txt has one verdict per step.
 set -u
@@ -62,7 +63,7 @@ for level in "$@"; do
     for p in $a $b $c; do wait $p || failed=1; done
     # Hours of measuring say nothing about an engine that fails here.
     [ $failed = 0 ] || stop safety ;;
-  speed|speed-*|soak|soak-*|long)
+  speed|speed-*|soak|soak-*|long|long-*)
     phases="" also=""
     case $level in
       speed) phases="commit scale concurrent memory churn"; also="concurrent" ;;
@@ -73,7 +74,10 @@ for level in "$@"; do
       soak) phases="soak-fixed soak-grow"; also=$phases ;;
       soak-default) phases="soak-fixed soak-grow" ;;
       soak-light) also="soak-fixed soak-grow" ;;
-      speed-*|soak-*) stop "unknown level $level" ;;
+      long-2h) phases="soak-2h"; also="soak-2h" ;;
+      long-8h) phases="soak-8h" ;;
+      long-8h-light) also="soak-8h" ;;
+      speed-*|soak-*|long-*) stop "unknown level $level" ;;
       long) phases="soak-2h soak-8h"; also="soak-2h" ;;
     esac
     [ -z "$phases" ] || OUT=$r/default WORK=$run/work bash "$here/bench.sh" "$new" "$old" $phases

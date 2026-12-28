@@ -7,6 +7,11 @@ pub(super) struct State {
     job: Option<Pending>,
     examined: Option<Vec<Source>>,
     pub(super) collect: bool,
+    /// A run with as much stale content as is worth a rewrite, but larger than
+    /// a revision takes: left to an automatic large merge.
+    pub(super) oversized: Option<u64>,
+    /// `revisions::RECORDS` when not set; tests make it small.
+    pub(super) records: Option<usize>,
     /// Collections in a row that met a file in use, and when the next is due.
     refused: (u32, Option<std::time::Instant>),
 }
@@ -15,6 +20,7 @@ struct Pending {
     base: Vec<Source>,
     /// The runs of `base` it rewrites, once chosen.
     planned: Arc<OnceLock<std::ops::Range<usize>>>,
+    oversized: Arc<OnceLock<u64>>,
     id: u64,
     control: Arc<maintenance::Control>,
     handle: JoinHandle<Result<Option<Prepared>>>,
@@ -112,6 +118,10 @@ impl Database {
         let order = self.writer_order();
         let planned = Arc::new(OnceLock::new());
         let chosen = planned.clone();
+        let oversized = Arc::new(OnceLock::new());
+        let found = oversized.clone();
+        let records = self.background_revision.records;
+        let records = records.unwrap_or(revisions::RECORDS);
         let handle = std::thread::Builder::new()
             .name("fdb-revision".into())
             .spawn(move || {
@@ -120,7 +130,11 @@ impl Database {
                 let _scope = maintenance::Scope::enter(Some(worker_control.clone()));
                 #[cfg(test)]
                 test_jobs::wait_revision(&dir);
-                let Some(plan) = revisions::plan(&runs, true)? else {
+                let (plan, oversized) = revisions::plan(&runs, true, records)?;
+                if let Some(n) = oversized {
+                    let _ = found.set(runs[n].source.id);
+                }
+                let Some(plan) = plan else {
                     return Ok(None);
                 };
                 let range = plan.start..plan.end;
@@ -143,6 +157,7 @@ impl Database {
         self.background_revision.job = Some(Pending {
             base,
             planned,
+            oversized,
             id,
             control,
             handle,
@@ -169,6 +184,7 @@ impl Database {
             state.collect = true;
             return Ok(false);
         }
+        state.oversized = job.oversized.get().copied();
         let prepared = match prepared {
             Ok(prepared) => prepared,
             Err(e) => {

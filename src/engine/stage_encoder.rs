@@ -29,23 +29,21 @@ pub(super) struct Encoder {
     waiting: usize,
     jobs: Option<std::sync::mpsc::Sender<Batch>>,
     done: std::sync::mpsc::Receiver<Result<(usize, Batch)>>,
-    handle: Option<std::thread::JoinHandle<()>>,
+    handle: Option<crate::helpers::Helper<()>>,
 }
 
 impl Encoder {
     pub(super) fn start() -> Result<Self> {
         let (jobs, received) = std::sync::mpsc::channel::<Batch>();
         let (finished, done) = std::sync::mpsc::channel();
-        let handle = std::thread::Builder::new()
-            .name("siftwake-encode".into())
-            .spawn(move || {
-                for batch in received {
-                    let raw = batch.bytes.len();
-                    if finished.send(encode(batch).map(|b| (raw, b))).is_err() {
-                        return;
-                    }
+        let handle = crate::helpers::run(move || {
+            for batch in received {
+                let raw = batch.bytes.len();
+                if finished.send(encode(batch).map(|b| (raw, b))).is_err() {
+                    return;
                 }
-            })?;
+            }
+        })?;
         Ok(Self {
             batch: Batch::default(),
             waiting: 0,

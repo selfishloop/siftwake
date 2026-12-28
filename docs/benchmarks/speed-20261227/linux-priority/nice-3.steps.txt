@@ -1,0 +1,5 @@
+{"at_s":63.599525123,"commit":468,"long":{"long_ms":266,"phases":[["stream.stage_frame",81],["manifest.publish",51],["merge.install",52],["stream.worker_drain",52],["run.source",36],["run.index",11],["stream.run_write",49],["manifest.publish",81]],"segments":17}}
+{"at_s":78.606846031,"commit":562,"long":{"long_ms":270,"phases":[["stream.stage_frame",53],["run.index",11],["stream.run_write",21],["manifest.publish",194]],"segments":13}}
+{"at_s":116.675455619,"commit":800,"long":{"long_ms":277,"phases":[["stream.stage_frame",98],["run.index",17],["stream.run_write",27],["manifest.publish",146]],"segments":26}}
+{"at_s":117.009172879,"commit":801,"long":{"long_ms":299,"phases":[["stream.stage_frame",106],["run.source",10],["run.index",14],["stream.run_write",26],["manifest.publish",161]],"segments":27}}
+{"at_s":129.548657481,"commit":869,"long":{"long_ms":405,"phases":[["stream.stage_frame",65],["run.index",11],["stream.run_write",21],["manifest.publish",315]],"segments":21}}

@@ -139,6 +139,7 @@ fn groups_end_at_the_limit() {
 
     let (mut db, model) = filled(&dir);
     db.merge_all = Some(Request {
+        automatic: false,
         through: db.sequence,
         done: None,
         // The first run (247 live) alone, the others together.
@@ -275,21 +276,37 @@ fn merge_all_child() {
         return;
     };
     let mut db = Database::open(dir).unwrap();
+    db.large_merge.keys = FULL;
     println!("open");
-    db.merge_all().unwrap();
+    if std::env::var_os("FDB_MERGE_ALL_AUTOMATIC").is_some() {
+        db.maintain_idle().unwrap();
+    } else {
+        db.merge_all().unwrap();
+    }
     println!("merged");
 }
 /// The process ends at any moment of the merge: every document stays, and the
 /// next call finishes the work.
 #[test]
 fn process_kill_at_any_moment() {
+    kill_at_any_moment("kill", false, filled);
+}
+#[test]
+fn process_kill_at_any_moment_of_an_automatic_merge() {
+    kill_at_any_moment("kill-automatic", true, full_runs);
+}
+fn kill_at_any_moment(name: &str, automatic: bool, filled: fn(&Path) -> (Database, Model)) {
     use std::io::BufRead;
-    let dir = temp("kill");
+    let dir = temp(name);
     let (db, model) = filled(&dir);
     drop(db);
     let mut finished = 0;
     for round in 0..14 {
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        if automatic {
+            child.env("FDB_MERGE_ALL_AUTOMATIC", "1");
+        }
+        let mut child = child
             .args([
                 "--exact",
                 "engine::merge_all::tests::merge_all_child",
@@ -319,5 +336,320 @@ fn process_kill_at_any_moment() {
     let mut db = Database::open(&dir).unwrap();
     db.merge_all().unwrap();
     assert_eq!(db.runs.len(), 1);
+    reopened(db, &dir, &model);
+}
+
+/// `large_merge.keys` of the tests below: runs of more than half are full.
+const FULL: usize = 40;
+
+/// The usual merges leave these runs alone, and eight of them are due.
+fn full_runs(dir: &Path) -> (Database, Model) {
+    let (mut db, mut model) = some_full_runs(dir, 7);
+    change(&mut db, &mut model, &puts(7), &[5, 40]);
+    assert_eq!(db.runs.len(), 8);
+    check(&db, &model);
+    (db, model)
+}
+/// Thirty documents of its own and two of the run before.
+fn puts(run: usize) -> Vec<(usize, usize)> {
+    let first = run * 30;
+    (first.saturating_sub(2)..first + 30)
+        .map(|id| (id, run % 3))
+        .collect()
+}
+fn some_full_runs(dir: &Path, count: usize) -> (Database, Model) {
+    let _ = std::fs::remove_dir_all(dir);
+    let mut db = Database::open(dir).unwrap();
+    db.large_merge.keys = FULL;
+    let mut model = Model::new();
+    for run in 0..count {
+        change(&mut db, &mut model, &puts(run), &[]);
+    }
+    assert_eq!(db.runs.len(), count);
+    (db, model)
+}
+fn poll_to_idle(db: &mut Database) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    while db.poll_maintenance(Duration::from_millis(5)).unwrap() != crate::MaintenanceStep::Idle {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// Seven full runs stay, the eighth starts the merge, and the output is not
+/// merged again for the next ones.
+#[test]
+fn eight_full_runs_become_one_by_themselves() {
+    let dir = temp("automatic");
+    let (mut db, mut model) = some_full_runs(&dir, 7);
+    poll_to_idle(&mut db);
+    assert_eq!(db.runs.len(), 7);
+    let pause = test_jobs::pause(&dir);
+    change(&mut db, &mut model, &puts(7), &[5, 40]);
+    poll_until_entered(&mut db, &pause);
+    assert!(!db.merge_all_running(), "the host asked for nothing");
+    // Neither a commit nor a search waits for it.
+    change(&mut db, &mut model, &[(9, 2), (500, 2)], &[41]);
+    check(&db, &model);
+    drop(pause);
+    poll_to_idle(&mut db);
+    assert_eq!(db.runs.len(), 2);
+    assert_eq!(db.runs[0].index.len(), 8 * 30 - 2);
+    check(&db, &model);
+    let first = db.runs[0].source.id;
+    for run in 9..13 {
+        change(&mut db, &mut model, &puts(run), &[]);
+        poll_to_idle(&mut db);
+    }
+    assert_eq!(db.runs[0].source.id, first);
+    check(&db, &model);
+    reopened(db, &dir, &model);
+}
+fn poll_until_entered(db: &mut Database, pause: &test_jobs::Pause) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while db.large_merges.step.is_none() {
+        assert!(std::time::Instant::now() < deadline);
+        db.poll_maintenance(Duration::from_millis(5)).unwrap();
+    }
+    pause.wait_entered();
+}
+
+#[test]
+fn idle_maintenance_merges_full_runs_unless_told_not_to() {
+    let dir = temp("idle");
+    let (mut db, model) = full_runs(&dir);
+    assert_eq!(db.maintain_idle().unwrap().segments, 1);
+    check(&db, &model);
+    reopened(db, &dir, &model);
+
+    let (db, model) = full_runs(&dir);
+    drop(db);
+    let options = crate::Options {
+        large_merges: false,
+        ..Default::default()
+    };
+    let mut db = Database::open_with_options(&dir, options).unwrap();
+    db.large_merge.keys = FULL;
+    poll_to_idle(&mut db);
+    assert_eq!(db.maintain_idle().unwrap().segments, 8);
+    // The host can still ask.
+    assert_eq!(db.merge_all().unwrap().segments, 1);
+    reopened(db, &dir, &model);
+}
+
+/// Commits alone, without a host that polls, begin and publish it too.
+#[test]
+fn commits_begin_it_without_polls() {
+    let dir = temp("commits");
+    let (mut db, mut model) = full_runs(&dir);
+    for n in 0..200 {
+        change(&mut db, &mut model, &[(400 + n % 100, 1)], &[]);
+        if db.runs[0].index.len() > FULL * 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(db.runs[0].index.len() > FULL * 2);
+    check(&db, &model);
+    reopened(db, &dir, &model);
+}
+
+/// Without room for a second copy the runs stay, without an error, until
+/// there is room.
+#[test]
+fn a_disk_without_room_keeps_the_runs() {
+    let dir = temp("room");
+    let (mut db, model) = full_runs(&dir);
+    db.large_merges.free = Some(10_000);
+    poll_to_idle(&mut db);
+    assert_eq!(db.maintain_idle().unwrap().segments, 8);
+    poll_to_idle(&mut db);
+    assert_eq!(db.runs.len(), 8);
+    db.large_merges.free = None;
+    assert_eq!(db.maintain_idle().unwrap().segments, 1);
+    reopened(db, &dir, &model);
+}
+
+/// A step that fails is reported once and not begun again for the same runs.
+#[test]
+fn a_failed_step_is_not_repeated() {
+    use crate::durable::fault::{self, Kind as Fault};
+    let dir = temp("failed");
+    let (mut db, mut model) = full_runs(&dir);
+    let resolved = dir.canonicalize().unwrap();
+    let pause = test_jobs::pause(&dir);
+    poll_until_entered(&mut db, &pause);
+    fault::set(&resolved, Fault::Full, 0);
+    drop(pause);
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let error = loop {
+        assert!(std::time::Instant::now() < deadline);
+        match db.poll_maintenance(Duration::from_millis(5)) {
+            Ok(_) => std::thread::sleep(Duration::from_millis(1)),
+            Err(error) => break error,
+        }
+    };
+    assert!(fault::clear(&resolved).0.is_some());
+    assert!(matches!(error, Error::Io(_)), "{error:?}");
+    poll_to_idle(&mut db);
+    assert_eq!(db.runs.len(), 8);
+    check(&db, &model);
+    // With another full run there is something new to try.
+    change(&mut db, &mut model, &puts(8), &[]);
+    poll_to_idle(&mut db);
+    assert_eq!(db.runs.len(), 1);
+    check(&db, &model);
+    reopened(db, &dir, &model);
+}
+
+/// A request of the host during an automatic step still covers every run.
+#[test]
+fn a_request_during_an_automatic_step() {
+    let dir = temp("request");
+    let (mut db, mut model) = full_runs(&dir);
+    let pause = test_jobs::pause(&dir);
+    poll_until_entered(&mut db, &pause);
+    change(&mut db, &mut model, &[(3, 7), (400, 7)], &[60]);
+    db.start_merge_all().unwrap();
+    assert!(db.merge_all_running());
+    drop(pause);
+    poll_to_idle(&mut db);
+    assert!(!db.merge_all_running());
+    assert_eq!(db.runs.len(), 1);
+    assert_eq!(db.runs[0].index.len(), model.len());
+    check(&db, &model);
+    reopened(db, &dir, &model);
+}
+
+/// The output is too large for the usual cleanup of replaced documents:
+/// maintenance rewrites it once a fifth is stale, and then leaves it alone.
+#[test]
+fn a_large_run_loses_its_stale_documents() {
+    let dir = temp("stale");
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut db = Database::open(&dir).unwrap();
+    db.background_revision.records = Some(100);
+    let long = |id: usize, version: usize| {
+        let Mutation::Put {
+            mut document,
+            guard,
+        } = put(id, version)
+        else {
+            unreachable!()
+        };
+        // Incompressible enough for 64 KiB of stale content.
+        let mut x = (id * 1000 + version) as u64 + 1;
+        for _ in 0..400 {
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            document.text.push_str(&format!(" {:x}", x >> 20));
+        }
+        Mutation::Put { document, guard }
+    };
+    db.commit((0..300).map(|id| long(id, 0)).collect::<Vec<_>>())
+        .unwrap();
+    db.flush().unwrap();
+    poll_to_idle(&mut db);
+    let first = db.runs[0].source.clone();
+    // The usual merges keep away from it.
+    db.large_merge.keys = 100;
+    db.commit((0..30).map(|id| long(id, 1)).collect::<Vec<_>>())
+        .unwrap();
+    db.flush().unwrap();
+    poll_to_idle(&mut db);
+    assert_eq!(db.runs[0].source, first, "a tenth is not worth it");
+    db.commit((30..90).map(|id| long(id, 1)).collect::<Vec<_>>())
+        .unwrap();
+    db.flush().unwrap();
+    poll_to_idle(&mut db);
+    assert_eq!(db.runs[0].index.len(), 210);
+    let second = db.runs[0].source.clone();
+    assert!(second.end * 5 < first.end * 4);
+    poll_to_idle(&mut db);
+    db.maintain_idle().unwrap();
+    assert_eq!(db.runs[0].source, second);
+    for id in 0..300 {
+        let text = db.get(&key(id)).unwrap().unwrap().document.text;
+        assert!(text.contains(if id < 90 { "surum1" } else { "surum0" }));
+    }
+    drop(db);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn which_full_runs_are_merged() {
+    let runs = |sizes: &[usize]| -> Vec<Source> {
+        let source = |(id, &keys): (usize, &usize)| Source {
+            kind: Kind::Run,
+            id: id as u64,
+            end: keys as u64 * 100,
+            checksum: 0,
+            sequence: id as u64,
+            keys,
+        };
+        sizes.iter().enumerate().map(source).collect()
+    };
+    let select = |sizes: &[usize], blocked: &[u64]| {
+        let blocked = blocked.iter().copied().collect();
+        select_full(&runs(sizes), &blocked, LARGE_MERGE, LARGEST)
+    };
+    assert_eq!(select(&[], &[]), None);
+    assert_eq!(select(&[90_000; 7], &[]), None);
+    assert_eq!(select(&[90_000; 8], &[]), Some(0..8));
+    // As many as fit in one.
+    assert_eq!(select(&[90_000; 13], &[]), Some(0..11));
+    // Small ones do not count, but those in between come along.
+    let mut mixed = vec![10; 20];
+    assert_eq!(select(&mixed, &[]), None);
+    mixed.extend([
+        90_000, 90_000, 90_000, 5, 90_000, 90_000, 90_000, 90_000, 90_000, 7,
+    ]);
+    assert_eq!(select(&mixed, &[]), Some(20..29));
+    // The output of one merge is not taken again for eight more.
+    let mut after = vec![720_000];
+    after.extend([90_000; 7]);
+    assert_eq!(select(&after, &[]), None);
+    after.push(90_000);
+    assert_eq!(select(&after, &[]), Some(1..9));
+    assert_eq!(select(&[90_000; 9], &[4]), None);
+}
+
+/// Merges of new commits do not follow one another for ever while the step
+/// waits for its turn.
+#[test]
+fn steady_commits_do_not_keep_it_from_beginning() {
+    let dir = temp("steady");
+    let (mut db, mut model) = filled(&dir);
+    db.large_merge = LARGE_MERGE;
+    let pause = test_jobs::pause(&dir);
+    assert!(db.start_compaction_mode(false).unwrap());
+    pause.wait_entered();
+    let usual = db.job.as_ref().unwrap().output_id;
+    db.start_merge_all().unwrap();
+    // Without the wait these start a merge of small runs beside that one.
+    for n in 0..10 {
+        change(&mut db, &mut model, &[(n, 5), (n + 440, 5)], &[n + 100]);
+        db.poll_maintenance(Duration::ZERO).unwrap();
+        assert!(db.small_job.is_none(), "a merge went before it");
+    }
+    assert_eq!(db.job.as_ref().unwrap().output_id, usual);
+    // At the limit commits go before it again.
+    for n in 10..40 {
+        change(&mut db, &mut model, &[(n, 5), (n + 440, 5)], &[n + 100]);
+    }
+    assert!(db.runs.len() <= PENDING_RUN_LIMIT + 2, "{}", db.runs.len());
+    drop(pause);
+    let began = |db: &Database| db.job.as_ref().is_some_and(|job| job.stop.is_some());
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let mut n = 0;
+    while !began(&db) && db.merge_all_running() {
+        assert!(std::time::Instant::now() < deadline, "it never began");
+        change(&mut db, &mut model, &[(n % 500, 6)], &[]);
+        n += 1;
+        db.poll_maintenance(Duration::ZERO).unwrap();
+    }
+    db.maintain_idle().unwrap();
+    check(&db, &model);
     reopened(db, &dir, &model);
 }
