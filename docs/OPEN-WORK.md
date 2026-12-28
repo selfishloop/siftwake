@@ -1,6 +1,6 @@
 # Siftwake açık işler
 
-## 0.4.0 (28 Aralık; yayınlanmadı)
+## 0.4.0 sonucu (28 Aralık; yayınlandı)
 
 Standart paket son kodda iki commit modunda geçti: Linux 539 ve Windows 547 test, 30
 zorla kapatma, 0 kayıp. 2 ve 8 saatlik yükler iki modda ilk kez koşuldu, hepsi PASS
