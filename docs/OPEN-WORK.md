@@ -6,8 +6,8 @@
   belge anahtarıyla 291). Dolu sözlük + küçük kayıt başlığı + 2.048 bayta kadar
   zstd; depolama biçimi 3. Belge getiren aramalar 0,007–0,018 ms uzadı
   ([ölçüm](benchmarks/short-docs-20261228/README.md)). Standart paket geçti
-  (28 Aralık, 0.4.0'a karşı): Linux 546 test, 30 zorla kapatmada (Linux 20,
-  Windows 10) kayıp yok, Linux'ta 30'ar dakikalık yüklerde en uzun commit 131 ms.
+  (28 Aralık, 0.4.0'a karşı): Linux 546 test, 15 zorla kapatmada (Linux 10,
+  Windows 5) kayıp yok, Linux'ta 30'ar dakikalık yüklerde en uzun commit 93 ms.
   C ABI: yüzey aynı (v10), DLL'de tipik arama 0,132 ms ile aynı, 50 bin makale
   134 → 124 MB. Kalan fark: anahtar, kayıt ve sıra dizinleri (45 MB) ile alt
   dize dizini (12,5 MB); Tantivy'de karşılıkları yok.
@@ -19,8 +19,15 @@
 - **Kurtarma hatası düzeltildi (0.4.0'da da var, 28 Aralık).** `recover`, log'daki
   bir commit'in ilk baytı bozuksa o commit'i sessizce atlıyordu; şimdi
   bildiriyor. Testi: `commits_in_the_log_are_recovered`.
+- **Eksik ölçümler gerçek modda (hafif WAL) yeniden koşuldu** (28 Aralık; [hız](benchmarks/suite/20261228-1543-c6732bb8-worktree-vm1/),
+  [bellek ve yük](benchmarks/suite/20261228-1543-c6732bb8-worktree-vm2/); Linux, 4 çekirdek, yapay belge, ısınmış). 0.4.0 → yeni: 1 belgelik
+  commit 1,63 → 1,60 ms (Tantivy 33,5, SQLite 2,0), 1.000 belge 65,8 → 64,0 (Tantivy 133,8), 100 bin belge diskte 110 → 84 MB
+  (Tantivy 106). 1 milyon belge 799 MB (Tantivy 1.035, SQLite 1.979). Sayı filtresi 100 eşleşme 0,41 → 0,57 ms, 1.000 eşleşme
+  0,52 → 0,73. Karışık yükte özel bellek (glibc) en çok 73 MB, ayırıcı tek arenayla 21. 1 milyonluk ekle/sil yükünün sonunda
+  özel bellek 300 MB, süreç tepesi 522; doğruluk denetimi hatasız. 0.4.0'ın bellek ve ekle/sil ölçümü bu modda yapılmadı.
 - **Eski yazma modu (doğrudan commit) bırakılıyor** (28 Aralık, kullanıcı kararı).
-  Artık kullanılmayacak, ölçülmeyecek; sonra koddan çıkarılacak:
+  Test paketinden çıkarıldı (`tools/validation`); eski sonuçlardaki `default`
+  klasörü ve `new`/`old` commit satırları bu moddur. Sonra koddan çıkarılacak:
   `Options::streamed_wal_layer`, `SW_OPEN_DIRECT_COMMITS`, C# `DirectCommits`.
   Dosyaya doğrudan yazan kod kalır: hafif mod da büyük commit'lerde (128 satır ya
   da günlük payı üstü) onu kullanıyor. Birim testleri eski modu varsayılan alıyor;

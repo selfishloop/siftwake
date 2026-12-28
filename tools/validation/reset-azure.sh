@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # As reset.sh, for the Windows VM on Azure: the power is cut without a guest
-# shutdown and turned on again. usage: reset-azure.sh OUT_DIR ROUNDS FIRST LIGHT
+# shutdown and turned on again. usage: reset-azure.sh OUT_DIR ROUNDS FIRST
 # Needs: GROUP VM VM_ID W WIP, function wssh (from the sourced ENV file).
 set -u
 . "$ENV"
-out=$1; rounds=$2; first=$3; light=$4; exe=${EXE:-'C:\work\siftwake-validation.exe'}
+out=$1; rounds=$2; first=$3; light=1; exe=${EXE:-'C:\work\siftwake-validation.exe'}
 mkdir -p "$out"; dir="C:\\work\\reset\\db$light"
 boot() { timeout 25 ssh $W "bench@$WIP" 'powershell -NoProfile -Command "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.Ticks"' 2> /dev/null | tr -d '\r\n '; }
 for ((i = first; i < first + rounds; i++)); do
@@ -13,7 +13,7 @@ for ((i = first; i < first + rounds; i++)); do
   [ $((i % 5)) = 0 ] && wssh "rmdir /s /q $dir $dir-backup & mkdir C:\\work\\reset" > /dev/null 2>&1
   acks="$out/acks-$light-$i.log"
   before=$(boot); [ -n "$before" ] || { echo "no boot time"; exit 1; }
-  wssh "$exe writer $dir 3000 40 $light" > "$acks" 2> "$out/writer-$light-$i.err" &
+  wssh "$exe writer $dir 3000 40" > "$acks" 2> "$out/writer-$light-$i.err" &
   writer=$!
   sleep $((8 + (i * 7) % 23)).$((i * 37 % 10))
   date -u +%FT%TZ > "$out/reset-$light-$i.time"
@@ -29,7 +29,7 @@ for ((i = first; i < first + rounds; i++)); do
   last=$(tail -1 "$acks" | tr -d '\r')
   wssh "rmdir /s /q C:\\work\\before" > /dev/null 2>&1
   wssh "robocopy $dir C:\\work\\before /e /njh /njs /nfl /ndl" > /dev/null 2>&1
-  result=$(wssh "$exe verify $dir 3000 40 $light ${low:-0}" 2> /dev/null | tr -d '\r')
+  result=$(wssh "$exe verify $dir 3000 40 ${low:-0}" 2> /dev/null | tr -d '\r')
   echo "{\"round\":$i,\"light\":$light,\"last_line\":\"$last\",\"result\":${result:-null}}" | tee -a "$out/resets.jsonl"
   # On a failure the folder as found after the boot stays in C:\work\before.
   case "$result" in *PASS*) ;; *) exit 1 ;; esac

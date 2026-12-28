@@ -2,8 +2,8 @@
 # The standard validation on the Linux VM; run.sh starts it from the PC.
 # usage: suite.sh RUN_DIR LEVEL...   levels: safety speed soak long, or parts
 # of them for several machines: speed-commit speed-scale speed-memory
-# speed-churn (together speed), soak-default soak-light (together soak),
-# long-2h long-8h (together long); long-8h-light, the 8 hours with the light WAL
+# speed-churn (together speed), soak-fixed soak-grow (together soak), long-2h
+# long-8h (together long). Everything runs as the engine opens by default.
 # RUN_DIR/src is the engine under test, RUN_DIR/base the earlier version (may
 # be missing). Results: RUN_DIR/results; status.txt has one verdict per step.
 set -u
@@ -53,40 +53,35 @@ for level in "$@"; do
     if [ ! -e "$full/SIFTWAKE-FULL-TEST" ] && [ -e /dev/disk/by-id/google-siftwake-full ]; then sudo mount /dev/disk/by-id/google-siftwake-full "$full"; fi
     ( bad=0
       if [ -e "$full/SIFTWAKE-FULL-TEST" ]; then
-        step full-default full "$full" $fulls 0 || bad=1; step full-light full "$full" $fulls 1 || bad=1
+        step full-light full "$full" $fulls || bad=1
       else say "full-disk NOT RUN (no marked disk at $full)"; bad=1; fi
       exit $bad ) & a=$!
-    ( bad=0; step kill-default kill "$run/work/kd" $kills 0 || bad=1; step kill-light kill "$run/work/kl" $kills 1 || bad=1; exit $bad ) & b=$!
-    ( bad=0; step correct-default correct "$run/work/c0" $small || bad=1
-      SIFTWAKE_LIGHT=1 step correct-light correct "$run/work/c1" $small || bad=1
+    ( bad=0; step kill-light kill "$run/work/kl" $kills || bad=1; exit $bad ) & b=$!
+    ( bad=0; step correct-light correct "$run/work/c1" $small || bad=1
       "$new" load "$run/work/m" siftwake $large > /dev/null 2>&1; step merge merge "$run/work/m" $large 1 || bad=1; exit $bad ) & c=$!
     for p in $a $b $c; do wait $p || failed=1; done
     # Hours of measuring say nothing about an engine that fails here.
     [ $failed = 0 ] || stop safety ;;
   speed|speed-*|soak|soak-*|long|long-*)
-    phases="" also=""
+    phases=""
     case $level in
-      speed) phases="commit scale concurrent memory churn"; also="concurrent" ;;
-      speed-commit) phases="commit concurrent"; also="concurrent" ;;
+      speed) phases="commit scale concurrent memory churn" ;;
+      speed-commit) phases="commit concurrent" ;;
       speed-scale) phases="scale" ;;
       speed-memory) phases="memory" ;;
       speed-churn) phases="churn" ;;
-      soak) phases="soak-fixed soak-grow"; also=$phases ;;
-      soak-default) phases="soak-fixed soak-grow" ;;
-      soak-light) also="soak-fixed soak-grow" ;;
-      long-2h) phases="soak-2h"; also="soak-2h" ;;
+      soak) phases="soak-fixed soak-grow" ;;
+      soak-fixed|soak-grow) phases=$level ;;
+      long-2h) phases="soak-2h" ;;
       long-8h) phases="soak-8h" ;;
-      long-8h-light) also="soak-8h" ;;
       speed-*|soak-*|long-*) stop "unknown level $level" ;;
-      long) phases="soak-2h soak-8h"; also="soak-2h" ;;
+      long) phases="soak-2h soak-8h" ;;
     esac
-    [ -z "$phases" ] || OUT=$r/default WORK=$run/work bash "$here/bench.sh" "$new" "$old" $phases
-    [ -z "$also" ] || SIFTWAKE_LIGHT=1 OUT=$r/light WORK=$run/work bash "$here/bench.sh" "$new" - $also
-    for p in $phases; do verdict "$p-default" "$r/default/$p.jsonl" || failed=1; case $p in soak*) pauses "$p-default" "$r/default/$p.jsonl" ;; esac; done
-    for p in $also; do verdict "$p-light" "$r/light/$p.jsonl" || failed=1; case $p in soak*) pauses "$p-light" "$r/light/$p.jsonl" ;; esac; done
+    # Results before 29 December 2026 have the old write mode in default/.
+    OUT=$r/light WORK=$run/work bash "$here/bench.sh" "$new" "$old" $phases
+    for p in $phases; do verdict "$p-light" "$r/light/$p.jsonl" || failed=1; case $p in soak*) pauses "$p-light" "$r/light/$p.jsonl" ;; esac; done
     if [ $level = speed ] || [ $level = speed-churn ]; then
-      step correct-large-default correct "$run/work/c2" $large || failed=1
-      SIFTWAKE_LIGHT=1 step correct-large-light correct "$run/work/c3" $large || failed=1
+      step correct-large-light correct "$run/work/c3" $large || failed=1
     fi ;;
   *) stop "unknown level $level" ;;
   esac

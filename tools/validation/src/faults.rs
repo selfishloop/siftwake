@@ -14,9 +14,8 @@ use std::{
 const IDS: usize = 3000;
 const BATCH: usize = 40;
 
-fn options(light: bool) -> Options {
+fn options() -> Options {
     Options {
-        streamed_wal_layer: light,
         max_delta_keys: 300,
         ..correct::options()
     }
@@ -28,9 +27,9 @@ fn say(what: &str, n: u64) {
 
 /// Commits batches for ever. `c n` before commit n, `a n` once it returned;
 /// other letters mark what runs. A killed process leaves its last line.
-pub fn writer(dir: &str, ids: usize, batch: usize, light: bool, stop: u64) -> Result<()> {
+pub fn writer(dir: &str, ids: usize, batch: usize, stop: u64) -> Result<()> {
     say("o", 0);
-    let mut db = Database::open_with_options(dir, options(light))?;
+    let mut db = Database::open_with_options(dir, options())?;
     let mut state = State::replay(ids, batch, db.stats()?.sequence);
     say("a", state.seq);
     let backup = format!("{dir}-backup");
@@ -68,7 +67,7 @@ pub fn writer(dir: &str, ids: usize, batch: usize, light: bool, stop: u64) -> Re
         if state.seq % 53 == 0 {
             say("o", state.seq);
             drop(db);
-            db = Database::open_with_options(dir, options(light))?;
+            db = Database::open_with_options(dir, options())?;
         }
     }
     Ok(())
@@ -116,16 +115,9 @@ fn compare(db: &mut Database, state: &State, queries: usize) -> Result<()> {
 
 /// Open after a crash: between the last acknowledged batch and the one in
 /// flight, all of it right, sound, and writable.
-fn verify(
-    dir: &Path,
-    ids: usize,
-    batch: usize,
-    light: bool,
-    low: u64,
-    high: u64,
-) -> Result<(u64, f64)> {
+fn verify(dir: &Path, ids: usize, batch: usize, low: u64, high: u64) -> Result<(u64, f64)> {
     let t = Instant::now();
-    let mut db = Database::open_with_options(dir, options(light))?;
+    let mut db = Database::open_with_options(dir, options())?;
     let open = t.elapsed().as_secs_f64() * 1000.0;
     let seq = db.stats()?.sequence;
     if seq < low || seq > high {
@@ -141,13 +133,13 @@ fn verify(
         db.commit(state.mutations())?;
     }
     drop(db);
-    let mut db = Database::open_with_options(dir, options(light))?;
+    let mut db = Database::open_with_options(dir, options())?;
     compare(&mut db, &state, 5)?;
     Ok((state.seq, open))
 }
 
-pub fn verify_cli(dir: &str, ids: usize, batch: usize, light: bool, low: u64) -> Result<()> {
-    let (seq, open) = verify(Path::new(dir), ids, batch, light, low, u64::MAX)?;
+pub fn verify_cli(dir: &str, ids: usize, batch: usize, low: u64) -> Result<()> {
+    let (seq, open) = verify(Path::new(dir), ids, batch, low, u64::MAX)?;
     println!(
         "{}",
         json!({"status": "PASS", "acknowledged": low, "recovered": seq - 2, "open_ms": open})
@@ -155,9 +147,9 @@ pub fn verify_cli(dir: &str, ids: usize, batch: usize, light: bool, low: u64) ->
     Ok(())
 }
 
-pub fn kill(dir: &str, rounds: u64, light: bool) -> Result<()> {
+pub fn kill(dir: &str, rounds: u64) -> Result<()> {
     let path = Path::new(dir);
-    let mut r = Rng::new(rounds, u64::from(light));
+    let mut r = Rng::new(rounds, 1);
     let mut phases: BTreeMap<String, u64> = BTreeMap::new();
     let (mut opens, mut in_flight, mut low, mut failed) = (vec![], 0u64, 0, 0);
     for round in 0..rounds {
@@ -177,7 +169,7 @@ pub fn kill(dir: &str, rounds: u64, light: bool) -> Result<()> {
             _ => r.below(120_000),
         };
         let mut child = Command::new(std::env::current_exe()?)
-            .args(["writer", dir, "3000", "40", if light { "1" } else { "0" }])
+            .args(["writer", dir, "3000", "40"])
             .stdout(Stdio::piped())
             .spawn()?;
         let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
@@ -220,11 +212,11 @@ pub fn kill(dir: &str, rounds: u64, light: bool) -> Result<()> {
             if let Ok(db) = Database::open(&backup) {
                 let seq = db.stats()?.sequence;
                 drop(db);
-                verify(Path::new(&backup), IDS, BATCH, false, seq, seq)
+                verify(Path::new(&backup), IDS, BATCH, seq, seq)
                     .map_err(|e| format!("round {round}: backup: {e}"))?;
             }
         }
-        match verify(path, IDS, BATCH, light, low, started) {
+        match verify(path, IDS, BATCH, low, started) {
             Ok((seq, open)) => {
                 in_flight += u64::from(seq - 2 > low);
                 low = seq;
@@ -247,7 +239,7 @@ pub fn kill(dir: &str, rounds: u64, light: bool) -> Result<()> {
     opens.sort_by(f64::total_cmp);
     println!(
         "{}",
-        json!({"mode": "kill", "light_wal": light, "rounds": rounds, "failed": failed,
+        json!({"mode": "kill", "light_wal": true, "rounds": rounds, "failed": failed,
             "killed_in_phase": phases, "in_flight_batch_kept": in_flight,
             "open_ms": {"p50": opens.get(opens.len() / 2), "max": opens.last()},
             "phase_names": {"c": "commit", "a": "between", "p": "tick", "m": "maintenance",
@@ -302,7 +294,7 @@ fn relieve(mount: &Path) {
 }
 
 /// `mount` must be a small file system of its own.
-pub fn full(mount: &str, rounds: u64, light: bool) -> Result<()> {
+pub fn full(mount: &str, rounds: u64) -> Result<()> {
     let mount = Path::new(mount);
     if free(mount)? > 12 << 30 || !mount.join("SIFTWAKE-FULL-TEST").exists() {
         return Err("not the test disk".into());
@@ -314,7 +306,7 @@ pub fn full(mount: &str, rounds: u64, light: bool) -> Result<()> {
     relieve(mount);
     // Without the leftovers of a run that was cut short.
     let total = free(mount)?;
-    let mut db = Database::open_with_options(&dir, options(light))?;
+    let mut db = Database::open_with_options(&dir, options())?;
     let mut state = State::new(IDS, BATCH);
     for _ in 0..60 {
         db.commit(state.mutations())?;
@@ -353,13 +345,13 @@ pub fn full(mount: &str, rounds: u64, light: bool) -> Result<()> {
             }
             fill(mount, leave)?;
             let t = Instant::now();
-            let opened = Database::open_with_options(&dir, options(light));
+            let opened = Database::open_with_options(&dir, options());
             slowest = slowest.max(t.elapsed().as_secs_f64());
             count(name, opened.as_ref().err(), &mut seen, &mut messages)?;
             // Whatever a full disk refused opens once there is room.
             drop(opened);
             relieve(mount);
-            db = Database::open_with_options(&dir, options(light))?;
+            db = Database::open_with_options(&dir, options())?;
         } else {
             fill(mount, leave)?;
             let t = Instant::now();
@@ -393,7 +385,7 @@ pub fn full(mount: &str, rounds: u64, light: bool) -> Result<()> {
                         drop(db);
                         let done = recover(&dir, mount.join("out"), None).map(drop);
                         relieve(mount);
-                        db = Database::open_with_options(&dir, options(light))?;
+                        db = Database::open_with_options(&dir, options())?;
                         done
                     }
                 };
@@ -418,7 +410,7 @@ pub fn full(mount: &str, rounds: u64, light: bool) -> Result<()> {
             if matches!(error, Some(Error::Poisoned)) || db.stats().is_err() {
                 drop(db);
                 relieve(mount);
-                db = Database::open_with_options(&dir, options(light))?;
+                db = Database::open_with_options(&dir, options())?;
                 state = State::replay(
                     IDS,
                     BATCH,
@@ -430,7 +422,7 @@ pub fn full(mount: &str, rounds: u64, light: bool) -> Result<()> {
         for d in ["copy", "out"] {
             let d = mount.join(d);
             if d.exists() {
-                if let Ok(mut copy) = Database::open_with_options(&d, options(light)) {
+                if let Ok(mut copy) = Database::open_with_options(&d, options()) {
                     if copy.stats()?.sequence != 0 {
                         compare(&mut copy, &state, 2)
                             .map_err(|e| format!("round {round} copy: {e}"))?;
@@ -444,7 +436,7 @@ pub fn full(mount: &str, rounds: u64, light: bool) -> Result<()> {
             .map_err(|e| format!("round {round} {name}: no write after room was made: {e}"))?;
         compare(&mut db, &state, 5).map_err(|e| format!("round {round} {name}: {e}"))?;
         drop(db);
-        db = Database::open_with_options(&dir, options(light))?;
+        db = Database::open_with_options(&dir, options())?;
         compare(&mut db, &state, 5).map_err(|e| format!("round {round} {name} reopened: {e}"))?;
         let report = db.check_now()?;
         if !report.is_sound() {
@@ -453,7 +445,7 @@ pub fn full(mount: &str, rounds: u64, light: bool) -> Result<()> {
     }
     println!(
         "{}",
-        json!({"mode": "full", "light_wal": light, "rounds": rounds, "disk_bytes": total,
+        json!({"mode": "full", "light_wal": true, "rounds": rounds, "disk_bytes": total,
             "refused_and_done": seen, "messages": messages, "handles_closed": poisoned,
             "slowest_operation_s": slowest, "status": "PASS"})
     );

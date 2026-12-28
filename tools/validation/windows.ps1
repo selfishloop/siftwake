@@ -12,8 +12,7 @@ function Cargo($name, $dir, $arguments) {
   Set-Location $dir; cmd /c "cargo $arguments > $r\$name.log 2>&1"
   if ($LASTEXITCODE -eq 0) { Say "$name PASS" } else { $script:failed = $true; Say "$name FAIL" }
 }
-function Harness($name, $arguments, $light = '0') {
-  $env:SIFTWAKE_LIGHT = $light
+function Harness($name, $arguments) {
   & "$s\new.exe" @arguments 2> "$r\$name.err" | Out-File "$r\$name.jsonl" -Encoding ascii
   $lines = @(Get-Content "$r\$name.jsonl")
   if (($lines -match '"status":"PASS"') -and -not ($lines -match '"status":"FAIL"')) { Say "$name PASS" } else { $script:failed = $true; Say "$name FAIL" }
@@ -30,11 +29,8 @@ if ($script:failed) { Finish 'FAIL' }
 Copy-Item "$s\src\tools\validation\target\release\siftwake-validation.exe" "$s\new.exe" -Force
 $kills = 40; $small = 10000; $soak = 1800; $soakDocuments = 100000; $order = 'new', 'base', 'base', 'new'; $documents = 50000
 if ($Smoke) { $kills = 4; $small = 1000; $soak = 20; $soakDocuments = 2000; $order = 'new', 'base' }
-foreach ($light in '0', '1') {
-  $mode = if ($light -eq '1') { 'light' } else { 'default' }
-  Harness "kill-$mode" @('kill', "$s\work\k$light", "$kills", $light) $light
-  Harness "correct-$mode" @('correct', "$s\work\c$light", "$small") $light
-}
+Harness kill-light @('kill', "$s\work\k", "$kills")
+Harness correct-light @('correct', "$s\work\c", "$small")
 if ($script:failed) { Finish 'FAIL' }
 # The C ABI through the DLL, this version and the earlier one in turn, on the
 # first 50,000 documents of the private corpus that is already on this machine.
@@ -65,8 +61,7 @@ foreach ($k in $order) {
 }
 Remove-Item $slot -Recurse -Force
 if ($script:steps) { Say 'dll-compare PASS' } else { $script:failed = $true; Say 'dll-compare FAIL' }
-Harness soak-default @('soak', "$s\work\so", "$soakDocuments", "$soak", '0', '1') '0'
-Harness soak-light @('soak', "$s\work\so", "$soakDocuments", "$soak", '0', '1') '1'
+Harness soak-light @('soak', "$s\work\so", "$soakDocuments", "$soak", '0', '1')
 # One run of everything, beside writes and searches.
 Harness merge-load @('load', "$s\work\m", 'siftwake', "$(10 * $soakDocuments)")
 Harness merge @('merge', "$s\work\m", "$(10 * $soakDocuments)", '1')

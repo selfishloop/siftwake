@@ -124,12 +124,8 @@ impl How {
     }
 }
 
-fn open(dir: &Path, light: bool) -> Result<Database> {
-    let options = Options {
-        streamed_wal_layer: light || crate::light(),
-        ..Options::default()
-    };
-    Ok(Database::open_with_options(dir, options)?)
+fn open(dir: &Path) -> Result<Database> {
+    Ok(Database::open(dir)?)
 }
 fn query_of(term: &str, how: How) -> Query {
     let mut q = Query::new("shared");
@@ -320,7 +316,7 @@ impl Engine for Lite {
 
 fn engine(name: &str, dir: &Path) -> Result<Box<dyn Engine>> {
     Ok(match name {
-        "siftwake" => Box::new(Ours(open(dir, false)?)),
+        "siftwake" => Box::new(Ours(open(dir)?)),
         "tantivy" => Box::new(crate::tantivy_arm::Tantivy::open(dir)?),
         "sqlite" => Box::new(Lite::open(dir, false)?),
         "sqlite-trigram" => Box::new(Lite::open(dir, true)?),
@@ -507,7 +503,7 @@ pub fn search(dir: &str, name: &str, n: usize, repeats: usize) -> Result<()> {
 /// almost every document. `found` identifies the keys and totals, to compare
 /// two versions on one database.
 pub fn range(dir: &str, n: usize, repeats: usize) -> Result<()> {
-    let db = open(Path::new(dir), false)?;
+    let db = open(Path::new(dir))?;
     let (before, mut rows) = (memory(), vec![]);
     for term in ["", "qadet1000zor", "qoran100zor", "qoran2zor"] {
         for per_mille in [1i64, 10, 100, 500] {
@@ -550,20 +546,9 @@ pub fn range(dir: &str, n: usize, repeats: usize) -> Result<()> {
 }
 
 /// Small commits onto a loaded database.
-pub fn commit(
-    dir: &str,
-    name: &str,
-    n: usize,
-    batch: usize,
-    seconds: u64,
-    light: bool,
-) -> Result<()> {
+pub fn commit(dir: &str, name: &str, n: usize, batch: usize, seconds: u64) -> Result<()> {
     let dir = Path::new(dir);
-    let mut db: Box<dyn Engine> = if light {
-        Box::new(Ours(open(dir, true)?))
-    } else {
-        engine(name, dir)?
-    };
+    let mut db = engine(name, dir)?;
     let mut r = Rng::new(batch as u64, std::process::id().into());
     let (mut times, mut version) = (vec![], 1000);
     let (start, w) = (Instant::now(), written());
@@ -579,7 +564,7 @@ pub fn commit(
         if let Err(e) = db.commit(&docs) {
             println!(
                 "{}",
-                json!({"mode": "commit", "engine": name, "batch": batch, "light_wal": light,
+                json!({"mode": "commit", "engine": name, "batch": batch, "light_wal": name == "siftwake",
                     "status": "UNSUPPORTED", "error": e.to_string()})
             );
             return Ok(());
@@ -591,7 +576,7 @@ pub fn commit(
     let k = times.len() as f64;
     println!(
         "{}",
-        json!({"mode": "commit", "engine": name, "light_wal": light, "batch": batch,
+        json!({"mode": "commit", "engine": name, "light_wal": name == "siftwake", "batch": batch,
             "commits_per_s": k / busy, "documents_per_s": k * batch as f64 / busy,
             "ms": quantiles(times), "cpu_ms_per_commit": cpus * 1000.0 / k,
             "written_kb_per_commit": (written() - w) / 1e3 / k, "status": "PASS"})
@@ -601,7 +586,7 @@ pub fn commit(
 
 /// Searches from many threads, beside a writer if asked.
 pub fn concurrent(dir: &str, n: usize, readers: usize, seconds: u64, writes: bool) -> Result<()> {
-    let mut db = open(Path::new(dir), false)?;
+    let mut db = open(Path::new(dir))?;
     let reader = db.snapshot_reader()?;
     let stop = AtomicBool::new(false);
     let wrong = AtomicU64::new(0);
@@ -677,7 +662,7 @@ pub fn concurrent(dir: &str, n: usize, readers: usize, seconds: u64, writes: boo
     let wrong = wrong.into_inner();
     println!(
         "{}",
-        json!({"mode": "concurrent", "light_wal": crate::light(), "documents": n, "readers": readers, "writer": writes,
+        json!({"mode": "concurrent", "light_wal": true, "documents": n, "readers": readers, "writer": writes,
             "cpus": std::thread::available_parallelism()?.get(),
             "queries_per_s": total as f64 / seconds as f64,
             "slowest_thread": per.iter().min(), "fastest_thread": per.iter().max(),
@@ -745,7 +730,7 @@ fn probe(db: &Database) -> Result<Value> {
 pub fn churn(dir: &str, n: usize, rounds: usize) -> Result<()> {
     let dir = Path::new(dir);
     let _ = std::fs::remove_dir_all(dir);
-    let mut db = open(dir, false)?;
+    let mut db = open(dir)?;
     let mut live = Live(vec![0; n * 2]);
     let mut r = Rng::new(n as u64, 21);
     let (w0, mut text) = (written(), 0f64);
@@ -799,7 +784,7 @@ pub fn churn(dir: &str, n: usize, rounds: usize) -> Result<()> {
             );
         }
         drop(db);
-        db = open(dir, false)?;
+        db = open(dir)?;
         let t = Instant::now();
         db.maintain_idle()?;
         db.wait_for_derived_indexes()?;
@@ -898,7 +883,7 @@ fn soak_reader(k: u64, reader: SnapshotReader, shared: &Shared) {
 pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool, pace: u64) -> Result<()> {
     let path = Path::new(dir);
     let _ = std::fs::remove_dir_all(path);
-    let mut db = open(path, false)?;
+    let mut db = open(path)?;
     let room = if grow { n * 3 } else { n } + n / 5;
     let mut live = Live(vec![0; room]);
     for at in (0..n).step_by(1000) {
@@ -1005,14 +990,14 @@ pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool, pace: u
     })?;
     drop(reader);
     drop(db);
-    let db = open(path, false)?;
+    let db = open(path)?;
     let wrong = live.verify(&db, 1)?;
     let errors = shared.errors.into_inner();
     let mismatches = shared.mismatches.into_inner();
     let pass = sound && wrong == 0 && errors == 0 && mismatches == 0;
     println!(
         "{}",
-        json!({"mode": "soak", "light_wal": crate::light(), "documents": n, "seconds": seconds, "growing": grow, "pace_ms": pace,
+        json!({"mode": "soak", "light_wal": true, "documents": n, "seconds": seconds, "growing": grow, "pace_ms": pace,
             "writes": writes, "wrong_after_reopen": wrong, "errors": errors,
             "mismatches": mismatches, "full_check_sound": sound,
             "status": if pass { "PASS" } else { "FAIL" }})
@@ -1028,7 +1013,7 @@ pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool, pace: u
 pub fn merge(dir: &str, n: usize, readers: usize) -> Result<()> {
     let busy = readers > 0;
     let path = Path::new(dir);
-    let mut db = open(path, false)?;
+    let mut db = open(path)?;
     let before = json!({"runs": db.stats()?.segments, "disk_mb": disk(path) / 1e6});
     let (stop, largest) = (AtomicBool::new(false), Mutex::new((0f64, 0f64)));
     let (searches, wrong) = (Mutex::new(vec![]), AtomicU64::new(0));

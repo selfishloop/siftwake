@@ -2,7 +2,7 @@
 # Measurements, one at a time on an otherwise idle machine.
 # usage: bench.sh NEW_BINARY OLD_BINARY PHASE...   results: $OUT/PHASE.jsonl
 # OLD_BINARY "-" leaves the earlier version out. SMOKE=1 runs every step small,
-# to try the scripts, not to measure. SIFTWAKE_LIGHT=1: the light WAL layer.
+# to try the scripts, not to measure.
 set -u
 new=$1; old=$2; shift 2
 out=${OUT:-$HOME/out/perf}; w=${WORK:-$HOME/work}/bench; mkdir -p "$out" "$w"
@@ -20,32 +20,31 @@ one() { # PHASE LABEL command...: a failure is recorded, not skipped
   [ -n "$line" ] || line="{\"label\":\"$label\",\"data\":{\"status\":\"FAIL\",\"error\":\"no output\"}}"
   echo "$line" >> "$out/$phase.jsonl"
 }
-arm() { # ENGINE: sets bin, name, light
-  bin=$new name=siftwake light=0
-  case $1 in old) bin=$old ;; light) light=1 ;; sqlite|tantivy) name=$1 ;; esac
+arm() { # ENGINE: sets bin, name
+  bin=$new name=siftwake
+  case $1 in old*) bin=$old ;; sqlite|tantivy) name=$1 ;; esac
 }
 { date -u +%FT%TZ; uname -r; nproc; lscpu | grep 'Model name'; free -m | grep Mem; "$new" x 2>&1 | head -1; sha256sum "$new"; [ "$old" = - ] || sha256sum "$old"; } > "$out/machine-$(nproc).txt"
 for phase in "$@"; do
   echo "$(date -u +%T) $phase" >> "$out/progress.log"
   case $phase in
   commit)
-    engines="new light old sqlite tantivy"; [ "$old" = - ] && engines="new light sqlite tantivy"
+    # "new" and "old" in earlier results are the write mode no longer used.
+    engines="light old-light sqlite tantivy"; [ "$old" = - ] && engines="light sqlite tantivy"
     back=$(echo "$engines" | tr ' ' '\n' | tac | tr '\n' ' ')
     for e in $engines; do
-      [ $e = light ] && continue
       arm $e; $bin load "$w/c-$e" $name $base 1000 1000 > /dev/null
     done
-    cp -r "$w/c-new" "$w/c-light"
     for rep in $reps; do
       order=$engines; [ $((rep % 2)) = 0 ] && order=$back
       for batch in $batches; do for e in $order; do
-        arm $e; one commit "$e/$rep" "$bin" commit "$w/c-$e" $name $base $batch $secs $light
+        arm $e; one commit "$e/$rep" "$bin" commit "$w/c-$e" $name $base $batch $secs
       done; done
     done
     # Syncs per commit, counted apart from the timing.
     command -v strace > /dev/null && for e in $engines; do
       arm $e; strace -f -c -e trace=fsync,fdatasync,sync_file_range,rename,openat,write,pwrite64,unlink \
-        -o "$out/strace-$e.txt" "$bin" commit "$w/c-$e" $name $base 10 5 $light > "$out/strace-$e.json" 2>&1
+        -o "$out/strace-$e.txt" "$bin" commit "$w/c-$e" $name $base 10 5 > "$out/strace-$e.json" 2>&1
     done
     rm -rf "$w"/c-* ;;
   scale)

@@ -1,0 +1,6 @@
+15:49:30 == speed-commit
+16:01:18 commit-light PASS
+16:01:18 concurrent-light PASS
+16:01:18 == speed-scale
+16:25:05 scale-light PASS
+16:25:05 FINISHED PASS

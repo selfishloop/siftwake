@@ -2,7 +2,7 @@
 # Controls the standard validation from the PC; see README.md.
 #   run.sh start REF BASE LEVEL...   uploads two versions and starts suite.sh
 #   run.sh status RUN                its verdicts so far
-#   run.sh resets RUN ROUNDS         forced VM resets, both WAL modes, from here
+#   run.sh resets RUN ROUNDS         forced VM resets, from here
 #   run.sh windows REF BASE          everything for Windows, on the Azure VM
 #   run.sh fetch RUN                 results to docs/benchmarks/suite/RUN, checked
 # REF is a commit, or WORKTREE for the files as they are; BASE may be "-".
@@ -37,9 +37,9 @@ start)
   echo "$run" ;;
 status) vssh "cat suite/$1/results/what.txt suite/$1/results/status.txt; tail -qn1 suite/$1/results/*/progress.log 2>/dev/null || true" ;;
 resets)
-  out=$root/docs/benchmarks/suite/$1/resets; from=0
-  for light in 0 1; do BIN="~/suite/$1/new" bash "$here/reset.sh" "$out" "$2" $from $light; done
-  echo "resets $(grep -c '"status":"PASS"' "$out/resets.jsonl") of $((2 * $2)) PASS" ;;
+  out=$root/docs/benchmarks/suite/$1/resets
+  BIN="~/suite/$1/new" bash "$here/reset.sh" "$out" "$2" 0
+  echo "resets $(grep -c '"status":"PASS"' "$out/resets.jsonl") of $2 PASS" ;;
 windows)
   export ENV=$here/local-azure.env; . "$ENV"; ref=$1 base=$2
   run=$(date -u +%Y%m%d-%H%M)-$(name "$ref")-windows; out=$root/docs/benchmarks/suite/$run; mkdir -p "$out"
@@ -56,10 +56,10 @@ windows)
   wssh "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\suite\\src\\tools\\validation\\windows.ps1 -Smoke ${SMOKE:-0}" 2>&1 | tr -d '\r' | tee "$out/status.txt"
   wssh 'tar cf - -C C:/suite results' 2> /dev/null | tar x -C "$out" --strip-components=1
   grep -q '^FINISHED PASS' "$out/status.txt" || exit 1
-  n=5; [ "${SMOKE:-0}" = 1 ] && n=1
+  n=10; [ "${SMOKE:-0}" = 1 ] && n=1
   export EXE='C:\suite\new.exe'
-  bash "$here/reset-azure.sh" "$out/resets" $n 0 0; bash "$here/reset-azure.sh" "$out/resets" $n 0 1
-  echo "resets $(grep -c '"status":"PASS"' "$out/resets/resets.jsonl") of $((2 * n)) PASS" | tee -a "$out/status.txt" ;;
+  bash "$here/reset-azure.sh" "$out/resets" $n 0
+  echo "resets $(grep -c '"status":"PASS"' "$out/resets/resets.jsonl") of $n PASS" | tee -a "$out/status.txt" ;;
 fetch)
   out=$root/docs/benchmarks/suite/$1; mkdir -p "$out"
   vssh "cd suite/$1/results && find . -type f ! -name SHA256SUMS -exec sha256sum {} + > SHA256SUMS && tar cz ." | tar xz -C "$out"
