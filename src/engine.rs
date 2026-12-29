@@ -3348,6 +3348,8 @@ mod dictionary_tests;
 #[cfg(test)]
 mod options_tests;
 #[cfg(test)]
+mod range_cache_tests;
+#[cfg(test)]
 mod reclaim_tests;
 
 #[cfg(test)]

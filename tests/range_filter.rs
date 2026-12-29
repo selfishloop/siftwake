@@ -1,6 +1,6 @@
 //! Range filters over a field with a different value in every document always
-//! equal a brute-force filter, whether the candidates' own fields or the
-//! field's lists answer them.
+//! equal a brute-force filter, whether the candidates' own fields, the field's
+//! order cache or its lists answer them.
 use serde_json::{Value, json};
 use siftwake::{
     Count, Database, Document, Error, Guard, Hits, Key, Match, Mutation, Options, Query, Range,
@@ -40,6 +40,8 @@ fn document(n: u64, round: u64) -> Document {
         _ => Some(json!(-(size as i64))),
     };
     let mut fields = BTreeMap::from([("n".to_string(), json!(n % 5))]);
+    // The same under a name whose order cache is another file.
+    fields.extend(size.clone().map(|v| ("mtime".to_string(), v)));
     fields.extend(size.map(|v| ("size".to_string(), v)));
     let half = if n.is_multiple_of(2) {
         "zeytin"
@@ -114,6 +116,13 @@ fn check(db: &Database, model: &Model) {
         ],
         vec![range("size", -60_000, 60_000), range("n", 1, 2)],
         vec![range("missing", i64::MIN, i64::MAX)],
+        vec![range("mtime", i64::MIN, i64::MAX)],
+        vec![range("mtime", 50_000, i64::MAX)],
+        vec![range("mtime", i64::MIN, -50_000)],
+        vec![
+            range("mtime", -60_000, 60_000),
+            range("size", 10_000, 90_000),
+        ],
     ];
     let texts = [
         ("", Match::Word),
@@ -132,7 +141,8 @@ fn check(db: &Database, model: &Model) {
                 (q.text, q.matching, q.hits) = (text.into(), matching, Hits::Keys);
                 (q.ranges, q.collection) = (ranges.clone(), collection);
                 let by_key = expected(model, &q);
-                let newest = Sort::field("size", SortOrder::Desc);
+                let field = &db.sorted_fields()[0];
+                let newest = Sort::field(field.as_str(), SortOrder::Desc);
                 q.sort = newest.clone();
                 let by_size = expected(model, &q);
                 for (count, sort, offset, limit) in [
@@ -160,18 +170,27 @@ fn check(db: &Database, model: &Model) {
     }
 }
 
-fn options() -> Options {
+fn options(field: &str) -> Options {
     Options {
-        sorted_fields: vec!["size".into()],
+        sorted_fields: vec![field.into()],
         ..Options::default()
     }
 }
 
 #[test]
 fn wide_ranges_equal_a_brute_force_filter() {
-    let t = Temp::new("model");
+    filters_equal_the_model("size");
+}
+
+#[test]
+fn wide_ranges_equal_a_brute_force_filter_with_mtime_sorted() {
+    filters_equal_the_model("mtime");
+}
+
+fn filters_equal_the_model(field: &str) {
+    let t = Temp::new(field);
     let mut model = Model::new();
-    let mut db = Database::open_with_options(&t.0, options()).unwrap();
+    let mut db = Database::open_with_options(&t.0, options(field)).unwrap();
     commit(&mut db, &mut model, (0..6000).map(|n| document(n, 0)));
     check(&db, &model);
     // Changed, removed and new documents in further runs.
@@ -193,10 +212,26 @@ fn wide_ranges_equal_a_brute_force_filter() {
     db.maintain_idle().unwrap();
     check(&db, &model);
     drop(db);
-    check(
-        &Database::open_with_options(&t.0, options()).unwrap(),
-        &model,
-    );
+    let open = || Database::open_with_options(&t.0, options(field)).unwrap();
+    check(&open(), &model);
+    // Values changed in the order caches: found at their first use.
+    let mut changed = 0;
+    for entry in std::fs::read_dir(&t.0).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap();
+        if name.ends_with(".order.idx") || name.contains(".sort-") {
+            let mut bytes = std::fs::read(&path).unwrap();
+            let end = bytes.len() / 2;
+            bytes[110..end]
+                .iter_mut()
+                .step_by(8)
+                .for_each(|b| *b ^= 0x55);
+            std::fs::write(&path, bytes).unwrap();
+            changed += 1;
+        }
+    }
+    assert!(changed > 0);
+    check(&open(), &model);
 }
 
 #[test]

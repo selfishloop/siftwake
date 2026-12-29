@@ -124,8 +124,11 @@ impl How {
     }
 }
 
+/// `SORTED` names a further sorted field, such as `size`.
 fn open(dir: &Path) -> Result<Database> {
-    Ok(Database::open(dir)?)
+    let mut options = siftwake::Options::default();
+    options.sorted_fields.extend(std::env::var("SORTED").ok());
+    Ok(Database::open_with_options(dir, options)?)
 }
 fn query_of(term: &str, how: How) -> Query {
     let mut q = Query::new("shared");

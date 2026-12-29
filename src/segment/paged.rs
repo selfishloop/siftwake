@@ -505,7 +505,13 @@ impl PagedRecords {
         if cursor.leaf != Some(leaf_id) {
             cursor.bytes = Vec::new();
             cursor.leaf = None;
-            cursor.bytes = self.page(self.leaf(slot)?, |bytes| Ok(bytes.to_vec()))?;
+            let place = self.leaf(slot)?;
+            // As in `record`.
+            cursor.bytes = if place.len as usize <= SMALL && self.view.is_mapped() {
+                read_page(&self.file, Some(&self.view), place)?
+            } else {
+                self.page(place, |bytes| Ok(bytes.to_vec()))?
+            };
             cursor.leaf = Some(leaf_id);
         }
         Ok(())

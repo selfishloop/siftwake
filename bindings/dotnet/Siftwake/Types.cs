@@ -126,6 +126,21 @@ public sealed record SearchOptions
     /// <summary>The most hits to return, 1 to 200.</summary>
     public int Limit { get; init; } = 50;
 
+    /// <summary>Only documents whose <see cref="Document.Modified"/> is at least this.</summary>
+    public long? MinModified { get; init; }
+
+    /// <summary>Only documents whose <see cref="Document.Modified"/> is at most this.</summary>
+    public long? MaxModified { get; init; }
+
+    /// <summary>
+    /// Only documents whose <see cref="Document.Size"/> is at least this. With a
+    /// size limit, documents above <see cref="long.MaxValue"/> are never found.
+    /// </summary>
+    public ulong? MinSize { get; init; }
+
+    /// <summary>Only documents whose <see cref="Document.Size"/> is at most this.</summary>
+    public ulong? MaxSize { get; init; }
+
     /// <summary>Give up with a <see cref="TimeoutException"/> after this long. Null: never.</summary>
     public TimeSpan? Timeout { get; init; }
 }

@@ -1,0 +1,14 @@
+{"field":"none","max_ms":0.28430000000000005,"mode":"filter","one_in":0,"order":"relevance","p50_ms":0.0876,"p95_ms":0.1853,"searches":820}
+{"field":"mtime","max_ms":1.8911,"mode":"filter","one_in":10,"order":"relevance","p50_ms":1.0098,"p95_ms":1.3716,"searches":820}
+{"field":"mtime","max_ms":2.4109000000000003,"mode":"filter","one_in":100,"order":"relevance","p50_ms":1.0402,"p95_ms":1.4388999999999998,"searches":820}
+{"field":"mtime","max_ms":2.9139,"mode":"filter","one_in":1000,"order":"relevance","p50_ms":0.1564,"p95_ms":0.47409999999999997,"searches":820}
+{"field":"size","max_ms":3.7220999999999997,"mode":"filter","one_in":10,"order":"relevance","p50_ms":2.0507,"p95_ms":2.2963,"searches":820}
+{"field":"size","max_ms":0.7655,"mode":"filter","one_in":100,"order":"relevance","p50_ms":0.2421,"p95_ms":0.5398999999999999,"searches":820}
+{"field":"size","max_ms":2.1101,"mode":"filter","one_in":1000,"order":"relevance","p50_ms":0.0733,"p95_ms":0.38699999999999996,"searches":820}
+{"field":"none","max_ms":1.2137,"mode":"filter","one_in":0,"order":"mtime_desc","p50_ms":0.1316,"p95_ms":0.3237,"searches":820}
+{"field":"mtime","max_ms":1.7796999999999998,"mode":"filter","one_in":10,"order":"mtime_desc","p50_ms":0.1264,"p95_ms":0.7101,"searches":820}
+{"field":"mtime","max_ms":1.7891000000000001,"mode":"filter","one_in":100,"order":"mtime_desc","p50_ms":0.0812,"p95_ms":0.7011,"searches":820}
+{"field":"mtime","max_ms":2.6439,"mode":"filter","one_in":1000,"order":"mtime_desc","p50_ms":0.076,"p95_ms":0.579,"searches":820}
+{"field":"size","max_ms":1.4391,"mode":"filter","one_in":10,"order":"mtime_desc","p50_ms":0.3469,"p95_ms":0.6355,"searches":820}
+{"field":"size","max_ms":1.5605,"mode":"filter","one_in":100,"order":"mtime_desc","p50_ms":0.156,"p95_ms":0.6411,"searches":820}
+{"field":"size","max_ms":3.6447,"mode":"filter","one_in":1000,"order":"mtime_desc","p50_ms":0.1216,"p95_ms":0.5364,"searches":820}

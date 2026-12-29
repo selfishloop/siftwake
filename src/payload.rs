@@ -1052,6 +1052,21 @@ impl View<'_> {
     pub(crate) fn fields(&self) -> Result<BTreeMap<String, Value>> {
         fields(&mut self.cursor(self.fields), true)
     }
+    /// The integer in the field `name`, as `Value::as_i64` gives it.
+    pub(crate) fn integer_field(&self, name: &str) -> Result<Option<i64>> {
+        let mut c = self.cursor(self.fields);
+        for _ in 0..c.count()? {
+            // `checked` found the names in order.
+            match c.string()?.cmp(name) {
+                std::cmp::Ordering::Less => c.node(0, false)?,
+                std::cmp::Ordering::Equal => {
+                    return Ok(c.node(0, true)?.and_then(|v| v.as_i64()));
+                }
+                std::cmp::Ordering::Greater => break,
+            };
+        }
+        Ok(None)
+    }
     pub fn to_document(&self) -> Result<StoredDocument> {
         let (scope, collection, id) = self.key_parts();
         Ok(StoredDocument {
@@ -1110,6 +1125,34 @@ mod document_limit_tests {
                 })
                 .collect();
             compare(&bytes);
+        }
+    }
+
+    #[test]
+    fn an_integer_field_is_that_of_the_decoded_fields() {
+        let fields = serde_json::json!({
+            "a": 0, "b": -1, "c": i64::MAX, "d": i64::MIN, "e": u64::MAX, "f": 1.0,
+            "g": "7", "h": null, "i": [7], "j": {"a": 7}, "k": true, "ş": 7,
+        });
+        for text in ["short".to_owned(), "x".repeat(COMPRESS_MAX)] {
+            let stored = StoredDocument {
+                version: 1,
+                document: Document {
+                    key: Key::new("shared", "texts", "one"),
+                    title: String::new(),
+                    text,
+                    fields: serde_json::from_value(fields.clone()).unwrap(),
+                    links: vec![],
+                },
+            };
+            let bytes = encode(&stored).unwrap();
+            let view = checked(&bytes).unwrap();
+            for name in [
+                "", "a", "aa", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "ş", "z",
+            ] {
+                let expected = stored.document.fields.get(name).and_then(Value::as_i64);
+                assert_eq!(view.integer_field(name).unwrap(), expected, "{name:?}");
+            }
         }
     }
 

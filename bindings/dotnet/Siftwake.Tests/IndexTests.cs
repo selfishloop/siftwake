@@ -68,6 +68,46 @@ public sealed class IndexTests : IDisposable
     }
 
     [Fact]
+    public void Filters_by_modified_and_size()
+    {
+        using var index = SiftwakeIndex.Open(Folder());
+        var documents = Enumerable.Range(0, 3000).Select(i => new Document((ulong)i, i % 3 == 0 ? "elma armut" : "elma", Modified: i * 7919L % 3001 - 1500, Size: (ulong)(i * 104729L % 100_003))).ToArray();
+        index.Upsert(documents);
+        SearchOptions[] all =
+        [
+            new() { MinModified = 1310 },
+            new() { MaxModified = -1400 },
+            new() { MinModified = -20, MaxModified = 20 },
+            new() { MinSize = 97_000 },
+            new() { MaxSize = 2_000 },
+            new() { MinSize = 50_000, MaxSize = 60_000, MinModified = 1000, MaxModified = 1400 },
+            new() { MinSize = 100_003 },
+            new() { MaxSize = 0 },
+        ];
+        for (var round = 0; round < 2; round++)
+        {
+            foreach (var filter in all)
+                foreach (var word in new[] { "elma", "armut" })
+                {
+                    var want = documents.Where(d => d.Text.Contains(word)
+                        && d.Modified >= (filter.MinModified ?? long.MinValue) && d.Modified <= (filter.MaxModified ?? long.MaxValue)
+                        && d.Size >= (filter.MinSize ?? 0) && d.Size <= (filter.MaxSize ?? ulong.MaxValue)).ToArray();
+                    Assert.InRange(want.Length, 0, 200);
+                    var byId = index.Search(word, filter with { Order = Order.Id, Limit = 200 });
+                    Assert.Equal(want.Select(d => d.Id), byId.Ids);
+                    Assert.Equal(want.Length, byId.Total);
+                    var newest = index.Search(word, filter with { Order = Order.NewestFirst, Limit = 5 });
+                    Assert.Equal(want.OrderByDescending(d => d.Modified).Take(5).Select(d => d.Id), newest.Ids);
+                    Assert.Equal(want.Select(d => d.Id), index.Search(word, filter with { Limit = 200 }).Ids.Order());
+                }
+            index.Maintain();
+        }
+        Assert.Throws<ArgumentOutOfRangeException>(() => index.Search("elma", new() { MinModified = 1, MaxModified = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => index.Search("elma", new() { MinSize = 1, MaxSize = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => index.Search("elma", new() { MinSize = ulong.MaxValue }));
+    }
+
+    [Fact]
     public void Survives_reopening_with_and_without_maintenance()
     {
         foreach (var options in new[] { new(), Manual, Manual with { DirectCommits = true, LargeMerges = false } })

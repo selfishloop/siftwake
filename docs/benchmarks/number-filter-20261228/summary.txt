@@ -1,0 +1,128 @@
+Siftwake number filters, 28 Dec 2026. Google VM, 4 vCPU, Linux; 100,000 synthetic documents of 1 KB, warm, one reader, keys only,
+ms p50 (median of 3 runs, 200 repeats; Tantivy 1 run). b: c6732bb8, n4: this change, on one database; sorted: this change with
+sorted_fields = [mtime, size] on its own database (85.9 MB against 84.7); o: 0.4.0 on its own database; t: Tantivy, size a FAST field.
+
+== word and size >= 2^29 (half of the documents), first 50
+Filter zero              b 0.303  n4 0.008  o 0.008  sorted 0.008  t 0.002
+Filter 1 hits            b 0.309  n4 0.015  o 0.014  sorted 0.011  t 0.015
+Filter 10 hits           b 0.369  n4 0.058  o 0.049  sorted 0.021  t 0.058
+Filter 100 hits          b 0.896  n4 0.495  o 0.414  sorted 0.134  t 0.541
+Filter 1000 hits         b 1.049  n4 0.626  o 0.528  sorted 0.075  t 0.573
+Filter 10000 hits        b 0.921  n4 0.499  o 0.431  sorted 0.064  t 0.839
+Filter 1%                b 1.050  n4 0.619  o 0.529  sorted 0.073  t 0.574
+Filter 10%               b 0.931  n4 0.502  o 0.434  sorted 0.064  t 0.839
+Filter 50%               b 0.976  n4 0.548  o 0.470  sorted 0.093  t 1.989
+
+== word, per mille of documents in the range, page kind; same: all give the same keys and totals
+- 1 Hundred                  same b 0.199  n4 0.205  sorted 0.206
+- 1 Count                    same b 0.131  n4 0.130  sorted 0.129
+- 1 Newest                   same b 0.259  n4 0.262  sorted 0.252
+- 10 Hundred                 same b 0.536  n4 0.520  sorted 0.534
+- 10 Count                   same b 0.699  n4 0.706  sorted 0.706
+- 10 Newest                  same b 0.356  n4 0.342  sorted 0.518
+- 100 Hundred                same b 3.936  n4 3.807  sorted 0.219
+- 100 Count                  same b 9.282  n4 9.058  sorted 8.963
+- 100 Newest                 same b 4.237  n4 4.082  sorted 0.616
+- 500 Hundred                same b 1.624  n4 1.295  sorted 0.397
+- 500 Count                  same b 45.626  n4 45.262  sorted 44.809
+- 500 Newest                 same b 1.077  n4 0.934  sorted 0.488
+qadet1000zor 1 Hundred       same b 0.110  n4 0.071  sorted 0.123
+qadet1000zor 1 Count         same b 0.102  n4 0.043  sorted 0.110
+qadet1000zor 1 Newest        same b 0.135  n4 0.093  sorted 0.137
+qadet1000zor 10 Hundred      same b 0.188  n4 0.173  sorted 0.134
+qadet1000zor 10 Count        same b 0.116  n4 0.114  sorted 0.121
+qadet1000zor 10 Newest       same b 0.227  n4 0.216  sorted 0.242
+qadet1000zor 100 Hundred     same b 4.260  n4 4.074  sorted 0.260
+qadet1000zor 100 Count       same b 3.520  n4 3.500  sorted 0.165
+qadet1000zor 100 Newest      same b 4.451  n4 4.178  sorted 0.380
+qadet1000zor 500 Hundred     same b 1.791  n4 1.178  sorted 0.154
+qadet1000zor 500 Count       same b 19.566  n4 18.733  sorted 0.165
+qadet1000zor 500 Newest      same b 19.864  n4 19.064  sorted 0.455
+qoran100zor 1 Hundred        same b 0.104  n4 0.068  sorted 0.119
+qoran100zor 1 Count          same b 0.100  n4 0.042  sorted 0.110
+qoran100zor 1 Newest         same b 0.135  n4 0.094  sorted 0.136
+qoran100zor 10 Hundred       same b 0.190  n4 0.176  sorted 0.134
+qoran100zor 10 Count         same b 0.117  n4 0.114  sorted 0.120
+qoran100zor 10 Newest        same b 0.229  n4 0.218  sorted 0.244
+qoran100zor 100 Hundred      same b 4.218  n4 4.050  sorted 0.257
+qoran100zor 100 Count        same b 3.526  n4 3.556  sorted 0.169
+qoran100zor 100 Newest       same b 4.308  n4 4.108  sorted 0.382
+qoran100zor 500 Hundred      same b 1.763  n4 1.170  sorted 0.153
+qoran100zor 500 Count        same b 19.357  n4 18.639  sorted 0.171
+qoran100zor 500 Newest       same b 19.841  n4 19.076  sorted 0.455
+qoran2zor 1 Hundred          same b 1.058  n4 0.968  sorted 1.037
+qoran2zor 1 Count            same b 0.838  n4 0.591  sorted 0.593
+qoran2zor 1 Newest           same b 2.465  n4 1.956  sorted 2.009
+qoran2zor 10 Hundred         same b 0.542  n4 0.498  sorted 0.499
+qoran2zor 10 Count           same b 0.560  n4 0.671  sorted 0.661
+qoran2zor 10 Newest          same b 0.648  n4 0.631  sorted 0.778
+qoran2zor 100 Hundred        same b 4.189  n4 3.939  sorted 0.173
+qoran2zor 100 Count          same b 4.018  n4 4.046  sorted 1.368
+qoran2zor 100 Newest         same b 4.401  n4 4.170  sorted 0.608
+qoran2zor 500 Hundred        same b 1.650  n4 1.047  sorted 0.138
+qoran2zor 500 Count          same b 17.541  n4 17.313  sorted 1.419
+qoran2zor 500 Newest         same b 1.175  n4 0.710  sorted 0.315
+
+== 1,000,000 documents, 28 Dec: before (b) / with the filter change and the count fix, on the same four databases;
+files of each in MB: b1 368 25, nn1 198 184 8 2, b2 360 28 6, nn2 4 390. ms p50, median of 3 runs, 100 repeats; raw: same-database-1m.txt
+zero Filter              b1 0.015/0.016  nn1 0.339/0.026  b2 0.019/0.019  nn2 0.015/0.014
+1 hits Filter            b1 0.022/0.022  nn1 0.349/0.034  b2 0.027/0.026  nn2 0.023/0.021
+10 hits Filter           b1 0.078/0.066  nn1 0.423/0.083  b2 0.082/0.071  nn2 0.075/0.066
+100 hits Filter          b1 0.680/0.573  nn1 1.053/0.606  b2 0.696/0.588  nn2 0.672/0.573
+1000 hits Filter         b1 0.609/0.516  nn1 1.023/0.578  b2 0.666/0.544  nn2 0.618/0.519
+10000 hits Filter        b1 0.777/0.634  nn1 1.184/0.713  b2 0.828/0.669  nn2 0.779/0.634
+1% Filter                b1 0.778/0.642  nn1 1.190/0.713  b2 0.819/0.662  nn2 0.773/0.641
+10% Filter               b1 0.733/0.600  nn1 1.162/0.687  b2 0.770/0.631  nn2 0.735/0.608
+50% One                  b1 0.454/0.454  nn1 0.480/0.477  b2 0.458/0.460  nn2 0.024/0.024
+50% Ten                  b1 0.464/0.460  nn1 0.486/0.487  b2 0.464/0.464  nn2 0.125/0.125
+50% Hundred              b1 0.527/0.530  nn1 0.563/0.561  b2 0.535/0.537  nn2 1.200/1.207
+50% Count                b1 3.577/0.504  nn1 3.563/0.496  b2 3.576/0.513  nn2 3.579/0.507
+50% Newest               b1 1.377/1.313  nn1 1.340/1.303  b2 1.374/1.345  nn2 0.841/0.858
+50% Filter               b1 1.114/0.982  nn1 1.573/1.108  b2 1.149/1.019  nn2 1.499/1.292
+50% Prefix               b1 0.683/0.588  nn1 0.723/0.625  b2 0.694/0.592  nn2 0.610/0.609
+50% Substring            b1 0.693/0.598  nn1 0.741/0.637  b2 0.708/0.612  nn2 0.708/0.604
+b1 median new/before 0.999 n 43 worst 100 hits Ten 0.020>0.021; 1000 hits Substring 0.075>0.078; 1% Ten 0.028>0.029; 1000 hits Hundred 0.113>0.117
+nn1 median new/before 0.996 n 49 worst 100 hits Prefix 0.075>0.080; 100 hits Ten 0.027>0.028; 10 hits Ten 0.026>0.027; 100 hits Substring 0.103>0.105
+b2 median new/before 0.994 n 46 worst 1000 hits Substring 0.089>0.093; 1000 hits Prefix 0.073>0.076; 10% Newest 0.339>0.345; 10000 hits Substring 0.092>0.094
+nn2 median new/before 0.994 n 40 worst 10 hits Newest 0.027>0.028; 1000 hits Substring 0.075>0.079; 50% Newest 0.841>0.858; 1% Ten 0.027>0.028
+
+== first pages, 29 Dec: the count fix (f) > a word's list read bit by bit (h), same databases; 1, 2, 3: 1,000,000 documents,
+s: 100,000. ms p50, median of 3 runs; raw: first-page-1m.txt
+1728 rows, not right 0 differing 0
+10000 hits One       1 0.024>0.017  2 0.023>0.017  3 0.024>0.017  s 0.013>0.006
+10000 hits Ten       1 0.034>0.026  2 0.032>0.026  3 0.032>0.026  s 0.019>0.012
+10000 hits Hundred   1 0.129>0.124  2 0.134>0.122  3 0.132>0.125  s 0.085>0.078
+10000 hits Count     1 0.069>0.069  2 0.068>0.068  3 0.068>0.069  s 0.051>0.051
+10000 hits Newest    1 0.167>0.163  2 0.161>0.158  3 0.167>0.167  s 0.119>0.116
+10000 hits Filter    1 0.658>0.647  2 0.676>0.670  3 0.653>0.654  s 0.482>0.477
+1% One               1 0.024>0.017  2 0.023>0.017  3 0.023>0.017  s 0.005>0.006
+1% Ten               1 0.032>0.025  2 0.033>0.026  3 0.032>0.026  s 0.013>0.014
+1% Hundred           1 0.132>0.122  2 0.136>0.124  3 0.131>0.122  s 0.102>0.103
+1% Count             1 0.069>0.069  2 0.068>0.069  3 0.068>0.069  s 0.043>0.043
+1% Newest            1 0.166>0.161  2 0.165>0.158  3 0.163>0.169  s 0.115>0.111
+1% Filter            1 0.659>0.644  2 0.684>0.675  3 0.654>0.648  s 0.596>0.605
+10% One              1 0.096>0.018  2 0.095>0.019  3 0.096>0.018  s 0.013>0.006
+10% Ten              1 0.103>0.025  2 0.103>0.026  3 0.104>0.025  s 0.020>0.013
+10% Hundred          1 0.178>0.098  2 0.178>0.099  3 0.178>0.099  s 0.089>0.083
+10% Count            1 0.140>0.140  2 0.142>0.142  3 0.142>0.143  s 0.052>0.053
+10% Newest           1 0.337>0.328  2 0.344>0.336  3 0.343>0.340  s 0.124>0.121
+10% Filter           1 0.613>0.519  2 0.621>0.530  3 0.616>0.522  s 0.490>0.480
+50% One              1 0.479>0.025  2 0.468>0.025  3 0.469>0.025  s 0.044>0.008
+50% Ten              1 0.484>0.032  2 0.478>0.032  3 0.470>0.032  s 0.051>0.014
+50% Hundred          1 0.550>0.101  2 0.547>0.102  3 0.544>0.101  s 0.115>0.078
+50% Count            1 0.485>0.492  2 0.522>0.523  3 0.514>0.513  s 0.084>0.084
+50% Newest           1 1.308>1.360  2 1.365>1.407  3 1.353>1.404  s 0.211>0.210
+50% Filter           1 1.015>0.529  2 1.024>0.538  3 1.002>0.531  s 0.520>0.487
+median 0.994 worst
+1.11 1 1000 hits Newest 0.221 0.245
+1.10 3 1000 hits Newest 0.231 0.254
+1.07 2 1000 hits Newest 0.240 0.256
+1.07 s 1% Substring 0.053 0.057
+1.06 2 1000 hits Prefix 0.074 0.079
+1.05 1 10000 hits Prefix 0.075 0.079
+1.04 3 1% Prefix 0.075 0.078
+1.04 1 1% Substring 0.086 0.089
+1.04 1 100 hits Hundred 0.121 0.126
+1.04 2 1000 hits Hundred 0.125 0.130
+1.04 1 50% Newest 1.308 1.360
+1.04 3 50% Newest 1.353 1.404

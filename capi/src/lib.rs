@@ -56,6 +56,66 @@ pub struct OpenOptionsV1 {
     pub flags: u32,
 }
 
+/// Filters of `sw_content_search_with`.
+const FILTER_MTIME: u32 = 1;
+const FILTER_SIZE: u32 = 1 << 1;
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct SearchOptionsV1 {
+    pub struct_size: u32,
+    pub flags: u32,
+    pub max: u32,
+    pub timeout_ms: u32,
+    pub filters: u32,
+    pub reserved: u32,
+    pub min_mtime: i64,
+    pub max_mtime: i64,
+    pub min_size: u64,
+    pub max_size: u64,
+}
+
+impl SearchOptionsV1 {
+    /// A caller's options; the defaults for a null pointer. A larger struct
+    /// of a later header is accepted.
+    unsafe fn read(options: *const Self) -> Result<Self> {
+        if options.is_null() {
+            return Ok(Self::default());
+        }
+        if !options.is_aligned() {
+            return Err(Failure::arg("misaligned options"));
+        }
+        if (unsafe { options.cast::<u32>().read() } as usize) < mem::size_of::<Self>() {
+            return Err(Failure::new(code::BUFFER_TOO_SMALL, "struct too small"));
+        }
+        Ok(unsafe { options.read() })
+    }
+    fn ranges(&self) -> Result<Vec<siftwake::Range>> {
+        if self.filters & !(FILTER_MTIME | FILTER_SIZE) != 0 || self.reserved != 0 {
+            return Err(Failure::arg("unknown search filters"));
+        }
+        let mut ranges = Vec::new();
+        if self.filters & FILTER_MTIME != 0 {
+            ranges.push(("mtime", self.min_mtime, self.max_mtime));
+        }
+        if self.filters & FILTER_SIZE != 0 {
+            let min = i64::try_from(self.min_size)
+                .map_err(|_| Failure::arg("min_size above INT64_MAX"))?;
+            let max = i64::try_from(self.max_size).unwrap_or(i64::MAX);
+            ranges.push(("size", min, max));
+        }
+        if ranges.iter().any(|(_, min, max)| min > max) {
+            return Err(Failure::arg("a filter ends before it starts"));
+        }
+        let range = |(field, min, max): (&str, i64, i64)| siftwake::Range {
+            field: field.into(),
+            min,
+            max,
+        };
+        Ok(ranges.into_iter().map(range).collect())
+    }
+}
+
 /// Matching mode and sort of the search flags; two bits of a group are
 /// invalid.
 fn search_mode(flags: u32) -> Option<(siftwake::Match, siftwake::Sort)> {
@@ -333,7 +393,7 @@ impl From<ContentStats> for ContentStatsV1 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sw_abi_version() -> u32 {
-    10
+    11
 }
 
 /// Newest storage format this library writes; it reads every earlier one.
@@ -653,6 +713,40 @@ pub unsafe extern "C" fn sw_content_search(
     out_total: *mut u32,
     out_total_kind: *mut u32,
 ) -> i32 {
+    let options = SearchOptionsV1 {
+        struct_size: mem::size_of::<SearchOptionsV1>() as u32,
+        flags,
+        max,
+        timeout_ms,
+        ..Default::default()
+    };
+    unsafe {
+        sw_content_search_with(
+            handle,
+            query,
+            query_len,
+            &options,
+            buf,
+            cap,
+            out_count,
+            out_total,
+            out_total_kind,
+        )
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_content_search_with(
+    handle: u64,
+    query: *const u8,
+    query_len: u32,
+    options: *const SearchOptionsV1,
+    buf: *mut SearchHitV1,
+    cap: u32,
+    out_count: *mut u32,
+    out_total: *mut u32,
+    out_total_kind: *mut u32,
+) -> i32 {
     session::call(handle, |session, resources| {
         unsafe {
             reset(out_count)?;
@@ -660,6 +754,13 @@ pub unsafe extern "C" fn sw_content_search(
             reset(out_total_kind)?;
         }
         let cap = checked(buf, cap)?;
+        let options = unsafe { SearchOptionsV1::read(options)? };
+        let SearchOptionsV1 {
+            flags,
+            max,
+            timeout_ms,
+            ..
+        } = options;
         let max = if max == 0 { DEFAULT_LIMIT } else { max };
         let Some((matching, sort)) = search_mode(flags) else {
             return Err(Failure::arg("invalid search flags"));
@@ -673,6 +774,7 @@ pub unsafe extern "C" fn sw_content_search(
         if max > MAX_LIMIT || query_len > 4096 {
             return Err(Failure::arg("invalid search arguments"));
         }
+        let ranges = options.ranges()?;
         let text = utf8(unsafe { input(query, query_len)? })?;
         let mut terms = text.split_whitespace().peekable();
         if terms.peek().is_none() {
@@ -714,6 +816,7 @@ pub unsafe extern "C" fn sw_content_search(
         // IDs only: no document is read for the page.
         q.matching = matching;
         q.sort = sort;
+        q.ranges = ranges;
         q.hits = siftwake::Hits::Keys;
         let snapshot = resources.reader.acquire()?;
         let page = snapshot.search_cancellable(&q, &token)?;

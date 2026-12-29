@@ -2,7 +2,8 @@
 //! mode and order, open and idle memory, all through the DLL's exports.
 //!
 //! `siftwake-native-capi-bench <mode> <slot> [args]`, modes: seed, verify,
-//! open, idle, matrix <block> <samples>, large <i> (commit large document
+//! open, idle, matrix <block> <samples>, filter <samples> (mtime and size
+//! ranges, ABI version 11), large <i> (commit large document
 //! i of 2/8/32 MiB), large-maintain (tick until idle), concurrent <readers>
 //! <seconds> <stress|paced|mixed|mixed-paced> (searches on reader threads,
 //! alone and while a writer commits and ticks; the mixed writers also delete
@@ -91,6 +92,31 @@ type SearchFn = unsafe extern "C" fn(
     u32,
     u32,
     u32,
+    *mut Hit,
+    u32,
+    *mut u32,
+    *mut u32,
+    *mut u32,
+) -> i32;
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct SearchOptions {
+    struct_size: u32,
+    flags: u32,
+    max: u32,
+    timeout_ms: u32,
+    filters: u32,
+    reserved: u32,
+    min_mtime: i64,
+    max_mtime: i64,
+    min_size: u64,
+    max_size: u64,
+}
+type SearchWithFn = unsafe extern "C" fn(
+    u64,
+    *const u8,
+    u32,
+    *const SearchOptions,
     *mut Hit,
     u32,
     *mut u32,
@@ -404,6 +430,98 @@ fn search(h: u64, text: &str, flags: u32) -> Answer {
 fn too_short(text: &str, flags: u32) -> bool {
     flags & (MATCH_PREFIX | MATCH_WORD) == 0
         && text.split_whitespace().any(|t| t.chars().count() < 3)
+}
+
+/// Searches with an `mtime` or `size` range that holds about every tenth,
+/// hundredth or thousandth document, beside the same searches without one.
+/// The expected hits come from the documents' own numbers.
+fn filter(path: &Path, samples: usize) -> Result<()> {
+    let oracle = oracle(&mut corpus()?)?;
+    let h = Handle::open(path)?;
+    let search_with: SearchWithFn =
+        unsafe { std::mem::transmute(export("sw_content_search_with")) };
+    let mut numbers = Vec::new();
+    for id in 0..N as u64 {
+        let (mut mtime, mut size) = (0, 0);
+        let status = unsafe { (abi().doc_stat)(h.0, id, &mut mtime, &mut size) };
+        check(h.0, status, "doc_stat")?;
+        numbers.push([mtime, size as i64]);
+    }
+    let mut cases = vec![("none", 0, 0, i64::MIN, i64::MAX)];
+    for (field, name) in ["mtime", "size"].into_iter().enumerate() {
+        let mut sorted: Vec<i64> = numbers.iter().map(|n| n[field]).collect();
+        sorted.sort_unstable();
+        for part in [10, 100, 1000] {
+            let from = N / 2;
+            cases.push((name, field, part, sorted[from], sorted[from + N / part]));
+        }
+    }
+    let mut hits = [Hit::default(); 200];
+    for (order, flags) in [
+        ("relevance", ORDER_RELEVANCE),
+        ("mtime_desc", ORDER_MTIME_DESC),
+    ] {
+        for &(name, field, part, min, max) in &cases {
+            let mut options = SearchOptions {
+                struct_size: size_of::<SearchOptions>() as u32,
+                flags: flags | MATCH_PREFIX,
+                max: LIMIT,
+                ..Default::default()
+            };
+            match name {
+                "mtime" => {
+                    options.filters = 1;
+                    (options.min_mtime, options.max_mtime) = (min, max);
+                }
+                "size" => {
+                    options.filters = 2;
+                    (options.min_size, options.max_size) = (min as u64, max as u64);
+                }
+                _ => {}
+            }
+            let mut calls = Vec::new();
+            for sample in 0..=samples {
+                for (q, text) in oracle.queries.iter().enumerate() {
+                    let (mut n, mut total, mut kind) = (0, 0, 0);
+                    let at = Instant::now();
+                    let status = unsafe {
+                        search_with(
+                            h.0,
+                            text.as_ptr(),
+                            text.len() as u32,
+                            &options,
+                            hits.as_mut_ptr(),
+                            hits.len() as u32,
+                            &mut n,
+                            &mut total,
+                            &mut kind,
+                        )
+                    };
+                    let latency = ms(at);
+                    let answer = Answer {
+                        status,
+                        ids: hits[..n as usize].iter().map(|h| h.doc_id).collect(),
+                        total,
+                        kind,
+                    };
+                    let mut all = oracle.ids[1][q].clone();
+                    all.retain(|&id| (min..=max).contains(&numbers[id as usize][field]));
+                    verify_answer(&answer, &all, text, options.flags)?;
+                    // The first round warms up.
+                    if sample > 0 {
+                        calls.push(latency);
+                    }
+                }
+            }
+            calls.sort_by(f64::total_cmp);
+            let at = |p: usize| calls[(calls.len() - 1) * p / 100];
+            emit(
+                json!({"mode":"filter","order":order,"field":name,"one_in":part,
+                "searches":calls.len(),"p50_ms":at(50),"p95_ms":at(95),"max_ms":at(100)}),
+            );
+        }
+    }
+    Ok(())
 }
 
 fn verify_answer(got: &Answer, all: &[u64], text: &str, flags: u32) -> Result<()> {
@@ -2013,6 +2131,7 @@ fn main() -> Result<()> {
             args.get(3).map_or(Ok(0), |a| a.parse())?,
             args.get(4).map_or(Ok(12), |a| a.parse())?,
         ),
+        "filter" => filter(path, args.get(3).map_or(Ok(20), |a| a.parse())?),
         "large" => large(path, args.get(3).ok_or("large <i>")?.parse()?),
         "large-maintain" => large_maintain(path),
         "dirty" => dirty(path, args.get(3).ok_or("dirty <batches>")?.parse()?),

@@ -182,7 +182,9 @@ pub struct Options {
     /// the background (`mtime`: SWORD001, others: SWSRT001) and removes the
     /// caches of fields no longer listed. A query sorting by an unlisted
     /// field is `Invalid`. Until a run's cache is built, that run is ranked
-    /// exhaustively with the same results. Default: `["mtime"]`.
+    /// exhaustively with the same results. `Query::ranges` over a listed field
+    /// read its values from the cache too, instead of opening each document
+    /// the text matched. Default: `["mtime"]`.
     pub sorted_fields: Vec<String>,
     /// How much `open` checks before it returns; see [`Check`].
     pub check: Check,

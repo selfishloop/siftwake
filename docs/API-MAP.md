@@ -163,7 +163,7 @@ Merge'ler commit'lerin içinden de kendiliğinden başlar.
 | `sw_content_upsert`, `sw_content_upsert_batch` | `commit` (Put) |
 | `sw_content_remove`, `sw_content_remove_batch` | `commit` (Delete) |
 | `sw_content_get`, `sw_content_doc_stat`, `sw_content_list_doc_ids` | `get`, `get_fields`, anahtar listesi |
-| `sw_content_search` | `Snapshot::search_cancellable` |
+| `sw_content_search`, `sw_content_search_with` (`mtime`/`size` aralığı: `ranges`) | `Snapshot::search_cancellable` |
 | `sw_content_flush`, `sw_content_tick` | `flush`, `poll_maintenance` |
 | `sw_content_stats`, `sw_content_stats_detailed` | sayaçlar |
 | `sw_content_last_error`, `sw_abi_version`, `sw_engine_version` | hata, sürüm |

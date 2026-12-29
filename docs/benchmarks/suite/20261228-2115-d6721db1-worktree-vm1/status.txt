@@ -1,0 +1,10 @@
+21:22:22 == safety
+21:22:44 clippy PASS
+21:37:32 tests PASS 552 passed 0 failed
+21:39:12 kill-light PASS
+21:40:11 full-light PASS
+21:41:11 correct-light PASS
+21:41:44 merge PASS
+21:41:44 == speed-scale
+22:04:40 scale-light PASS
+22:04:40 FINISHED PASS

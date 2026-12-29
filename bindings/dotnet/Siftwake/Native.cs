@@ -10,12 +10,20 @@ namespace Siftwake;
 internal static unsafe partial class Native
 {
     private const string Library = "siftwake_capi";
-    internal const uint AbiVersion = 10;
+    internal const uint AbiVersion = 11;
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct OpenOptions
     {
         public uint StructSize, Flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct SearchOptions
+    {
+        public uint StructSize, Flags, Max, TimeoutMs, Filters, Reserved;
+        public long MinModified, MaxModified;
+        public ulong MinSize, MaxSize;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -71,7 +79,7 @@ internal static unsafe partial class Native
     [LibraryImport(Library)] internal static partial int sw_content_doc_stat(ulong h, ulong id, long* mtime, ulong* size);
     [LibraryImport(Library)] internal static partial int sw_content_get(ulong h, ulong id, long* mtime, ulong* size, byte* buf, uint cap, uint* titleLen, uint* textLen);
     [LibraryImport(Library)] internal static partial int sw_content_list_doc_ids(ulong h, ulong* buf, uint cap, uint* len);
-    [LibraryImport(Library)] internal static partial int sw_content_search(ulong h, byte* query, uint queryLen, uint max, uint flags, uint timeoutMs, Hit* buf, uint cap, uint* count, uint* total, uint* totalKind);
+    [LibraryImport(Library)] internal static partial int sw_content_search_with(ulong h, byte* query, uint queryLen, SearchOptions* options, Hit* buf, uint cap, uint* count, uint* total, uint* totalKind);
     [LibraryImport(Library)] internal static partial int sw_content_flush(ulong h);
     [LibraryImport(Library)] internal static partial int sw_content_tick(ulong h, uint budgetMs, uint* state);
     [LibraryImport(Library)] internal static partial int sw_content_backup(ulong h, byte* to, uint len, BackupReport* report);

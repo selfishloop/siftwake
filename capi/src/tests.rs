@@ -125,6 +125,21 @@ fn search_flags(h: u64, q: &str, max: u32, flags: u32, timeout: u32) -> (i32, Ve
     )
 }
 
+/// `sw_content_search_with`: status, IDs and total.
+fn search_with(h: u64, q: &str, options: *const SearchOptionsV1) -> (i32, Vec<u64>, u32) {
+    let mut hits = [SearchHitV1::default(); 200];
+    let (mut n, mut total, mut kind) = (99, 99, 99);
+    let (text, len) = (q.as_ptr(), q.len() as u32);
+    let buf = hits.as_mut_ptr();
+    let status = unsafe {
+        sw_content_search_with(
+            h, text, len, options, buf, 200, &mut n, &mut total, &mut kind,
+        )
+    };
+    let hits = hits.iter().take(n as usize);
+    (status, hits.map(|hit| hit.doc_id).collect(), total)
+}
+
 type Got = (i32, (String, String), (i64, u64), (u32, u32));
 
 /// `sw_content_get` with a buffer of `cap` bytes: status, (title, text), both
@@ -233,7 +248,7 @@ fn upsert_batch(h: u64, bytes: &[u8]) -> (i32, u32) {
 
 #[test]
 fn layouts_and_bad_arguments() {
-    assert_eq!(sw_abi_version(), 10);
+    assert_eq!(sw_abi_version(), 11);
     assert_eq!(sw_format_version(), 3);
     assert_eq!(
         (
@@ -245,6 +260,8 @@ fn layouts_and_bad_arguments() {
     assert_eq!(mem::offset_of!(SearchHitV1, position), 12);
     assert_eq!(mem::size_of::<ContentStatsV1>(), 104);
     assert_eq!(mem::offset_of!(ContentStatsV1, retained_bytes), 56);
+    assert_eq!(mem::size_of::<SearchOptionsV1>(), 56);
+    assert_eq!(mem::offset_of!(SearchOptionsV1, min_mtime), 24);
     assert_eq!(sw_content_close(0), code::INVALID_HANDLE);
     assert_eq!(sw_content_remove(u64::MAX, 5), code::INVALID_HANDLE);
     let mut h = 1;
@@ -331,6 +348,111 @@ fn search_flags_select_matching_and_mtime_order() {
     let ids = |q: &str, flags: u32| search_flags(h.0, q, 0, flags, 0).1;
     assert_eq!(ids("kitap", MATCH_WORD | ORDER_MTIME_ASC), vec![2]);
     assert_eq!(ids("kitap", ORDER_MTIME_ASC), vec![2, 3, 1]);
+}
+
+#[test]
+fn searches_filter_by_mtime_and_size() {
+    let dir = Temp::new();
+    let mut h = Handle::open(&dir.0);
+    let upsert = |id: u64, mtime: i64, size: u64| {
+        let text = "kitap";
+        let (at, len) = (text.as_ptr(), text.len() as u32);
+        let status = unsafe { sw_content_upsert(h.0, id, at, 0, mtime, size, at, len) };
+        assert_eq!(status, code::OK);
+    };
+    upsert(1, i64::MIN, 0);
+    upsert(2, -5, 1);
+    upsert(3, 0, 1000);
+    upsert(4, 7, i64::MAX as u64);
+    upsert(5, i64::MAX, u64::MAX);
+    let none = SearchOptionsV1 {
+        struct_size: mem::size_of::<SearchOptionsV1>() as u32,
+        ..Default::default()
+    };
+    let mtime = |min_mtime, max_mtime| SearchOptionsV1 {
+        filters: FILTER_MTIME,
+        min_mtime,
+        max_mtime,
+        ..none
+    };
+    let size = |min_size, max_size| SearchOptionsV1 {
+        filters: FILTER_SIZE,
+        min_size,
+        max_size,
+        ..none
+    };
+    for round in 0..3 {
+        let ids = |options: SearchOptionsV1| {
+            let (status, ids, total) = search_with(h.0, "kitap", &options);
+            assert_eq!((status, total as usize), (code::OK, ids.len()), "{round}");
+            ids
+        };
+        assert_eq!(search_with(h.0, "kitap", ptr::null()).1, [1, 2, 3, 4, 5]);
+        assert_eq!(ids(none), [1, 2, 3, 4, 5]);
+        assert_eq!(ids(mtime(i64::MIN, i64::MAX)), [1, 2, 3, 4, 5]);
+        assert_eq!(ids(mtime(i64::MIN, -5)), [1, 2]);
+        assert_eq!(ids(mtime(-5, 7)), [2, 3, 4]);
+        assert_eq!(ids(mtime(0, 0)), [3]);
+        assert!(ids(mtime(8, 9)).is_empty());
+        assert_eq!(ids(size(0, 0)), [1]);
+        assert_eq!(ids(size(1, 1000)), [2, 3]);
+        assert_eq!(ids(size(1000, u64::MAX)), [3, 4]);
+        for (flags, want) in [(ORDER_MTIME_DESC, [4, 3]), (ORDER_RELEVANCE, [3, 4])] {
+            let both = SearchOptionsV1 {
+                flags: flags | MATCH_WORD,
+                filters: FILTER_MTIME | FILTER_SIZE,
+                min_mtime: -5,
+                max_mtime: 7,
+                ..size(2, u64::MAX)
+            };
+            assert_eq!(ids(both), want);
+            assert_eq!(ids(SearchOptionsV1 { max: 2, ..both }), want);
+        }
+        match round {
+            0 => {
+                assert_eq!(sw_content_flush(h.0), code::OK);
+                tick_to_idle(h.0);
+            }
+            1 => {
+                sw_content_close(h.0);
+                h = Handle::open(&dir.0);
+            }
+            _ => {}
+        }
+    }
+    let bad = [
+        mtime(1, 0),
+        size(1, 0),
+        size(1 << 63, u64::MAX),
+        SearchOptionsV1 {
+            filters: 1 << 2,
+            ..none
+        },
+        SearchOptionsV1 {
+            reserved: 1,
+            ..none
+        },
+        SearchOptionsV1 { max: 201, ..none },
+        SearchOptionsV1 {
+            flags: 1 << 31,
+            ..none
+        },
+    ];
+    for options in bad {
+        assert_eq!(search_with(h.0, "kitap", &options).0, code::INVALID_ARG);
+    }
+    let small = SearchOptionsV1 {
+        struct_size: none.struct_size - 1,
+        ..none
+    };
+    let status = search_with(h.0, "kitap", &small).0;
+    assert_eq!(status, code::BUFFER_TOO_SMALL);
+    // Without its bit a filter's fields are not read.
+    let unused = SearchOptionsV1 {
+        filters: 0,
+        ..mtime(1, 0)
+    };
+    assert_eq!(search_with(h.0, "kitap", &unused).1.len(), 5);
 }
 
 #[test]
@@ -893,6 +1015,25 @@ fn oracle(h: u64, model: &Model) {
                 (status, got, total),
                 (code::OK, ids(&found), n),
                 "{context} asc"
+            );
+            let options = SearchOptionsV1 {
+                struct_size: mem::size_of::<SearchOptionsV1>() as u32,
+                flags: matching | ORDER_MTIME_ASC,
+                max: 200,
+                filters: FILTER_MTIME | FILTER_SIZE,
+                min_mtime: -20,
+                max_mtime: 30,
+                min_size: 13,
+                max_size: 14,
+                ..Default::default()
+            };
+            found.retain(|&(id, mtime)| {
+                (-20..=30).contains(&mtime) && (13..=14).contains(&model[&id].1.len())
+            });
+            assert_eq!(
+                search_with(h, q, &options),
+                (code::OK, ids(&found), found.len() as u32),
+                "{context} filtered"
             );
         }
     }

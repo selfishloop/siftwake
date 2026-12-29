@@ -30,10 +30,18 @@ as it was written, or null when it was removed meanwhile.
 | --- | --- |
 | Match | `Prefix` (default, start of a word), `Word`, `Substring` |
 | Order | `Relevance` (default, BM25), `NewestFirst`, `OldestFirst`, `Id` |
+| Filter | `MinModified`, `MaxModified`, `MinSize`, `MaxSize` |
 | Write | `Upsert`, `Remove`; one call is one step, on the disk when it returns |
 | Upkeep | done by a background thread; `Maintain()` waits for it, `MergeAll()` makes searches faster after a large load |
 | Read | `Get` for the whole document, `GetInfo` for its numbers only, `GetIds` |
 | Safety | `Backup`, `StartCheck`, `Recover`, the `Warning` event |
+
+Options go after the query, for example files changed in the last week:
+
+```csharp
+var week = DateTimeOffset.UtcNow.AddDays(-7).ToUnixTimeMilliseconds();
+index.Search("kitap", new() { MinModified = week, Order = Order.NewestFirst });
+```
 
 - Write many documents with one `Upsert(IEnumerable<Document>)`, 1,000 to 10,000
   at a time. One call per document is much slower.

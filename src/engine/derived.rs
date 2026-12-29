@@ -1297,8 +1297,24 @@ mod bounded_builder_tests {
                 .find(|r| r.source.kind == Kind::Run)
                 .expect("flushed run");
             assert_eq!(run.index.len(), texts.len());
+            let mut reader = crate::segment::FieldReader::default();
             for id in 0..run.index.len() as u32 {
                 let document = run.index.read_document(id).unwrap().document;
+                let rank = i64::from(id) * 3;
+                let mut within = |field: &str, min, max| {
+                    let range = crate::Range {
+                        field: field.into(),
+                        min,
+                        max,
+                    };
+                    let ranges = [&range];
+                    run.index.fields_within(id, ranges, &mut reader).unwrap()
+                };
+                assert!(within("rank", rank, rank), "slot {id}");
+                assert!(!within("rank", rank + 1, i64::MAX));
+                assert!(!within("rank", i64::MIN, rank - 1));
+                assert!(!within("tag", i64::MIN, i64::MAX), "not a number");
+                assert!(!within("none", i64::MIN, i64::MAX));
                 assert_eq!(
                     run.index.read_fields(id).unwrap(),
                     document.fields,
@@ -1337,6 +1353,19 @@ mod bounded_builder_tests {
         let last = texts.len() as u32 - 1;
         assert!(run.index.read_document(last).is_err());
         assert!(run.index.read_fields(last).is_err());
+        let mut reader = crate::segment::FieldReader::default();
+        let mut within = |id| {
+            let range = crate::Range {
+                field: "rank".into(),
+                min: i64::MIN,
+                max: i64::MAX,
+            };
+            let ranges = [&range];
+            run.index.fields_within(id, ranges, &mut reader)
+        };
+        assert!(within(0).unwrap());
+        assert!(matches!(within(last), Err(Error::Damaged(_))));
+        assert!(within(1).unwrap(), "after a damaged one");
         assert_eq!(run.index.read_fields(0).unwrap()["tag"], "t0");
         drop(db);
         std::fs::remove_dir_all(&dir).unwrap();

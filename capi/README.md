@@ -1,11 +1,12 @@
-# Siftwake Content C ABI v10
+# Siftwake Content C ABI v11
 
 The Windows x64 DLL exposes the embedded Siftwake content index to C and .NET
 P/Invoke. See the [C header](include/siftwake_capi.h) for types, status values
 and buffer ownership.
 
 `sw_abi_version` covers the function signatures, not the on-disk format.
-Version 10 added `sw_content_get`, which reads a document back
+Version 11 added `sw_content_search_with`: searches limited to a range of
+`mtime` or `size` ([below](#filters)). Version 10 added `sw_content_get`, which reads a document back
 ([below](#writes-and-search)). Version 9 added `SW_OPEN_NO_LARGE_MERGES`: ticks now merge full files by themselves
 ([below](#merge-everything)). Version 8 added `sw_content_merge_all` ([below](#merge-everything)). Version 7 added
 relevance order (`SW_ORDER_RELEVANCE`) and `sw_content_open_with` with its flags. Version 6 changed what `sw_content_search` does when it meets a damaged
@@ -164,6 +165,30 @@ buffer of at least max elements. On `SW_BUFFER_TOO_SMALL`, `out_count`
 contains that capacity. Hits carry score 0 and position `UINT32_MAX`.
 `AtLeast` is a verified lower bound. A timeout or close cancels cooperatively and discards partial
 search output. Blocked OS I/O can delay cancellation.
+
+### Filters
+
+`sw_content_search_with` (ABI version 11) takes a `sw_search_options_v1`
+instead of the three numbers, and can limit the search to documents whose
+`mtime` and `size` lie in a range, both ends included:
+
+```c
+sw_search_options_v1 o = {0};
+o.struct_size = sizeof o;
+o.flags = SW_MATCH_PREFIX | SW_ORDER_RELEVANCE;
+o.filters = SW_FILTER_MTIME | SW_FILTER_SIZE;
+o.min_mtime = last_week; o.max_mtime = INT64_MAX;
+o.min_size = 1 << 20;    o.max_size = UINT64_MAX;
+```
+
+Without its bit in `filters` a range is not read. An unknown bit, a minimum
+above its maximum and a `min_size` above `INT64_MAX` return `SW_INVALID_ARG`;
+a document whose size is above `INT64_MAX` is in no size range. The query must
+still have a term. Where ticks have built the mtime order cache, an `mtime`
+range reads its values from there; a `size` range reads the documents or their
+index.
+
+### Document IDs
 
 For `list_doc_ids`, probe with capacity zero and retry using `out_len`.
 The two calls may see different snapshots during writes, in which case retry

@@ -11,11 +11,37 @@
   C ABI: yüzey aynı (v10), DLL'de tipik arama 0,132 ms ile aynı, 50 bin makale
   134 → 124 MB. Kalan fark: anahtar, kayıt ve sıra dizinleri (45 MB) ile alt
   dize dizini (12,5 MB); Tantivy'de karşılıkları yok.
-- [ ] **Sayı filtreli arama %32–43 yavaşladı** (yukarıdaki değişiklikten; 100 bin
-  yapay belge, 1 KB, sıcak, tek okuyucu, 50 sonuç). 100 eşleşme 0,41 → 0,57 ms
-  (Tantivy 0,50), 1.000 eşleşme 0,52 → 0,74 (Tantivy 0,53). Motor filtreye bakmak
-  için her aday belgeyi açıyor. Sayı alanlarını belgeyi açmadan okumak çözer;
-  yapılmadı ([ölçüm](benchmarks/suite/20261228-1215-e9e8342a-worktree/default/scale.jsonl)).
+- **Sayı filtreli arama hızlandı** (28 Aralık; [ölçüm](benchmarks/number-filter-20261228/summary.txt);
+  100 bin yapay belge, 1 KB, sıcak, tek okuyucu, 50 sonuç). Üç değişiklik:
+  - **Küçük parçadaki 0,3 ms:** 1.024'ten az değerli parçada değer listeleri kelimeye bakılmadan tek tek okunuyordu; sonuçsuz
+    aramada bile. Aşağıdaki "bazı veritabanlarında +0,3 ms" maddesinin nedeni buydu. Sonuçsuz filtre 0,30 → 0,008 ms.
+  - Aday belge başına iş azaldı. Aynı veritabanında 100 eşleşme 0,90 → 0,50 ms (Tantivy 0,54), 1.000 eşleşme 1,05 → 0,63
+    (Tantivy 0,57). 0.4.0 kendi veritabanında 0,41 ve 0,53: belgeyi açmanın (zstd) bedeli kalıyor.
+  - Alan `sorted_fields` içindeyse değer sıra önbelleğinden okunuyor: 0,13 ve 0,075 ms. Bedeli belge başına 12 bayt.
+  Dosya biçimi değişmedi.
+- **Yaygın kelimede tam sayım 7 kat hızlandı; geçici yavaşlama düzeltildi** (28 Aralık; aynı dört 1 milyonluk veritabanı,
+  Linux, sıcak, tek okuyucu; [ölçüm](benchmarks/number-filter-20261228/summary.txt)). Filtre değişikliğinden sonra paket, yaygın
+  kelimede sayımı %21, kelime başı ve alt dizeyi %30'a kadar yavaş gösterdi. Neden: o kod değişmedi, ama derleyicinin yerleştirdiği
+  yer kaydı; 500 bin sayının sıralı olduğunu tek tek denetleyen döngü yavaşladı. Denetim artık parça parça (vektör) yapılıyor, gizli ya da
+  silinmiş belgesi olmayan parçada sonuçlar tek tek süzülmüyor. Belgelerin yarısında geçen kelime: sayım 3,58 → 0,50 ms, kelime başı
+  0,69 → 0,59, alt dize 0,71 → 0,61. Silinmiş ya da değişmiş belgesi olan parçada sayım kazancı küçük kalır.
+- **Çok yaygın kelimede ilk sonuçlar hızlandı** (29 Aralık, 0.4.1, kullanıcı kararı; [ölçüm](benchmarks/number-filter-20261228/summary.txt)).
+  Kelimenin listesi ilk sonuç için bile baştan sona açılıyordu ya da (64 KB üstü) belgeler okunuyordu. Tam kelime ve belge
+  numarası sırasında artık yalnız gerektiği kadarı açılıyor. 1 milyon belge, belgelerin yarısında geçen kelime: 1 sonuç 0,47 → 0,025 ms,
+  100 sonuç 0,55 → 0,10, sayı filtreli 1,02 → 0,53. Tarihe ve alakaya göre sıralama, kelime başı ve alt dize aynı kaldı. Biçim değişmedi.
+  64 KB'tan uzun listeli dosya (yaklaşık 520 binden çok belge) bu veritabanlarında yoktu, ayrıca ölçülmedi. Test: `tests/common_words.rs`.
+- **0.4.1'in son koduyla standart paket geçti** (29 Aralık; Linux [1](benchmarks/suite/20261228-2115-d6721db1-worktree-vm1/),
+  [2](benchmarks/suite/20261228-2115-d6721db1-worktree-vm2/), [Windows](benchmarks/suite/20261228-2118-d6721db1-worktree-windows/); hafif WAL).
+  Linux 552, Windows 560 test, 0 hata; süreç sonlandırma, doğruluk, birleştirme iki tarafta, dolu disk ve ekle/sil Linux'ta, 30 dakikalık yük
+  ve 10 zorla kapatma Windows'ta. Linux zorla kapatma, Linux 30 dakikalık yük ve 2/8 saatlik koşular bu kodla KOŞULMADI. 0.4.0'a göre: 100 bin
+  belge diskte 110 → 84 MB, 1 belgelik commit'in yazdığı 33,7 → 29,5 KB. Sırasız alanda sayı filtresi %10–17 yavaş (zstd bedeli). DLL'de 41
+  sorgunun ortanca farkı +%4 (p50 0,119 → 0,124 ms), 41'in 35'i biraz yavaş; ayrıca incelenmedi.
+- **Sayı filtresi C ABI'de ve C#'ta** (28 Aralık, 0.4.1, kullanıcı isteği): `sw_content_search_with` (`sw_abi_version` 11),
+  `SearchOptions.MinModified/MaxModified/MinSize/MaxSize`; tarih ve boyut, uçlar dahil. Eski `sw_content_search` aynı.
+  32 C ABI (Windows ve Linux) ve 14 C# testi geçti. DLL ([ölçüm](benchmarks/number-filter-20261228/dll.jsonl); 50 bin makale, 41 sorgu,
+  sıcak, tek okuyucu, kelime başı, 50 sonuç, p50 / p95 ms), alaka sırası: filtresiz 0,088 / 0,185; tarih belgelerin 1/10'u 1,01 / 1,37,
+  1/1.000'i 0,16 / 0,47; boyut 1/10 2,05 / 2,30, 1/1.000 0,07 / 0,39. Yeniden eskiye 0,08–0,35. `size` sıra önbelleğine
+  alınmadı (belge başına 12 bayt ister); C#'tan süre ölçülmedi.
 - **Kurtarma hatası düzeltildi (0.4.0'da da var, 28 Aralık).** `recover`, log'daki
   bir commit'in ilk baytı bozuksa o commit'i sessizce atlıyordu; şimdi
   bildiriyor. Testi: `commits_in_the_log_are_recovered`.
@@ -43,7 +69,7 @@ sırası: [ölçüm](benchmarks/final-20261228/results.txt).
 - [x] **Kapatıldı, düzeltilmedi (28 Aralık, kullanıcı kararı: eski mod bırakılıyor).** Eski modda (doğrudan commit) büyüyen veritabanında uzun commit. 2 saatlik yükte, Linux, 200 → 510 bin belge: 718 dilimin 8'inde 300 ms üstü, en uzunu **1.572 ms**; çoğu son 3 dakikada, disk %34 meşgul. Hafif modda (varsayılan) aynı yükte en uzun 110 ms; boyutu sabit 8 saatte eski modda 112, hafif modda 277 ms. Nedeni bilinmiyor.
 - [ ] **Windows, 1 milyon belge yükleme: nadir 0,70 s'lik commit** (3 koşunun birinde; beta 3 0,43–0,48). `run.source` içinde bekledi, disk boştu; nedeni bilinmiyor. Kullanıcının görüşü: Azure kaynaklı; DovetailDB'de aynı tür Azure diskinin yük altında yavaşladığı ölçüldü. Burada disk o anda boştu, yani kanıtlanmadı; Azure dışı bir Windows makinesinde denenmedi ([ölçüm](benchmarks/speed-20261227/README.md#uzun-commitin-nedeni-ve-düzeltmesi)). İşlemciyi dolduran 8 okuyucunun yanında en uzun commit 1,5–1,7 s.
 - [ ] **Yazarken bellek arttı** (büyük kısmı otomatik büyük birleştirmeden). 1 milyon belge yükleme: Windows'ta özel bellek tepesi 48–50 → 103–147 MB; Linux'ta tepe RSS (eşlenmiş dosyalar dahil) beta 2'de 101, şimdi 210, bakımda 352 MB, bakım sonrası özel bellek 56 → 119 MB. 2 saatlik büyüyen yükte özel bellek 180–190 MB, 60. dakikadan sonra sabit.
-- [ ] **Aralık filtresi:** +0,3–0,4 ms bu sürümde 500 bin belgede de görüldü (0,48 → 0,88 ms); nedeni bilinmiyor (beta 2 maddesi aşağıda).
+- [x] **Aralık filtresi:** +0,3–0,4 ms bu sürümde 500 bin belgede de görüldü (0,48 → 0,88 ms); nedeni bilinmiyor (beta 2 maddesi aşağıda).
 - [ ] **Bitmemiş kıyaslar:** soğuk önbellek, 5 ve 10 milyon belge, 1 milyon *uzun* gerçek belge (corpus 50 bin; 1 milyonluk ölçüm aynı metinlerin 300 baytlık parçaları), dörtten az çekirdek.
 
 ## 0.4.0-beta.3 sonucu (26 Aralık)
@@ -74,7 +100,7 @@ koşulmadı. C ABI: yüzey aynı, DLL'de altı arama türü de beta 1'den hızl�
 
 Yeni açık kalanlar:
 
-- [ ] **Aralık filtresi bazı veritabanlarında +0,3 ms.** Sonucu az ya da hiç olmayan filtre 100 bin belgede 0,01 → 0,30 ms (aynı koşudaki beta 1 veritabanı 0,008); 500 bin ve 1 milyonda yok, başka 1 milyonluk veritabanlarında var (0,42–0,48). 0.3.6'nın bir koşusunda da görülmüş (0,33), yani beta 2'nin gerilemesi değil; dosya düzenine bağlı görünüyor. Nedeni bulunmadı.
+- [x] **Aralık filtresi bazı veritabanlarında +0,3 ms.** **28 Aralık: nedeni bulundu, düzeltildi (yukarıda).** Sonucu az ya da hiç olmayan filtre 100 bin belgede 0,01 → 0,30 ms (aynı koşudaki beta 1 veritabanı 0,008); 500 bin ve 1 milyonda yok, başka 1 milyonluk veritabanlarında var (0,42–0,48). 0.3.6'nın bir koşusunda da görülmüş (0,33), yani beta 2'nin gerilemesi değil; dosya düzenine bağlı görünüyor. Nedeni bulunmadı.
 - [ ] **Bellek 0.3.6'ya göre arttı** (Windows, private commit): yükleme tepesi 23–25 → 27–30 MiB, büyük belge sonrası bakım 5,6 → 9,6 MiB. İkincisi beta 3'ün bakım RAM'i işinde.
   - 26 Aralık, beta 3 kodu ([ölçüm](benchmarks/large-maintain-20261226/results.txt); Linux, motorun ayırdığı bellek, süreç toplamı değil): bakım tepesi 0.3.6'da 4,0, beta 2'de 7,2–7,4, şimdi 4,9–5,3 MiB. Yükleme tepesine bakılmadı; Windows ölçülmedi.
 - [ ] **Çok okuyuculu yükte en yavaş aramalar:** 64 okuyucu, 4 çekirdek: ortanca 2,5 → 0,15 ms, saniyede arama 13.900 → 20.200, p99 23 → 46 ms. Beta 1 başka (daha hızlı) bir makinedeydi; neden incelenmedi, aramaların artık sistem çağrısı yapmadan sırasını uzun tutması olabilir.

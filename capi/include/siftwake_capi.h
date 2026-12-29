@@ -80,6 +80,27 @@ typedef struct sw_open_options_v1 {
     uint32_t struct_size;
     uint32_t flags;
 } sw_open_options_v1;
+/*
+ * Filters of sw_content_search_with, for the mtime and size of upsert. Both
+ * ends count. A size above INT64_MAX is in no range. ABI version 11.
+ */
+enum sw_search_filters {
+    SW_FILTER_MTIME = 1,
+    SW_FILTER_SIZE = 1 << 1
+};
+/* Zero all fields, set struct_size, then what you need. ABI version 11. */
+typedef struct sw_search_options_v1 {
+    uint32_t struct_size;
+    uint32_t flags;      /* enum sw_search_flags */
+    uint32_t max;        /* as in sw_content_search */
+    uint32_t timeout_ms; /* as in sw_content_search */
+    uint32_t filters;    /* enum sw_search_filters; without a bit its fields are not read */
+    uint32_t reserved;   /* 0 */
+    int64_t min_mtime;
+    int64_t max_mtime;
+    uint64_t min_size;
+    uint64_t max_size;
+} sw_search_options_v1;
 enum sw_revision_state {
     SW_REVISION_IDLE = 0,
     SW_REVISION_RUNNING = 1,
@@ -227,6 +248,15 @@ int32_t SW_CALL sw_content_list_doc_ids(sw_content_handle h, uint64_t *buf, uint
 /* max=0 selects 50. Valid explicit max 1..200. Timeout 0 is unlimited. */
 int32_t SW_CALL sw_content_search(sw_content_handle h, const uint8_t *query, uint32_t query_len,
     uint32_t max, uint32_t flags, uint32_t timeout_ms, sw_content_hit_v1 *buf, uint32_t cap,
+    uint32_t *out_count, uint32_t *out_total, uint32_t *out_total_kind);
+/*
+ * sw_content_search with options; NULL means none. With filters only documents
+ * whose mtime and size are in range are found and counted. Set struct_size to
+ * sizeof(sw_search_options_v1). An unknown filter, min above max or min_size
+ * above INT64_MAX returns SW_INVALID_ARG. ABI version 11.
+ */
+int32_t SW_CALL sw_content_search_with(sw_content_handle h, const uint8_t *query,
+    uint32_t query_len, const sw_search_options_v1 *options, sw_content_hit_v1 *buf, uint32_t cap,
     uint32_t *out_count, uint32_t *out_total, uint32_t *out_total_kind);
 int32_t SW_CALL sw_content_flush(sw_content_handle h);
 int32_t SW_CALL sw_content_tick(sw_content_handle h, uint32_t budget_ms, uint32_t *out_state);

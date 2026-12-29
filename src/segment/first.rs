@@ -23,6 +23,8 @@ pub(crate) struct Candidates<'a> {
     previous: Option<u32>,
     pub(crate) keys: KeyCursor,
     word: Option<(Vec<u32>, usize)>,
+    /// What follows the slots of `word`.
+    rest: Option<words::Rest>,
     /// More candidates than `budget` holds as lists: one bit per record.
     set: Option<IdSet>,
     /// Text terms the dictionary covers are answered exactly.
@@ -180,10 +182,15 @@ impl<'a> Candidates<'a> {
             groups.push(index.one(Term::Link(key.clone()))?);
         }
         // Terms the dictionary does not answer are verified on each candidate.
-        let word = index.word_filter(&terms, Some(q.offset + q.limit), cancel, q.matching)?;
+        let need = if probe {
+            words::Need::Probe
+        } else {
+            words::Need::First
+        };
+        let word = index.word_filter(&terms, need, cancel, q.matching)?;
         // A count without a word list visits every match: its seed is then
         // the smallest group, a range's included.
-        let mut wide = ranges::Wide::default();
+        let mut wide = ranges::Wide::new(word.is_some());
         let lazy = word.is_some() || probe || q.count != crate::Count::Exact;
         ranges::groups(index, q, lazy.then_some(&mut wide), &mut groups)?;
         if !wide.is_empty() {
@@ -201,14 +208,19 @@ impl<'a> Candidates<'a> {
         // remaining group (scope/collection, fields, uncovered grams) filters it.
         let word_mode = word.is_some();
         let mut set = None;
+        let mut rest = None;
         let word = match word {
             Some(w) => {
                 let slots = if groups.iter().any(Vec::is_empty) {
                     Vec::new()
                 } else {
+                    rest = w.rest;
                     w.slots
                 };
-                if slots.len().saturating_mul(4) > *budget {
+                if rest.is_some() {
+                    *budget = budget.saturating_sub(slots.len() * 4);
+                    Some((slots, 0usize))
+                } else if slots.len().saturating_mul(4) > *budget {
                     let ids = set.insert(IdSet::new(index.len()));
                     slots.into_iter().for_each(|id| ids.insert(id));
                     *budget = budget.saturating_sub(index.len() / 8);
@@ -303,6 +315,7 @@ impl<'a> Candidates<'a> {
             previous: None,
             keys: KeyCursor::default(),
             word,
+            rest,
             set,
             word_mode,
             bits,
@@ -429,6 +442,15 @@ impl<'a> Candidates<'a> {
             loop {
                 let id = {
                     let (slots, at) = self.word.as_mut().unwrap();
+                    if *at == slots.len()
+                        && let Some(rest) = &mut self.rest
+                    {
+                        let words = (self.index.word_index())
+                            .ok_or_else(|| Error::Corrupt("word dictionary dropped".into()))?;
+                        let part = words.read_part(rest);
+                        *slots = self.index.cache_result(DAMAGED_WORDS, part)?;
+                        *at = 0;
+                    }
                     let Some(&id) = slots.get(*at) else {
                         return Ok(None);
                     };
@@ -492,11 +514,30 @@ impl<'a> Verifier<'a> {
         execution: SearchExecution,
         cancel: Option<&'a crate::CancelToken>,
     ) -> Result<Self> {
+        Self::build(index, q, execution, cancel, words::Need::First)
+    }
+    /// For the records of `Candidates::new_probe`, which leaves more terms to
+    /// the documents than `Candidates::new_cancellable`.
+    pub(crate) fn new_probe(
+        index: &'a DiskIndex,
+        q: &Query,
+        execution: SearchExecution,
+        cancel: Option<&'a crate::CancelToken>,
+    ) -> Result<Self> {
+        Self::build(index, q, execution, cancel, words::Need::Probe)
+    }
+    fn build(
+        index: &'a DiskIndex,
+        q: &Query,
+        execution: SearchExecution,
+        cancel: Option<&'a crate::CancelToken>,
+        need: words::Need,
+    ) -> Result<Self> {
         let terms = DiskIndex::query_terms(q);
         let mut terms = index.verification_terms(q, &terms)?.into_owned();
         {
-            // Candidates for the same handle, query and limit proved these exactly.
-            let covered = index.word_covered_terms(q, Some(q.offset + q.limit))?;
+            // Candidates for the same handle, query and need proved these exactly.
+            let covered = index.word_covered_terms(q, need)?;
             terms.retain(|t| !covered.contains(t));
         }
         let scratch = QueryTextScratch {

@@ -138,6 +138,39 @@ impl Decoded {
     }
 }
 
+/// What a search takes from the dictionary.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Need {
+    /// Every match, at once.
+    All,
+    /// Matches in record order, until the page is full.
+    First,
+    /// Whether records met in another order match.
+    Probe,
+}
+
+/// The part of one word's slot list that is not read yet.
+#[derive(Debug)]
+pub(crate) struct Rest {
+    /// Its span in the slot lists; at the start, with the count in front.
+    at: u64,
+    end: u64,
+    /// Slots of the whole list, once known, and those left.
+    count: Option<usize>,
+    left: usize,
+    /// The lowest the next slot can be.
+    low: u32,
+    /// Bytes to read next.
+    window: u64,
+}
+/// A first page mostly ends within the first bytes of a list.
+const FIRST_WINDOW: u64 = 1024;
+const LAST_WINDOW: u64 = 64 * 1024;
+/// Slots taken from a list at a time.
+const PART_SLOTS: usize = 16 * 1024;
+/// A block of `BLOCK` slots takes less: its form and a varint for each.
+const BLOCK_BYTES: usize = 1 + 5 * super::counts::BLOCK;
+
 /// Candidate words for one query term.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
@@ -161,6 +194,17 @@ impl Plan {
     /// Rough read cost, for ordering terms.
     pub(crate) fn cost(&self) -> u64 {
         self.tokens.len() as u64 + self.range_bytes / 64
+    }
+    /// The slot list of a term that is one whole word, to read bit by bit.
+    pub(crate) fn one_list(&self) -> Option<Rest> {
+        self.exact.map(|(at, end)| Rest {
+            at,
+            end,
+            count: None,
+            left: 0,
+            low: 0,
+            window: FIRST_WINDOW,
+        })
     }
     /// Whether a single-term first page should use the dictionary instead of
     /// the trigram path's early exit.
@@ -215,7 +259,7 @@ pub(crate) struct GramEntry {
     pub(crate) count: u32,
 }
 
-type Decision = (Vec<String>, Option<usize>, crate::Match, Vec<bool>);
+type Decision = (Vec<String>, Need, crate::Match, Vec<bool>);
 const DECISIONS: usize = 16;
 
 /// One word, once it was read.
@@ -463,11 +507,20 @@ fn put_sorted(out: &mut Vec<u8>, values: &[u32]) {
     }
 }
 
+/// Whether every slot is above the one before it. Whole chunks without an
+/// early end: the compiler makes that a vector loop, and one compare at a time
+/// took up to a third of a common word's search, by where its code lay.
+fn ascending(slots: &[u32]) -> bool {
+    let next = slots.get(1..).unwrap_or_default();
+    (slots.chunks(256).zip(next.chunks(256)))
+        .all(|(a, b)| a.iter().zip(b).fold(true, |all, (a, b)| all & (a < b)))
+}
+
 /// Sorts `slots`, all below `limit`, and drops the repeated ones. Many lists
 /// of common words together hold most slots: marking them in a bitset, which
 /// then takes no more memory than `slots` do, costs far less than a sort.
 fn sort_slots(slots: &mut Vec<u32>, limit: usize) {
-    if slots.is_sorted_by(|a, b| a < b) {
+    if ascending(slots) {
         return;
     }
     if slots.len() < limit / 32 {
@@ -645,33 +698,33 @@ impl WordIndex {
     pub(crate) fn cached_decision(
         &self,
         terms: &[String],
-        limit: Option<usize>,
+        need: Need,
         mode: crate::Match,
     ) -> Option<Vec<bool>> {
         let cache = self.decisions.lock().ok()?;
         cache
             .iter()
-            .find(|(t, l, m, _)| t.as_slice() == terms && *l == limit && *m == mode)
+            .find(|(t, l, m, _)| t.as_slice() == terms && *l == need && *m == mode)
             .map(|(_, _, _, covered)| covered.clone())
     }
     pub(crate) fn remember_decision(
         &self,
         terms: &[String],
-        limit: Option<usize>,
+        need: Need,
         mode: crate::Match,
         covered: &[bool],
     ) {
         if let Ok(mut cache) = self.decisions.lock() {
             if cache
                 .iter()
-                .any(|(t, l, m, _)| t.as_slice() == terms && *l == limit && *m == mode)
+                .any(|(t, l, m, _)| t.as_slice() == terms && *l == need && *m == mode)
             {
                 return;
             }
             if cache.len() == DECISIONS {
                 cache.remove(0);
             }
-            cache.push((terms.to_vec(), limit, mode, covered.to_vec()));
+            cache.push((terms.to_vec(), need, mode, covered.to_vec()));
         }
     }
 
@@ -1602,6 +1655,52 @@ impl WordIndex {
             tokens,
             ..Plan::default()
         }))
+    }
+    /// The next slots of a list, ascending; none at its end.
+    pub(crate) fn read_part(&self, rest: &mut Rest) -> Result<Vec<u32>> {
+        let corrupt = || Error::Corrupt("word dictionary slot list".into());
+        let limit = self.header.binding.slots;
+        let mut slots = Vec::new();
+        if rest.count.is_some() && rest.left == 0 {
+            return Ok(slots);
+        }
+        let len = rest.window.min(rest.end - rest.at) as usize;
+        rest.window = (rest.window * 4).min(LAST_WINDOW);
+        let mut buffer = vec![0; len];
+        self.read(HEADER + rest.at, &mut buffer)?;
+        let whole = rest.at + len as u64 == rest.end;
+        let mut at = 0;
+        let count = match rest.count {
+            Some(count) => count,
+            None => {
+                let (count, start) = slot_lists::count(&buffer, rest.end - rest.at)?;
+                if count as u64 > limit {
+                    return Err(corrupt());
+                }
+                (rest.count, rest.left, at) = (Some(count), count, start);
+                count
+            }
+        };
+        while rest.left > 0
+            && slots.len() < PART_SLOTS
+            && (whole || buffer.len() - at >= BLOCK_BYTES)
+        {
+            let from = slots.len();
+            slots.resize(from + rest.left.min(super::counts::BLOCK), 0);
+            let block = &mut slots[from..];
+            at += slot_lists::read_block(&buffer[at..], count, rest.low, block)?;
+            let last = block[block.len() - 1];
+            if u64::from(last) >= limit {
+                return Err(corrupt());
+            }
+            rest.left -= block.len();
+            rest.low = last.saturating_add(1);
+        }
+        rest.at += at as u64;
+        if rest.left == 0 && rest.at != rest.end {
+            return Err(corrupt());
+        }
+        Ok(slots)
     }
     /// `term_slots`, or `None` once the lists of scattered words take more
     /// than `most` bytes.
@@ -2648,6 +2747,20 @@ mod format_tests {
     }
 
     #[test]
+    fn one_slot_out_of_order_is_found_wherever_it_is() {
+        for count in [0, 1, 2, 3, 255, 256, 257, 258, 512, 513, 700] {
+            let slots: Vec<u32> = (0..count).map(|n| n * 2).collect();
+            assert!(ascending(&slots), "{count}");
+            for at in 1..count as usize {
+                for value in [slots[at - 1], 0] {
+                    let mut wrong = slots.clone();
+                    wrong[at] = value;
+                    assert!(!ascending(&wrong), "{count} {at}");
+                }
+            }
+        }
+    }
+    #[test]
     fn slots_sorted_by_marking_equal_a_plain_sort() {
         let mut state = 7u64;
         for limit in [1usize, 63, 64, 65, 1000, 40_000] {
@@ -3061,6 +3174,17 @@ mod format_tests {
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }
+    /// A whole list, read bit by bit.
+    fn parts(w: &WordIndex, mut rest: Rest) -> Result<Vec<u32>> {
+        let mut all = Vec::new();
+        loop {
+            let part = w.read_part(&mut rest)?;
+            if part.is_empty() {
+                return Ok(all);
+            }
+            all.extend(part);
+        }
+    }
     fn damage(path: &Path) -> (usize, usize) {
         let original = std::fs::read(path).unwrap();
         let data_end = u64_at(&original, 104);
@@ -3101,7 +3225,16 @@ mod format_tests {
                     ] {
                         match w.plan_for(term, mode) {
                             Ok(Some(plan)) => {
-                                failed |= w.term_slots(term, &plan, None, mode).is_err();
+                                let whole = w.term_slots(term, &plan, None, mode);
+                                if let Some(rest) = plan.one_list() {
+                                    let parts = parts(&w, rest);
+                                    assert_eq!(parts.is_err(), whole.is_err(), "{at} {term}");
+                                    assert!(
+                                        parts.is_err()
+                                            || parts.ok() == whole.as_ref().ok().cloned()
+                                    );
+                                }
+                                failed |= whole.is_err();
                             }
                             Ok(None) => {}
                             Err(_) => failed = true,

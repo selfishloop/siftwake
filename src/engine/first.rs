@@ -379,6 +379,14 @@ impl Database {
     /// used; the query runs again without it, so the damage never reaches
     /// the caller as a corrupt database.
     pub(super) fn search_routed(&self, q: &Query, token: Option<&CancelToken>) -> Result<Page> {
+        // The values of these fields, if cached, also answer ranges over them.
+        for r in &q.ranges {
+            if r.field != "mtime" && self.sorted_fields.contains(&r.field) {
+                for run in &self.runs {
+                    self.sorted_cache(run, &r.field);
+                }
+            }
+        }
         let damaged = || -> Vec<u8> { self.runs.iter().map(|r| r.index.damaged()).collect() };
         let dropped = || match &q.sort {
             // Every run, not up to the first.
@@ -860,7 +868,7 @@ enum RankStream<'a> {
 /// forward. Ascending reads groups of equal values from the end, each group
 /// forward (slot ASC), and the missing tail last.
 struct Cursor<'a> {
-    columns: crate::segment::order::Reader<'a>,
+    columns: crate::segment::order::Reader<&'a crate::segment::order::OrderIndex>,
     ascending: bool,
     /// Descending: next position. Ascending: within the current group.
     at: usize,
@@ -873,7 +881,10 @@ struct Cursor<'a> {
 }
 
 impl<'a> Cursor<'a> {
-    fn new(columns: crate::segment::order::Reader<'a>, sort: crate::SortOrder) -> Self {
+    fn new(
+        columns: crate::segment::order::Reader<&'a crate::segment::order::OrderIndex>,
+        sort: crate::SortOrder,
+    ) -> Self {
         let ascending = sort == crate::SortOrder::Asc;
         let missing = columns.present();
         Self {
@@ -1117,8 +1128,7 @@ impl Database {
                 caches[n].as_ref().map(|c| c.reader()).transpose()?
             };
             let mut probe = Candidates::new_probe(index, q, &masks[n], &mut budget, token)?;
-            let mut verifier =
-                Verifier::new_cancellable(index, q, SearchExecution::default(), token)?;
+            let mut verifier = Verifier::new_probe(index, q, SearchExecution::default(), token)?;
             // A dictionary answer with many records fills the page near the
             // start of the order: walk it instead of ranking every record.
             let most = match (&columns, probe.word_mode()) {

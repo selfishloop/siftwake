@@ -675,7 +675,7 @@ impl Database {
                 filter.restrict(&mut mask);
             }
             let check = (check.as_ref())
-                .map(|q| Verifier::new_cancellable(index, q, SearchExecution::default(), token))
+                .map(|q| Verifier::new_probe(index, q, SearchExecution::default(), token))
                 .transpose()?;
             runs.push(Run {
                 n,

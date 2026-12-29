@@ -183,13 +183,31 @@ public sealed unsafe class SiftwakeIndex : IDisposable
                 throw new ArgumentOutOfRangeException(nameof(options), limit, "Timeout is not in range.");
             timeout = Math.Max(1, (uint)limit.TotalMilliseconds);
         }
+        var native = new Native.SearchOptions
+        {
+            StructSize = (uint)sizeof(Native.SearchOptions),
+            Flags = flags,
+            Max = (uint)options.Limit,
+            TimeoutMs = timeout,
+            MinModified = options.MinModified ?? long.MinValue,
+            MaxModified = options.MaxModified ?? long.MaxValue,
+            MinSize = options.MinSize ?? 0,
+            MaxSize = options.MaxSize ?? ulong.MaxValue,
+        };
+        if (options.MinModified is not null || options.MaxModified is not null)
+            native.Filters |= 1;
+        if (options.MinSize is not null || options.MaxSize is not null)
+            native.Filters |= 2;
+        if (native.MinModified > native.MaxModified)
+            throw new ArgumentOutOfRangeException(nameof(options), options.MinModified, "MinModified is above MaxModified.");
+        if (native.MinSize > Math.Min(native.MaxSize, long.MaxValue))
+            throw new ArgumentOutOfRangeException(nameof(options), options.MinSize, "MinSize is above MaxSize or long.MaxValue.");
         var bytes = Native.Utf8.GetBytes(query);
         var hits = stackalloc Native.Hit[options.Limit];
         uint count, total, kind;
         int status;
         fixed (byte* p = bytes)
-            status = Native.sw_content_search(handle, p, (uint)bytes.Length, (uint)options.Limit, flags, timeout,
-                hits, (uint)options.Limit, &count, &total, &kind);
+            status = Native.sw_content_search_with(handle, p, (uint)bytes.Length, &native, hits, (uint)options.Limit, &count, &total, &kind);
         if (status == (int)SiftwakeStatus.Cancelled && disposed == 0)
             throw new TimeoutException($"The search took longer than {options.Timeout}.");
         Check(status);

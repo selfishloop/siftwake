@@ -188,6 +188,10 @@ cache is built, that run is ranked exhaustively with the same results. When a
 field leaves the list, the next maintenance removes its caches. Caches are
 derived: a missing or damaged one is never used and is rebuilt.
 
+A range filter over a listed field reads the values from its cache instead of
+opening every document the text matched: list the fields you filter by often.
+A cache takes 12 bytes per document.
+
 ### Diagnostics
 
 `siftwake::diag::DiagnosticSearch` exposes execution settings and internal

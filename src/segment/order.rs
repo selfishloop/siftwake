@@ -88,6 +88,11 @@ const PAGE_STEPS: usize = 256;
 /// Values kept in memory, counted in `HELD` until dropped.
 struct Held(Vec<i64>);
 impl Held {
+    /// Takes all room, so that readers go to the file until this is dropped.
+    #[cfg(test)]
+    fn all_room() -> Vec<Self> {
+        std::iter::from_fn(|| Self::reserve(16)).collect()
+    }
     /// None when `HELD_BYTES` has no room for `slots` more.
     fn reserve(slots: usize) -> Option<Self> {
         use std::sync::atomic::Ordering::Relaxed;
@@ -143,12 +148,13 @@ struct Checked {
 }
 
 /// Reads single values of the columns, from memory or a few pages of the file.
-pub(crate) struct Reader<'a> {
-    order: &'a OrderIndex,
+pub(crate) struct Reader<O> {
+    order: O,
     windows: Vec<Window>,
     /// The window used last.
     last: usize,
     clock: u64,
+    loads: usize,
 }
 /// Neighbouring pages of the file, read and checked.
 #[derive(Default)]
@@ -164,7 +170,7 @@ impl Window {
         self.bytes.get(at..)?.first_chunk().copied()
     }
 }
-impl Reader<'_> {
+impl<O: std::ops::Deref<Target = OrderIndex>> Reader<O> {
     /// Live slots.
     pub(crate) fn len(&self) -> usize {
         self.order.live as usize
@@ -189,6 +195,10 @@ impl Reader<'_> {
             records.min((self.order.slots as usize * 8).div_ceil(PAGE))
         };
         records * 2 + pages * PAGE_STEPS
+    }
+    /// Reads of the file so far.
+    pub(crate) fn loads(&self) -> usize {
+        self.loads
     }
     /// The value of a slot; `i64::MIN` when missing.
     pub(crate) fn value(&mut self, slot: u32) -> Result<i64> {
@@ -258,6 +268,7 @@ impl Reader<'_> {
     }
     /// Reads `page`, and more after it when a window ends shortly before it.
     fn load(&mut self, page: u64) -> Result<usize> {
+        self.loads += 1;
         let from = page * PAGE as u64;
         let ends = |w: &Window| {
             let end = w.from + w.bytes.len() as u64;
@@ -524,16 +535,40 @@ impl OrderIndex {
     }
 
     /// The columns, after the whole file was checked once.
-    pub(crate) fn reader(&self) -> Result<Reader<'_>> {
-        self.check()?;
-        self.hold()?;
+    pub(crate) fn reader(&self) -> Result<Reader<&Self>> {
+        Self::reader_of(self)
+    }
+    /// The same for a caller that borrows nothing.
+    pub(crate) fn shared_reader(
+        this: &std::sync::Arc<Self>,
+    ) -> Result<Reader<std::sync::Arc<Self>>> {
+        Self::reader_of(this.clone())
+    }
+    fn reader_of<O: std::ops::Deref<Target = Self>>(order: O) -> Result<Reader<O>> {
+        order.check()?;
+        order.hold()?;
         Ok(Reader {
-            order: self,
+            order,
             windows: Vec::new(),
             last: 0,
             clock: 0,
+            loads: 0,
         })
     }
+    /// Whether `reader` needs no pass over the file first.
+    pub(crate) fn is_checked(&self) -> bool {
+        self.columns.is_some() || self.checked.get().is_some()
+    }
+}
+
+/// Keeps values out of memory while it lives.
+#[cfg(test)]
+pub(crate) fn without_held_values() -> impl Drop {
+    struct Room(#[allow(dead_code)] Vec<Held>);
+    impl Drop for Room {
+        fn drop(&mut self) {}
+    }
+    Room(Held::all_room())
 }
 
 /// Live slots `value DESC, slot ASC`.

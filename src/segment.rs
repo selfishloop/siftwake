@@ -43,6 +43,8 @@ pub(crate) struct WordFilter {
     pub covered_terms: Vec<String>,
     /// Sorted run slots containing every covered term (visibility not applied).
     pub slots: Vec<u32>,
+    /// Slots after those, for `Need::First` only.
+    pub rest: Option<words::Rest>,
 }
 
 /// Per query term: candidate dictionary tokens, or `None` for the trigram path.
@@ -151,7 +153,7 @@ impl DiskIndex {
     fn word_plans(
         &self,
         terms: &[String],
-        limit: Option<usize>,
+        need: words::Need,
         mode: crate::Match,
     ) -> Result<Option<WordPlans>> {
         let Some(w) = self.word_index() else {
@@ -169,26 +171,25 @@ impl DiskIndex {
             [] => false,
             // An absent gram proves an empty result without reading any list.
             many if many.iter().any(|p| p.is_empty()) => true,
-            [single] if limit.is_some() => single.fits_first_page(),
+            [single] if need == words::Need::First => {
+                single.one_list().is_some() || single.fits_first_page()
+            }
+            [single] if need == words::Need::Probe => single.fits_first_page(),
             _ => true,
         };
         Ok(use_words.then_some(plans))
     }
-    /// Folded query terms the dictionary answers for this query and limit.
-    pub(crate) fn word_covered_terms(
-        &self,
-        q: &Query,
-        limit: Option<usize>,
-    ) -> Result<Vec<String>> {
+    /// Folded query terms the dictionary answers for this query and need.
+    pub(crate) fn word_covered_terms(&self, q: &Query, need: words::Need) -> Result<Vec<String>> {
         let Some(w) = self.word_index() else {
             return Ok(Vec::new());
         };
         let terms = Self::query_terms(q);
-        let covered = match w.cached_decision(&terms, limit, q.matching) {
+        let covered = match w.cached_decision(&terms, need, q.matching) {
             Some(covered) => covered,
             None => {
-                let covered = self.word_covered(&terms, limit, q.matching)?;
-                w.remember_decision(&terms, limit, q.matching, &covered);
+                let covered = self.word_covered(&terms, need, q.matching)?;
+                w.remember_decision(&terms, need, q.matching, &covered);
                 covered
             }
         };
@@ -202,10 +203,10 @@ impl DiskIndex {
     fn word_covered(
         &self,
         terms: &[String],
-        limit: Option<usize>,
+        need: words::Need,
         mode: crate::Match,
     ) -> Result<Vec<bool>> {
-        Ok(match self.word_plans(terms, limit, mode)? {
+        Ok(match self.word_plans(terms, need, mode)? {
             Some(plans) => plans.iter().map(Option::is_some).collect(),
             None => vec![false; terms.len()],
         })
@@ -213,19 +214,19 @@ impl DiskIndex {
     pub(crate) fn word_filter(
         &self,
         terms: &[String],
-        limit: Option<usize>,
+        need: words::Need,
         cancel: Option<&crate::CancelToken>,
         mode: crate::Match,
     ) -> Result<Option<WordFilter>> {
         let Some(w) = self.word_index() else {
             return Ok(None);
         };
-        let Some(plans) = self.word_plans(terms, limit, mode)? else {
-            w.remember_decision(terms, limit, mode, &vec![false; terms.len()]);
+        let Some(plans) = self.word_plans(terms, need, mode)? else {
+            w.remember_decision(terms, need, mode, &vec![false; terms.len()]);
             return Ok(None);
         };
         let covered: Vec<bool> = plans.iter().map(Option::is_some).collect();
-        w.remember_decision(terms, limit, mode, &covered);
+        w.remember_decision(terms, need, mode, &covered);
         let covered_terms = terms
             .iter()
             .zip(&covered)
@@ -233,6 +234,16 @@ impl DiskIndex {
             .map(|(t, _)| t.clone())
             .collect();
         let mut order: Vec<usize> = (0..terms.len()).filter(|&n| covered[n]).collect();
+        if let (words::Need::First, &[n]) = (need, order.as_slice())
+            && let Some(mut rest) = plans[n].as_ref().and_then(words::Plan::one_list)
+        {
+            let slots = self.cache_result(DAMAGED_WORDS, w.read_part(&mut rest))?;
+            return Ok(Some(WordFilter {
+                covered_terms,
+                slots,
+                rest: Some(rest),
+            }));
+        }
         order.sort_by_key(|&n| plans[n].as_ref().map_or(0, words::Plan::cost));
         let mut slots: Option<Vec<u32>> = None;
         for n in order {
@@ -271,6 +282,7 @@ impl DiskIndex {
         Ok(Some(WordFilter {
             covered_terms,
             slots,
+            rest: None,
         }))
     }
 }
@@ -281,16 +293,15 @@ impl DiskIndex {
         if order.live() != self.live_records as u64 {
             return false;
         }
-        self.order = Some(order);
+        self.order = Some(order.into());
         true
     }
     /// The run's mtime columns when they were built in memory by its writer
     /// and no cache file backs them yet.
     pub(crate) fn order_memory_columns(&self) -> Option<&order::Columns> {
-        self.order_index()
-            .and_then(order::OrderIndex::memory_columns)
+        self.order_index().and_then(|order| order.memory_columns())
     }
-    fn order_index(&self) -> Option<&order::OrderIndex> {
+    fn order_index(&self) -> Option<&std::sync::Arc<order::OrderIndex>> {
         if self.damaged() & DAMAGED_ORDER != 0 {
             return None;
         }
@@ -302,9 +313,7 @@ impl DiskIndex {
     /// Stops using the order cache of `field` if a reader found it damaged.
     pub(crate) fn drop_damaged_order(&self, field: &str) -> bool {
         if field == "mtime" {
-            let damaged = self
-                .order_index()
-                .is_some_and(order::OrderIndex::is_damaged);
+            let damaged = self.order_index().is_some_and(|order| order.is_damaged());
             if damaged {
                 self.mark_damaged(DAMAGED_ORDER);
             }
@@ -318,7 +327,7 @@ impl DiskIndex {
     }
     /// The mtime columns, fully checked on first use. A damaged cache is
     /// marked and the run ranks without it.
-    pub(crate) fn order_columns(&self) -> Result<Option<order::Reader<'_>>> {
+    pub(crate) fn order_columns(&self) -> Result<Option<order::Reader<&order::OrderIndex>>> {
         let Some(order) = self.order_index() else {
             return Ok(None);
         };
@@ -329,6 +338,39 @@ impl DiskIndex {
                 Ok(None)
             }
             Err(e) => Err(e),
+        }
+    }
+    /// The cached values of `field`: `mtime`, or a sorted field whose cache is
+    /// loaded. `now` allows the one pass over the file that checks it.
+    pub(crate) fn field_values(
+        &self,
+        field: &str,
+        now: bool,
+    ) -> Result<Option<order::Reader<std::sync::Arc<order::OrderIndex>>>> {
+        let order = if field == "mtime" {
+            self.order_index().cloned()
+        } else {
+            let map = self.sorted.lock().ok();
+            map.and_then(|map| map.get(field).cloned().flatten())
+        };
+        let Some(order) = order.filter(|o| now || o.is_checked()) else {
+            return Ok(None);
+        };
+        match order::OrderIndex::shared_reader(&order) {
+            Ok(values) => Ok(Some(values)),
+            Err(Error::Corrupt(_)) => {
+                self.damaged_values(field);
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        }
+    }
+    /// A read of the cached values of `field` failed its check.
+    fn damaged_values(&self, field: &str) {
+        if field == "mtime" {
+            self.mark_damaged(DAMAGED_ORDER);
+        } else {
+            self.forget_sorted(field);
         }
     }
     /// Background check of this run's derived caches, `blocks` steps from
@@ -361,7 +403,7 @@ impl DiskIndex {
                         e => Err(e),
                     })
             } else {
-                match self.order_index().map(order::OrderIndex::verify) {
+                match self.order_index().map(|order| order.verify()) {
                     Some(Err(Error::Corrupt(_))) => {
                         self.mark_damaged(DAMAGED_ORDER);
                         Ok(end)
@@ -452,6 +494,12 @@ const LEGACY_FOOTER: &[u8; 8] = b"FDBEND03";
 const HEADER_SIZE: u64 = 28;
 const FOOTER_SIZE: u64 = 32;
 const MAX_DIRECTORY: u64 = 256 * 1024 * 1024;
+/// Buffers of `DiskIndex::with_fields`, for the documents of one run.
+#[derive(Default)]
+pub(crate) struct FieldReader {
+    cursor: paged::TextCursor,
+    payload: Vec<u8>,
+}
 #[derive(Default)]
 struct QueryTextScratch {
     /// The query's term matching; `None` is `Match::Substring`.
@@ -1500,7 +1548,7 @@ pub(crate) struct DiskIndex {
     /// Attached only before the index is shared, so every query on a handle
     /// sees one fixed choice for candidate generation and verification.
     words: Option<words::WordIndex>,
-    order: Option<order::OrderIndex>,
+    order: Option<std::sync::Arc<order::OrderIndex>>,
     /// Derived caches found damaged while in use (`DAMAGED_WORDS`,
     /// `DAMAGED_ORDER`): no longer used by this handle, rebuilt by
     /// maintenance. A damaged cache is never the database's corruption.
@@ -2317,12 +2365,54 @@ impl DiskIndex {
         if !self.binary_payload {
             return Ok(self.read_document(id)?.document.fields);
         }
-        let r = self.metadata(id)?;
+        self.with_fields(id, &mut FieldReader::default(), |view| view.fields())
+    }
+
+    /// Whether each of `ranges` holds the integer a slot has in its field, as
+    /// the posting lists of `terms` do; with the checks of `read_fields`.
+    pub(crate) fn fields_within<'a>(
+        &self,
+        id: u32,
+        ranges: impl IntoIterator<Item = &'a crate::Range>,
+        reader: &mut FieldReader,
+    ) -> Result<bool> {
+        if !self.binary_payload {
+            let fields = self.read_document(id)?.document.fields;
+            return Ok(ranges.into_iter().all(|r| {
+                (fields.get(&r.field).and_then(serde_json::Value::as_i64))
+                    .is_some_and(|n| r.min <= n && n <= r.max)
+            }));
+        }
+        self.with_fields(id, reader, |view| {
+            for r in ranges {
+                let n = view.integer_field(&r.field)?;
+                if n.is_none_or(|n| n < r.min || r.max < n) {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        })
+    }
+
+    /// `take` of a slot's checked binary payload, without the text of a large
+    /// one. It must not read other documents.
+    fn with_fields<T>(
+        &self,
+        id: u32,
+        reader: &mut FieldReader,
+        take: impl FnOnce(&crate::payload::View<'_>) -> Result<T>,
+    ) -> Result<T> {
+        let FieldReader { cursor, payload } = reader;
+        let r = match &self.paged {
+            Some(paged) => paged.query_metadata(id, cursor)?,
+            None => self.metadata(id)?,
+        };
         let len = r.len as usize;
+        let large;
         let bytes = if len > crate::payload::COMPRESS_MAX {
             // Large payloads are OFF1: read in pieces, keeping no text.
             let (mut state, mut at) = (!0, r.offset);
-            let (bytes, _) = crate::payload::read_without_text(len, &mut state, |piece| {
+            (large, _) = crate::payload::read_without_text(len, &mut state, |piece| {
                 self.read_payload_at(at, piece)?;
                 at += piece.len() as u64;
                 Ok(())
@@ -2330,27 +2420,27 @@ impl DiskIndex {
             if !state != r.checksum {
                 return Err(self.damaged_document(id));
             }
-            bytes
+            &large
         } else {
-            let mut bytes = vec![0; len];
-            self.read_payload_at(r.offset, &mut bytes)?;
-            if crc(&bytes) != r.checksum {
+            payload.resize(len, 0);
+            self.read_payload_at(r.offset, payload)?;
+            if crc(payload) != r.checksum {
                 return Err(self.damaged_document(id));
             }
-            bytes
+            &*payload
         };
-        let inflated = crate::payload::inflated_with(&bytes, self.dict())?;
-        let view = crate::payload::checked(&inflated)?;
-        let identity = if let Some(paged) = &self.paged {
-            let key = paged.record(id)?.key;
-            view.key_parts() == (key.scope.as_str(), key.collection.as_str(), key.id.as_str())
-        } else {
-            view.key_parts() == self.key_parts(id)
-        };
-        if !identity || view.version() != r.version {
-            return Err(Error::Corrupt("segment document identity mismatch".into()));
-        }
-        view.fields()
+        crate::payload::with_inflated(bytes, self.dict(), |bytes| {
+            let view = crate::payload::checked(bytes)?;
+            let parts = view.key_parts();
+            let identity = match &self.paged {
+                Some(paged) => paged.query_identity(id, cursor, parts)?,
+                None => parts == self.key_parts(id),
+            };
+            if !identity || view.version() != r.version {
+                return Err(Error::Corrupt("segment document identity mismatch".into()));
+            }
+            take(&view)
+        })
     }
 
     fn decode_payload(&self, bytes: &[u8]) -> Result<StoredDocument> {
@@ -2942,6 +3032,7 @@ impl DiskIndex {
     }
     /// Exact search over the dictionary's slot list. Remaining posting groups
     /// filter it and only terms the dictionary does not answer are verified.
+    #[allow(clippy::too_many_arguments)]
     fn word_matches(
         &self,
         mut word: WordFilter,
@@ -2949,6 +3040,7 @@ impl DiskIndex {
         mut wide: ranges::Wide,
         verification_terms: &[String],
         hidden: impl Fn(u32) -> bool,
+        all_visible: bool,
         mode: crate::Match,
     ) -> Result<Vec<u32>> {
         if groups.iter().any(Vec::is_empty) {
@@ -2966,7 +3058,9 @@ impl DiskIndex {
             .cloned()
             .collect();
         if groups.is_empty() && wide.is_empty() && verify.is_empty() {
-            word.slots.retain(|&id| !(hidden(id) || self.deleted(id)));
+            if !all_visible {
+                word.slots.retain(|&id| !(hidden(id) || self.deleted(id)));
+            }
             return Ok(word.slots);
         }
         let mut budget = 256 * 1024usize;
@@ -3049,11 +3143,19 @@ impl DiskIndex {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
         // Terms the dictionary does not answer are verified on each candidate.
-        let word = self.word_filter(&terms, None, None, q.matching)?;
-        let mut wide = ranges::Wide::default();
+        let word = self.word_filter(&terms, words::Need::All, None, q.matching)?;
+        let mut wide = ranges::Wide::new(word.is_some());
         ranges::groups(self, q, word.is_some().then_some(&mut wide), &mut groups)?;
         if let Some(word) = word {
-            return self.word_matches(word, &groups, wide, &verification_terms, hidden, q.matching);
+            return self.word_matches(
+                word,
+                &groups,
+                wide,
+                &verification_terms,
+                hidden,
+                false,
+                q.matching,
+            );
         }
         groups.sort_by_key(|g| g.iter().map(|p| p.count as u64).sum::<u64>());
         if groups[0].is_empty() {
@@ -3260,21 +3362,22 @@ impl DiskIndex {
             groups.push(self.one(Term::Link(key.clone()))?);
         }
         // Terms the dictionary does not answer are verified on each candidate.
-        let word = self.word_filter(&terms, None, None, q.matching)?;
-        let mut wide = ranges::Wide::default();
+        let word = self.word_filter(&terms, words::Need::All, None, q.matching)?;
+        let mut wide = ranges::Wide::new(word.is_some());
         ranges::groups(self, q, word.is_some().then_some(&mut wide), &mut groups)?;
         // Ascending exact slots; payloads are not read, so nothing is captured.
         if let Some(word) = word {
-            let _ = (visible_total, capture_limit, &capture);
             let ids = self.word_matches(
                 word,
                 &groups,
                 wide,
                 &verification_terms,
                 &hidden,
+                // Neither a deleted slot nor a hidden one.
+                visible_total == Some(self.len()),
                 q.matching,
             )?;
-            for &id in &ids {
+            for &id in ids.iter().take(capture_limit) {
                 emit(id, 0);
             }
             return Ok(ids.len());
