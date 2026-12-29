@@ -107,7 +107,7 @@ fn source_files(temp: &Temp) -> Vec<(PathBuf, Vec<u8>)> {
         .unwrap()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "fdb" || e == "ready"))
+        .filter(|p| p.extension().is_some_and(|e| e == "swdb" || e == "ready"))
         .map(|p| {
             let b = std::fs::read(&p).unwrap();
             (p, b)
@@ -277,7 +277,7 @@ fn intact_seg05_cannot_hide_corrupt_authoritative_source() {
         .unwrap()
         .repack_index_cache(Layout::BinarySourceReferences)
         .unwrap();
-    let path = t.index().with_extension("fdb");
+    let path = t.index().with_extension("swdb");
     let mut bytes = std::fs::read(&path).unwrap();
     bytes[55] ^= 1;
     std::fs::write(&path, bytes).unwrap();

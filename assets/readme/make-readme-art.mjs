@@ -2,7 +2,7 @@
 //   hero.svg                         banner (one file, dark on both themes)
 //   features-{light,dark}.svg        six feature cards
 //   architecture-{light,dark}.svg    write and read path
-// Numbers come from docs/THREE-ENGINE-50K-20261227.md (0.4.0).
+// Numbers come from docs/THREE-ENGINE-50K-20261229.md (0.4.1).
 // Run: node assets/readme/make-readme-art.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // In the file names: browsers keep showing a cached picture of the same name.
-const version = '0.4.0';
+const version = '0.4.1';
 const font = `font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif"`;
 const mono = `font-family="ui-monospace, 'Cascadia Code', SFMono-Regular, Consolas, Menlo, monospace"`;
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -29,7 +29,7 @@ function hero() {
   const o = [];
   o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="ht hd">`);
   o.push(`<title id="ht">Siftwake — embedded document database with full-text search, written in Rust</title>`);
-  o.push(`<desc id="hd">Search typed as you go: the query kitap finds kitaplarımızdan. Best matches 2.5 times faster than Tantivy, 14 times less memory committing a 32 MiB document, about 1 MiB idle.</desc>`);
+  o.push(`<desc id="hd">Search typed as you go: the query kitap finds kitaplarımızdan. Best matches 2.4 times faster than Tantivy, 13 times less memory committing a 32 MiB document, about 1 MiB idle.</desc>`);
   o.push(`<defs>
   <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06122a"/><stop offset="0.55" stop-color="#0B244B"/><stop offset="1" stop-color="#0d3470"/></linearGradient>
   <radialGradient id="glow" cx="0.78" cy="0.35" r="0.55"><stop offset="0" stop-color="#0663EB" stop-opacity="0.55"/><stop offset="1" stop-color="#0663EB" stop-opacity="0"/></radialGradient>
@@ -57,8 +57,8 @@ function hero() {
   o.push(`<text x="64" y="254" ${font} font-size="25" font-weight="600" fill="#F7FAFF">search, written in Rust. No server, no engine to run.</text>`);
   // Stat pills.
   const pills = [
-    ['2.5×', 'faster best matches', 'than Tantivy', '#38bdf8'],
-    ['14×', 'less memory on a', '32 MiB commit', '#34d399'],
+    ['2.4×', 'faster best matches', 'than Tantivy', '#38bdf8'],
+    ['13×', 'less memory on a', '32 MiB commit', '#34d399'],
     ['~1 MiB', 'idle after open', 'private commit', '#fbbf24'],
   ];
   pills.forEach(([big, a, b, c], i) => {
@@ -166,7 +166,7 @@ function architecture(t) {
   const W = 960;
   const H = 330;
   const o = [`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="at">`];
-  o.push(`<title id="at">Write path: the application commits, the commit is one synced WAL frame, then an immutable run with LZ4 documents, a word dictionary and field postings; background maintenance merges runs, builds gram and order caches and reclaims old revisions. Read path: search and snapshot readers read the published runs.</title>`);
+  o.push(`<title id="at">Write path: the application commits, the commit is one synced WAL frame, then an immutable run with compressed documents, a word dictionary and field postings; background maintenance merges runs, builds gram and order caches and reclaims old revisions. Read path: search and snapshot readers read the published runs.</title>`);
   o.push(`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="${t.arrow}"/></marker></defs>`);
   const box = (x, y, w, h, color, title, lines) => {
     o.push(`<rect x="${x + 0.5}" y="${y + 0.5}" width="${w}" height="${h}" rx="12" fill="${t.card}" stroke="${t.stroke}"/>`);
@@ -183,7 +183,7 @@ function architecture(t) {
   arrow(172, 82, 228, 82, 'commit');
   box(232, 36, 200, 92, '#6a4ce2', 'WAL', ['one synced frame,', 'up to 10,000 changes']);
   arrow(434, 82, 490, 82, '');
-  box(494, 36, 212, 112, '#00b894', 'Immutable run', ['documents (LZ4 each)', 'word dictionary', 'field postings']);
+  box(494, 36, 212, 112, '#00b894', 'Immutable run', ['compressed documents', 'word dictionary', 'field postings']);
   arrow(708, 82, 760, 82, '');
   box(764, 36, 196, 132, '#f47230', 'Maintenance', ['merges small runs', 'gram index (substring)', 'order caches', 'reclaims old revisions']);
   o.push(`<text x="0" y="214" ${font} font-size="13" font-weight="700" letter-spacing="2" fill="${t.muted}">READ PATH</text>`);

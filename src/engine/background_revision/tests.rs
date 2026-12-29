@@ -41,7 +41,7 @@ fn default_write_schedules_revision_and_never_joins_a_paused_worker() {
     let mut db = prepared(&t);
     let reader = db.snapshot_reader().unwrap();
     let old = reader.acquire().unwrap();
-    let old_path = db.runs[0].source.path(&t.0, "fdb");
+    let old_path = db.runs[0].source.file(&t.0);
     let pause = test_jobs::pause_revision(&t.0);
     let sequence = db.commit(vec![put(0, "newest")]).unwrap();
     pause.wait_entered();
@@ -202,7 +202,7 @@ fn unpublished_output_child() {
     assert!(db.maintenance_tick().unwrap());
     wait_ready(&db);
     let pending = db.background_revision.job.as_ref().unwrap();
-    let name = format!("run-{:016x}.fdb", pending.id);
+    let name = format!("run-{:016x}.swdb", pending.id);
     assert!(dir.join(&name).is_file());
     std::fs::write(dir.join("bg-crash-ready"), name).unwrap();
     loop {

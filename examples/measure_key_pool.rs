@@ -86,7 +86,6 @@ fn main() -> Result<()> {
     churn::start_memory_sampler();
     assert!(std::env::var_os("FDB_HYBRID_WAIT_REFERENCE").is_none());
     let mut engine = Engine(Database::open("data/benchmark-work/fdb")?);
-    engine.0.set_streamed_wal_layer(true)?;
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args[0] == "block3a" {
         return block3a::run(&mut engine, &args[1], &args[2]);

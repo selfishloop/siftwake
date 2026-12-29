@@ -835,7 +835,7 @@ impl DiskIndex {
             }
             let mut slot = 0u32;
             let mut payload_offset = HEADER_SIZE;
-            let mut source = File::open(path.with_extension("fdb"))?;
+            let mut source = File::open(crate::manifest::beside(path))?;
             let end = u64::from_le_bytes(header[16..24].try_into().unwrap());
             let checksum = u32::from_le_bytes(header[24..28].try_into().unwrap());
             let (seq, keys) = crate::format::visit_native_prefix(
@@ -969,7 +969,7 @@ impl DiskIndex {
         }
         let mut header = [0; HEADER_SIZE as usize];
         read_at(&self.file, 0, &mut header)?;
-        let mut file = File::open(path.with_extension("fdb"))?;
+        let mut file = File::open(crate::manifest::beside(path))?;
         let (seq, count) = crate::format::check_native_prefix(
             &mut file,
             u64::from_le_bytes(header[16..24].try_into().unwrap()),
@@ -1015,7 +1015,7 @@ mod tests {
             TEMP.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::create_dir(&root).unwrap();
-        let source = root.join("source.fdb");
+        let source = root.join("source.swdb");
         let target = root.join("source.idx");
         let mut bytes = crate::format::MAGIC_V6.to_vec();
         bytes.extend(
@@ -1179,7 +1179,7 @@ mod tests {
                 .unwrap()
                 .flatten()
                 .map(|e| e.path())
-                .filter(|p| p.extension().is_some_and(|s| s == "fdb" || s == "ready"))
+                .filter(|p| p.extension().is_some_and(|s| s == "swdb" || s == "ready"))
                 .map(|p| {
                     let bytes = std::fs::read(&p).unwrap();
                     (p, bytes)

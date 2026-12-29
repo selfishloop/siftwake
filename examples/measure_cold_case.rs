@@ -20,8 +20,7 @@ impl cold_case::Reader for Database {
 
 fn main() -> Result<()> {
     cold_case::run("fdb", || {
-        let mut db = Database::open("data/benchmark-work/fdb")?;
-        db.set_streamed_wal_layer(true)?;
+        let db = Database::open("data/benchmark-work/fdb")?;
         Ok(db)
     })
 }

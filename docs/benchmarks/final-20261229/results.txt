@@ -1,0 +1,110 @@
+# full
+== docs, siftwake word, tantivy whole words: median / mean / p95 us
+all                      sift    107 /   123 /   273  sift1     93 /   108 /   249  tan    256 /   274 /   530  tan1    224 /   235 /   474  ahead 593 / 597 of 600
+1 nadir (3-30 belge)     sift     88 /   106 /   216  sift1     80 /    99 /   206  tan    166 /   172 /   306  tan1    174 /   171 /   324  ahead 57 / 60 of 60
+1 orta (30-1000)         sift     83 /    85 /   107  sift1     73 /    75 /    97  tan    223 /   226 /   270  tan1    199 /   205 /   259  ahead 80 / 80 of 80
+1 sik (1000+)            sift    101 /   106 /   141  sift1     92 /    96 /   133  tan    270 /   277 /   343  tan1    242 /   253 /   320  ahead 60 / 60 of 60
+2 yan yana               sift    130 /   136 /   261  sift1    115 /   118 /   228  tan    328 /   327 /   591  tan1    269 /   279 /   564  ahead 119 / 120 of 120
+2 ayni belgeden          sift    134 /   148 /   311  sift1    114 /   130 /   305  tan    313 /   322 /   615  tan1    248 /   287 /   724  ahead 98 / 99 of 100
+3 yan yana               sift    140 /   163 /   395  sift1    117 /   142 /   419  tan    340 /   344 /   596  tan1    267 /   269 /   521  ahead 79 / 78 of 80
+baslik                   sift     70 /    99 /   295  sift1     57 /    85 /   279  tan    171 /   207 /   508  tan1     97 /   154 /   384  ahead 100 / 100 of 100
+== docs, siftwake prefix, tantivy whole words: median / mean / p95 us
+all                      sift    145 /   189 /   458  sift1    121 /   166 /   418  tan    256 /   274 /   530  tan1    224 /   235 /   474  ahead 507 / 478 of 600
+1 nadir (3-30 belge)     sift    109 /   119 /   270  sift1     99 /   110 /   258  tan    166 /   172 /   306  tan1    174 /   171 /   324  ahead 51 / 52 of 60
+1 orta (30-1000)         sift     87 /    88 /   110  sift1     74 /    77 /   101  tan    223 /   226 /   270  tan1    199 /   205 /   259  ahead 80 / 80 of 80
+1 sik (1000+)            sift    111 /   113 /   151  sift1     96 /    99 /   138  tan    270 /   277 /   343  tan1    242 /   253 /   320  ahead 60 / 60 of 60
+2 yan yana               sift    196 /   236 /   538  sift1    171 /   210 /   527  tan    328 /   327 /   591  tan1    269 /   279 /   564  ahead 97 / 94 of 120
+2 ayni belgeden          sift    230 /   230 /   426  sift1    194 /   202 /   420  tan    313 /   322 /   615  tan1    248 /   287 /   724  ahead 78 / 74 of 100
+3 yan yana               sift    269 /   297 /   623  sift1    217 /   260 /   581  tan    340 /   344 /   596  tan1    267 /   269 /   521  ahead 57 / 44 of 80
+baslik                   sift    129 /   173 /   538  sift1    105 /   144 /   453  tan    171 /   207 /   508  tan1     97 /   154 /   384  ahead 84 / 74 of 100
+== docs, siftwake prefix, tantivy word starts: median / mean / p95 us
+all                      sift    145 /   189 /   458  sift1    121 /   166 /   418  tan   1374 /  1447 /  2707  tan1    729 /   798 /  1606  ahead 600 / 600 of 600
+1 nadir (3-30 belge)     sift    109 /   119 /   270  sift1     99 /   110 /   258  tan    733 /   729 /   911  tan1    413 /   417 /   635  ahead 60 / 60 of 60
+1 orta (30-1000)         sift     87 /    88 /   110  sift1     74 /    77 /   101  tan    767 /   776 /   875  tan1    419 /   430 /   494  ahead 80 / 80 of 80
+1 sik (1000+)            sift    111 /   113 /   151  sift1     96 /    99 /   138  tan    908 /  1026 /  2050  tan1    541 /   609 /  1120  ahead 60 / 60 of 60
+2 yan yana               sift    196 /   236 /   538  sift1    171 /   210 /   527  tan   1560 /  1697 /  2606  tan1    880 /   971 /  1668  ahead 120 / 120 of 120
+2 ayni belgeden          sift    230 /   230 /   426  sift1    194 /   202 /   420  tan   1576 /  1616 /  2513  tan1    855 /   902 /  1834  ahead 100 / 100 of 100
+3 yan yana               sift    269 /   297 /   623  sift1    217 /   260 /   581  tan   2259 /  2317 /  3408  tan1   1188 /  1241 /  1905  ahead 80 / 80 of 80
+baslik                   sift    129 /   173 /   538  sift1    105 /   144 /   453  tan   1285 /  1504 /  2994  tan1    678 /   770 /  1576  ahead 100 / 100 of 100
+== keys, siftwake word, tantivy whole words: median / mean / p95 us
+all                      sift     34 /    43 /   107  sift1     22 /    31 /    86  tan     75 /   102 /   270  tan1     26 /    56 /   212  ahead 600 / 403 of 600
+1 nadir (3-30 belge)     sift     15 /    16 /    22  sift1     10 /    10 /    14  tan     23 /    23 /    32  tan1      6 /     6 /     9  ahead 60 / 1 of 60
+1 orta (30-1000)         sift     23 /    24 /    31  sift1     15 /    15 /    20  tan     32 /    33 /    42  tan1      8 /     9 /    13  ahead 80 / 0 of 80
+1 sik (1000+)            sift     36 /    38 /    65  sift1     27 /    30 /    51  tan     62 /    79 /   165  tan1     32 /    48 /   137  ahead 60 / 41 of 60
+2 yan yana               sift     46 /    59 /   156  sift1     33 /    44 /   131  tan    107 /   144 /   389  tan1     55 /    93 /   349  ahead 120 / 99 of 120
+2 ayni belgeden          sift     41 /    55 /   162  sift1     27 /    40 /   141  tan     93 /   136 /   309  tan1     38 /    84 /   280  ahead 100 / 89 of 100
+3 yan yana               sift     51 /    64 /   142  sift1     33 /    46 /   122  tan    138 /   163 /   313  tan1     53 /    88 /   234  ahead 80 / 75 of 80
+baslik                   sift     27 /    31 /    62  sift1     15 /    19 /    45  tan     71 /    88 /   198  tan1     21 /    32 /    92  ahead 100 / 98 of 100
+== keys, siftwake prefix, tantivy whole words: median / mean / p95 us
+all                      sift     67 /   106 /   327  sift1     45 /    84 /   278  tan     75 /   102 /   270  tan1     26 /    56 /   212  ahead 395 / 100 of 600
+1 nadir (3-30 belge)     sift     19 /    20 /    30  sift1     13 /    13 /    20  tan     23 /    23 /    32  tan1      6 /     6 /     9  ahead 43 / 0 of 60
+1 orta (30-1000)         sift     25 /    27 /    36  sift1     16 /    17 /    26  tan     32 /    33 /    42  tan1      8 /     9 /    13  ahead 73 / 0 of 80
+1 sik (1000+)            sift     42 /    45 /    71  sift1     30 /    33 /    54  tan     62 /    79 /   165  tan1     32 /    48 /   137  ahead 59 / 37 of 60
+2 yan yana               sift    122 /   153 /   356  sift1     95 /   128 /   324  tan    107 /   144 /   389  tan1     55 /    93 /   349  ahead 62 / 32 of 120
+2 ayni belgeden          sift    112 /   139 /   344  sift1     85 /   113 /   300  tan     93 /   136 /   309  tan1     38 /    84 /   280  ahead 50 / 16 of 100
+3 yan yana               sift    139 /   192 /   518  sift1    104 /   157 /   493  tan    138 /   163 /   313  tan1     53 /    88 /   234  ahead 37 / 8 of 80
+baslik                   sift     61 /    98 /   351  sift1     39 /    72 /   281  tan     71 /    88 /   198  tan1     21 /    32 /    92  ahead 71 / 7 of 100
+== keys, siftwake prefix, tantivy word starts: median / mean / p95 us
+all                      sift     67 /   106 /   327  sift1     45 /    84 /   278  tan   1084 /  1181 /  2377  tan1    458 /   548 /  1295  ahead 600 / 600 of 600
+1 nadir (3-30 belge)     sift     19 /    20 /    30  sift1     13 /    13 /    20  tan    494 /   496 /   538  tan1    191 /   192 /   202  ahead 60 / 60 of 60
+1 orta (30-1000)         sift     25 /    27 /    36  sift1     16 /    17 /    26  tan    515 /   528 /   615  tan1    201 /   207 /   247  ahead 80 / 80 of 80
+1 sik (1000+)            sift     42 /    45 /    71  sift1     30 /    33 /    54  tan    642 /   771 /  1754  tan1    293 /   372 /   893  ahead 60 / 60 of 60
+2 yan yana               sift    122 /   153 /   356  sift1     95 /   128 /   324  tan   1295 /  1433 /  2357  tan1    592 /   700 /  1390  ahead 120 / 120 of 120
+2 ayni belgeden          sift    112 /   139 /   344  sift1     85 /   113 /   300  tan   1225 /  1322 /  2023  tan1    526 /   625 /  1232  ahead 100 / 100 of 100
+3 yan yana               sift    139 /   192 /   518  sift1    104 /   157 /   493  tan   1866 /  1987 /  2989  tan1    812 /   933 /  1621  ahead 80 / 80 of 80
+baslik                   sift     61 /    98 /   351  sift1     39 /    72 /   281  tan   1067 /  1274 /  2610  tan1    430 /   573 /  1295  ahead 100 / 100 of 100
+# 1m
+== docs, siftwake word, tantivy whole words: median / mean / p95 us
+all                      sift    105 /   150 /   407  sift1     62 /   103 /   316  tan    225 /   342 /   870  tan1    156 /   253 /   769  ahead 599 / 587 of 600
+1 nadir (3-30 belge)     sift     70 /    67 /    87  sift1     48 /    46 /    55  tan    153 /   150 /   206  tan1    127 /   115 /   163  ahead 60 / 59 of 60
+1 orta (30-1000)         sift     87 /    90 /   123  sift1     57 /    59 /    80  tan    200 /   191 /   261  tan1    156 /   140 /   183  ahead 80 / 79 of 80
+1 sik (1000+)            sift    116 /   117 /   166  sift1     89 /    87 /   123  tan    272 /   317 /   619  tan1    197 /   261 /   634  ahead 60 / 60 of 60
+2 yan yana               sift    164 /   210 /   529  sift1    110 /   150 /   388  tan    368 /   485 /  1260  tan1    254 /   394 /  1128  ahead 120 / 120 of 120
+2 ayni belgeden          sift    132 /   189 /   571  sift1     87 /   133 /   463  tan    251 /   451 /  1082  tan1    175 /   374 /  1000  ahead 99 / 94 of 100
+3 yan yana               sift    142 /   211 /   537  sift1     76 /   142 /   448  tan    359 /   446 /  1011  tan1    178 /   277 /   866  ahead 80 / 79 of 80
+baslik                   sift     95 /   106 /   218  sift1     53 /    63 /   137  tan    175 /   228 /   565  tan1     87 /   114 /   314  ahead 100 / 96 of 100
+== docs, siftwake prefix, tantivy whole words: median / mean / p95 us
+all                      sift    206 /   333 /  1072  sift1    140 /   271 /  1006  tan    225 /   342 /   870  tan1    156 /   253 /   769  ahead 350 / 299 of 600
+1 nadir (3-30 belge)     sift     77 /    75 /    95  sift1     53 /    51 /    61  tan    153 /   150 /   206  tan1    127 /   115 /   163  ahead 59 / 56 of 60
+1 orta (30-1000)         sift     92 /    95 /   127  sift1     58 /    61 /    80  tan    200 /   191 /   261  tan1    156 /   140 /   183  ahead 80 / 79 of 80
+1 sik (1000+)            sift    131 /   131 /   169  sift1     92 /    90 /   119  tan    272 /   317 /   619  tan1    197 /   261 /   634  ahead 60 / 60 of 60
+2 yan yana               sift    327 /   466 /  1154  sift1    257 /   389 /  1024  tan    368 /   485 /  1260  tan1    254 /   394 /  1128  ahead 63 / 60 of 120
+2 ayni belgeden          sift    339 /   480 /  1181  sift1    267 /   398 /  1074  tan    251 /   451 /  1082  tan1    175 /   374 /  1000  ahead 25 / 20 of 100
+3 yan yana               sift    460 /   628 /  1600  sift1    377 /   535 /  1610  tan    359 /   446 /  1011  tan1    178 /   277 /   866  ahead 17 / 4 of 80
+baslik                   sift    196 /   256 /   848  sift1    132 /   203 /   777  tan    175 /   228 /   565  tan1     87 /   114 /   314  ahead 46 / 20 of 100
+== docs, siftwake prefix, tantivy word starts: median / mean / p95 us
+all                      sift    206 /   333 /  1072  sift1    140 /   271 /  1006  tan   2368 /  2819 /  6257  tan1   1164 /  1527 /  3689  ahead 600 / 600 of 600
+1 nadir (3-30 belge)     sift     77 /    75 /    95  sift1     53 /    51 /    61  tan   1183 /  1182 /  1279  tan1    584 /   570 /   616  ahead 60 / 60 of 60
+1 orta (30-1000)         sift     92 /    95 /   127  sift1     58 /    61 /    80  tan   1238 /  1265 /  1594  tan1    624 /   633 /   870  ahead 80 / 80 of 80
+1 sik (1000+)            sift    131 /   131 /   169  sift1     92 /    90 /   119  tan   1756 /  2047 /  4545  tan1   1013 /  1213 /  2602  ahead 60 / 60 of 60
+2 yan yana               sift    327 /   466 /  1154  sift1    257 /   389 /  1024  tan   3137 /  3590 /  6820  tan1   1749 /  2098 /  4533  ahead 120 / 120 of 120
+2 ayni belgeden          sift    339 /   480 /  1181  sift1    267 /   398 /  1074  tan   2809 /  3254 /  5267  tan1   1442 /  1863 /  3721  ahead 100 / 100 of 100
+3 yan yana               sift    460 /   628 /  1600  sift1    377 /   535 /  1610  tan   4174 /  4597 /  7210  tan1   1944 /  2340 /  4783  ahead 80 / 80 of 80
+baslik                   sift    196 /   256 /   848  sift1    132 /   203 /   777  tan   2206 /  2728 /  6257  tan1   1036 /  1334 /  2998  ahead 100 / 100 of 100
+== keys, siftwake word, tantivy whole words: median / mean / p95 us
+all                      sift     82 /   119 /   352  sift1     40 /    75 /   268  tan    145 /   244 /   736  tan1     47 /   161 /   622  ahead 544 / 356 of 600
+1 nadir (3-30 belge)     sift     36 /    37 /    52  sift1     18 /    18 /    22  tan     39 /    39 /    54  tan1      7 /     7 /    12  ahead 41 / 0 of 60
+1 orta (30-1000)         sift     53 /    55 /    84  sift1     25 /    27 /    44  tan     56 /    60 /    96  tan1     11 /    14 /    27  ahead 52 / 1 of 80
+1 sik (1000+)            sift     79 /    80 /   126  sift1     53 /    53 /    82  tan    163 /   217 /   522  tan1    108 /   163 /   595  ahead 59 / 41 of 60
+2 yan yana               sift    129 /   176 /   471  sift1     76 /   119 /   333  tan    211 /   372 /  1107  tan1    128 /   285 /   965  ahead 117 / 98 of 120
+2 ayni belgeden          sift    108 /   162 /   507  sift1     65 /   108 /   415  tan    175 /   364 /   902  tan1     84 /   292 /   841  ahead 96 / 79 of 100
+3 yan yana               sift    124 /   186 /   484  sift1     60 /   119 /   387  tan    269 /   354 /   899  tan1    103 /   195 /   701  ahead 79 / 67 of 80
+baslik                   sift     68 /    80 /   170  sift1     28 /    41 /   104  tan    119 /   170 /   520  tan1     35 /    62 /   265  ahead 100 / 70 of 100
+== keys, siftwake prefix, tantivy whole words: median / mean / p95 us
+all                      sift    186 /   303 /  1040  sift1    122 /   244 /   970  tan    145 /   244 /   736  tan1     47 /   161 /   622  ahead 213 / 102 of 600
+1 nadir (3-30 belge)     sift     44 /    43 /    61  sift1     22 /    21 /    26  tan     39 /    39 /    54  tan1      7 /     7 /    12  ahead 22 / 0 of 60
+1 orta (30-1000)         sift     58 /    60 /    90  sift1     27 /    30 /    48  tan     56 /    60 /    96  tan1     11 /    14 /    27  ahead 37 / 1 of 80
+1 sik (1000+)            sift     95 /    95 /   137  sift1     57 /    57 /    85  tan    163 /   217 /   522  tan1    108 /   163 /   595  ahead 55 / 41 of 60
+2 yan yana               sift    290 /   436 /  1112  sift1    226 /   364 /  1006  tan    211 /   372 /  1107  tan1    128 /   285 /   965  ahead 39 / 34 of 120
+2 ayni belgeden          sift    313 /   453 /  1150  sift1    233 /   376 /  1079  tan    175 /   364 /   902  tan1     84 /   292 /   841  ahead 17 / 14 of 100
+3 yan yana               sift    426 /   598 /  1579  sift1    332 /   506 /  1579  tan    269 /   354 /   899  tan1    103 /   195 /   701  ahead 9 / 2 of 80
+baslik                   sift    174 /   230 /   855  sift1    116 /   179 /   762  tan    119 /   170 /   520  tan1     35 /    62 /   265  ahead 34 / 10 of 100
+== keys, siftwake prefix, tantivy word starts: median / mean / p95 us
+all                      sift    186 /   303 /  1040  sift1    122 /   244 /   970  tan   2160 /  2580 /  5977  tan1    793 /  1180 /  3298  ahead 600 / 598 of 600
+1 nadir (3-30 belge)     sift     44 /    43 /    61  sift1     22 /    21 /    26  tan    950 /   955 /  1039  tan1    273 /   275 /   300  ahead 60 / 60 of 60
+1 orta (30-1000)         sift     58 /    60 /    90  sift1     27 /    30 /    48  tan   1009 /  1041 /  1347  tan1    299 /   323 /   520  ahead 80 / 80 of 80
+1 sik (1000+)            sift     95 /    95 /   137  sift1     57 /    57 /    85  tan   1581 /  1875 /  4370  tan1    747 /   931 /  2307  ahead 60 / 60 of 60
+2 yan yana               sift    290 /   436 /  1112  sift1    226 /   364 /  1006  tan   2810 /  3303 /  6584  tan1   1247 /  1653 /  4033  ahead 120 / 119 of 120
+2 ayni belgeden          sift    313 /   453 /  1150  sift1    233 /   376 /  1079  tan   2542 /  3001 /  4918  tan1    973 /  1442 /  3199  ahead 100 / 99 of 100
+3 yan yana               sift    426 /   598 /  1579  sift1    332 /   506 /  1579  tan   3812 /  4273 /  6806  tan1   1650 /  2047 /  4358  ahead 80 / 80 of 80
+baslik                   sift    174 /   230 /   855  sift1    116 /   179 /   762  tan   2041 /  2566 /  6193  tan1    687 /  1036 /  2702  ahead 100 / 100 of 100

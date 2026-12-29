@@ -93,12 +93,6 @@ public sealed record IndexOptions
     /// each document about once more and needs free disk space for a second copy.
     /// </summary>
     public bool LargeMerges { get; init; } = true;
-
-    /// <summary>
-    /// Every write makes its own index files before it returns. Off by default:
-    /// small writes then go to one log, just as durable and several times faster.
-    /// </summary>
-    public bool DirectCommits { get; init; }
 }
 
 /// <summary>A document, to write or as <see cref="SiftwakeIndex.Get"/> reads it back.</summary>

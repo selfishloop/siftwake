@@ -197,7 +197,7 @@ fn a_close_gives_it_up() {
         let entries = std::fs::read_dir(&dir).unwrap();
         let names = entries.map(|e| e.unwrap().file_name().into_string().unwrap());
         names
-            .filter(|n| n.ends_with(".fdb") && n.starts_with("run-"))
+            .filter(|n| n.ends_with(".swdb") && n.starts_with("run-"))
             .collect()
     };
     let before = names();
@@ -224,7 +224,7 @@ fn damaged_runs_are_left_alone() {
     db.wait_for_derived_indexes().unwrap();
     assert_eq!(db.runs.len(), 4);
     let source = db.runs[1].source.clone();
-    let path = source.path(&dir, "fdb");
+    let path = source.file(&dir);
     drop(db);
     let mut bytes = std::fs::read(&path).unwrap();
     let at = bytes.len() / 2;
@@ -344,7 +344,12 @@ const FULL: usize = 40;
 
 /// The usual merges leave these runs alone, and eight of them are due.
 fn full_runs(dir: &Path) -> (Database, Model) {
+    full_runs_after(dir, |_| ())
+}
+/// `prepare` runs before the eighth: its flush may already begin the merge.
+fn full_runs_after(dir: &Path, prepare: impl FnOnce(&mut Database)) -> (Database, Model) {
     let (mut db, mut model) = some_full_runs(dir, 7);
+    prepare(&mut db);
     change(&mut db, &mut model, &puts(7), &[5, 40]);
     assert_eq!(db.runs.len(), 8);
     check(&db, &model);
@@ -459,8 +464,7 @@ fn commits_begin_it_without_polls() {
 #[test]
 fn a_disk_without_room_keeps_the_runs() {
     let dir = temp("room");
-    let (mut db, model) = full_runs(&dir);
-    db.large_merges.free = Some(10_000);
+    let (mut db, model) = full_runs_after(&dir, |db| db.large_merges.free = Some(10_000));
     poll_to_idle(&mut db);
     assert_eq!(db.maintain_idle().unwrap().segments, 8);
     poll_to_idle(&mut db);
@@ -475,9 +479,10 @@ fn a_disk_without_room_keeps_the_runs() {
 fn a_failed_step_is_not_repeated() {
     use crate::durable::fault::{self, Kind as Fault};
     let dir = temp("failed");
-    let (mut db, mut model) = full_runs(&dir);
+    let mut pause = None;
+    let (mut db, mut model) = full_runs_after(&dir, |_| pause = Some(test_jobs::pause(&dir)));
+    let pause = pause.unwrap();
     let resolved = dir.canonicalize().unwrap();
-    let pause = test_jobs::pause(&dir);
     poll_until_entered(&mut db, &pause);
     fault::set(&resolved, Fault::Full, 0);
     drop(pause);
@@ -506,8 +511,9 @@ fn a_failed_step_is_not_repeated() {
 #[test]
 fn a_request_during_an_automatic_step() {
     let dir = temp("request");
-    let (mut db, mut model) = full_runs(&dir);
-    let pause = test_jobs::pause(&dir);
+    let mut pause = None;
+    let (mut db, mut model) = full_runs_after(&dir, |_| pause = Some(test_jobs::pause(&dir)));
+    let pause = pause.unwrap();
     poll_until_entered(&mut db, &pause);
     change(&mut db, &mut model, &[(3, 7), (400, 7)], &[60]);
     db.start_merge_all().unwrap();
@@ -587,6 +593,7 @@ fn which_full_runs_are_merged() {
             checksum: 0,
             sequence: id as u64,
             keys,
+            fdb: false,
         };
         sizes.iter().enumerate().map(source).collect()
     };

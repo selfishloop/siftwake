@@ -46,7 +46,7 @@ fn schedule(engine: &mut Engine, path: &str) -> Result<Value> {
     while engine.0.revision_reclamation_running() && at.elapsed() < Duration::from_secs(5) {
         for name in files(path)?
             .difference(&before)
-            .filter(|n| n.starts_with("run-") && n.ends_with(".fdb"))
+            .filter(|n| n.starts_with("run-") && n.ends_with(".swdb"))
         {
             if let Ok(file) = fs::File::open(Path::new(path).join(name))
                 && file.metadata()?.len() >= 256 * 1024
@@ -160,13 +160,11 @@ pub fn kill(engine: &mut Engine, mode: &str, state: &str, path: &str) -> Result<
         while engine.0.start_compaction()? {
             engine.0.wait_for_compaction()?;
         }
-        // Retirement coverage requires two IMMUTABLE sources. The opt-in
-        //128-entry WAL path intentionally keeps100-entry calls active, so use
-        //the existing segment path for setup rather than asserting a dead run
-        //must appear from two overwrites of the same active WAL keys.
-        engine.0.set_streamed_wal_layer(false)?;
+        // Retirement coverage requires two immutable sources, and calls of
+        // 100 entries stay in the WAL layer: flush after each.
         let first = churn::plan(&mut model, "update", 100, 337);
         let seq = engine.commit(&mut corpus, &first, true)?;
+        engine.0.flush()?;
         churn::apply(&mut model, &first, seq);
         let second: Vec<_> = first
             .iter()
@@ -185,11 +183,9 @@ pub fn kill(engine: &mut Engine, mode: &str, state: &str, path: &str) -> Result<
             .collect();
         fs::write(format!("{state}.pending"), serde_json::to_vec(&second)?)?;
         let seq = engine.commit(&mut corpus, &second, true)?;
+        engine.0.flush()?;
         churn::apply(&mut model, &second, seq);
         model.save(state)?;
-        engine
-            .0
-            .set_streamed_wal_layer(std::env::var_os("FDB_STREAMED_WAL_LAYER").is_some())?;
         engine.0.wait_for_compaction()?;
         let eligible: Vec<_> = engine
             .0

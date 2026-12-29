@@ -8,21 +8,18 @@ fn open_time_settings_reach_the_handle() {
     let _ = fs::remove_dir_all(&dir);
     let db = Database::open(&dir).unwrap();
     assert!(db.revision_reclamation);
-    assert!(!db.streamed_wal_layer);
     assert!(!db.derived.disabled);
     drop(db);
     let db = Database::open_with_options(
         &dir,
         Options {
             revision_reclamation: false,
-            streamed_wal_layer: true,
             derived_indexes: false,
             ..Options::default()
         },
     )
     .unwrap();
     assert!(!db.revision_reclamation);
-    assert!(db.streamed_wal_layer);
     assert!(db.derived.disabled);
     drop(db);
     fs::remove_dir_all(&dir).unwrap();

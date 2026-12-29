@@ -263,7 +263,7 @@ fn a_damaged_document_is_the_only_one_a_range_leaves_out() {
     let source = std::fs::read_dir(&t.0)
         .unwrap()
         .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|e| e == "fdb"))
+        .filter(|p| p.extension().is_some_and(|e| e == "swdb"))
         .max_by_key(|p| p.metadata().unwrap().len())
         .unwrap();
     let mut bytes = std::fs::read(&source).unwrap();

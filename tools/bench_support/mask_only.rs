@@ -11,7 +11,6 @@ pub fn run(mode: &str, path: &str) -> Result<()> {
     if mode == "mask-scale-prepare" {
         let mut c = Corpus::open()?;
         let mut db = Database::open(path)?;
-        db.set_streamed_wal_layer(true)?;
         for first in (0..100000).step_by(500) {
             db.commit((first..first + 500).map(|id| {
                 let row = Row {

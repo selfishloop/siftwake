@@ -110,7 +110,7 @@ public sealed class IndexTests : IDisposable
     [Fact]
     public void Survives_reopening_with_and_without_maintenance()
     {
-        foreach (var options in new[] { new(), Manual, Manual with { DirectCommits = true, LargeMerges = false } })
+        foreach (var options in new[] { new(), Manual, Manual with { LargeMerges = false } })
         {
             var folder = Folder(Guid.NewGuid().ToString("N"));
             using (var index = SiftwakeIndex.Open(folder, options))
@@ -300,7 +300,7 @@ public sealed class IndexTests : IDisposable
             index.CancelCheck();
             Assert.Null(index.GetCheck());
         }
-        var source = new DirectoryInfo(Folder()).GetFiles("*.fdb").MaxBy(f => f.Length)!;
+        var source = new DirectoryInfo(Folder()).GetFiles("*.swdb").MaxBy(f => f.Length)!;
         using (var file = source.Open(FileMode.Open, FileAccess.ReadWrite))
         {
             file.Position = file.Length / 2;

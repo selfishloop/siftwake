@@ -103,7 +103,7 @@ fn rewrite_preserves_barriers_pins_pending_delta_and_reused_postings() {
     let t = Temp::new();
     let mut db = seed(&t);
     let old = db.runs[0].clone();
-    let path = old.source.path(&t.0, "fdb");
+    let path = old.source.file(&t.0);
     let before = db.segment_liveness().unwrap();
     assert_eq!(before[0].dead_records, 40);
     assert!(before[0].dead_payload_bytes >= 64 * 1024);
@@ -132,7 +132,7 @@ fn rewrite_preserves_barriers_pins_pending_delta_and_reused_postings() {
     db.wait_for_compaction().unwrap();
     // Responsive work may have been cancelled by that writer. Complete its
     // retry while the new delta is still resident, then test pin retirement.
-    if db.runs.iter().any(|r| r.source.path(&t.0, "fdb") == path) {
+    if db.runs.iter().any(|r| r.source.file(&t.0) == path) {
         assert!(db.start_revision_reclamation().unwrap());
         db.wait_for_compaction().unwrap();
     }
@@ -147,7 +147,7 @@ fn rewrite_preserves_barriers_pins_pending_delta_and_reused_postings() {
         assert!(
             OpenOptions::new()
                 .write(true)
-                .open(rewritten.source.path(&t.0, "fdb"))
+                .open(rewritten.source.file(&t.0))
                 .is_err(),
             "validated output must retain an immutable source lease"
         );
@@ -198,7 +198,7 @@ fn fully_dead_sources_retire_without_an_output_and_respect_reader_pin() {
         .unwrap();
     db.flush().unwrap();
     let pinned = db.runs[0].clone();
-    let old = pinned.source.path(&t.0, "fdb");
+    let old = pinned.source.file(&t.0);
     db.commit((0..80).map(|id| put(id, "replacement")).collect::<Vec<_>>())
         .unwrap();
     db.flush().unwrap();
@@ -207,7 +207,7 @@ fn fully_dead_sources_retire_without_an_output_and_respect_reader_pin() {
     assert!(db.start_revision_reclamation().unwrap());
     let output = db.job.as_ref().unwrap().output_id;
     assert!(db.wait_for_compaction().unwrap());
-    assert!(!t.0.join(format!("run-{output:016x}.fdb")).exists());
+    assert!(!t.0.join(format!("run-{output:016x}.swdb")).exists());
     assert_eq!(db.runs.len(), 1);
     assert_eq!(db.sequence, sequence);
     assert!(old.exists());
@@ -337,7 +337,7 @@ fn reopen_rejects_truncated_and_single_byte_corrupt_source_with_good_cache() {
     for truncate in [false, true] {
         let t = Temp::new();
         let db = seed(&t);
-        let path = db.runs[0].source.path(&t.0, "fdb");
+        let path = db.runs[0].source.file(&t.0);
         drop(db); // immutable Windows source leases deny concurrent mutation
         let mut file = OpenOptions::new()
             .read(true)

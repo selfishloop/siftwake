@@ -19,8 +19,15 @@ pub(crate) struct Source {
     pub checksum: u32,
     pub sequence: u64,
     pub keys: usize,
+    /// Its file has the extension of releases before 0.4.1.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fdb: bool,
 }
 impl Source {
+    /// The file with the documents.
+    pub fn file(&self, dir: &Path) -> PathBuf {
+        self.path(dir, extension(self.fdb))
+    }
     pub fn path(&self, dir: &Path, extension: &str) -> PathBuf {
         let stem = match self.kind {
             Kind::Legacy => "generation",
@@ -35,6 +42,14 @@ pub(crate) struct Active {
     pub id: u64,
     pub end: u64,
     pub sequence: u64,
+    /// As in `Source`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fdb: bool,
+}
+impl Active {
+    pub fn file(&self, dir: &Path) -> PathBuf {
+        path(dir, self.id, extension(self.fdb))
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -44,13 +59,30 @@ pub(crate) struct Manifest {
     pub active: Active,
 }
 
-/// Manifest version of databases without documents above
-/// `LEGACY_DOCUMENT_BYTES`; earlier releases read these.
-pub(crate) const VERSION: u32 = 3;
-/// Manifest version once a database holds a document above
-/// `LEGACY_DOCUMENT_BYTES`. Earlier releases accept only version 3 and so
-/// refuse to open it instead of failing on the reads that reach it.
-pub(crate) const LARGE_DOCUMENTS_VERSION: u32 = 4;
+/// Extension of the files that hold documents: runs and logs.
+pub(crate) const EXTENSION: &str = "swdb";
+/// The same until 0.4.0. Those files keep their name until a merge or a
+/// flush replaces them.
+pub(crate) const OLD_EXTENSION: &str = "fdb";
+fn extension(old: bool) -> &'static str {
+    if old { OLD_EXTENSION } else { EXTENSION }
+}
+/// The document file whose index is `index`.
+pub(crate) fn beside(index: &Path) -> PathBuf {
+    let old = index.with_extension(OLD_EXTENSION);
+    if old.exists() {
+        old
+    } else {
+        index.with_extension(EXTENSION)
+    }
+}
+
+/// Manifest version: names the extension of every source. Releases before
+/// 0.4.1 refuse it as too new.
+pub(crate) const VERSION: u32 = 5;
+/// Until 0.4.0, 4 when the database held a document above 2 MiB. All their
+/// sources have the old extension.
+const OLD_VERSIONS: [u32; 2] = [3, 4];
 
 pub(crate) enum Publication {
     Legacy { end: u64 },
@@ -108,7 +140,7 @@ pub(crate) fn unfinished_creation(dir: &Path) -> Result<bool> {
         File::open(entry.path())?
             .take(empty.len() as u64 + 1)
             .read_to_end(&mut bytes)?;
-        if !name.ends_with(".fdb")
+        if !(name.ends_with(".swdb") || name.ends_with(".fdb"))
             || bytes.len() > empty.len()
             || bytes.iter().zip(&empty).any(|(b, e)| b != e && *b != 0)
         {
@@ -171,17 +203,20 @@ pub(crate) fn parse(bytes: &[u8], id: u64) -> Result<Publication> {
     {
         return Err(Error::Corrupt("manifest checksum/length mismatch".into()));
     }
-    let m: Manifest =
+    let mut m: Manifest =
         serde_json::from_slice(&bytes[20..20 + len]).map_err(|e| Error::Corrupt(e.to_string()))?;
-    if m.version > LARGE_DOCUMENTS_VERSION {
+    if m.version > VERSION {
         return Err(Error::FormatTooNew(format!(
-            "manifest version {} (this release reads 3 or 4)",
+            "manifest version {} (this release reads 3 to 5)",
             m.version
         )));
     }
-    if m.version != VERSION && m.version != LARGE_DOCUMENTS_VERSION {
+    if OLD_VERSIONS.contains(&m.version) {
+        m.active.fdb = true;
+        m.runs.iter_mut().for_each(|run| run.fdb = true);
+    } else if m.version != VERSION {
         return Err(Error::Corrupt(format!(
-            "manifest version {} is not supported by this release (3 or 4)",
+            "manifest version {} is not supported by this release (3 to 5)",
             m.version
         )));
     }
@@ -341,7 +376,7 @@ pub(crate) fn new_active_with_reader(
     sequence: u64,
     reader: bool,
 ) -> Result<(File, Option<File>, Active)> {
-    let path = path(dir, id, "fdb");
+    let path = path(dir, id, EXTENSION);
     let mut log = OpenOptions::new()
         .read(true)
         .write(true)
@@ -364,5 +399,14 @@ pub(crate) fn new_active_with_reader(
         )?,
     )?;
     let end = log.metadata()?.len();
-    Ok((log, read, Active { id, end, sequence }))
+    Ok((
+        log,
+        read,
+        Active {
+            id,
+            end,
+            sequence,
+            fdb: false,
+        },
+    ))
 }

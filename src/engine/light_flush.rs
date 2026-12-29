@@ -17,7 +17,7 @@ pub(super) struct Pending {
 
 impl Database {
     pub(super) fn light_flush_can_start(&self) -> bool {
-        self.streamed_wal_layer && self.light_flush.is_none() && !self.shadow.is_empty()
+        self.light_flush.is_none() && !self.shadow.is_empty()
     }
 
     pub(super) fn start_light_flush(&mut self) -> Result<bool> {
@@ -50,7 +50,7 @@ impl Database {
                 self.sequence,
                 self.active.id,
             );
-            File::open(manifest::path(&self.dir, self.active.id, "fdb"))?
+            File::open(self.active.file(&self.dir))?
         };
         let output = self.allocate()?;
         let id = self.allocate()?;
@@ -220,7 +220,7 @@ impl Database {
         let result = self.publish(
             id,
             &Manifest {
-                version: 3,
+                version: manifest::VERSION,
                 runs,
                 active: pending.active.clone(),
             },

@@ -73,7 +73,7 @@ fn publish(t: &Temp, db: &mut Database) {
     db.publish(
         id,
         &Manifest {
-            version: 3,
+            version: manifest::VERSION,
             runs: db.descriptors(),
             active: db.active.clone(),
         },
@@ -122,7 +122,6 @@ fn verify_window(start: usize, end: usize, base: usize, shadow: bool) {
     let reader = db.snapshot_reader().unwrap();
     if shadow {
         // Active-layer rows over the runs: the WAL layer keeps them unflushed.
-        db.set_streamed_wal_layer(true).unwrap();
         let mut document = doc("0001");
         document.text = "active latest".into();
         db.commit(vec![
@@ -153,7 +152,7 @@ fn verify_window(start: usize, end: usize, base: usize, shadow: bool) {
         .collect::<Vec<_>>();
     let retired = db.runs[start..end]
         .iter()
-        .map(|r| r.source.path(&t.0, "fdb"))
+        .map(|r| r.source.file(&t.0))
         .collect::<Vec<_>>();
     let counters = reader.publication_stats();
     install_window(&mut db, start, end);
@@ -238,7 +237,6 @@ fn first_publication_after_open_uses_the_writer_visibility_cache() {
     let t = Temp::new();
     {
         let mut db = layout(&t, 64);
-        db.set_streamed_wal_layer(true).unwrap();
         let mut document = doc("0001");
         document.text = "active latest".into();
         db.commit(vec![

@@ -21,7 +21,7 @@ fn layout(dir: &Path) -> Vec<Source> {
         dir,
         5,
         &Manifest {
-            version: 3,
+            version: manifest::VERSION,
             runs: sources.clone(),
             active,
         },
@@ -71,7 +71,7 @@ fn parallel_strict_open_repairs_only_derived_cache_and_preserves_run_order() {
     assert_eq!(db.get(&doc("shared-key").key).unwrap().unwrap().version, 3);
     drop(db);
 
-    let source = sources[1].path(&temp.0, "fdb");
+    let source = sources[1].file(&temp.0);
     let index_before = fs::read(&corrupt).unwrap();
     let mut file = OpenOptions::new()
         .read(true)

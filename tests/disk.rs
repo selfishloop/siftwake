@@ -66,8 +66,8 @@ fn put(d: Document) -> Mutation {
     }
 }
 
-/// A direct commit writes a run, a light one a log frame: no committed content
-/// stays resident in memory.
+/// A small commit is a log frame, flushed into a run later: no committed
+/// content stays resident in memory either way.
 #[test]
 fn committed_content_is_not_resident() {
     for light in [false, true] {
@@ -76,13 +76,12 @@ fn committed_content_is_not_resident() {
 }
 fn content_is_not_resident(light: bool) {
     let temp = Temp::new();
-    let options = Options {
-        streamed_wal_layer: light,
-        ..Options::default()
-    };
-    let mut db = Database::open_with_options(&temp.0, options).unwrap();
+    let mut db = Database::open(&temp.0).unwrap();
     db.commit(vec![put(doc("a", &"teknoloji ".repeat(100_000)))])
         .unwrap();
+    if !light {
+        db.flush().unwrap();
+    }
     let stats = db.stats().unwrap();
     assert_eq!(stats.delta_keys, usize::from(light));
     assert_eq!(stats.disk_posting_entries > 0, !light);
@@ -432,11 +431,11 @@ fn killing_compaction_before_publication_preserves_acknowledged_data() {
     // Two runs and the log: what the commits made obsolete is removed beside
     // them on Windows.
     let settling = Instant::now();
-    while files(".fdb").len() > 3 || files(".ready").len() > 1 {
+    while files(".swdb").len() > 3 || files(".ready").len() > 1 {
         assert!(settling.elapsed() < Duration::from_secs(5), "files left");
         std::thread::sleep(Duration::from_millis(1));
     }
-    let published = files(".fdb");
+    let published = files(".swdb");
     let ready = files(".ready");
     assert_eq!(
         published.keys().filter(|n| n.starts_with("run-")).count(),
@@ -446,7 +445,7 @@ fn killing_compaction_before_publication_preserves_acknowledged_data() {
     input.flush().unwrap();
     // Kill as soon as the merge output appears, before it is published.
     let started = Instant::now();
-    while files(".fdb").keys().all(|n| published.contains_key(n)) {
+    while files(".swdb").keys().all(|n| published.contains_key(n)) {
         assert!(
             started.elapsed() < Duration::from_secs(5),
             "compaction did not start"

@@ -1,0 +1,1 @@
+{"batch":10,"commits_per_s":249.2532117825087,"cpu_ms_per_commit":6.411657559198539,"documents_per_s":2492.5321178250874,"engine":"siftwake","light_wal":true,"mode":"commit","ms":{"max":26.109625,"n":1098,"p50":3.536638,"p95":7.822999,"p99":12.751735,"p999":23.346135},"status":"PASS","written_kb_per_commit":161.5830965391621}

@@ -199,12 +199,6 @@ pub struct Options {
     /// about once more, and needs free disk space for a second copy of what it
     /// merges; without that space the runs stay. Default `true`.
     pub large_merges: bool,
-    /// Commits of at most 128 mutations and 8 MiB are one synced append to the
-    /// log and are indexed later, by a background flush; searches read them
-    /// from the log until then. `false`: every commit writes its own index
-    /// files before it returns. Just as durable either way, and a database
-    /// opens in either mode. Default `true`.
-    pub streamed_wal_layer: bool,
 }
 
 /// How much `Database::open` verifies before it returns.
@@ -237,9 +231,6 @@ impl Options {
             derived_indexes: true,
             revision_reclamation: true,
             large_merges: true,
-            // Unit tests look into the run each commit wrote, or turn this
-            // on; the default itself is tested from outside, in `tests/`.
-            streamed_wal_layer: !cfg!(test),
         }
     }
 }
@@ -286,11 +277,6 @@ fn validate_key_parts(parts: [&str; 3]) -> Result<()> {
 /// Largest encoded document (key, title, text, fields and links) that any
 /// path writes or reads.
 pub const MAX_DOCUMENT_BYTES: usize = 32 * 1024 * 1024;
-/// Earlier releases read title + text up to 2 MiB and encoded documents up
-/// to 4 MiB. A database that holds a document encoded above 2 MiB (which
-/// covers both) is published with manifest version 4; they refuse to open
-/// it instead of failing on the reads that reach the document.
-pub(crate) const LEGACY_DOCUMENT_BYTES: usize = 2 * 1024 * 1024;
 /// Largest source record an index may describe: one document and its
 /// record header.
 pub(crate) const MAX_RECORD_BYTES: usize = MAX_DOCUMENT_BYTES + 128;

@@ -244,6 +244,7 @@ fn assert_clean(case: Case) {
 
 #[test]
 fn power_loss_on_any_journaled_file_system_keeps_acknowledged_commits() {
+    let _runs = super::streamed::RunCommits::new();
     assert_clean(Case {
         options: Options::default(),
         names: Names::Journal,
@@ -254,6 +255,7 @@ fn power_loss_on_any_journaled_file_system_keeps_acknowledged_commits() {
 
 #[test]
 fn power_loss_with_unordered_names_keeps_acknowledged_commits() {
+    let _runs = super::streamed::RunCommits::new();
     assert_clean(Case {
         options: Options::default(),
         names: Names::Posix,
@@ -266,10 +268,7 @@ fn power_loss_with_unordered_names_keeps_acknowledged_commits() {
 fn power_loss_with_the_light_wal_layer_keeps_acknowledged_commits() {
     for names in [Names::Journal, Names::Posix] {
         assert_clean(Case {
-            options: Options {
-                streamed_wal_layer: true,
-                ..Options::with_delta_limits(6, 16 * 1024 * 1024)
-            },
+            options: Options::with_delta_limits(6, 16 * 1024 * 1024),
             names,
             ignored: None,
             steps: ordinary(),
@@ -280,6 +279,7 @@ fn power_loss_with_the_light_wal_layer_keeps_acknowledged_commits() {
 /// Commits written as several runs, some merged before the publication.
 #[test]
 fn power_loss_during_commits_of_many_parts_keeps_them_whole() {
+    let _runs = super::streamed::RunCommits::new();
     super::streamed::with_part_rows(2, || {
         for names in [Names::Journal, Names::Posix] {
             assert_clean(Case {
@@ -294,6 +294,7 @@ fn power_loss_during_commits_of_many_parts_keeps_them_whole() {
 
 #[test]
 fn power_loss_around_a_large_document_keeps_acknowledged_commits() {
+    let _runs = super::streamed::RunCommits::new();
     assert_clean(Case {
         options: Options::default(),
         names: Names::Journal,
@@ -311,7 +312,8 @@ fn power_loss_around_a_large_document_keeps_acknowledged_commits() {
 /// source the same workload loses acknowledged documents.
 #[test]
 fn the_power_loss_model_finds_a_missing_sync() {
-    for ignored in [".fdb", ".pending"] {
+    let _runs = super::streamed::RunCommits::new();
+    for ignored in [".swdb", ".pending"] {
         let failures = run(Case {
             options: Options::default(),
             names: Names::Journal,

@@ -7,6 +7,9 @@ install: the package contains the native library for Windows x64.
 dotnet add package Siftwake
 ```
 
+From the [release page](https://github.com/selfishloop/siftwake/releases): put the
+`.nupkg` into a folder and run `dotnet nuget add source <folder>` first.
+
 ```csharp
 using Siftwake;
 

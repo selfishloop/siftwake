@@ -1,6 +1,6 @@
 //! Documents up to `MAX_DOCUMENT_BYTES` (32 MiB): limits and their errors,
 //! correctness through commit, search, merge and every open mode, the
-//! manifest version 4 marker, cuts, corruption and process kills.
+//! manifest version, cuts, corruption and process kills.
 #[allow(unused_imports)]
 use siftwake::diag::*;
 use siftwake::{
@@ -230,35 +230,18 @@ fn large_documents_match_a_model_through_merge_and_every_open() {
     }
 }
 
+/// Releases before 0.4.1 read manifest versions 3 and 4: they refuse every
+/// database this release wrote, also one of small documents.
 #[test]
-fn the_first_document_above_two_mib_marks_the_manifest_version_four() {
+fn earlier_releases_refuse_every_publication() {
     let t = Temp::new();
     let mut db = Database::open(&t.0).unwrap();
-    db.commit([put(doc("s", text(MIB, "kucukx")))]).unwrap();
-    db.maintain_idle().unwrap();
-    assert_eq!(manifest_version(&t.0), 3, "small documents keep version 3");
+    assert_eq!(manifest_version(&t.0), 5);
     db.commit([put(doc("l", text(3 * MIB, "buyukx")))]).unwrap();
-    assert_eq!(manifest_version(&t.0), 4);
-    db.commit([Mutation::Delete {
-        key: Key::new("shared", "large", "l"),
-        guard: Guard::Any,
-    }])
-    .unwrap();
     db.maintain_idle().unwrap();
-    assert_eq!(manifest_version(&t.0), 4, "once large, always large");
+    assert_eq!(manifest_version(&t.0), 5);
     drop(db);
-    let mut db = Database::open(&t.0).unwrap();
-    db.commit([put(doc("s2", "yine kucuk".into()))]).unwrap();
-    db.maintain_idle().unwrap();
-    assert_eq!(manifest_version(&t.0), 4, "kept across reopen");
-    // The owned path marks it too.
-    let o = Temp::new();
-    let mut db = Database::open(&o.0).unwrap();
-    db.commit(vec![put(doc("l", text(3 * MIB, "buyukx")))])
-        .unwrap();
-    assert_eq!(manifest_version(&o.0), 4);
-    drop(db);
-    assert_eq!(text_len(&Database::open(&o.0).unwrap(), "l"), Some(3 * MIB));
+    assert_eq!(text_len(&Database::open(&t.0).unwrap(), "l"), Some(3 * MIB));
 }
 
 /// A large document in the WAL: every sampled cut of its frame reopens at
@@ -271,7 +254,6 @@ fn cuts_of_a_large_wal_frame_recover_the_previous_commit() {
     let mut db = Database::open_with_options(
         &t.0,
         siftwake::Options {
-            streamed_wal_layer: true,
             ..siftwake::Options::default()
         },
     )
@@ -281,7 +263,8 @@ fn cuts_of_a_large_wal_frame_recover_the_previous_commit() {
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| {
-            p.to_str().unwrap().contains("generation-") && p.extension().is_some_and(|x| x == "fdb")
+            p.to_str().unwrap().contains("generation-")
+                && p.extension().is_some_and(|x| x == "swdb")
         })
         .max()
         .unwrap();
@@ -395,7 +378,6 @@ fn get_fields_matches_get_without_the_text() {
     let mut db = Database::open_with_options(
         &t.0,
         Options {
-            streamed_wal_layer: true,
             ..Options::default()
         },
     )
@@ -417,7 +399,7 @@ fn damage_inside_a_large_document_is_refused() {
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| {
-            p.to_str().unwrap().contains("run-") && p.extension().is_some_and(|x| x == "fdb")
+            p.to_str().unwrap().contains("run-") && p.extension().is_some_and(|x| x == "swdb")
         })
         .max()
         .unwrap();
@@ -517,14 +499,14 @@ fn process_kill_during_a_large_commit_keeps_it_whole_or_absent() {
     );
 }
 
-/// Runs (`run-*.fdb`) in `dir`, oldest first.
+/// Runs (`run-*.swdb`) in `dir`, oldest first.
 fn runs(dir: &Path) -> Vec<PathBuf> {
     let mut runs: Vec<PathBuf> = fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| {
             p.file_name().unwrap().to_str().unwrap().starts_with("run-")
-                && p.extension().is_some_and(|x| x == "fdb")
+                && p.extension().is_some_and(|x| x == "swdb")
         })
         .collect();
     runs.sort();

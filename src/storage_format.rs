@@ -15,6 +15,7 @@ use std::path::Path;
 ///   (FDBLOG05), which releases before 0.3.2 cannot read.
 /// - 3: 0.4.1 on. Logs (FDBLOG06) and run sources (FDBLOG06, FDBLOG07) hold
 ///   documents in a shorter form, which releases before 0.4.1 cannot read.
+///   Manifest version 5; the files of both end in `.swdb`.
 ///
 /// A new format must also raise the manifest version (or the run source
 /// magic), so releases from 0.3.3 on refuse it at open with
@@ -55,13 +56,14 @@ fn probe(dir: &Path) -> Result<u32> {
         return Ok(0);
     };
     match manifest::read(dir, id)? {
-        Publication::Legacy { .. } => source_format(&manifest::path(dir, id, "fdb")),
+        Publication::Legacy { .. } => source_format(&manifest::path(dir, id, "swdb")),
         Publication::Current(m) => {
-            let mut format = source_format(&manifest::path(dir, m.active.id, "fdb"))?;
+            let named = if m.version == manifest::VERSION { 3 } else { 1 };
+            let mut format = source_format(&m.active.file(dir))?;
             for run in &m.runs {
-                format = format.max(source_format(&run.path(dir, "fdb"))?);
+                format = format.max(source_format(&run.file(dir))?);
             }
-            Ok(format)
+            Ok(format.max(named))
         }
     }
 }
@@ -154,7 +156,7 @@ mod tests {
         db.commit(vec![put("a")]).unwrap();
         db.flush().unwrap();
         drop(db);
-        reseal_manifest(&t.0, |m| m["version"] = 5.into());
+        reseal_manifest(&t.0, |m| m["version"] = 6.into());
         let before = files(&t.0);
         assert!(too_new(storage_format(&t.0)));
         let error = Database::open(&t.0).err();
@@ -184,7 +186,7 @@ mod tests {
             .map(|e| e.unwrap().path())
             .find(|p| {
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
-                name.starts_with("run-") && name.ends_with(".fdb")
+                name.starts_with("run-") && name.ends_with(".swdb")
             })
             .unwrap();
         let mut bytes = std::fs::read(&run).unwrap();

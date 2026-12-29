@@ -593,7 +593,7 @@ sadeleşti.
   - Sahipli yol `diag::DiagnosticWrite::commit_owned` olarak kaldı.
   - `commit_streamed_chunks` → `commit_chunked`.
 - **Ayarlar:** `Options` içinde: `derived_indexes`, `revision_reclamation`,
-  `streamed_wal_layer`, `wal_sync`.
+  `streamed_wal_layer` (0.4.1'de kaldırıldı), `wal_sync`.
 - **Bakım:** uygulamada kalanlar:
   - `poll_maintenance(budget) -> MaintenanceStep`;
   - `maintain_idle`, `wait_for_derived_indexes`, `flush`,
@@ -1046,7 +1046,7 @@ OFF1 hâli 256 KiB'tan kısa belgeler kısa biçimde yazılır; ilk bayt biçimi
 Bu sürüm bunları yalnız okur.
 
 Bakımın yazdığı run'lar (merge ve revizyon yeniden yazımı) bir payload
-sözlüğü taşıyabilir. Sözlük kaynak veridir, `.fdb`'nin başındadır:
+sözlüğü taşıyabilir. Sözlük kaynak veridir, `.swdb`'nin başındadır:
 
 - `FDBLOG05`, u32 uzunluk, sözlük (en çok 64 KiB, LZ4 penceresi), u32 CRC
   (uzunluk + sözlük); ardından FDBLOG04 ile aynı TXN2 frame'leri. Kaynak
@@ -1083,7 +1083,7 @@ sözlüğü taşıyabilir. Sözlük kaynak veridir, `.fdb`'nin başındadır:
 en yeni depolama biçimi; ondan eski her biçimi okur. 1: 0.3.1'e kadar
 (FDBLOG01/03/04 run kaynakları, manifest 3 ya da 4). 2: 0.3.2'den beri
 (bakım FDBLOG05 run'ları yazar; 0.3.1 bunları okuyamaz). 3: 0.4.1'den beri
-(FDBLOG06/07; 0.4.0 okuyamaz). Yalnız kaynak
+(FDBLOG06/07, manifest 5, `.swdb` dosyaları; 0.4.0 okuyamaz). Yalnız kaynak
 dosyalar sayılır; `.idx` önbellekleri eskiyse yeniden kurulur.
 
 `siftwake::storage_format(dir)` (C ABI: `sw_content_probe_format`) klasörü
@@ -1408,7 +1408,7 @@ ID String ve grup tablosu bırakılır. Default build mevcut resident yolu korur
 Kaynak/manifest biçimleri değişmez; SEG03 payload/posting cache'i de korunur.
 Yeni `run-*.records04.idx` / `generation-*.records04.idx` yalnız türetilmiş
 metadata cache'idir. SEG03 silindiğinde/yenilendiğinde kaynak replay ve cache
-yeniden yapımı geçerlidir; hiçbir cache bozuk `.fdb` kaynağını kabul ettirmez.
+yeniden yapımı geçerlidir; hiçbir cache bozuk `.swdb` kaynağını kabul ettirmez.
 
 Sidecar başlığı FDBMET04, SEG03 uzunluğu/footer CRC'si, sequence ve slot count
 taşır. 64 slot'luk yaprakların anahtar bileşenleri ilk anahtara göre byte-prefix
@@ -1505,7 +1505,12 @@ TXN1, little-endian u32 payload uzunluğu, u64 sequence, payload CRC32,
 header CRC32, UTF-8 JSON batch, FDBDONE1. Payload en fazla 64 MiB.
 CRC bozulma tespitidir, kriptografik doğrulama değildir.
 
-Aktif WAL generation-<16hex>.fdb önce boş checkpoint taşır, ardından normal
+Belge dosyalarının (run ve WAL) uzantısı 0.4.1'den beri `.swdb`, öncesinde
+`.fdb`. Manifest 5 hangi kaynağın eski adla durduğunu yazar (`"fdb":true`);
+manifest 3 ve 4'te hepsi eskidir. Eski dosya yerinde okunur, adı değiştirilmez;
+birleştirme ve boşaltma yerine `.swdb` yazar.
+
+Aktif WAL generation-<16hex>.swdb önce boş checkpoint taşır, ardından normal
 işlemler gelir. Son eksik frame son tam sınırda kesilir; en az bir sektörü sıfır
 kalmış son frame de kesilir (kesintide boyut içerikten önce yazılabilir). Başka
 frame bozulması açılışı reddeder. Haricen sonradan kısaltılmış kabul edilmiş bir işlem ile
@@ -1514,7 +1519,7 @@ desteklenmez. Yanıt kaybında işlem kalıcı olabilir; kör retry yerine guard
 
 ## Çoklu kaynak ve yayımlama
 
-flush delta anahtarlarını sıralı, değişmez run-<16hex>.fdb kaynağına yazar.
+flush delta anahtarlarını sıralı, değişmez run-<16hex>.swdb kaynağına yazar.
 Put özgün kayıt sürümünü, delete kalıcı silme işaretini taşır. Yaklaşık 8 MiB
 checkpoint batch'leri aynı sequence ile çerçevelenir. Eski kaynaklar değişmez.
 Kaynak sync edilir, türetilmiş cache hazırlanır, yeni boş aktif WAL sync edilir.
@@ -1597,7 +1602,7 @@ eşlenmiş dosyanın kesilmesi süreci düşürdüğü için orada positional I/
 
 **25 Aralık 2026 kullanıcı kararı — Linux'ta türetilmiş dosyalar da eşlenir:**
 `words.idx`, `grams.idx` ve `records04.idx` 64-bit Unix'te de `mmap` ile okunur
-(aynı 64 okuma eşiği, aynı ham kopya). Kaynak gövdeleri (`.fdb`) Linux'ta
+(aynı 64 okuma eşiği, aynı ham kopya). Kaynak gövdeleri (`.swdb`) Linux'ta
 positional okunur (`LazyView::of_source`). Kalan risk: başka bir program eşlenmiş
 `.idx` dosyasını yerinde kısaltırsa ya da disk o sayfayı okuyamazsa süreç SIGBUS
 ile kapanır. Motor bu dosyaları kısaltmaz, yeniden adlandırmayla değiştirir.
@@ -1887,8 +1892,9 @@ Drop aynı temizliği yapar; explicit release hatayı ve maliyeti raporlar.
 > **0.4.0 (24 Aralık 2026):** katman varsayılan olarak açıktır; sınırlar artık commit
 > başına 128 değişiklik ve 8 MiB, arka plan boşaltması 256 anahtar ya da 8 MiB'de.
 > Dolu disk gibi bir ekleme hatası geri alınır, tutamak açık kalır. Eşit yazma
-> hızında [bedeli](benchmarks/light-default-20261224/summary.txt). Aşağısı ilk
-> tasarımın kaydıdır.
+> hızında [bedeli](benchmarks/light-default-20261224/summary.txt). 0.4.1'de kapatma
+> ayarı kaldırıldı: küçük commit her zaman bu katmana yazar. Aşağısı ilk tasarımın
+> kaydıdır.
 
 `set_streamed_wal_layer(true)` yeni küçük yazma yolunu açıkça etkinleştirir;
 varsayılan kapalıdır. Küçük çağrı synced mevcut-codec WAL frame'i ve adresli

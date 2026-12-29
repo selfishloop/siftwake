@@ -1,6 +1,6 @@
 # Getting started
 
-Siftwake `0.4.0` builds from this checkout. The package and executable
+Siftwake `0.4.1` builds from this checkout. The package and executable
 are named `siftwake`. The following commands run from the repository root.
 
 ## Build
@@ -89,10 +89,9 @@ When an application event loop is idle, call
 advances background maintenance by one step within roughly that budget. Use `maintain_idle()` when a
 synchronous drain is appropriate, such as an explicitly idle indexing phase.
 
-Background revision reclamation is enabled by default. The optional small
-streamed WAL layer is enabled at open with
-`Options { streamed_wal_layer: true, ..Options::default() }`. Review its write and maintenance tradeoffs before
-selecting it for an application. [Engine contracts](ENGINE.md)
+Background revision reclamation is enabled by default. A small commit is
+one synced log append; maintenance writes the logged documents as runs later, so
+keep polling while the application is idle. [Engine contracts](ENGINE.md)
 
 ## CLI
 

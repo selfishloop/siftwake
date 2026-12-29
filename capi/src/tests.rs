@@ -690,7 +690,7 @@ fn tick_writes_runs_with_a_payload_dictionary() {
         .map(|e| e.unwrap().path())
         .filter(|p| {
             let name = p.file_name().unwrap().to_string_lossy();
-            name.starts_with("run-") && name.ends_with(".fdb")
+            name.starts_with("run-") && name.ends_with(".swdb")
         })
         .map(|p| std::fs::read(p).unwrap()[..8].try_into().unwrap())
         .collect();
@@ -814,7 +814,7 @@ fn a_first_open_cut_short_opens_again() {
 
     let dir = Temp::new();
     fs::create_dir_all(&dir.0).unwrap();
-    fs::write(dir.0.join("generation-0000000000000001.fdb"), [0; 45]).unwrap();
+    fs::write(dir.0.join("generation-0000000000000001.swdb"), [0; 45]).unwrap();
     let h = Handle::open(&dir.0);
     put(h.0, 1, "alpha", 0);
     assert_eq!(search(h.0, "alpha", 0, 0).1, vec![1]);
@@ -839,7 +839,7 @@ fn panic_poison_and_corrupt_profile_or_source() {
         .map(|e| e.unwrap().path())
         .find(|p| {
             p.file_name().unwrap().to_string_lossy().starts_with("run-")
-                && p.extension().is_some_and(|e| e == "fdb")
+                && p.extension().is_some_and(|e| e == "swdb")
         })
         .unwrap();
     let mut bytes = fs::read(&source).unwrap();
@@ -1128,9 +1128,6 @@ fn random_abi_batches_match_model() {
     for seed in 1..=16 {
         let dir = Temp::new();
         let h = Handle::open(&dir.0);
-        if seed % 2 == 0 {
-            engine(h.0, |db| db.set_streamed_wal_layer(false));
-        }
         let mut model = Model::new();
         let mut state = seed;
         for i in 0..64 {
@@ -1191,7 +1188,7 @@ fn abi_model_after_prefix_merge_revision_and_gc() {
     let mut model = Model::new();
     engine(h.0, |db| {
         db.set_revision_reclamation(false);
-        db.set_streamed_wal_layer(true)
+        Ok(())
     });
     for id in 0..8 {
         put(h.0, id, "alpha", 1);
@@ -1203,10 +1200,7 @@ fn abi_model_after_prefix_merge_revision_and_gc() {
     assert_eq!(unsafe { sw_content_tick(h.0, 0, &mut state) }, code::OK);
     assert_eq!(state, 2);
     assert_eq!(unsafe { sw_content_tick(h.0, 5, &mut state) }, code::OK);
-    engine(h.0, |db| {
-        db.wait_for_compaction()?;
-        db.set_streamed_wal_layer(false)
-    });
+    engine(h.0, |db| db.wait_for_compaction().map(drop));
     assert_eq!(stats(h.0, false).run_count, 1);
     assert!(stats(h.0, false).generation > old.generation);
     oracle(h.0, &model);
@@ -1345,7 +1339,10 @@ fn open_with(path: &Path, flags: u32) -> (i32, u64) {
 #[test]
 fn open_options_are_checked() {
     let dir = Temp::new();
-    assert_eq!(open_with(&dir.0, 1 << 3), (code::INVALID_ARG, 0));
+    // Bit 1 was a flag until ABI version 10.
+    for unknown in [1, 1 << 3] {
+        assert_eq!(open_with(&dir.0, unknown), (code::INVALID_ARG, 0));
+    }
     let path = dir.0.to_str().unwrap();
     let mut handle = u64::MAX;
     let short = OpenOptionsV1 {
@@ -1403,24 +1400,20 @@ fn stored_titles_are_searched_and_only_when_asked_for() {
 }
 
 #[test]
-fn light_commits_match_the_model_and_open_in_either_mode() {
+fn light_commits_match_the_model_and_reopen() {
     let dir = Temp::new();
     let texts = kill_texts();
     let mut model = Model::new();
     let wal = |h: u64| stats(h, false).active_wal_bytes;
-    for (session, flags) in [0, OPEN_DIRECT_COMMITS, 0].into_iter().enumerate() {
-        let (status, h) = open_with(&dir.0, flags);
-        assert_eq!(status, code::OK, "{}", session::last_error(0));
-        let h = Handle(h);
+    for session in 0..3 {
+        let h = Handle::open(&dir.0);
         oracle(h.0, &model);
-        // Without this the light sessions would test the default path.
         let before = wal(h.0);
         put(h.0, 1, texts[0], 7);
         model.insert(1, (7, texts[0]));
-        let logged = wal(h.0) > before + texts[0].len() as u64 / 2;
-        assert_eq!(logged, flags == 0, "session {session}");
+        assert!(wal(h.0) > before + texts[0].len() as u64 / 2);
         for n in 0..20 {
-            let op = kill_op(&texts, session as u64 + 1, n);
+            let op = kill_op(&texts, session + 1, n);
             match &op {
                 KillOp::Remove(ids) => assert_eq!(
                     unsafe { sw_content_remove_batch(h.0, ids.as_ptr(), ids.len() as u32) },
@@ -1557,7 +1550,7 @@ fn ticks_merge_everything_into_one_run() {
             .map(|e| e.unwrap().file_name());
         let names = names.map(|n| n.into_string().unwrap());
         names
-            .filter(|n| n.starts_with("run-") && n.ends_with(".fdb"))
+            .filter(|n| n.starts_with("run-") && n.ends_with(".swdb"))
             .count()
     };
     let h = Handle::open(&dir.0);
@@ -1599,11 +1592,7 @@ fn delete_kill_child() {
     let root = PathBuf::from(std::env::var_os("SW_ABI_CRASH_PATH").expect("parent test"));
     let seed: u64 = std::env::var("SW_ABI_CRASH_SEED").unwrap().parse().unwrap();
     let texts = kill_texts();
-    let flags: u32 = std::env::var("SW_ABI_CRASH_FLAGS")
-        .unwrap()
-        .parse()
-        .unwrap();
-    let (status, h) = open_with(&root.join("db"), flags);
+    let (status, h) = open_with(&root.join("db"), 0);
     assert_eq!(status, code::OK, "{}", session::last_error(0));
     let h = Handle(h);
     let mut journal = fs::File::create(root.join("journal")).unwrap();
@@ -1644,23 +1633,6 @@ fn delete_kill_child() {
 /// maintenance or after another reopen. `SW_KILL_ROUNDS` runs more rounds.
 #[test]
 fn process_kill_during_deletes() {
-    kill_during_deletes(|_| OPEN_DIRECT_COMMITS);
-}
-
-/// The same with light commits. Every third writer uses direct commits, so
-/// a writer also opens what a killed writer of the other mode left.
-#[test]
-fn process_kill_during_deletes_with_light_commits() {
-    kill_during_deletes(|seed| {
-        if seed % 3 == 2 {
-            OPEN_DIRECT_COMMITS
-        } else {
-            0
-        }
-    });
-}
-
-fn kill_during_deletes(flags: fn(u64) -> u32) {
     let rounds: u64 = std::env::var("SW_KILL_ROUNDS").map_or(10, |v| v.parse().unwrap());
     let dir = Temp::new();
     let (db, journal) = (dir.0.join("db"), dir.0.join("journal"));
@@ -1678,7 +1650,6 @@ fn kill_during_deletes(flags: fn(u64) -> u32) {
             .args(["--exact", "tests::delete_kill_child", "--ignored"])
             .env("SW_ABI_CRASH_PATH", &dir.0)
             .env("SW_ABI_CRASH_SEED", seed.to_string())
-            .env("SW_ABI_CRASH_FLAGS", flags(seed).to_string())
             .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap();
@@ -1709,9 +1680,7 @@ fn kill_during_deletes(flags: fn(u64) -> u32) {
         for n in 0..acked {
             replay(&mut model, &kill_op(&texts, seed, n));
         }
-        let (status, h) = open_with(&db, flags(seed));
-        assert_eq!(status, code::OK, "{}", session::last_error(0));
-        let h = Handle(h);
+        let h = Handle::open(&db);
         let now: BTreeMap<u64, i64> = list(h.0)
             .into_iter()
             .map(|id| {
@@ -1752,6 +1721,11 @@ fn kill_during_deletes(flags: fn(u64) -> u32) {
     );
 }
 
+/// Rows that make a commit too large for the log.
+fn run_rows() -> Vec<(u64, i64, &'static [u8])> {
+    (1000..1129).map(|id| (id, 0, &b"filler"[..])).collect()
+}
+
 /// Batches with a reader searching and a tick after each, as a host writes:
 /// every batch is found at once by substring, prefix and word (the commit
 /// attaches its dictionary from the writer's handle), and each commit's
@@ -1759,12 +1733,12 @@ fn kill_during_deletes(flags: fn(u64) -> u32) {
 #[test]
 fn ticked_batches_with_a_reader_find_every_batch_and_clean_up() {
     let dir = Temp::new();
-    let h = Handle(open_with(&dir.0, OPEN_DIRECT_COMMITS).1);
+    let h = Handle::open(&dir.0);
     let wals = || {
         fs::read_dir(&dir.0)
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|n| n.starts_with("generation-") && n.ends_with(".fdb"))
+            .filter(|n| n.starts_with("generation-") && n.ends_with(".swdb"))
             .count()
     };
     let done = AtomicBool::new(false);
@@ -1785,10 +1759,15 @@ fn ticked_batches_with_a_reader_find_every_batch_and_clean_up() {
         let mut most = 0;
         for n in 0..40u64 {
             let text = format!("sharedterm batchword{n:03}x");
-            let (status, applied) = upsert_batch(h.0, &packet(&[(n, n as i64, text.as_bytes())]));
+            let mut rows = vec![(n, n as i64, text.as_bytes())];
+            // Every other batch is too large for the log and writes a run.
+            if n % 2 == 1 {
+                rows.extend(run_rows());
+            }
+            let (status, applied) = upsert_batch(h.0, &packet(&rows));
             assert_eq!(
                 (status, applied),
-                (code::OK, 1),
+                (code::OK, rows.len() as u32),
                 "{}",
                 session::last_error(h.0)
             );
@@ -2093,14 +2072,15 @@ fn found(h: u64, text: &str) -> Vec<u64> {
 
 /// A disk that refuses writes is `IO_ERROR`, never `REBUILD_REQUIRED`: the
 /// index is sound and the same session goes on once the disk takes writes.
-/// With direct commits, which create files; light ones append to an open log.
+/// With commits too large for the log, which create files.
 #[test]
 fn refused_writes_are_io_errors_and_the_session_goes_on() {
     let dir = Temp::new();
-    let h = Handle(open_with(&dir.0, OPEN_DIRECT_COMMITS).1);
+    let h = Handle::open(&dir.0);
+    let packet = |rows: &[(u64, i64, &'static [u8])]| packet(&[rows, &run_rows()].concat());
     put(h.0, 1, "alpha", 0);
-    let record = packet(&[(2, 0, "beta".as_bytes())]);
-    let blocked = Blocked::new(&dir.0, "run", "fdb");
+    let record = packet(&[(2, 0, b"beta")]);
+    let blocked = Blocked::new(&dir.0, "run", "swdb");
     for _ in 0..3 {
         assert_eq!(upsert_batch(h.0, &record).0, code::IO_ERROR);
         assert_eq!(found(h.0, "alpha"), vec![1]);
@@ -2124,21 +2104,18 @@ fn refused_writes_are_io_errors_and_the_session_goes_on() {
     // the session asks to be reopened, and the index needs no rebuild.
     let blocked = Blocked::new(&dir.0, "generation", "ready");
     assert_eq!(
-        upsert_batch(h.0, &packet(&[(3, 0, "gamma".as_bytes())])).0,
+        upsert_batch(h.0, &packet(&[(3, 0, b"gamma")])).0,
         code::IO_ERROR
     );
     drop(blocked);
     assert_eq!(
-        upsert_batch(h.0, &packet(&[(3, 0, "gamma".as_bytes())])).0,
+        upsert_batch(h.0, &packet(&[(3, 0, b"gamma")])).0,
         code::POISONED
     );
     drop(h);
     let h = Handle::open(&dir.0);
     assert_eq!(found(h.0, "alpha"), vec![1]);
-    assert_eq!(
-        upsert_batch(h.0, &packet(&[(3, 0, "gamma".as_bytes())])).0,
-        code::OK
-    );
+    assert_eq!(upsert_batch(h.0, &packet(&[(3, 0, b"gamma")])).0, code::OK);
     assert_eq!(found(h.0, "gamma"), vec![3]);
 }
 
@@ -2192,7 +2169,7 @@ fn a_ticked_check_names_damaged_documents() {
     let mut damaged = 0;
     for entry in fs::read_dir(&dir.0).unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().is_none_or(|e| e != "fdb") {
+        if path.extension().is_none_or(|e| e != "swdb") {
             continue;
         }
         let mut bytes = fs::read(&path).unwrap();
@@ -2267,7 +2244,7 @@ fn backup_and_recovery_through_the_abi() {
     let mut damaged = 0;
     for entry in fs::read_dir(&dir.0).unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().is_none_or(|e| e != "fdb") {
+        if path.extension().is_none_or(|e| e != "swdb") {
             continue;
         }
         let mut bytes = fs::read(&path).unwrap();
@@ -2352,12 +2329,7 @@ fn backup_and_recovery_through_the_abi() {
 
 #[test]
 fn relevance_order_before_and_after_ticks_and_with_titles() {
-    for flags in [
-        0,
-        OPEN_DIRECT_COMMITS,
-        OPEN_STORE_TITLES,
-        OPEN_NO_LARGE_MERGES,
-    ] {
+    for flags in [0, OPEN_STORE_TITLES, OPEN_NO_LARGE_MERGES] {
         let dir = Temp::new();
         let (status, h) = open_with(&dir.0, flags);
         assert_eq!(status, code::OK, "{}", session::last_error(0));

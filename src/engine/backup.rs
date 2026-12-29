@@ -32,8 +32,8 @@ impl Snapshot {
         }
         let mut target = Target::new(&view.dir, to.as_ref())?;
         for Run { source, .. } in &view.runs {
-            let from = source.path(&view.dir, "fdb");
-            let to = source.path(&target.dir, "fdb");
+            let from = source.file(&view.dir);
+            let to = source.file(&target.dir);
             match target.copy(&from, &to, source.end, cancel)? {
                 Copy::Done(checksum) if checksum == source.checksum => {}
                 _ => return Err(damaged(&from)),
@@ -54,8 +54,8 @@ impl Snapshot {
         }
         // The writer may have appended later commits to the same log.
         let active = &view.active;
-        let from = manifest::path(&view.dir, active.id, "fdb");
-        let to = manifest::path(&target.dir, active.id, "fdb");
+        let from = active.file(&view.dir);
+        let to = active.file(&target.dir);
         let end = format::log_end(&view.log, active.end, active.sequence, view.sequence)
             .map_err(|_| damaged(&from))?;
         if matches!(target.copy(&from, &to, end, cancel)?, Copy::Unreadable) {
@@ -68,11 +68,7 @@ impl Snapshot {
         target.publish(
             view.generation,
             &Manifest {
-                version: if view.large_documents {
-                    manifest::LARGE_DOCUMENTS_VERSION
-                } else {
-                    manifest::VERSION
-                },
+                version: manifest::VERSION,
                 runs: view.descriptors(),
                 active: active.clone(),
             },

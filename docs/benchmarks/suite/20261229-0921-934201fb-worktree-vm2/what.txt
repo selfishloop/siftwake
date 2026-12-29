@@ -1,0 +1,4 @@
+engine 934201fb-worktree
+base bab31071
+levels speed-commit speed-memory speed-churn long-2h
+smoke 0

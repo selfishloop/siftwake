@@ -97,6 +97,7 @@ fn check_runs(db: &Database, dir: &Path) -> usize {
 
 #[test]
 fn commit_and_merge_dictionaries_equal_a_build_from_the_documents() {
+    let _runs = super::streamed::RunCommits::new();
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
     let mut state = 7u64;
@@ -140,7 +141,6 @@ fn commit_and_merge_dictionaries_equal_a_build_from_the_documents() {
     )
     .unwrap();
     // A flush of the resident delta writes its run through `flush`.
-    db.set_streamed_wal_layer(true).unwrap();
     db.commit(vec![put("900", "Yeni", "kitap Ankara'nın ışığı", 5)])
         .unwrap();
     db.flush().unwrap();
@@ -250,6 +250,7 @@ fn commit_dictionary_child() {
 
 #[test]
 fn process_kill_during_commit_dictionary_keeps_the_commit_atomic() {
+    let _runs = super::streamed::RunCommits::new();
     let temp = Temp::new();
     {
         let mut db = Database::open(&temp.0).unwrap();
@@ -809,6 +810,7 @@ fn an_abandoned_commit_stops_its_word_thread_and_leaves_no_scratch() {
 /// its pairs in one spill.
 #[test]
 fn large_documents_reach_the_word_thread_in_pieces() {
+    let _runs = super::streamed::RunCommits::new();
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
     let mut state = 11u64;

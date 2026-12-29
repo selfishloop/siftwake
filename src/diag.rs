@@ -158,7 +158,6 @@ impl DiagnosticMaintenance for Database {
 pub trait DiagnosticSettings {
     fn set_derived_indexes(&mut self, enabled: bool);
     fn set_revision_reclamation(&mut self, enabled: bool);
-    fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()>;
     fn set_revision_maintenance_responsive(&mut self, responsive: bool);
 }
 
@@ -168,9 +167,6 @@ impl DiagnosticSettings for Database {
     }
     fn set_revision_reclamation(&mut self, enabled: bool) {
         Database::set_revision_reclamation(self, enabled)
-    }
-    fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()> {
-        Database::set_streamed_wal_layer(self, enabled)
     }
     fn set_revision_maintenance_responsive(&mut self, responsive: bool) {
         Database::set_revision_maintenance_responsive(self, responsive)

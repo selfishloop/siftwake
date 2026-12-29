@@ -1408,7 +1408,6 @@ mod tests {
         }
         let reader = db.snapshot_reader().unwrap();
         let old = reader.acquire().unwrap();
-        db.set_streamed_wal_layer(true).unwrap();
         db.commit([
             Ok(Mutation::Delete {
                 key: Key::new("shared", "texts", "00000"),
@@ -1578,11 +1577,9 @@ mod tests {
             if let Mutation::Put { document, .. } = &mut m {
                 document.fields.insert("f".into(), serde_json::json!(0.0));
             }
-            if light {
-                db.set_streamed_wal_layer(true).unwrap();
-                db.commit([Ok(m)]).unwrap();
-            } else {
-                db.commit(vec![m]).unwrap();
+            db.commit([Ok(m)]).unwrap();
+            if !light {
+                db.flush().unwrap();
             }
             for value in [serde_json::json!(0.0), serde_json::json!(-0.0)] {
                 let mut q = Query::new("shared");
@@ -1740,7 +1737,6 @@ mod tests {
         db.flush().unwrap();
         let reader = db.snapshot_reader().unwrap();
         let old = reader.acquire().unwrap();
-        db.set_streamed_wal_layer(true).unwrap();
         db.commit([
             Ok(put(7, word)),
             Ok(Mutation::Delete {
@@ -1817,11 +1813,9 @@ mod tests {
                 key: Key::new("shared", "texts", &format!("{id:05}")),
                 guard: Guard::Any,
             }));
-            if light {
-                db.set_streamed_wal_layer(true).unwrap();
-                db.commit(changes.into_iter().map(Ok)).unwrap();
-            } else {
-                db.commit(changes).unwrap();
+            db.commit(changes.into_iter().map(Ok)).unwrap();
+            if !light {
+                db.flush().unwrap();
             }
             for text in ["needle", "oldonly", "freshonly", "absent"] {
                 let mut q = Query::new("shared");
@@ -1859,13 +1853,12 @@ mod tests {
         use std::io::{Read, Seek, SeekFrom, Write};
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
-        db.set_streamed_wal_layer(true).unwrap();
         db.commit((0..80).map(|n| Ok(put(n, "needle")))).unwrap();
         let location = db.light.values().next().unwrap().location;
         let mut file = crate::durable::OpenOptions::new()
             .read(true)
             .write(true)
-            .open(manifest::path(&t.0, db.active.id, "fdb"))
+            .open(db.active.file(&t.0))
             .unwrap();
         file.seek(SeekFrom::Start(location.offset)).unwrap();
         let mut byte = [0];

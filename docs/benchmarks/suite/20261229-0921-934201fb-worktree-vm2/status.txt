@@ -1,0 +1,12 @@
+09:26:31 == speed-commit
+09:38:09 commit-light PASS
+09:38:09 concurrent-light PASS
+09:38:09 == speed-memory
+10:07:34 memory-light PASS
+10:07:34 == speed-churn
+10:19:23 churn-light PASS
+10:40:42 correct-large-light PASS
+10:40:42 == long-2h
+12:41:17 soak-2h-light PASS
+12:41:17 soak-2h-light pauses: of 718 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 292 ms
+12:41:17 FINISHED PASS

@@ -60,7 +60,7 @@ fn damage(dir: &Path, which: &BTreeSet<usize>) {
     let mut done = BTreeSet::new();
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().is_none_or(|e| e != "fdb") {
+        if path.extension().is_none_or(|e| e != "swdb") {
             continue;
         }
         let mut bytes = std::fs::read(&path).unwrap();

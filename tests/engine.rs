@@ -25,7 +25,7 @@ impl Temp {
         fs::read_dir(&self.0)
             .unwrap()
             .map(|e| e.unwrap().path())
-            .filter(|p| p.extension().is_some_and(|s| s == "fdb"))
+            .filter(|p| p.extension().is_some_and(|s| s == "swdb"))
             .max()
             .unwrap()
     }
@@ -283,7 +283,6 @@ fn every_partial_transaction_cut_recovers_previous_commit() {
     let mut db = Database::open_with_options(
         &tmp.0,
         siftwake::Options {
-            streamed_wal_layer: true,
             ..siftwake::Options::default()
         },
     )
@@ -355,7 +354,11 @@ fn incomplete_unpublished_generation_is_ignored() {
     let mut db = Database::open(&tmp.0).unwrap();
     db.commit(vec![put(doc("1", "a"))]).unwrap();
     drop(db);
-    fs::write(tmp.0.join("generation-0000000000000002.fdb"), b"incomplete").unwrap();
+    fs::write(
+        tmp.0.join("generation-0000000000000002.swdb"),
+        b"incomplete",
+    )
+    .unwrap();
     fs::write(
         tmp.0.join("generation-0000000000000002.pending"),
         b"partial marker",
@@ -487,7 +490,7 @@ fn an_unfinished_creation_opens_and_a_lost_publication_does_not() {
         drop(Database::open(&tmp.0).unwrap());
         fs::read(tmp.log()).unwrap()
     };
-    let log = "generation-0000000000000001.fdb";
+    let log = "generation-0000000000000001.swdb";
     for bytes in [vec![], empty[..20].to_vec(), vec![0; 45], empty.clone()] {
         let tmp = Temp::new();
         fs::create_dir_all(&tmp.0).unwrap();
@@ -503,7 +506,7 @@ fn an_unfinished_creation_opens_and_a_lost_publication_does_not() {
     for (name, bytes) in [
         (log, longer),
         (log, other),
-        ("run-0000000000000001.fdb", vec![]),
+        ("run-0000000000000001.swdb", vec![]),
     ] {
         let tmp = Temp::new();
         fs::create_dir_all(&tmp.0).unwrap();

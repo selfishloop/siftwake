@@ -1,5 +1,5 @@
 //! SEG07 packed postings: mixed SEG05/SEG07 runs, damaged SEG07 caches, and
-//! a build without the feature meeting such a cache. `.fdb`/`.ready` stay
+//! a build without the feature meeting such a cache. `.swdb`/`.ready` stay
 //! the source of truth throughout; `.idx` is only ever rebuilt from them.
 use siftwake::Error;
 #[allow(unused_imports)]
@@ -149,7 +149,7 @@ fn sources(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         .unwrap()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "fdb" || e == "ready"))
+        .filter(|p| p.extension().is_some_and(|e| e == "swdb" || e == "ready"))
         .map(|p| {
             let b = std::fs::read(&p).unwrap();
             (p, b)

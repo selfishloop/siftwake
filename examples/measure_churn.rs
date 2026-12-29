@@ -568,9 +568,6 @@ fn main() -> Result<()> {
     let _mask_reference = Database::snapshot_mask_reference_for_diagnostics(
         std::env::var_os("FDB_SNAPSHOT_MASK_REFERENCE").is_some(),
     );
-    engine.0.set_streamed_wal_layer(
-        mode.starts_with("small-") || std::env::var_os("FDB_STREAMED_WAL_LAYER").is_some(),
-    )?;
     let _snapshot_reader = if std::env::var_os("FDB_BENCH_SNAPSHOTS").is_some() {
         Some(engine.0.snapshot_reader()?)
     } else {

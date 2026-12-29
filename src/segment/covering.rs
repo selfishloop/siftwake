@@ -348,21 +348,27 @@ mod tests {
     }
     #[test]
     fn final_path_comparison_ignores_only_case_and_the_extended_prefix() {
-        assert!(same_path(r"\\?\C:\Data\run-1.fdb", r"C:\Data\run-1.fdb"));
+        assert!(same_path(r"\\?\C:\Data\run-1.swdb", r"C:\Data\run-1.swdb"));
         assert!(same_path(
-            r"\\?\C:\Data\run-1.fdb",
-            r"\\?\c:\data\RUN-1.fdb"
+            r"\\?\C:\Data\run-1.swdb",
+            r"\\?\c:\data\RUN-1.swdb"
         ));
         assert!(same_path(r"\\?\UNC\host\share\run", r"\\host\share\run"));
         assert!(!same_path(
-            r"\\?\D:\Target\run-1.fdb",
-            r"C:\Alias\run-1.fdb"
+            r"\\?\D:\Target\run-1.swdb",
+            r"C:\Alias\run-1.swdb"
         ));
-        assert!(!same_path(r"\\?\C:\Data\run-1.fdb", r"C:\DATA~1\run-1.fdb"));
-        assert!(!same_path(r"\\?\C:\Data\run-1.fdb", r"C:\Data\run-1.fdb\"));
         assert!(!same_path(
-            r"\\?\Volume{0d1f}\run-1.fdb",
-            r"C:\Mounted\run-1.fdb"
+            r"\\?\C:\Data\run-1.swdb",
+            r"C:\DATA~1\run-1.swdb"
+        ));
+        assert!(!same_path(
+            r"\\?\C:\Data\run-1.swdb",
+            r"C:\Data\run-1.swdb\"
+        ));
+        assert!(!same_path(
+            r"\\?\Volume{0d1f}\run-1.swdb",
+            r"C:\Mounted\run-1.swdb"
         ));
     }
     /// A plain path is pinned through any spelling the system resolves to

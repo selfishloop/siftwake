@@ -196,10 +196,7 @@ fn to_seg06(path: &Path) {
 #[test]
 fn seg06_databases_open_and_merge_into_smaller_seg07_indexes() {
     let dir = Temp::new();
-    let options = || Options {
-        streamed_wal_layer: false,
-        ..Options::default()
-    };
+    let options = Options::default;
     let expected = {
         let mut db = Database::open_with_options(&dir.0, options()).unwrap();
         db.commit((0..1500).map(|n| put(n, 0))).unwrap();

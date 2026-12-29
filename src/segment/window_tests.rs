@@ -290,7 +290,7 @@ fn covering_needs_source_authorization_and_rejects_modified_unselected_payload()
         index.verification_terms(&query, &terms).unwrap().as_ref(),
         terms
     );
-    // Stand-in source for this isolated index test; engine tests bind real .fdb.
+    // Stand-in source for this isolated index test; engine tests bind real .swdb.
     index
         .bind_text_source(temp.0.clone(), SourceLease::open(&temp.0, false).unwrap())
         .unwrap();

@@ -149,6 +149,7 @@ fn recorded_run_rejects_unsorted_entries_and_leaves_no_index() {
 /// without the header that binds them to a run they never load.
 #[test]
 fn source_read_back_mismatch_fails_the_commit_and_leaves_nothing_committed() {
+    let _runs = super::streamed::RunCommits::new();
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
     db.commit((0..40).map(|n| {
@@ -206,7 +207,7 @@ fn source_read_back_mismatch_fails_the_commit_and_leaves_nothing_committed() {
     let sources = fs::read_dir(&temp.0)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".fdb") && name.starts_with("run-"))
+        .filter(|name| name.ends_with(".swdb") && name.starts_with("run-"))
         .count();
     assert_eq!(sources, db.runs.len());
     drop(db);

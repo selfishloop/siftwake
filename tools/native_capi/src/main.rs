@@ -1325,7 +1325,7 @@ fn dirty(path: &Path, batches: usize) -> Result<()> {
     Ok(())
 }
 
-/// Derived caches a damager may flip a byte in: never `.fdb`, `.ready` or
+/// Derived caches a damager may flip a byte in: never `.swdb`, `.ready` or
 /// a run's main index.
 const DAMAGEABLE: [&str; 3] = [".words.idx", ".grams.idx", ".order.idx"];
 

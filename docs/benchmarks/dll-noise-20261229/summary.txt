@@ -1,0 +1,20 @@
+DLL search: is 0.4.1 slower than before? (29 December 2026)
+
+Question: the Windows suite showed the median of 41 queries at +4% through the
+DLL (p50 0.119 -> 0.124 ms, 35 of 41 a little slower).
+
+Method: one database of the first 50,000 Turkish Wikipedia documents, opened by
+every DLL in turn; 41 queries in each search mode, warm cache, one reader;
+a local Windows 11 PC; order A B B A three times, 8 samples each.
+Number: median over the 41 queries of new/old time, lowest and highest mode.
+
+  previous commit (d6721db1) -> 934201fb                             0.987 - 1.030
+  d6721db1 -> 934201fb without the old write mode                   0.83  - 0.96
+  the same DLL against a copy of itself                             0.971 - 1.024
+
+The same file differs from itself by up to 3%, and with one-sided signs: 40 of
+41 queries "slower" in one mode. A count of slower queries says nothing here, and
+a difference of 3-4% can not be told from noise.
+
+Not shown: that there is no small slowdown. Not measured: other databases,
+several readers, a cold cache. The Windows suite measures the DLL again.

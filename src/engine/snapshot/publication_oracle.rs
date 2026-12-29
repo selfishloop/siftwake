@@ -235,12 +235,9 @@ fn assert_live_files(db: &Database, context: &str) {
         manifest::path(&db.dir, db.generation, "ready").is_file(),
         "{context}"
     );
-    assert!(
-        manifest::path(&db.dir, db.active.id, "fdb").is_file(),
-        "{context}"
-    );
+    assert!(db.active.file(&db.dir).is_file(), "{context}");
     for run in &db.runs {
-        assert!(run.source.path(&db.dir, "fdb").is_file(), "{context}");
+        assert!(run.source.file(&db.dir).is_file(), "{context}");
         assert!(run.source.path(&db.dir, "idx").is_file(), "{context}");
     }
 }
@@ -250,7 +247,6 @@ fn seeded_model_checks_writer_and_snapshots_across_publication_and_gc() {
     for seed in 1..=SEEDS {
         let temp = Temp::new();
         let mut db = Database::open(&temp.0).unwrap();
-        db.set_streamed_wal_layer(true).unwrap();
         // Isolate explicitly witnessed events from automatic revision installs.
         db.set_revision_reclamation(false);
         let mut state = seed;
@@ -273,8 +269,8 @@ fn seeded_model_checks_writer_and_snapshots_across_publication_and_gc() {
         let pinned = reader.acquire().unwrap();
         let pinned_model = model.clone();
         let original = db.runs[0].source.clone();
-        let old_source = original.path(&db.dir, "fdb");
-        let old_wal = manifest::path(&db.dir, db.active.id, "fdb");
+        let old_source = original.file(&db.dir);
+        let old_wal = db.active.file(&db.dir);
         let check = |event,
                      db: &Database,
                      model: &Model,
@@ -344,11 +340,7 @@ fn seeded_model_checks_writer_and_snapshots_across_publication_and_gc() {
             db.generation > before && db.runs.len() == 2 && db.runs[0].source == original,
             "seed {seed}: prefix publication"
         );
-        assert_ne!(
-            old_wal,
-            manifest::path(&db.dir, db.active.id, "fdb"),
-            "seed {seed}"
-        );
+        assert_ne!(old_wal, db.active.file(&db.dir), "seed {seed}");
         assert_eq!(db.shadow.len(), 3, "seed {seed}: retained tail");
         check(
             "after prefix",

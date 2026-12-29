@@ -259,7 +259,7 @@ fn covered_query_never_accepts_corrupt_source_with_valid_index_cache() {
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|p| {
-            p.extension().is_some_and(|e| e == "fdb")
+            p.extension().is_some_and(|e| e == "swdb")
                 && p.file_name().unwrap().to_string_lossy().starts_with("run-")
         })
         .collect();
@@ -326,7 +326,7 @@ fn covered_query_never_accepts_corrupt_source_with_valid_index_cache() {
 #[test]
 fn covered_queries_reject_source_or_index_changed_after_successful_warm_search() {
     use std::io::{Seek, SeekFrom, Write};
-    for extension in ["fdb", "idx"] {
+    for extension in ["swdb", "idx"] {
         let temp = Temp::new();
         let mut db = Database::open(&temp.0).unwrap();
         let mut value = doc(0);
@@ -349,7 +349,7 @@ fn covered_queries_reject_source_or_index_changed_after_successful_warm_search()
             })
             .unwrap();
         #[cfg(windows)]
-        if extension == "fdb" {
+        if extension == "swdb" {
             assert!(
                 std::fs::OpenOptions::new()
                     .write(true)
@@ -422,7 +422,7 @@ fn immutable_source_lease_blocks_mutation_and_keeps_wal_writable() {
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .find(|p| {
-            p.extension().is_some_and(|e| e == "fdb")
+            p.extension().is_some_and(|e| e == "swdb")
                 && p.file_name().unwrap().to_string_lossy().starts_with("run-")
         })
         .unwrap();
@@ -643,7 +643,7 @@ fn streamed_process_kill_before_ack_during_publication_and_after_ack() {
                 .map(|e| e.unwrap())
                 .filter(|e| {
                     let name = e.file_name().to_string_lossy().into_owned();
-                    name.starts_with("generation-") && name.ends_with(".fdb")
+                    name.starts_with("generation-") && name.ends_with(".swdb")
                 })
                 .map(|e| (e.file_name(), e.metadata().unwrap().len()))
                 .collect();
@@ -658,7 +658,7 @@ fn streamed_process_kill_before_ack_during_publication_and_after_ack() {
                 for entry in std::fs::read_dir(&temp.0).unwrap() {
                     let path = entry.unwrap().path();
                     let name = path.file_name().unwrap().to_string_lossy().into_owned();
-                    if !(name.starts_with("run-") && name.ends_with(".fdb")) {
+                    if !(name.starts_with("run-") && name.ends_with(".swdb")) {
                         continue;
                     }
                     let Ok(mut file) = std::fs::File::open(&path) else {

@@ -38,6 +38,7 @@ fn check(db: &mut Database, documents: usize, changed: usize) {
 
 #[test]
 fn commits_do_not_wait_for_a_long_merge() {
+    let _runs = super::streamed::RunCommits::new();
     let dir = std::env::temp_dir().join(format!("fdb-small-merge-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut db = Database::open(&dir).unwrap();
@@ -86,6 +87,7 @@ fn commits_do_not_wait_for_a_long_merge() {
 /// instead of waiting for the long merge.
 #[test]
 fn a_commit_at_the_run_limit_merges_small_runs_of_any_sizes() {
+    let _runs = super::streamed::RunCommits::new();
     let dir = std::env::temp_dir().join(format!("fdb-steep-runs-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut db = Database::open(&dir).unwrap();
@@ -128,6 +130,7 @@ fn a_commit_at_the_run_limit_merges_small_runs_of_any_sizes() {
 /// runs that a merge can still take, not because of the full ones.
 #[test]
 fn full_runs_do_not_make_commits_wait() {
+    let _runs = super::streamed::RunCommits::new();
     let dir = std::env::temp_dir().join(format!("fdb-full-runs-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     // The full runs stay: maintenance does not merge them either.

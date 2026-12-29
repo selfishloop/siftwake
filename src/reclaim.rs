@@ -22,8 +22,8 @@ pub(crate) fn owned(name: &str) -> Option<(Kind, u64, &str)> {
     }
     let id = u64::from_str_radix(digits, 16).ok().filter(|id| *id != 0)?;
     match suffix {
-        "fdb" | "idx" | "records04.idx" | "vfy" | "svfy" | "rmp" | "words.idx" | "grams.idx"
-        | "order.idx" | "seal.idx" | "masks.idx" => {}
+        "swdb" | "fdb" | "idx" | "records04.idx" | "vfy" | "svfy" | "rmp" | "words.idx"
+        | "grams.idx" | "order.idx" | "seal.idx" | "masks.idx" => {}
         "ready" | "pending" if kind == Kind::Legacy => {}
         // SWSRT001 field order cache: `sort-<crc32 of the field, 8 hex>.idx`.
         _ if kind == Kind::Run && sort_cache(suffix) => {}
@@ -62,8 +62,8 @@ fn temporary_of(name: &str) -> Option<Option<(Kind, u64)>> {
     }
     let (stem, suffix) = name.split_once('.')?;
     // Reuse the exact lowercase engine source stem allowlist, never a prefix
-    // glob that could eat user notes or a real .fdb/.idx/.ready file.
-    let (kind, id) = owned(&format!("{stem}.fdb")).map(|(kind, id, _)| (kind, id))?;
+    // glob that could eat user notes or a real .swdb/.idx/.ready file.
+    let (kind, id) = owned(&format!("{stem}.swdb")).map(|(kind, id, _)| (kind, id))?;
     let build = suffix.strip_prefix("build-")?;
     let (build, spill) = build
         .split_once('.')

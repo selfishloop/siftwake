@@ -303,7 +303,7 @@ pub(super) fn rewrite(
         let dict = super::payload_dict::for_output(std::slice::from_ref(input), shared)?;
         for run in inputs {
             maintenance::check()?;
-            let mut file = File::open(run.source.path(dir, "fdb"))?;
+            let mut file = File::open(run.source.file(dir))?;
             if file.metadata()?.len() < run.source.end
                 || (run.source.kind == Kind::Run && file.metadata()?.len() != run.source.end)
                 || format::prefix_crc(&mut file, run.source.end)? != run.source.checksum
@@ -383,8 +383,7 @@ pub(super) fn rewrite(
                     |source| {
                         // Pin BEFORE the final native CRC/schema validation;
                         // carry that same immutable handle into published reads.
-                        let mut lease =
-                            crate::segment::SourceLease::immutable(&source.path(dir, "fdb"))?;
+                        let mut lease = crate::segment::SourceLease::immutable(&source.file(dir))?;
                         let before = lease.metadata()?;
                         if before.len() != source.end {
                             return Err(Error::Corrupt("prepared source length".into()));
@@ -409,7 +408,7 @@ pub(super) fn rewrite(
                             ));
                         }
                         index.enable_paging(&source.path(dir, "idx"))?;
-                        index.bind_text_source(source.path(dir, "fdb"), lease)?;
+                        index.bind_text_source(source.file(dir), lease)?;
                         if dictionary {
                             // Without it, word queries would verify every
                             // trigram candidate of this run until maintenance

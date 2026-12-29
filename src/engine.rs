@@ -363,6 +363,7 @@ mod merge_selection_tests {
                 checksum: 0,
                 sequence: id as u64,
                 keys,
+                fdb: false,
             })
             .collect()
     }
@@ -600,6 +601,8 @@ pub struct Database {
     large_merge: MergeSize,
     /// `streamed::part_rows`.
     part_rows: usize,
+    /// `streamed::layer_rows`.
+    layer_rows: usize,
     background_revision: background_revision::State,
     revision_reclamation: bool,
     revision_responsive: bool,
@@ -613,7 +616,6 @@ pub struct Database {
     saved_masks: Option<Vec<Source>>,
     snapshot_context: Option<Arc<snapshot::Context>>,
     light: BTreeMap<Arc<Key>, light::LightRow>,
-    streamed_wal_layer: bool,
     light_flush: Option<light_flush::Pending>,
     write_profile: Option<profile::CaptureHandle>,
     pub(crate) syncers: crate::durable::Syncers,
@@ -626,9 +628,6 @@ pub struct Database {
     /// `Options::sorted_fields`, taken out of `options` at open so snapshot
     /// views share it without copying.
     sorted_fields: Arc<[String]>,
-    /// The database holds a document above `LEGACY_DOCUMENT_BYTES`; every
-    /// publication uses manifest version 4.
-    large_documents: bool,
 }
 
 fn open_source(dir: &Path, source: Source, legacy_unknown: bool) -> Result<Run> {
@@ -701,7 +700,7 @@ fn sealed_run(dir: &Path, source: &Source) -> Result<Option<Run>> {
     if source.kind != Kind::Run || !seal_path.exists() {
         return Ok(None);
     }
-    let file = crate::segment::SourceLease::open(&source.path(dir, "fdb"), true)?;
+    let file = crate::segment::SourceLease::open(&source.file(dir), true)?;
     if file.metadata()?.len() != source.end {
         return Err(Error::Corrupt("immutable source length mismatch".into()));
     }
@@ -718,7 +717,7 @@ fn sealed_run(dir: &Path, source: &Source) -> Result<Option<Run>> {
     if index.len() != source.keys || index.sequence != source.sequence {
         return Err(Error::Corrupt("manifest/index identity mismatch".into()));
     }
-    index.bind_text_source(source.path(dir, "fdb"), file)?;
+    index.bind_text_source(source.file(dir), file)?;
     attach_words(dir, source, &mut index);
     attach_order(dir, source, &mut index);
     Ok(Some(Run {
@@ -737,9 +736,7 @@ fn open_source_with(
 ) -> Result<Run> {
     let mut file = match lease {
         Some(lease) => lease,
-        None => {
-            crate::segment::SourceLease::open(&source.path(dir, "fdb"), source.kind == Kind::Run)?
-        }
+        None => crate::segment::SourceLease::open(&source.file(dir), source.kind == Kind::Run)?,
     };
     if source.kind == Kind::Run && file.metadata()?.len() != source.end {
         return Err(Error::Corrupt("immutable source length mismatch".into()));
@@ -873,7 +870,7 @@ fn open_source_with(
     source.keys = index.len();
     let index = {
         let mut index = index;
-        index.bind_text_source(source.path(dir, "fdb"), file)?;
+        index.bind_text_source(source.file(dir), file)?;
         index
     };
     let index = {
@@ -1144,7 +1141,7 @@ impl Database {
 }
 
 fn reused_builder(dir: &Path, source: &Source) -> Result<Builder> {
-    let mut file = File::open(source.path(dir, "fdb"))?;
+    let mut file = File::open(source.file(dir))?;
     let (builder, found) = Builder::from_native(
         &source.path(dir, "idx"),
         &mut file,
@@ -1273,6 +1270,7 @@ fn prepare_merged_words_from(
         checksum: 0,
         sequence: 0,
         keys: 0,
+        fdb: false,
     };
     let mut grams = crate::segment::words_build::GramCollector::new(
         &output.path(dir, crate::segment::words::GRAMS_SUFFIX),
@@ -1364,6 +1362,7 @@ fn write_commit_run<E: Recorded>(
                 checksum: 0,
                 sequence,
                 keys: 0,
+                fdb: false,
             }
             .path(dir, crate::segment::words::SUFFIX);
             Some(crate::helpers::run(move || {
@@ -1517,13 +1516,14 @@ fn write_source_with<E: format::SourceEntry>(
         checksum: 0,
         sequence,
         keys: 0,
+        fdb: false,
     };
     let mut file = OpenOptions::new()
         .read(true)
         .write(true)
         .create_new(true)
-        .open(source.path(dir, "fdb"))?;
-    let open = created(&source.path(dir, "fdb"))?;
+        .open(source.file(dir))?;
+    let open = created(&source.file(dir))?;
     file.write_all(&format::source_head(dict))?;
     #[cfg(test)]
     if dict.is_some()
@@ -1664,17 +1664,13 @@ impl Database {
             next_id += 1;
             let (_, active) = manifest::new_active(&dir, id, 0)?;
             let m = Manifest {
-                version: 3,
+                version: manifest::VERSION,
                 runs: vec![],
                 active,
             };
             manifest::publish(&dir, id, &m)?;
             (id, Publication::Current(m))
         };
-        let large_documents = matches!(
-            &publication,
-            Publication::Current(m) if m.version == manifest::LARGE_DOCUMENTS_VERSION
-        );
         let (mut runs, active, legacy) = match publication {
             Publication::Legacy { end } => {
                 let run = open_source(
@@ -1686,6 +1682,7 @@ impl Database {
                         checksum: 0,
                         sequence: 0,
                         keys: 0,
+                        fdb: true,
                     },
                     true,
                 )?;
@@ -1693,6 +1690,7 @@ impl Database {
                     id: generation,
                     end,
                     sequence: run.source.sequence,
+                    fdb: true,
                 };
                 (vec![run], active, true)
             }
@@ -1708,7 +1706,7 @@ impl Database {
         let mut log = OpenOptions::new()
             .read(true)
             .write(true)
-            .open(manifest::path(&dir, active.id, "fdb"))?;
+            .open(active.file(&dir))?;
         format::mark_compact(&mut log)?;
         let mut shadow = BTreeSet::new();
         #[allow(unused_mut)]
@@ -1790,7 +1788,6 @@ impl Database {
         let sorted_fields: Arc<[String]> = std::mem::take(&mut options.sorted_fields).into();
         let revision_reclamation = options.revision_reclamation;
         let large_merges = merge_all::Automatic::new(options.large_merges);
-        let streamed_wal_layer = options.streamed_wal_layer;
         let derived_disabled = !options.derived_indexes;
         let mut db = Self {
             dir,
@@ -1812,6 +1809,7 @@ impl Database {
             large_merges,
             large_merge: LARGE_MERGE,
             part_rows: streamed::part_rows(),
+            layer_rows: streamed::layer_rows(),
             // The measured prototype retains its disk win, but its read-p95
             // acceptance gate is still open. Explicit opt-in until resolved.
             background_revision: background_revision::State::default(),
@@ -1824,7 +1822,6 @@ impl Database {
             saved_masks: Some(saved_masks),
             snapshot_context: None,
             light,
-            streamed_wal_layer,
             light_flush: None,
             write_profile: None,
             syncers: Default::default(),
@@ -1836,7 +1833,6 @@ impl Database {
             integrity: Default::default(),
             damaged_runs: BTreeSet::new(),
             sorted_fields,
-            large_documents,
         };
         db.queue_scrub();
         crate::reclaim::collect_open_temporaries(&db.dir, &BTreeSet::new())?;
@@ -2501,26 +2497,6 @@ impl Database {
         };
         self.syncers.remove(removal, beside);
     }
-    /// Publish manifest version 4 before the first document above
-    /// `LEGACY_DOCUMENT_BYTES` reaches the WAL, so earlier releases refuse
-    /// the database at open instead of failing on the reads that reach it.
-    pub(crate) fn mark_large_documents(&mut self) -> Result<()> {
-        if self.large_documents {
-            return Ok(());
-        }
-        self.large_documents = true;
-        let id = self.allocate()?;
-        let manifest = Manifest {
-            version: manifest::LARGE_DOCUMENTS_VERSION,
-            runs: self.descriptors(),
-            active: self.active.clone(),
-        };
-        if let Err(e) = self.publish(id, &manifest) {
-            self.large_documents = false;
-            return Err(e);
-        }
-        self.refresh_snapshots()
-    }
     fn publish(&mut self, id: u64, m: &Manifest) -> Result<()> {
         let _phase = profile::phase(
             self.write_profile.is_some(),
@@ -2528,17 +2504,6 @@ impl Database {
             self.sequence,
             self.active.id,
         );
-        // Once large, always large: version 4 survives later publications.
-        let marked;
-        let m = if self.large_documents && m.version != manifest::LARGE_DOCUMENTS_VERSION {
-            marked = Manifest {
-                version: manifest::LARGE_DOCUMENTS_VERSION,
-                ..m.clone()
-            };
-            &marked
-        } else {
-            m
-        };
         let context = self.snapshot_context.clone();
         let _snapshot_gc = context.as_ref().map(|c| c.gc.writer_guard()).transpose()?;
         // Nothing is published yet: the handle stays usable after an error.
@@ -2683,7 +2648,7 @@ impl Database {
         self.publish(
             id,
             &Manifest {
-                version: 3,
+                version: manifest::VERSION,
                 runs,
                 active: active.clone(),
             },
@@ -2731,10 +2696,6 @@ impl Database {
             } else {
                 self.schedule_background_revision()
             };
-        }
-        let progressing = self.streamed_wal_layer;
-        if automatic && !progressing {
-            return Ok(false);
         }
         self.start_revision_reclamation()
     }
@@ -2839,7 +2800,7 @@ impl Database {
             let mut origins = Origins::new(&inputs);
             let maps = {
                 for run in &inputs {
-                    let mut file = File::open(run.source.path(&dir, "fdb"))?;
+                    let mut file = File::open(run.source.file(&dir))?;
                     let actual = file.metadata()?.len();
                     if actual < run.source.end
                         || (run.source.kind == Kind::Run && actual != run.source.end)
@@ -3054,7 +3015,7 @@ impl Database {
         self.publish(
             id,
             &Manifest {
-                version: 3,
+                version: manifest::VERSION,
                 runs: descriptors,
                 active: self.active.clone(),
             },
@@ -3267,7 +3228,7 @@ impl Database {
         self.publish(
             id,
             &Manifest {
-                version: 3,
+                version: manifest::VERSION,
                 runs: self.descriptors(),
                 active: self.active.clone(),
             },
@@ -3337,6 +3298,11 @@ impl Drop for Database {
         self.finish_derived_on_close();
         self.background_revision.finish_on_close();
         self.save_masks(false);
+        self.syncers.closed();
+        // Files still open when a merge was installed: no poll follows.
+        if self.background_revision.cleanup_pending() || !self.retired.is_empty() {
+            self.try_reclaim();
+        }
         // Before the lock goes: the next owner finds no removal under way.
         self.syncers.closed();
         self.helpers.close();
@@ -3345,6 +3311,8 @@ impl Drop for Database {
 
 #[cfg(test)]
 mod dictionary_tests;
+#[cfg(test)]
+mod old_names_tests;
 #[cfg(test)]
 mod options_tests;
 #[cfg(test)]

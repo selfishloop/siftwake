@@ -1,0 +1,9 @@
+== 0.4.0 writes 100,000 documents
+"fds":106,"file":19.2,"peak":67.7,"private_dirty":47.4,"pss":59.0,"rss":61.4,"threads":12.0},"memory_maintained":{"anon":42.2,"fds":30,"file":7.7,"peak":67.7,"private_dirty":47.3,"pss":47.5,"rss":49.9,"threads":9.0},"mode":"load","open_cold_ms":26.140082,"open_warm_ms":2.356868,"status":"PASS","text_mb":227.400712,"write_amplification":5.086319061305314,"written_mb":1156.632576,"wrong_counts":[]}
+183	upg/db
+== current engine opens, merges and checks them
+},{"max":8.3665,"n":108,"p50":0.006319999999999999,"p95":0.158664,"p99":8.352272000000001,"p999":8.3665}],"search_ms":{"max":2.4652369999999997,"n":2536,"p50":0.07765999999999999,"p95":0.122579,"p99":0.183563,"p999":0.35812}},"full_check_sound":true,"largest_anon_seen_mb":39.1,"largest_disk_seen_mb":432.343863,"memory":{"anon":35.2,"fds":58,"file":8.2,"peak":104.9,"private_dirty":35.2,"pss":41.1,"rss":43.4,"threads":3.0},"mode":"merge","readers":1,"runs":6,"seconds":3.098981737,"status":"PASS","without":{"commit_and_tick_ms":[{"max":49.672593,"n":554,"p50":4.242242,"p95":11.854529000000001,"p99":18.418927,"p999":49.672593},{"max":11.262353,"n":554,"p50":0.0062759999999999995,"p95":6.027321000000001,"p99":9.184687,"p999":11.262353}],"search_ms":{"max":5.783273,"n":12861,"p50":0.066918,"p95":0.10857900000000001,"p99":0.17488399999999998,"p999":1.904082}},"written_mb":303.091712,"wrong":0}
+exit 0
+191	upg/db
+== 0.4.0 opens it again, must refuse
+{"error":"database format is newer than this release (format 2): manifest version 5 (this release reads 3 or 4)","status":"FAIL"}

@@ -59,7 +59,6 @@ struct Recovery<'a> {
     report: RecoverReport,
     /// Lost documents with the position of their run in the new folder.
     lost: Vec<(usize, Key)>,
-    large: bool,
 }
 
 /// Write the sound documents of the database in `from` to `to`, a missing or
@@ -104,17 +103,14 @@ pub fn recover(
         token: cancel,
         report: RecoverReport::default(),
         lost: Vec::new(),
-        large: false,
     };
     let (sources, log) = match publication {
         Some(m) => {
-            recovery.large = m.version == manifest::LARGE_DOCUMENTS_VERSION;
             let sources = m.runs.into_iter().map(|s| (s, true)).collect();
             (sources, Some(m.active))
         }
         None => {
             recovery.report.publication_lost = true;
-            recovery.large = true;
             recovery.found_sources()?
         }
     };
@@ -122,6 +118,14 @@ pub fn recover(
 }
 
 type Sources = Vec<(Source, bool)>;
+
+fn extension(name: &str) -> &str {
+    name.rsplit_once('.').map_or("", |(_, extension)| extension)
+}
+/// Whether files with this extension hold documents.
+fn documents(extension: &str) -> bool {
+    [manifest::EXTENSION, manifest::OLD_EXTENSION].contains(&extension)
+}
 
 impl Recovery<'_> {
     /// The source files in the folder, oldest first, without a publication
@@ -133,11 +137,15 @@ impl Recovery<'_> {
             let entry = entry?;
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            let Some((kind, id, "fdb")) = crate::reclaim::owned(&name) else {
+            let Some((kind, id, extension)) = crate::reclaim::owned(&name) else {
                 continue;
             };
+            if !documents(extension) {
+                continue;
+            }
+            let fdb = extension == manifest::OLD_EXTENSION;
             if kind == Kind::Legacy {
-                log = log.max(Some(id));
+                log = log.max(Some((id, fdb)));
                 continue;
             }
             let end = entry.metadata()?.len();
@@ -151,15 +159,17 @@ impl Recovery<'_> {
                     checksum: 0,
                     sequence,
                     keys: 0,
+                    fdb,
                 },
                 false,
             ));
         }
         sources.sort_by_key(|(s, _)| (s.sequence, s.id));
-        let log = log.map(|id| Active {
+        let log = log.map(|(id, fdb)| Active {
             id,
             end: 0,
             sequence: 0,
+            fdb,
         });
         Ok((sources, log))
     }
@@ -186,11 +196,7 @@ impl Recovery<'_> {
         self.target.publish(
             next + 2,
             &Manifest {
-                version: if self.large {
-                    manifest::LARGE_DOCUMENTS_VERSION
-                } else {
-                    manifest::VERSION
-                },
+                version: manifest::VERSION,
                 runs,
                 active,
             },
@@ -221,8 +227,8 @@ impl Recovery<'_> {
                 "recovery does not read sources written before 0.3".into(),
             ));
         }
-        let from = source.path(&self.from, "fdb");
-        let to = source.path(&self.target.dir, "fdb");
+        let from = source.file(&self.from);
+        let to = source.file(&self.target.dir);
         if listed {
             let copied = self.target.copy(&from, &to, source.end, self.token)?;
             if matches!(copied, Copy::Done(checksum) if checksum == source.checksum) {
@@ -276,7 +282,7 @@ impl Recovery<'_> {
             return own;
         }
         (fs::read_dir(&self.from).into_iter().flatten().flatten())
-            .filter(|e| e.file_name().to_string_lossy().ends_with(".fdb"))
+            .filter(|e| documents(extension(&e.file_name().to_string_lossy())))
             .filter_map(|e| format::salvaged_dictionary(&File::open(e.path()).ok()?))
             .find(needed)
     }
@@ -328,7 +334,7 @@ impl Recovery<'_> {
             .flatten()
         {
             let name = entry.file_name();
-            if !name.to_string_lossy().ends_with(".fdb") {
+            if !documents(extension(&name.to_string_lossy())) {
                 let _ = fs::remove_file(entry.path());
             }
         }
@@ -393,7 +399,7 @@ impl Recovery<'_> {
         if keys == 0 {
             return Ok(None);
         }
-        let (token, lost, large) = (self.token, &mut self.lost, &mut self.large);
+        let (token, lost) = (self.token, &mut self.lost);
         let changes = entries.into_iter().map(|(key, entry)| {
             cancel::check(token)?;
             if entry.deleted && entry.lost {
@@ -404,7 +410,6 @@ impl Recovery<'_> {
                     .and_then(|f| payload(f, entry.offset, entry.len, entry.checksum).ok())
                     .filter(|bytes| {
                         crate::payload::decode_with(bytes, dictionary.as_ref()).is_ok_and(|d| {
-                            *large |= d.document.text.len() > crate::LEGACY_DOCUMENT_BYTES;
                             d.document.key == key
                                 && (1..=sequence).contains(&d.version)
                                 && validate_doc(&d.document).is_ok()
@@ -440,7 +445,7 @@ impl Recovery<'_> {
         at: usize,
         sequence: &mut u64,
     ) -> Result<Option<Source>> {
-        let path = manifest::path(&self.from, log.id, "fdb");
+        let path = log.file(&self.from);
         let Ok(mut file) = File::open(&path) else {
             self.report.unnamed_damage += 1;
             return Ok(None);

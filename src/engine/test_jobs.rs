@@ -49,7 +49,7 @@ fn pause_for(path: &Path, revision: bool) -> Pause {
 }
 impl Pause {
     pub fn wait_entered(&self) {
-        let state = self.gate.state.lock().unwrap();
+        let state = self.gate.state.lock().unwrap_or_else(|e| e.into_inner());
         let (state, _) = self
             .gate
             .wake
@@ -60,8 +60,11 @@ impl Pause {
 }
 impl Drop for Pause {
     fn drop(&mut self) {
-        gates(self.revision).lock().unwrap().remove(&self.path);
-        let mut state = self.gate.state.lock().unwrap();
+        gates(self.revision)
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.path);
+        let mut state = self.gate.state.lock().unwrap_or_else(|e| e.into_inner());
         state.released = true;
         self.gate.wake.notify_all();
     }

@@ -794,7 +794,7 @@ impl Database {
                             self.sequence,
                             self.active.id,
                         );
-                        File::open(manifest::path(&self.dir, self.active.id, "fdb"))?
+                        File::open(self.active.file(&self.dir))?
                     }
                 }
             }
@@ -826,6 +826,7 @@ impl Database {
             job: None,
             small_job: None,
             part_rows: self.part_rows,
+            layer_rows: self.layer_rows,
             merge_all: None,
             large_merges: Default::default(),
             large_merge: self.large_merge,
@@ -839,7 +840,6 @@ impl Database {
             saved_masks: None,
             snapshot_context: None,
             light: self.light.clone(),
-            streamed_wal_layer: self.streamed_wal_layer,
             light_flush: None,
             write_profile: None,
             syncers: Default::default(),
@@ -851,7 +851,6 @@ impl Database {
             integrity: Default::default(),
             damaged_runs: BTreeSet::new(),
             sorted_fields: self.sorted_fields.clone(),
-            large_documents: self.large_documents,
         };
         if self.write_profile.is_some() {
             profile::record(

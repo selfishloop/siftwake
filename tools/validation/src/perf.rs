@@ -805,7 +805,7 @@ pub fn churn(dir: &str, n: usize, rounds: usize) -> Result<()> {
             if name.ends_with(".words.idx") || name.ends_with(".grams.idx") {
                 words += f.metadata()?.len() as f64;
             }
-            runs += u32::from(name.ends_with(".fdb"));
+            runs += u32::from(name.ends_with(".swdb") || name.ends_with(".fdb"));
         }
         println!(
             "{}",
@@ -969,7 +969,7 @@ pub fn soak(dir: &str, n: usize, seconds: u64, grow: bool, writes: bool, pace: u
                 DiagnosticInfo::start_write_profile(&mut db, 1024)?;
                 println!(
                     "{}",
-                    json!({"t": start.elapsed().as_secs(), "memory": memory(), "cpu_s": cpu(),
+                    json!({"t": start.elapsed().as_secs(), "memory": memory(), "heap": heap(), "cpu_s": cpu(),
                         "queries_per_s": times.len() as f64 / took, "search_ms": quantiles(times),
                         "commit_ms": quantiles(std::mem::take(&mut commits)),
                         "documents": stats.documents, "segments": stats.segments,

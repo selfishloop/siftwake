@@ -22,7 +22,9 @@ fn prepared(t: &Temp) {
     db.commit((0..200).map(|n| put(n, "eski"))).unwrap();
     db.commit((150..300).map(|n| put(n, "eski"))).unwrap();
     db.commit((20..100).map(|n| put(n, "yeni"))).unwrap();
+    db.flush().unwrap();
     db.commit((100..110).map(delete)).unwrap();
+    db.flush().unwrap();
     assert_eq!(db.runs.len(), 4);
     db.save_masks(true);
 }
@@ -132,6 +134,7 @@ fn slots_outside_the_run_are_refused() {
         checksum: 7,
         sequence: 3,
         keys,
+        fdb: false,
     };
     let bytes = |mask: &[u64]| {
         let mut cache = MaskCache::default();
@@ -156,6 +159,7 @@ fn a_close_saves_and_a_merge_removes_the_file() {
     db.set_revision_reclamation(false);
     let _reader = db.snapshot_reader().unwrap();
     db.commit((30..60).map(|n| put(n, "eski"))).unwrap();
+    db.flush().unwrap();
     assert_eq!(db.runs.len(), 5);
     drop(_reader);
     drop(db);

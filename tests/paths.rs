@@ -1,8 +1,7 @@
 //! Every public write, open and read path against one independent model.
 //!
-//! - Writes: `commit` (the default: one run per commit), `commit` with
-//!   `Options::streamed_wal_layer` (small commits stay in the WAL layer),
-//!   `commit_chunked`.
+//! - Writes: `commit` (small commits stay in the WAL layer), `commit` with a
+//!   `flush` after each (one run per commit), `commit_chunked`.
 //! - States: right after the writes (many runs, WAL layer), after
 //!   maintenance (merged runs, derived caches), reopened `Check::Sealed`
 //!   (the default) and reopened `Check::Strict`.
@@ -109,7 +108,7 @@ const QUERIES: &[&str] = &[
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Writer {
     Commit,
-    Layer,
+    Flushed,
     Chunked,
 }
 
@@ -128,11 +127,10 @@ type Row = (String, String, i64, u64);
 /// id -> row
 type Model = BTreeMap<String, Row>;
 
-fn open(dir: &Path, writer: Writer, check: Check) -> Database {
+fn open(dir: &Path, check: Check) -> Database {
     Database::open_with_options(
         dir,
         Options {
-            streamed_wal_layer: writer == Writer::Layer,
             check,
             ..Options::default()
         },
@@ -181,8 +179,11 @@ fn write(db: &mut Database, model: &mut Model, rng: &mut Rng, writer: Writer, ba
             .collect();
         // A chunked call gives each chunk its own sequence, in input order.
         let chunks = match writer {
-            Writer::Commit | Writer::Layer => {
-                vec![(db.commit(mutations).unwrap(), batch.len())]
+            Writer::Commit => vec![(db.commit(mutations).unwrap(), batch.len())],
+            Writer::Flushed => {
+                let sequence = db.commit(mutations).unwrap();
+                db.flush().unwrap();
+                vec![(sequence, batch.len())]
             }
             Writer::Chunked => {
                 let report = db.commit_chunked(mutations).unwrap();
@@ -342,18 +343,18 @@ fn check_all(db: &mut Database, model: &Model, tag: &str) {
 
 #[test]
 fn every_write_open_and_read_path_returns_the_model_page() {
-    for writer in [Writer::Commit, Writer::Layer, Writer::Chunked] {
+    for writer in [Writer::Commit, Writer::Flushed, Writer::Chunked] {
         let t = Temp::new();
-        let mut db = open(&t.0, writer, Check::Sealed);
+        let mut db = open(&t.0, Check::Sealed);
         let mut model = Model::new();
         let mut rng = Rng(0x5eed_0001 + writer as u64);
         write(&mut db, &mut model, &mut rng, writer, 40);
         // Each writer really took its own path.
         let stats = db.stats().unwrap();
-        if writer == Writer::Layer {
+        if writer != Writer::Flushed {
             assert!(
                 stats.segments == 0 && stats.delta_keys > 0,
-                "layer kept writes in the WAL"
+                "{writer:?} kept writes in the WAL"
             );
         } else {
             assert!(
@@ -368,7 +369,7 @@ fn every_write_open_and_read_path_returns_the_model_page() {
         write(&mut db, &mut model, &mut rng, writer, 10);
         drop(db);
         for check in [Check::Sealed, Check::Strict] {
-            let mut db = open(&t.0, writer, check);
+            let mut db = open(&t.0, check);
             check_all(&mut db, &model, &format!("{writer:?} reopened {check:?}"));
         }
     }

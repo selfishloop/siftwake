@@ -164,7 +164,7 @@ fn dirty_open_scavenges_before_recovery_flush_can_start_a_live_merge() {
 fn garbage(root: &Path) {
     for name in [
         "generation-0000000000000001.ready",
-        "generation-0000000000000001.fdb",
+        "generation-0000000000000001.swdb",
         "generation-0000000000000001.idx",
         "generation-0000000000000003.ready",
         "generation-0000000000000003.fdb",
@@ -177,11 +177,11 @@ fn garbage(root: &Path) {
 fn filename_allowlist_live_future_links_and_directories_are_preserved() {
     for invalid in [
         "LOCK",
-        "run-1.fdb",
-        "run-0000000000000000.fdb",
-        "run-000000000000000A.fdb",
+        "run-1.swdb",
+        "run-0000000000000000.swdb",
+        "run-000000000000000A.swdb",
         "run-000000000000000a.ready",
-        "generation-0000000000000001.fdb.notes",
+        "generation-0000000000000001.swdb.notes",
         "generation-0000000000000001.build-1",
         "run-0000000000000001.payload-bench",
     ] {
@@ -190,26 +190,26 @@ fn filename_allowlist_live_future_links_and_directories_are_preserved() {
     let t = Temp::new();
     let preserved = [
         "notes.txt",
-        "run-0000000000000001.fdb.notes",
+        "run-0000000000000001.swdb.notes",
         "generation-000000000000000a.ready",
-        "generation-000000000000000a.fdb",
-        "run-000000000000000b.fdb",
-        "run-0000000000000002.fdb",
+        "generation-000000000000000a.swdb",
+        "run-000000000000000b.swdb",
+        "run-0000000000000002.swdb",
         "run-0000000000000002.records04.idx",
     ];
     for name in preserved {
         fs::write(t.0.join(name), name).unwrap();
     }
-    fs::create_dir(t.0.join("run-0000000000000003.fdb")).unwrap();
+    fs::create_dir(t.0.join("run-0000000000000003.swdb")).unwrap();
     let saved = snapshot(&t.0);
     // Symlink creation needs privileges on some Windows machines; Unix always
     // exercises the link exclusion, Windows also skips all reparse entries.
     #[cfg(unix)]
     {
-        std::os::unix::fs::symlink(t.0.join("notes.txt"), t.0.join("run-0000000000000004.fdb"))
+        std::os::unix::fs::symlink(t.0.join("notes.txt"), t.0.join("run-0000000000000004.swdb"))
             .unwrap();
     }
-    for suffix in ["fdb", "idx", "records04.idx", "vfy", "svfy", "rmp"] {
+    for suffix in ["swdb", "fdb", "idx", "records04.idx", "vfy", "svfy", "rmp"] {
         fs::write(
             t.0.join(format!("run-0000000000000001.{suffix}")),
             b"retired",
@@ -217,12 +217,12 @@ fn filename_allowlist_live_future_links_and_directories_are_preserved() {
         .unwrap();
     }
     let stats = collect(&t.0, 10, &BTreeSet::from([(Kind::Run, 2)])).unwrap();
-    assert_eq!(stats.removed_files, 6);
-    assert_eq!(stats.reclaimed_bytes, 42);
+    assert_eq!(stats.removed_files, 7);
+    assert_eq!(stats.reclaimed_bytes, 49);
     for (p, b) in saved {
         assert_eq!(fs::read(p).unwrap(), b);
     }
-    assert!(t.0.join("run-0000000000000003.fdb").is_dir());
+    assert!(t.0.join("run-0000000000000003.swdb").is_dir());
     assert_eq!(
         collect(&t.0, 10, &BTreeSet::from([(Kind::Run, 2)])).unwrap(),
         ReclaimStats::default()
@@ -280,7 +280,7 @@ fn corrupt_latest_marker_or_source_prevents_any_reclamation() {
         let path = t.0.join(if marker {
             "generation-0000000000000005.ready"
         } else {
-            "run-0000000000000002.fdb"
+            "run-0000000000000002.swdb"
         });
         let good = fs::read(&path).unwrap();
         // Both a torn file and a single-bit change must fail before cleanup.
@@ -329,7 +329,7 @@ fn corrupt_active_wal_or_changed_root_rejects_explicit_reclaim_without_unlinks()
         let path = t.0.join(if change_root {
             "generation-0000000000000005.ready"
         } else {
-            "generation-0000000000000005.fdb"
+            "generation-0000000000000005.swdb"
         });
         let good = fs::read(&path).unwrap();
         let mut broken = good.clone();
@@ -349,7 +349,7 @@ fn deferred_open_preserves_old_files_until_explicit_full_check() {
     drop(db);
     garbage(&t.0);
     let mut db = Database::open(&t.0).unwrap();
-    assert!(t.0.join("generation-0000000000000001.fdb").exists());
+    assert!(t.0.join("generation-0000000000000001.swdb").exists());
     let stats = db.reclaim_obsolete().unwrap();
     assert_eq!(stats.removed_files, 6);
     assert_eq!(db.reclaim_obsolete().unwrap(), ReclaimStats::default());
@@ -455,8 +455,8 @@ fn automatic_reclaim_kill_after_publication_preserves_newly_published_write() {
         let manifest::Publication::Current(m) = manifest::read(&t.0, generation).unwrap() else {
             panic!("native publication")
         };
-        let mut current: Vec<_> = m.runs.iter().map(|s| s.path(&t.0, "fdb")).collect();
-        current.push(manifest::path(&t.0, m.active.id, "fdb"));
+        let mut current: Vec<_> = m.runs.iter().map(|s| s.file(&t.0)).collect();
+        current.push(m.active.file(&t.0));
         current.push(manifest::path(&t.0, generation, "ready"));
         let saved: Vec<_> = current
             .into_iter()

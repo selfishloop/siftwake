@@ -539,7 +539,7 @@ pub fn disk(path: &str) -> Result<Value> {
             let n = e.file_name().to_string_lossy().into_owned();
             let bytes = e.metadata()?.len();
             retained += bytes;
-            if n.ends_with(".fdb") {
+            if n.ends_with(".swdb") {
                 source += bytes;
             }
             if n.ends_with(".idx") {

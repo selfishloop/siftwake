@@ -15,19 +15,19 @@ bu dosya da güncellenir.
       +-----------  Database  ----------------+
       |   açma  |  yazma  |  okuma  |  bakım  |
       +-----------------------------------------+
-        WAL + manifest      run .fdb         türetilmiş önbellekler
+        WAL + manifest      run .swdb        türetilmiş önbellekler
           (kaynak)          (kaynak)     (.idx, sözlük, sıralama, mühür)
 ```
 
-Kalıcı veri yalnız `.fdb` ve `.ready` dosyalarındadır; geri kalan her şey
+Kalıcı veri yalnız `.swdb` ve `.ready` dosyalarındadır; geri kalan her şey
 kaynaktan yeniden kurulabilen önbellektir. Dosya düzeni:
 
 | Dosya | İçerik | Tür |
 | --- | --- | --- |
 | `generation-N.ready` | yayınlanmış manifest: geçerli run'lar | kaynak |
-| `generation-N.fdb` | aktif WAL | kaynak |
+| `generation-N.swdb` | aktif WAL | kaynak |
 | `LOCK` | tek yazıcı kilidi | — |
-| `run-N.fdb` | belgeler, CRC'li çerçeveler | kaynak |
+| `run-N.swdb` | belgeler, CRC'li çerçeveler | kaynak |
 | `run-N.idx` | trigram ve alan posting'leri, kayıt dizini | türetilmiş |
 | `run-N.records04.idx` | kayıt sayfaları | türetilmiş |
 | `run-N.words.idx` | kelime sözlüğü (SWWRD003) | türetilmiş |
@@ -47,7 +47,6 @@ kaynaktan yeniden kurulabilen önbellektir. Dosya düzeni:
 | `derived_indexes` | `true` | Bakımda kelime sözlüğü ve sıralama önbelleklerini kurar. |
 | `revision_reclamation` | `true` | Eskimiş sürümlerin yerini otomatik geri kazanır. |
 | `large_merges` | `true` | Sekiz dolu run (100 bin belge ya da 64 MiB) birikince bakım onları tek büyük run'a birleştirir. İkinci kopya kadar boş yer ister, yoksa dokunmaz. |
-| `streamed_wal_layer` | `true` | Hafif WAL katmanı (aşağıda). `false`: her commit kendi run'ını yazar. |
 | `max_delta_keys` | 10.000 | Hafif katmanın anahtar sınırı. |
 | `max_delta_bytes` | 16 MiB | Hafif katmanın bayt sınırı. |
 
@@ -78,7 +77,7 @@ Sınırlar: commit başına 1–10.000 değişiklik, belge ≤32 MiB, WAL çerç
 ```text
 commit(mutations)
   |
-  +-- küçük ve streamed_wal_layer açık?  (≤128 değişiklik, ≤8 MiB,
+  +-- küçük?  (≤128 değişiklik, ≤8 MiB,
   |                                        katmanda ≤2.048 anahtar, WAL ≤64 MiB)
   |      evet -> hafif WAL katmanı: yalnız WAL fsync (~2 ms)
   |              -> 256 anahtar / 8 MiB'da arka plan flush -> run
@@ -184,7 +183,7 @@ Uygulamalar kullanmaz.
 | `DiagnosticSearch` | `search_first_with_execution`, `search_first_cancellable`, `search_direct_slots`, `search_grouped_slots` |
 | `DiagnosticSnapshot` | `search_with_waits` |
 | `DiagnosticMaintenance` | `compact`, `start_compaction`, `poll_compaction`, `wait_for_compaction`, `reclaim_obsolete`, `start_revision_reclamation`, `revision_reclamation_running`, `prepare_word_indexes`, `prepare_open_checks`, `repack_index_cache`, `maintenance_tick` |
-| `DiagnosticSettings` | `set_derived_indexes`, `set_revision_reclamation`, `set_streamed_wal_layer`, `set_revision_maintenance_responsive` |
+| `DiagnosticSettings` | `set_derived_indexes`, `set_revision_reclamation`, `set_revision_maintenance_responsive` |
 | `DiagnosticInfo` | `segment_liveness`, `index_memory_layout`, `content_stats`, `content_stats_detailed`, `snapshot_publication_stats`, `start_write_profile`, `take_write_profile` |
 
 ## Hafif WAL katmanı
@@ -193,11 +192,11 @@ Ayrı bir fonksiyon değil, `commit`'in içindeki ikinci dal. 31 Ekim'de
 (`51f96e2`) tekli güncellemenin görünürlük süresi için eklendi: 16 Kasım
 kıyasında p95 143 ms'ye karşı Tantivy 81 ms'ydi; katmanla ~2 ms.
 
-- 0.4.0'dan beri varsayılan; `Options::streamed_wal_layer = false` ya da
-  C ABI'de `SW_OPEN_DIRECT_COMMITS` kapatır. Diag'daki
-  `set_streamed_wal_layer` testlerin oturum ortasında açıp kapaması için.
-- Birim testlerinde (`cfg(test)`) varsayılan kapalıdır, çünkü commit'in
-  yazdığı run'a bakarlar; varsayılanı `tests/` ve C ABI testleri dener.
+- 0.4.0'da varsayılan oldu; 0.4.1'den beri tek yoldur. Kapatan ayarlar
+  (`Options::streamed_wal_layer`, C ABI'de `SW_OPEN_DIRECT_COMMITS`, C#'ta
+  `DirectCommits`) kaldırıldı.
+- Bu sınırları aşan commit kendi run'ını yazar. Birim testleri o yolu küçük
+  veriyle `streamed::RunCommits` ile dener.
 - Dolu disk commit'i reddederse yarım çerçeve günlükten geri alınır ve oturum
   sürer. Eşitleme (fsync) hatasında commit'in durumu belirsizdir: `Poisoned`.
 - Kod kurtarmada her zaman kullanılır: açılışta WAL'daki yayınlanmamış

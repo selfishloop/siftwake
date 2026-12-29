@@ -61,7 +61,7 @@ fn checked_utf8(bytes: &[u8]) -> Result<&str> {
 
 /// A run's payload dictionary: text its documents are compressed against, so
 /// each is still stored and read on its own. Source data: it is stored in the
-/// run's `.fdb` and checked by CRC like the payloads.
+/// run's `.swdb` and checked by CRC like the payloads.
 pub(crate) struct Dict {
     bytes: Vec<u8>,
     crc: u32,

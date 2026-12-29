@@ -10,7 +10,7 @@ bağlanma veya veri taşıma yapma.
 (SQLite, RocksDB, LMDB, sled, Tantivy vb.) eklenmez. Genel serileştirme/runtime
 kütüphaneleri bu yasağın parçası değildir.
 
-`.fdb` ve `.ready` dosyaları kalıcı verinin kaynağıdır. `.idx` türetilmiş cache'tir;
+`.swdb` (0.4.0 ve öncesinde `.fdb`) ve `.ready` dosyaları kalıcı verinin kaynağıdır. `.idx` türetilmiş cache'tir;
 bozuk kaynağı sağlam cache var diye kabul etme. Yeni kalıcı format değişiklikleri
 sürüm ve uyumluluk testi gerektirir. Test fixture'larındaki 0.1 kaynağını değiştirme.
 

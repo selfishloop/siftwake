@@ -257,7 +257,6 @@ fn check_these(db: &Database, state: &str, queries: Vec<Query>) {
 fn pages_are_the_best_of_all_matches() {
     let temp = Temp::new();
     let options = Options {
-        streamed_wal_layer: true,
         ..Options::default()
     };
     let mut db = Database::open_with_options(&temp.0, options).unwrap();

@@ -29,7 +29,7 @@ every earlier format.
 | --- | --- | --- |
 | 1 | up to 0.3.1 | |
 | 2 | 0.3.2 on | `sw_tick` maintenance rewrites runs with a payload dictionary, which 0.3.1 cannot read |
-| 3 | 0.4.1 on | Documents are stored in a shorter form. Opening a folder of an earlier release for writing moves it to this format, and 0.4.0 then refuses it as too new |
+| 3 | 0.4.1 on | Documents are stored in a shorter form, in files that end in `.swdb` (before: `.fdb`; these are still read). Opening a folder of an earlier release for writing moves it to this format, and 0.4.0 then refuses it as too new |
 
 `sw_content_probe_format` reads the format of an index folder without
 opening or locking it, so it also works while another session holds the
@@ -100,9 +100,11 @@ session only:
 
 | Flag | Effect |
 | --- | --- |
-| `SW_OPEN_DIRECT_COMMITS` | Every commit writes its own index files before it returns. Without the flag small commits go to one synced log and are indexed later: just as durable, several times faster. A folder opens either way |
 | `SW_OPEN_STORE_TITLES` | Titles are stored and searched like the text. `SW_CONTENT_ONLY` then returns `SW_INVALID_ARG` |
 | `SW_OPEN_NO_LARGE_MERGES` | Ticks do not merge full files into larger ones by themselves (ABI version 9; [below](#merge-everything)) |
+
+Small commits go to one synced log and are indexed later. `SW_OPEN_DIRECT_COMMITS`
+(bit 1), which turned that off, was removed in ABI version 11 and is refused.
 
 `upsert_batch` is a single streamed atomic commit. The little-endian packet
 starts with a `u32 count`. For each of its entries (one or more) write

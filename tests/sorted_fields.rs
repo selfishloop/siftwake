@@ -284,7 +284,7 @@ fn merged_runs_leave_no_field_caches_behind() {
     for name in sort_files(&t.0) {
         let stem = name.split_once('.').unwrap().0;
         assert!(
-            t.0.join(format!("{stem}.fdb")).exists(),
+            t.0.join(format!("{stem}.swdb")).exists(),
             "orphan field cache {name}"
         );
     }

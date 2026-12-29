@@ -6,7 +6,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 const INPUT_ENTRY_LIMIT: usize = crate::MAX_DOCUMENT_BYTES + 64;
 /// Key string bytes of one commit.
 const KEY_ALLOWANCE: usize = 1024 * 1024;
-/// Entries above this are large documents, indexed as they are staged.
+/// Entries above this are large documents, estimated one by one.
 const LARGE_ENTRY: usize = 256 * 1024;
 /// Most documents of one run of a commit. A longer commit, or one over a
 /// limit below, is written as several (`parts`).
@@ -31,6 +31,34 @@ pub(super) fn with_part_rows<T>(rows: usize, f: impl FnOnce() -> T) -> T {
     TEST_PART_ROWS.set(before);
     result
 }
+#[cfg(not(test))]
+pub(super) fn layer_rows() -> usize {
+    WAL_LAYER_ROWS
+}
+#[cfg(test)]
+thread_local! {
+    static TEST_LAYER_ROWS: std::cell::Cell<usize> = const { std::cell::Cell::new(WAL_LAYER_ROWS) };
+}
+#[cfg(test)]
+pub(super) fn layer_rows() -> usize {
+    TEST_LAYER_ROWS.get()
+}
+/// While it lives, databases opened on this thread write a run for every
+/// commit, as for one that is too large for the WAL layer.
+#[cfg(test)]
+pub(super) struct RunCommits(usize);
+#[cfg(test)]
+impl RunCommits {
+    pub(super) fn new() -> Self {
+        Self(TEST_LAYER_ROWS.replace(0))
+    }
+}
+#[cfg(test)]
+impl Drop for RunCommits {
+    fn drop(&mut self) {
+        TEST_LAYER_ROWS.set(self.0);
+    }
+}
 /// Estimated index-builder bytes from which a commit goes on in another run.
 const PART_INDEX: usize = 12 * 1024 * 1024;
 /// Estimated index-builder bytes of one run of a commit. The 64 MiB frame holds at
@@ -45,7 +73,8 @@ const HEADER: usize = 24;
 const STAGE_WRITE: usize = 128 * 1024;
 /// Staged bytes from which documents are compressed on a second thread.
 const ENCODER_BYTES: usize = if cfg!(test) { 16 * 1024 } else { 1024 * 1024 };
-/// Largest commit the WAL layer takes as a WAL frame.
+/// Mutations and frame bytes of the largest commit the WAL layer takes.
+const WAL_LAYER_ROWS: usize = 128;
 const WAL_LAYER_BYTES: usize = 8 * 1024 * 1024;
 static TEMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -70,7 +99,6 @@ struct Stage {
     estimated: (usize, usize),
     index_bytes: usize,
     filters: BTreeMap<Key, Arc<super::light::LightFilter>>,
-    build_filters: bool,
     /// Large documents indexed as they were staged, inside the small-commit
     /// allowance: replays skip them, so they are never read back whole.
     indexed: std::collections::BTreeSet<Key>,
@@ -106,7 +134,6 @@ impl Stage {
             estimated: (0, 0),
             index_bytes: 0,
             filters: BTreeMap::new(),
-            build_filters: false,
             indexed: Default::default(),
             sequence: 0,
             pending: Vec::new(),
@@ -210,10 +237,8 @@ impl Stage {
         if self.key_bytes + cost > KEY_ALLOWANCE {
             return Err(Error::Invalid("streamed transaction key allowance".into()));
         }
-        let deferred = if self.build_filters { 128 } else { 32 };
         // Not for a commit too large for the WAL layer.
-        if self.build_filters
-            && self.rows.len() < deferred
+        if self.rows.len() < WAL_LAYER_ROWS
             && self.length + length <= WAL_LAYER_BYTES
             && let Item::Put(d) = item
         {
@@ -222,7 +247,7 @@ impl Stage {
         }
         // Small transactions need no inverted index until explicit flush.
         // When the small allowance is exceeded, build its earlier entries once.
-        if self.rows.len() == deferred {
+        if self.rows.len() == WAL_LAYER_ROWS {
             self.write_pending()?;
             let mut index = std::mem::take(&mut self.index);
             for previous in self.changes()? {
@@ -233,11 +258,11 @@ impl Stage {
             self.index = index;
         }
         // A large document can not be a WAL-layer frame: index it now.
-        let eager = length > LARGE_ENTRY && (!self.build_filters || length > WAL_LAYER_BYTES);
+        let eager = length > WAL_LAYER_BYTES;
         if let Item::Put(d) = item
-            && (self.rows.len() >= deferred || eager)
+            && (self.rows.len() >= WAL_LAYER_ROWS || eager)
         {
-            if self.rows.len() < deferred {
+            if self.rows.len() < WAL_LAYER_ROWS {
                 self.indexed.insert(key.clone());
             }
             self.index.add_view(d)?;
@@ -261,10 +286,10 @@ impl Stage {
                 INDEX_CEILING / (1024 * 1024)
             )));
         }
-        // The rows before `deferred` are read back by the replay above.
+        // The rows of the layer allowance are read back by the replay above.
         if let Item::Put(d) = item
             && length - 5 < crate::payload::COMPRESS_MAX
-            && self.rows.len() >= deferred
+            && self.rows.len() >= WAL_LAYER_ROWS
             && self.length >= ENCODER_BYTES
         {
             if self.encoder.is_none() {
@@ -370,7 +395,7 @@ impl Stage {
     /// The finished word table. The index is complete after this.
     fn take_words(&mut self) -> Result<Option<crate::segment::words_build::WordPairs>> {
         // Large/fallback transactions still reuse the staged inverted index.
-        if self.rows.len() <= if self.build_filters { 128 } else { 32 } {
+        if self.rows.len() <= WAL_LAYER_ROWS {
             let mut index = std::mem::take(&mut self.index);
             for change in self.changes()? {
                 if let Change::Put { stored } = change? {
@@ -598,7 +623,7 @@ impl Database {
     /// <=4 MiB estimated index admission (not an exact heap measurement);
     /// at most 10k mutations and the existing 64 MiB frame limit. The staged
     /// entries are copied as stored into a run; the manifest that publishes
-    /// it is the commit boundary. With set_streamed_wal_layer(true), small
+    /// it is the commit boundary. Small
     /// <=128-entry/8MiB calls with no owned delta are a synced WAL frame and
     /// retain checked WAL addresses. A background prefix flush starts at256 keys/8MiB;2048 keys,
     ///64MiB WAL and Options watermarks bound backpressure. Larger calls drain
@@ -627,7 +652,6 @@ impl Database {
             // The word dictionary is built on its own threads while intake goes on.
             stage.index.words = Some(crate::index::Words::thread(&self.dir)?);
         }
-        stage.build_filters = self.streamed_wal_layer;
         Ok(stage)
     }
     /// Before a commit writes a run: finished workers are installed and the
@@ -769,13 +793,12 @@ impl Database {
         let mut intake = crate::write_budget::reserve_working(6 * 1024 * 1024)?;
         let mut stage = self.new_stage()?;
         let mut count = self.count;
-        let mut large = false;
         for mutation in mutations {
             let mutation = mutation?;
             let view = mutation.view();
             let (key, guard) = match view {
                 crate::MutationView::Put(document, guard) => {
-                    large |= crate::validate_view(document)? > crate::LEGACY_DOCUMENT_BYTES;
+                    crate::validate_view(document)?;
                     (document.key, guard)
                 }
                 crate::MutationView::Delete(key, guard) => {
@@ -804,9 +827,6 @@ impl Database {
                 stage.finish(sequence)?;
                 drop(intake);
                 if parts.is_empty() {
-                    if large {
-                        self.mark_large_documents()?;
-                    }
                     // Nothing else is published from here on.
                     self.make_way_for_run()?;
                     parts.begin(self.next_id);
@@ -821,9 +841,6 @@ impl Database {
             return Err(Error::Invalid(
                 "batch must contain at least one mutation".into(),
             ));
-        }
-        if large {
-            self.mark_large_documents()?;
         }
         stage.finish(sequence)?;
         drop(stage_profile);
@@ -841,9 +858,8 @@ impl Database {
                 self.beside_commit(scheduled)?;
             }
         }
-        if self.streamed_wal_layer
-            && parts.is_empty()
-            && stage.rows.len() <= 128
+        if parts.is_empty()
+            && stage.rows.len() <= self.layer_rows
             && stage.length <= WAL_LAYER_BYTES
             && self.shadow.len() + stage.rows.len() <= 2048
             && self.log.metadata()?.len() + stage.length as u64 <= 64 * 1024 * 1024
@@ -999,7 +1015,7 @@ impl Database {
             self.publish(
                 id,
                 &Manifest {
-                    version: 3,
+                    version: manifest::VERSION,
                     runs,
                     active: active.clone(),
                 },
@@ -1154,8 +1170,8 @@ mod tests {
             },
         };
         // Above COMPRESS_MAX, multi-byte characters across every piece edge.
-        let large = "İstanbul ğüşıöç kitapları ".repeat(30_000);
-        assert!(large.len() > 2 * crate::payload::COMPRESS_MAX);
+        let large = "İstanbul ğüşıöç kitapları ".repeat(300_000);
+        assert!(large.len() > WAL_LAYER_BYTES);
         let changes = [
             Change::Put {
                 stored: stored("a", "kısa", "kısa metin".into()),
@@ -1255,12 +1271,12 @@ mod tests {
                 };
             }
             // Two entries above the batch, not compressible to below it.
-            let text = if n == 20 || n == 90 {
+            let text = if n == 20 || n == 200 {
                 (0..STAGE_WRITE / 4)
                     .map(|i| format!("{:x}", (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)))
                     .collect::<String>()
             } else {
-                format!("kitap {n} ").repeat(300 + n * 7)
+                format!("kitap {n} ").repeat(300 + n * 3)
             };
             Change::Put {
                 stored: StoredDocument {
@@ -1277,7 +1293,7 @@ mod tests {
         };
         let mut stage = Stage::new(&path).unwrap();
         let mut expected = BTreeMap::new();
-        for n in 0..120 {
+        for n in 0..240 {
             let entry = crate::binary_batch::entry(&change(n)).unwrap();
             if n == 20 {
                 assert!(entry.len() >= STAGE_WRITE);
@@ -1288,7 +1304,7 @@ mod tests {
         assert!(expected.values().map(Vec::len).sum::<usize>() > 4 * STAGE_WRITE);
         assert!(stage.encoder.is_some());
         // Every Put past the small allowance is in the index, the earlier ones read back.
-        let puts = (0..120).filter(|n| n % 17 != 5).count();
+        let puts = (0..240).filter(|n| n % 17 != 5).count();
         let records = stage
             .rows
             .keys()
@@ -1313,11 +1329,10 @@ mod tests {
             at += len;
         }
         assert_eq!(at, bytes.len() - 8);
-        // Entry 20 is large: indexed as it was staged, so the replay skips it.
-        assert!(stage.indexed.iter().map(|k| k.id.as_str()).eq(["k0020"]));
-        let replayed = (0..120).filter(|&n| n != 20);
+        // None is too large for the WAL layer, which would index it at once.
+        assert!(stage.indexed.is_empty());
         let mut count = 0;
-        for (n, got) in replayed.zip(stage.changes().unwrap()) {
+        for (n, got) in (0..240).zip(stage.changes().unwrap()) {
             count += 1;
             let want = change(n);
             let got = got.unwrap();
@@ -1326,7 +1341,7 @@ mod tests {
                 crate::binary_batch::entry(&want).unwrap()
             );
         }
-        assert_eq!(count, 119);
+        assert_eq!(count, 240);
         drop(stage);
         std::fs::remove_dir(path).unwrap();
     }
@@ -1379,7 +1394,7 @@ mod tests {
             )
             .unwrap()
         );
-        let source = path.join("cut.fdb");
+        let source = path.join("cut.swdb");
         let mut prefix = format::MAGIC_V6.to_vec();
         prefix.extend(
             format::encode(

@@ -29,7 +29,7 @@ fn sources(dir: &Path) -> Vec<u64> {
         .filter_map(|e| {
             let name = e.unwrap().file_name().into_string().unwrap();
             match crate::reclaim::owned(&name) {
-                Some((Kind::Run, id, "fdb")) => Some(id),
+                Some((Kind::Run, id, "swdb")) => Some(id),
                 _ => None,
             }
         })

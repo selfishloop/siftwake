@@ -368,7 +368,7 @@ fn keys_only_hits_do_not_read_documents() {
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| {
-            p.to_str().unwrap().contains("run-") && p.extension().is_some_and(|x| x == "fdb")
+            p.to_str().unwrap().contains("run-") && p.extension().is_some_and(|x| x == "swdb")
         })
         .max()
         .unwrap();

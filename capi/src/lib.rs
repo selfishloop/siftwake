@@ -44,10 +44,9 @@ const SEARCH_FLAGS: u32 =
     CONTENT_ONLY | MATCH_PREFIX | MATCH_WORD | ORDER_MTIME_DESC | ORDER_MTIME_ASC | ORDER_RELEVANCE;
 
 /// Options of `sw_content_open_with`.
-const OPEN_DIRECT_COMMITS: u32 = 1;
 const OPEN_STORE_TITLES: u32 = 1 << 1;
 const OPEN_NO_LARGE_MERGES: u32 = 1 << 2;
-const OPEN_FLAGS: u32 = OPEN_DIRECT_COMMITS | OPEN_STORE_TITLES | OPEN_NO_LARGE_MERGES;
+const OPEN_FLAGS: u32 = OPEN_STORE_TITLES | OPEN_NO_LARGE_MERGES;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -454,7 +453,6 @@ pub unsafe extern "C" fn sw_content_open_with(
         let handle = session::open(
             path,
             siftwake::Options {
-                streamed_wal_layer: flags & OPEN_DIRECT_COMMITS == 0,
                 large_merges: flags & OPEN_NO_LARGE_MERGES == 0,
                 ..Default::default()
             },

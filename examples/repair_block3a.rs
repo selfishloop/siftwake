@@ -116,7 +116,6 @@ fn main() -> Result<()> {
     } else {
         assert_eq!(args[0], "fdb");
         let mut db = Engine(Database::open("data/benchmark-work/fdb")?);
-        db.0.set_streamed_wal_layer(true)?;
         repair::run(&mut db, &args[1], &args[2])
     }
 }

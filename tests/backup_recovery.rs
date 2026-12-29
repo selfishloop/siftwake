@@ -85,7 +85,7 @@ fn the_command_line_copies_and_recovers() {
 
     // One damaged document: named, everything else saved, exit code 1.
     let (path, mut bytes) = (files(&backup).into_iter())
-        .filter(|(name, _)| name.ends_with(".fdb"))
+        .filter(|(name, _)| name.ends_with(".swdb"))
         .max_by_key(|(_, bytes)| bytes.len())
         .unwrap();
     let at = bytes.len() / 2;

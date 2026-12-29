@@ -422,7 +422,7 @@ fn source_damage_is_found_by_the_read_not_by_the_sealed_open() {
     );
     assert!(!files(&dir, ".seal.idx").is_empty());
     let needle = b"benzersizkelimeqx";
-    let source = files(&dir, ".fdb")
+    let source = files(&dir, ".swdb")
         .into_iter()
         .filter(|p| p.with_extension("seal.idx").exists())
         .find(|p| {
@@ -896,7 +896,7 @@ fn seals_of_merged_runs_are_reclaimed() {
     );
     let orphans: Vec<_> = files(&dir, ".seal.idx")
         .into_iter()
-        .filter(|p| !p.with_extension("").with_extension("fdb").exists())
+        .filter(|p| !p.with_extension("").with_extension("swdb").exists())
         .collect();
     assert!(orphans.is_empty(), "{orphans:?}");
     drop(
@@ -957,14 +957,14 @@ fn maintain_idle_seals_every_live_run_and_check_integrity_writes_none() {
     };
     assert!(runs >= 1);
     // Every live run source has a seal; none is left for a merged input.
-    let sources: Vec<_> = files(&dir, ".fdb")
+    let sources: Vec<_> = files(&dir, ".swdb")
         .into_iter()
         .filter(|p| p.with_extension("idx").exists())
         .collect();
     let seals = files(&dir, ".seal.idx");
     assert_eq!(seals.len(), runs, "{seals:?} for {sources:?}");
     for seal in &seals {
-        assert!(seal.with_extension("").with_extension("fdb").exists());
+        assert!(seal.with_extension("").with_extension("swdb").exists());
     }
     sealed_runs();
     let db = Database::open(&dir).unwrap();

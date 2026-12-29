@@ -6,7 +6,7 @@ mod tantivy_arm;
 
 use churn::{Case, Corpus, Result, Row, cpu_ms, emit, key, memory};
 use serde_json::json;
-use siftwake::{Database, Document, Guard, MatchTotal, Mutation, Options, Query, Snapshot};
+use siftwake::{Database, Document, Guard, MatchTotal, Mutation, Query, Snapshot};
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
@@ -61,8 +61,6 @@ fn large_present() -> bool {
 #[derive(Clone, Copy, PartialEq)]
 enum Arm {
     Fdb,
-    /// Siftwake with `streamed_wal_layer` for every write after the seed.
-    FdbLayer,
     Tantivy,
     /// SQLite FTS5 (word and prefix runs only).
     Sqlite,
@@ -72,24 +70,13 @@ impl Arm {
     fn name(self) -> &'static str {
         match self {
             Self::Fdb => "fdb",
-            Self::FdbLayer => "fdb-layer",
             Self::Tantivy => "tantivy",
             Self::Sqlite => "sqlite",
         }
     }
     fn is_fdb(self) -> bool {
-        matches!(self, Self::Fdb | Self::FdbLayer)
+        matches!(self, Self::Fdb)
     }
-}
-
-fn open_db(arm: Arm, path: &Path) -> Result<Database> {
-    Ok(Database::open_with_options(
-        path,
-        Options {
-            streamed_wal_layer: arm == Arm::FdbLayer,
-            ..Options::default()
-        },
-    )?)
 }
 
 enum ReadView {
@@ -115,7 +102,7 @@ fn query(text: &str, offset: usize, limit: usize) -> Query {
 impl ReadView {
     fn open(arm: Arm, path: &Path) -> Result<(Self, Option<Database>)> {
         match arm {
-            Arm::Fdb | Arm::FdbLayer => {
+            Arm::Fdb => {
                 let mut db = Database::open(path)?;
                 let view = db.snapshot_reader()?.acquire()?;
                 Ok((Self::Fdb(view), Some(db)))
@@ -245,7 +232,7 @@ fn seed(arm: Arm, path: &Path) -> Result<()> {
     let start = Instant::now();
     let mut derived_ms = 0.0;
     let (write_ms, segments) = match arm {
-        Arm::Fdb | Arm::FdbLayer => {
+        Arm::Fdb => {
             let mut db = Database::open(path)?;
             for first in (0..N).step_by(BATCH) {
                 let at = Instant::now();
@@ -329,7 +316,7 @@ fn seed(arm: Arm, path: &Path) -> Result<()> {
 fn checked(arm: Arm, path: &Path) -> Result<()> {
     let mut corpus = corpus()?;
     match arm {
-        Arm::Fdb | Arm::FdbLayer => {
+        Arm::Fdb => {
             let db = Database::open(path)?;
             let stats = db.stats()?;
             assert_eq!(stats.documents, N);
@@ -646,8 +633,8 @@ enum Writer {
 impl Writer {
     fn open(arm: Arm, path: &Path) -> Result<Self> {
         match arm {
-            Arm::Fdb | Arm::FdbLayer => {
-                let mut db = open_db(arm, path)?;
+            Arm::Fdb => {
+                let mut db = Database::open(path)?;
                 let reader = db.snapshot_reader()?;
                 Ok(Self::Fdb(db, reader))
             }
@@ -849,7 +836,7 @@ fn large_maintain(arm: Arm, path: &Path) -> Result<()> {
     let bytes_before = size(path)?;
     let start = Instant::now();
     let segments = if arm.is_fdb() {
-        let mut db = open_db(arm, path)?;
+        let mut db = Database::open(path)?;
         let stats = db.maintain_idle()?;
         db.wait_for_derived_indexes()?;
         assert_eq!(stats.documents, N + LARGE_TARGETS.len());
@@ -1468,7 +1455,6 @@ fn main() -> Result<()> {
     );
     let arm = match args[0].as_str() {
         "fdb" => Arm::Fdb,
-        "fdb-layer" => Arm::FdbLayer,
         "tantivy" => Arm::Tantivy,
         "sqlite" => Arm::Sqlite,
         _ => return Err("unknown arm".into()),

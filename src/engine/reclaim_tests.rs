@@ -17,7 +17,7 @@ fn pinned_retired_reader_survives_merge_then_releases_all_owned_files() {
     let t = Temp::new();
     let mut db = seed(&t);
     let reader = db.runs[0].clone();
-    let source = reader.source.path(&t.0, "fdb");
+    let source = reader.source.file(&t.0);
     assert!(db.start_compaction().unwrap());
     db.wait_for_compaction().unwrap();
     assert!(source.exists());
@@ -33,10 +33,31 @@ fn pinned_retired_reader_survives_merge_then_releases_all_owned_files() {
     db.check_integrity().unwrap();
 }
 
+/// A merge whose inputs were still open when it was installed leaves their
+/// files to the next poll. Without one the close removes them.
+#[test]
+fn inputs_open_at_the_install_are_gone_once_the_database_is_closed() {
+    let t = Temp::new();
+    let mut db = seed(&t);
+    let reader = db.runs[0].clone();
+    let source = reader.source.file(&t.0);
+    assert!(db.start_compaction().unwrap());
+    db.wait_for_compaction().unwrap();
+    db.syncers.closed();
+    assert!(source.exists());
+    drop(reader);
+    drop(db);
+    assert!(!source.exists());
+    let db = Database::open(&t.0).unwrap();
+    db.check_integrity().unwrap();
+    assert!(db.get(&doc("a").key).unwrap().is_some());
+}
+
 /// The removal a commit leaves to its kept thread: it is done by the time the
 /// database is closed, and one beside it does not fail.
 #[test]
 fn files_a_commit_left_are_gone_once_the_database_is_closed() {
+    let _runs = super::streamed::RunCommits::new();
     let t = Temp::new();
     let mut db = seed(&t);
     // The ID of a log, so of no run.
@@ -91,7 +112,7 @@ fn unpublished_worker_output_below_a_newer_root_is_pinned_until_install() {
     db.commit(vec![put("c")]).unwrap();
     db.flush().unwrap();
     assert!(db.generation > id);
-    let output = t.0.join(format!("run-{id:016x}.fdb"));
+    let output = t.0.join(format!("run-{id:016x}.swdb"));
     let before = fs::read(&output).unwrap();
     db.reclaim_obsolete().unwrap();
     assert_eq!(fs::read(&output).unwrap(), before);
@@ -147,7 +168,7 @@ fn future_orphan_id_is_not_reused_and_is_collected_after_next_publication() {
     let db = seed(&t);
     let generation = db.generation;
     drop(db);
-    let orphan = t.0.join(format!("run-{:016x}.fdb", generation + 4));
+    let orphan = t.0.join(format!("run-{:016x}.swdb", generation + 4));
     fs::write(&orphan, b"unpublished").unwrap();
     let mut db = Database::open(&t.0).unwrap();
     assert!(orphan.exists());
@@ -173,9 +194,9 @@ fn active_wal_tail_updates_and_deletes_survive_reclamation() {
     ])
     .unwrap();
     let wal = db.active.id;
-    let bytes = fs::read(manifest::path(&t.0, wal, "fdb")).unwrap();
+    let bytes = fs::read(manifest::path(&t.0, wal, "swdb")).unwrap();
     db.reclaim_obsolete().unwrap();
-    assert_eq!(fs::read(manifest::path(&t.0, wal, "fdb")).unwrap(), bytes);
+    assert_eq!(fs::read(manifest::path(&t.0, wal, "swdb")).unwrap(), bytes);
     drop(db);
     let db = Database::open(&t.0).unwrap();
     assert!(db.get(&doc("b").key).unwrap().is_none());
@@ -189,7 +210,7 @@ fn locked_obsolete_file_can_be_retried_without_poisoning_writes() {
     let t = Temp::new();
     let mut db = seed(&t);
     db.syncers.closed();
-    let old = t.0.join("generation-0000000000000001.fdb");
+    let old = t.0.join("generation-0000000000000001.swdb");
     fs::write(&old, b"old").unwrap();
     let locked = OpenOptions::new()
         .read(true)
@@ -213,7 +234,7 @@ fn maintenance_goes_on_past_a_file_still_being_closed() {
     let t = Temp::new();
     let mut db = seed(&t);
     db.syncers.closed();
-    let busy = t.0.join("generation-0000000000000001.fdb");
+    let busy = t.0.join("generation-0000000000000001.swdb");
     let other = t.0.join("generation-0000000000000001.idx");
     let hold = || {
         fs::write(&busy, b"old").unwrap();
@@ -270,7 +291,7 @@ fn wal_files(dir: &Path) -> usize {
     fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .filter(|n| n.starts_with("generation-") && n.ends_with(".fdb"))
+        .filter(|n| n.starts_with("generation-") && n.ends_with(".swdb"))
         .count()
 }
 
@@ -278,6 +299,7 @@ fn wal_files(dir: &Path) -> usize {
 /// runs one after its own publication, which takes its previous WAL.
 #[test]
 fn streamed_commit_reclaims_its_previous_wal_once_published() {
+    let _runs = super::streamed::RunCommits::new();
     let t = Temp::new();
     let mut db = Database::open(&t.0).unwrap();
     db.flush().unwrap();

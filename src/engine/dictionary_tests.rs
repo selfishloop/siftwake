@@ -38,6 +38,7 @@ fn populated(dir: &Path, documents: usize) -> Database {
     for chunk in (0..documents).collect::<Vec<_>>().chunks(documents / 4) {
         db.commit(chunk.iter().map(|&n| put(n)).collect::<Vec<_>>())
             .unwrap();
+        db.flush().unwrap();
     }
     db.compact().unwrap();
     db.wait_for_compaction().unwrap();
@@ -190,7 +191,7 @@ fn maintenance_writes_a_dictionary_and_every_path_reads_it() {
     let mut db = populated(&temp.0, 40);
     assert_eq!(db.runs.len(), 1);
     let run = dictionary_runs(&db)[0];
-    let path = run.source.path(&temp.0, "fdb");
+    let path = run.source.file(&temp.0);
     assert!(std::fs::read(&path).unwrap().starts_with(format::MAGIC_V7));
     // Every document but the eight of more than `COMPRESS_MAX`.
     let forms = [ZSTD, DICTIONARY_LZ4, LZ4].map(|form| count(&path, form));
@@ -262,6 +263,7 @@ fn later_merges_use_the_database_dictionary() {
             let first = 100 + round * 200 + chunk * 40;
             db.commit((first..first + 40).map(put).collect::<Vec<_>>())
                 .unwrap();
+            db.flush().unwrap();
         }
         db.compact().unwrap();
         db.wait_for_compaction().unwrap();
@@ -290,7 +292,7 @@ fn small_outputs_get_no_dictionary() {
     db.wait_for_compaction().unwrap();
     assert!(dictionary_runs(&db).is_empty());
     let run = &db.runs[0];
-    let bytes = std::fs::read(run.source.path(&temp.0, "fdb")).unwrap();
+    let bytes = std::fs::read(run.source.file(&temp.0)).unwrap();
     assert!(bytes.starts_with(format::MAGIC_V6));
 }
 
@@ -299,7 +301,7 @@ fn damaged_or_swapped_dictionary_is_corrupt_not_served() {
     let temp = Temp::new();
     let path = {
         let db = populated(&temp.0, 40);
-        dictionary_runs(&db)[0].source.path(&temp.0, "fdb")
+        dictionary_runs(&db)[0].source.file(&temp.0)
     };
     let good = std::fs::read(&path).unwrap();
     let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
@@ -367,7 +369,7 @@ fn every_cut_of_a_dictionary_source_is_rejected() {
     let temp = Temp::new();
     let path = {
         let db = populated(&temp.0, 40);
-        dictionary_runs(&db)[0].source.path(&temp.0, "fdb")
+        dictionary_runs(&db)[0].source.file(&temp.0)
     };
     let good = std::fs::read(&path).unwrap();
     let len = u32::from_le_bytes(good[8..12].try_into().unwrap()) as usize;
@@ -398,6 +400,7 @@ fn dictionary_merge_child() {
     for chunk in (0..40).collect::<Vec<_>>().chunks(10) {
         db.commit(chunk.iter().map(|&n| put(n)).collect::<Vec<_>>())
             .unwrap();
+        db.flush().unwrap();
     }
     db.compact().unwrap();
     db.wait_for_compaction().unwrap();

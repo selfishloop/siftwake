@@ -211,7 +211,7 @@ impl Database {
             return result;
         }
         let sound = |run: &Run| -> Result<bool> {
-            let mut file = File::open(run.source.path(&self.dir, "fdb"))?;
+            let mut file = File::open(run.source.file(&self.dir))?;
             let index = run.index.verify_reuse().is_ok();
             if !index {
                 // As after a full check: the next open builds it again.
@@ -310,7 +310,7 @@ impl Database {
         match scan.part {
             Part::Source => {
                 let expected = (source.end, source.checksum);
-                match failed(self.file_step(scan, source, "fdb", Some(expected), report, left)) {
+                match failed(self.file_step(scan, source, "swdb", Some(expected), report, left)) {
                     Ok(false) => Some(Part::Source),
                     Ok(true) => Some(Part::Index),
                     Err(_) => {
@@ -325,7 +325,7 @@ impl Database {
             }
             Part::Documents => {
                 if scan.file.is_none() {
-                    scan.file = File::open(source.path(&self.dir, "fdb")).ok();
+                    scan.file = File::open(source.file(&self.dir)).ok();
                 }
                 while *left > 0 {
                     if scan.at >= index.len() as u64 {

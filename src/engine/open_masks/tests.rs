@@ -185,7 +185,6 @@ fn kept_masks_match_new_ones_through_commits_and_merges() {
         let mut state = seed;
         let temp = Temp::new();
         let mut db = Database::open(&temp.0).unwrap();
-        db.set_streamed_wal_layer(light).unwrap();
         let reader = snapshots.then(|| db.snapshot_reader().unwrap());
         let (mut extended, mut merges, mut before) = (0, 0, vec![]);
         for step in 0..150 {
@@ -206,7 +205,7 @@ fn kept_masks_match_new_ones_through_commits_and_merges() {
                 })
                 .collect();
             db.commit(changes).unwrap();
-            if light && random(&mut state).is_multiple_of(5) {
+            if !light || random(&mut state).is_multiple_of(5) {
                 db.flush().unwrap();
             }
             match random(&mut state) % 6 {

@@ -10,7 +10,7 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 
 #[test]
 fn merge_reuse_rejects_runtime_source_or_index_corruption_before_publication() {
-    for extension in ["fdb", "idx"] {
+    for extension in ["swdb", "idx"] {
         let temp = Temp::new();
         let mut db = Database::open(&temp.0).unwrap();
         db.commit(vec![put(doc("a", "teknoloji", 1))]).unwrap();
@@ -23,7 +23,7 @@ fn merge_reuse_rejects_runtime_source_or_index_corruption_before_publication() {
         let mut bytes = fs::read(&path).unwrap();
         bytes[32] ^= 0x40;
         #[cfg(windows)]
-        if extension == "fdb" {
+        if extension == "swdb" {
             assert!(fs::write(&path, &bytes).is_err());
             // Existing source handles also remain valid for the merge worker.
             assert!(db.start_compaction().unwrap());
@@ -56,7 +56,7 @@ fn merge_reuse_rejects_runtime_source_or_index_corruption_before_publication() {
         assert_eq!(fs::read(&marker).unwrap(), ready);
         assert_eq!(fs::read(&path).unwrap(), bytes);
         drop(db);
-        if extension == "fdb" {
+        if extension == "swdb" {
             assert!(matches!(Database::open(&temp.0), Err(Error::Corrupt(_))));
         } else {
             assert_eq!(
@@ -552,13 +552,13 @@ fn flush_writes_only_delta_and_does_not_rewrite_existing_sources() {
     let mut db = Database::open(&t.0).unwrap();
     db.commit(vec![put(doc("a", "teknoloji", 1))]).unwrap();
     db.flush().unwrap();
-    let path = t.source(0, "fdb");
+    let path = t.source(0, "swdb");
     let original = fs::read(&path).unwrap();
     db.commit(vec![put(doc("b", "altın", 2))]).unwrap();
     db.flush().unwrap();
     assert_eq!(db.stats().unwrap().segments, 2);
     assert_eq!(fs::read(path).unwrap(), original);
-    let second = fs::read(t.source(1, "fdb")).unwrap();
+    let second = fs::read(t.source(1, "swdb")).unwrap();
     assert!(!String::from_utf8_lossy(&second).contains("teknoloji"));
     assert_eq!(db.stats().unwrap().documents, 2);
     drop(db);
@@ -653,7 +653,7 @@ fn older_referenced_source_corruption_is_rejected_even_with_valid_cache() {
         db.flush().unwrap();
     }
     drop(db);
-    let source = t.source(0, "fdb");
+    let source = t.source(0, "swdb");
     let mut bytes = fs::read(&source).unwrap();
     bytes[40] ^= 1;
     fs::write(source, bytes).unwrap();
@@ -857,7 +857,7 @@ fn process_kill_after_scheduling_merge_recovers_acknowledged_sources() {
         assert!(
             fs::OpenOptions::new()
                 .write(true)
-                .open(t.source(position, "fdb"))
+                .open(t.source(position, "swdb"))
                 .is_ok()
         );
     }

@@ -623,7 +623,7 @@ fn a_cache_shortened_under_a_reader_costs_the_process_not_the_data() {
         fs::read_dir(&t.0)
             .unwrap()
             .map(|e| e.unwrap().path())
-            .filter(|p| p.extension().is_some_and(|e| e == "fdb" || e == "ready"))
+            .filter(|p| p.extension().is_some_and(|e| e == "swdb" || e == "ready"))
             .map(|p| (p.clone(), fs::read(p).unwrap()))
             .collect()
     };

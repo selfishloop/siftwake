@@ -1012,7 +1012,7 @@ mod tests {
         let good = std::fs::read(&order).unwrap();
         // An ID below the next allocation whose run is gone.
         let orphan = dir.join(format!("run-{:016x}.{}", 2, crate::segment::order::SUFFIX));
-        assert!(!dir.join(format!("run-{:016x}.fdb", 2)).exists());
+        assert!(!dir.join(format!("run-{:016x}.swdb", 2)).exists());
         std::fs::write(&orphan, &good).unwrap();
         let mut db = Database::open(&dir).unwrap();
         assert_eq!(ids(&db, "kendisine"), vec!["a", "b", "c"]);
@@ -1332,7 +1332,7 @@ mod bounded_builder_tests {
         let mut damaged = false;
         for entry in std::fs::read_dir(&dir).unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().is_some_and(|e| e == "fdb") {
+            if path.extension().is_some_and(|e| e == "swdb") {
                 let mut bytes = std::fs::read(&path).unwrap();
                 if let Some(at) = bytes.windows(marked.len()).position(|w| w == marked) {
                     bytes[at + marked.len() - 1] ^= 1;

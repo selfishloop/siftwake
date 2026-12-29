@@ -157,7 +157,6 @@ mod tests {
         let mut db = Database::open(&t.0).unwrap();
         assert!(db.take_write_profile().is_none());
         assert!(db.start_write_profile(0).is_err());
-        db.set_streamed_wal_layer(true).unwrap();
         let reader = db.snapshot_reader().unwrap();
         db.start_write_profile(2).unwrap();
         db.commit([Ok(put("a"))]).unwrap();

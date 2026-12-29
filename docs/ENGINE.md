@@ -1,6 +1,6 @@
 # Engine contracts
 
-Siftwake `0.4.0` provides an embedded Rust engine with a single database
+Siftwake `0.4.1` provides an embedded Rust engine with a single database
 owner, versioned documents, consistent snapshots and derived search indexes.
 
 ## Data and ordering
@@ -26,7 +26,7 @@ between the light WAL layer and runs. [Open work](OPEN-WORK.md)
 
 ## Source and derived data
 
-The WAL and immutable `.fdb` sources, selected by the `.ready` manifest, define
+The WAL and immutable `.swdb` sources, selected by the `.ready` manifest, define
 the committed state. Search index files such as `.idx` are derived caches.
 The default `Check::Sealed` open trusts each run's seal and verifies index
 blocks and documents when they are read; `Check::Strict` checks authoritative
@@ -85,7 +85,7 @@ application access path.
 | Sorted fields | `["mtime"]` |
 | Derived caches | Built by maintenance in the background |
 | WAL sync | Enabled in ordinary builds |
-| Light WAL layer | On (`Options::streamed_wal_layer`; C ABI: `SW_OPEN_DIRECT_COMMITS` turns it off): a commit of at most 128 mutations and 8 MiB is one synced log append, readable at once; a background flush writes runs from 256 keys or 8 MiB on |
+| Light WAL layer | Always on: a commit of at most 128 mutations and 8 MiB is one synced log append, readable at once; a background flush writes runs from 256 keys or 8 MiB on |
 | Removal of obsolete files | After the commit; on Windows on a background thread, finished before the database closes |
 | Revision reclamation | Enabled with background planning and rewrite |
 | Maintenance publication | Owner commits or explicit maintenance polling |
@@ -130,12 +130,8 @@ with these costs (measured at 50k; see
   documents is as large as they are. `Hits::Keys` returns keys and versions
   only and reads no document for the page.
 
-**Compatibility.** Earlier releases read documents up to 2 MiB of title and
-text (4 MiB encoded). A database that holds a document encoded above 2 MiB
-is published with manifest version 4. Earlier releases refuse to open it;
-their message is "corrupt database: invalid manifest active source". The
-marker stays once set. Databases without such a document stay at version 3
-and remain readable by earlier releases.
+**Compatibility.** 0.4.0 reads documents of any size this release takes, but
+refuses every database this release has opened for writing (storage format 3).
 
 ## Bounds and lifecycle
 

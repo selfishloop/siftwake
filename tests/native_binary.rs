@@ -53,7 +53,7 @@ fn immutable_source(path: &std::path::Path) -> PathBuf {
     fs::read_dir(path)
         .unwrap()
         .map(|e| e.unwrap().path())
-        .find(|p| p.extension().is_some_and(|e| e == "fdb") && p.with_extension("idx").exists())
+        .find(|p| p.extension().is_some_and(|e| e == "swdb") && p.with_extension("idx").exists())
         .unwrap()
 }
 
@@ -215,7 +215,7 @@ fn explicit_log_check_rejects_partial_tail_without_repairing_it() {
     let active = fs::read_dir(&temp.0)
         .unwrap()
         .map(|e| e.unwrap().path())
-        .find(|p| p.extension().is_some_and(|e| e == "fdb"))
+        .find(|p| p.extension().is_some_and(|e| e == "swdb"))
         .unwrap();
     fs::OpenOptions::new()
         .append(true)

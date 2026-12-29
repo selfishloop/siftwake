@@ -38,8 +38,8 @@ Other open-time settings:
 | `sorted_fields` | `["mtime"]` | Fields `Sort::Field` may use; see [Sorted fields](#sorted-fields) |
 | `derived_indexes` | `true` | Maintenance builds word dictionaries and order caches for new runs |
 | `revision_reclamation` | `true` | Automatic stale-revision reclamation |
-| `streamed_wal_layer` | `false` | Opt-in small synced-WAL commits |
-| `max_delta_keys`, `max_delta_bytes` | 10,000, 16 MiB | Light WAL layer watermarks before a flush |
+| `large_merges` | `true` | Maintenance merges every eight full runs into one large run |
+| `max_delta_keys`, `max_delta_bytes` | 10,000, 16 MiB | Bounds of the light WAL layer; reaching one makes a commit flush it first |
 
 ## Documents and keys
 

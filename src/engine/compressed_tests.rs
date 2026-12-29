@@ -92,7 +92,7 @@ fn source_bytes(dir: &Path) -> (u64, usize) {
     let mut compressed = 0;
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().is_some_and(|e| e == "fdb") {
+        if path.extension().is_some_and(|e| e == "swdb") {
             total += std::fs::metadata(&path).unwrap().len();
             compressed += (payloads(&path).iter())
                 .filter(|(_, bytes)| crate::payload::is_compressed(bytes))
@@ -159,7 +159,6 @@ fn compressed_payloads_read_back_through_every_path() {
     let (_, compressed) = source_bytes(&temp.0);
     assert!(compressed >= 16, "{compressed} compressed payloads");
     // A resident WAL layer written by `flush`.
-    db.set_streamed_wal_layer(true).unwrap();
     db.commit((40..50).map(put).collect::<Vec<_>>()).unwrap();
     check(&mut db, 50);
     db.flush().unwrap();
@@ -216,7 +215,7 @@ fn damaged_compressed_payload_is_reported_not_served() {
     let sources: Vec<_> = std::fs::read_dir(&temp.0)
         .unwrap()
         .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|e| e == "fdb") && lz4_payload(p).is_some())
+        .filter(|p| p.extension().is_some_and(|e| e == "swdb") && lz4_payload(p).is_some())
         .collect();
     assert_eq!(sources.len(), 1, "{sources:?}");
     let source = &sources[0];
@@ -311,6 +310,7 @@ fn compressed_header_damage_is_corrupt() {
 #[test]
 #[ignore = "subprocess helper, started by process_kill_during_compressed_commit"]
 fn compressed_commit_child() {
+    let _runs = super::streamed::RunCommits::new();
     let path = std::env::var_os("FDB_TEST_COMPRESSED_ROOT").unwrap();
     let mut db = Database::open(path).unwrap();
     db.commit((10..110).map(put).collect::<Vec<_>>()).unwrap();
@@ -319,6 +319,7 @@ fn compressed_commit_child() {
 
 #[test]
 fn process_kill_during_compressed_commit_keeps_the_commit_atomic() {
+    let _runs = super::streamed::RunCommits::new();
     let temp = Temp::new();
     {
         let mut db = Database::open(&temp.0).unwrap();
@@ -378,7 +379,7 @@ fn wal_bytes(dir: &std::path::Path) -> u64 {
         .map(|e| e.unwrap())
         .filter(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            name.starts_with("generation-") && name.ends_with(".fdb")
+            name.starts_with("generation-") && name.ends_with(".swdb")
         })
         .map(|e| e.metadata().unwrap().len())
         .sum()
@@ -388,7 +389,7 @@ fn run_sources(dir: &std::path::Path) -> usize {
     std::fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name.starts_with("run-") && name.ends_with(".fdb"))
+        .filter(|name| name.starts_with("run-") && name.ends_with(".swdb"))
         .count()
 }
 
@@ -396,6 +397,7 @@ fn run_sources(dir: &std::path::Path) -> usize {
 /// published, it is not committed, and its unpublished run is collected.
 #[test]
 fn process_kill_before_publication_leaves_the_commit_out() {
+    let _runs = super::streamed::RunCommits::new();
     let temp = Temp::new();
     let runs = {
         let mut db = Database::open(&temp.0).unwrap();
@@ -465,6 +467,7 @@ fn passes() -> (usize, usize) {
 /// A Strict open of the closed database reads and checks both.
 #[test]
 fn a_written_run_is_opened_without_reading_it_back() {
+    let _runs = super::streamed::RunCommits::new();
     let temp = Temp::new();
     let mut db = Database::open(&temp.0).unwrap();
     db.commit((0..10).map(put).collect::<Vec<_>>()).unwrap();
@@ -530,6 +533,7 @@ fn a_written_index_matches_the_one_parsed_from_its_files() {
 
 #[test]
 fn merge_copies_stored_payloads_byte_for_byte() {
+    let _runs = super::streamed::RunCommits::new();
     // The encoded form of each stored payload read from `index`.
     fn raw(index: &crate::segment::DiskIndex, slot: u32) -> Vec<u8> {
         let stored = index.read_stored_payload(slot).unwrap();
@@ -569,10 +573,10 @@ fn merge_copies_stored_payloads_byte_for_byte() {
     let run = db
         .runs
         .iter()
-        .find(|run| lz4_payload(&run.source.path(&temp.0, "fdb")).is_some())
+        .find(|run| lz4_payload(&run.source.file(&temp.0)).is_some())
         .unwrap()
         .source
-        .path(&temp.0, "fdb");
+        .file(&temp.0);
     drop(db);
     {
         let mut merged = Database::open(&copy.0).unwrap();

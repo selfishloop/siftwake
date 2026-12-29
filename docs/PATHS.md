@@ -12,8 +12,8 @@ State: commit `134217d` (28 November 2026). The cleanup that led here is in
 
 | Path | Selected by | What it does | Default |
 | --- | --- | --- | --- |
-| **Streamed commit to a run** | `commit(...)` | Streams the mutations into a synced WAL frame, writes one run per commit, publishes the manifest; merges run in the background | **Yes.** CLI, C ABI, `siftwake-import-sdb` and `commit_chunked` all use it |
-| Streamed commit to the light WAL layer | `Options::streamed_wal_layer = true` and the commit is small: ≤128 mutations, ≤8 MiB, ≤2,048 layer keys, WAL ≤64 MiB | The synced WAL frame is the commit; the layer is written as a run later by `flush` or maintenance. A larger commit takes the run path | No (opt-in) |
+| **Commit to the light WAL layer** | `commit(...)` with ≤128 mutations and ≤8 MiB, while the layer holds ≤2,048 keys and the WAL ≤64 MiB | The synced WAL frame is the commit; the layer is written as a run later by a background flush, `flush` or maintenance | **Yes**, for every small commit |
+| Streamed commit to a run | `commit(...)` beyond one of those bounds | Streams the mutations into runs, syncs them and publishes the manifest, which is the commit; merges run in the background | **Yes**, for every larger commit |
 | Chunked commit | `commit_chunked(...)` | Splits the input into chunks of ≤32 mutations / 512 KiB and calls `commit` per chunk. Not atomic | Separate helper, no write path of its own |
 
 `commit` limits: 1–10,000 mutations, documents ≤32 MiB, WAL frame ≤64 MiB,
@@ -25,7 +25,7 @@ Removed in the cleanup: the owned commit and the in-memory delta
 `max_delta_bytes` now only bound the light WAL layer.
 
 At open, WAL frames after the last published run are replayed into the light
-WAL layer, whatever `streamed_wal_layer` says.
+WAL layer.
 
 ## Open
 

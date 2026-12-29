@@ -202,8 +202,8 @@ fn four_readers_observe_whole_update_insert_delete_epochs() {
 fn last_reader_unpins_old_segment_and_active_wal_without_another_write() {
     let t = Temp::new();
     let mut db = seeded(&t);
-    let path = db.runs[0].source.path(&t.0, "fdb");
-    let wal = manifest::path(&t.0, db.active.id, "fdb");
+    let path = db.runs[0].source.file(&t.0);
+    let wal = db.active.file(&t.0);
     let reader = db.snapshot_reader().unwrap();
     let old = reader.acquire().unwrap();
     db.commit((0..80).map(|id| put(id, "new")).collect::<Vec<_>>())
@@ -240,7 +240,7 @@ fn last_reader_unpins_old_segment_and_active_wal_without_another_write() {
 fn simultaneous_final_releases_report_cleanup_exactly_once() {
     let t = Temp::new();
     let mut db = seeded(&t);
-    let path = db.runs[0].source.path(&t.0, "fdb");
+    let path = db.runs[0].source.file(&t.0);
     let reader = db.snapshot_reader().unwrap();
     let first = reader.acquire().unwrap();
     let second = first.clone();
@@ -293,7 +293,7 @@ fn snapshots_keep_lock_and_readability_after_writer_closes() {
 fn last_reader_cleanup_rejects_a_changed_authoritative_root() {
     let t = Temp::new();
     let mut db = seeded(&t);
-    let path = db.runs[0].source.path(&t.0, "fdb");
+    let path = db.runs[0].source.file(&t.0);
     let reader = db.snapshot_reader().unwrap();
     let old = reader.acquire().unwrap();
     db.commit((0..80).map(|id| put(id, "new")).collect::<Vec<_>>())
@@ -425,10 +425,11 @@ fn paused_stream_never_publishes_half_of_a_group() {
 }
 #[test]
 fn writer_cancels_rewrite_while_snapshot_keeps_old_source_pinned() {
+    let _runs = super::super::streamed::RunCommits::new();
     let t = Temp::new();
     let mut db = seeded(&t);
     db.set_revision_reclamation(false); // Exercise the explicitly scheduled rewrite.
-    let path = db.runs[0].source.path(&t.0, "fdb");
+    let path = db.runs[0].source.file(&t.0);
     let reader = db.snapshot_reader().unwrap();
     let old = reader.acquire().unwrap();
     db.commit((0..40).map(|id| put(id, "new")).collect::<Vec<_>>())
@@ -504,5 +505,5 @@ fn snapshot_takes_the_wal_read_handle_opened_with_the_wal() {
         "opened while empty, it sees the header written after it"
     );
     drop((log, pending));
-    std::fs::remove_file(manifest::path(&t.0, active.id, "fdb")).unwrap();
+    std::fs::remove_file(active.file(&t.0)).unwrap();
 }

@@ -167,19 +167,21 @@ mod tests {
         }
     }
     #[test]
-    fn small_wal_writes_require_explicit_opt_in_and_can_be_disabled_safely() {
+    fn small_writes_stay_in_the_log_until_a_flush() {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
-        db.commit([Ok(put(0))]).unwrap();
-        assert_eq!(db.stats().unwrap().delta_keys, 0);
-        db.set_streamed_wal_layer(true).unwrap();
-        db.commit([Ok(put(1))]).unwrap();
-        assert_eq!(db.light.len(), 1);
-        db.set_streamed_wal_layer(false).unwrap();
-        assert!(db.get(&doc("00001").key).unwrap().is_some());
-        db.commit([Ok(put(2))]).unwrap();
+        db.commit((0..129).map(|id| Ok(put(id)))).unwrap();
+        assert_eq!((db.light.len(), db.runs.len()), (0, 1));
+        db.commit([Ok(put(200))]).unwrap();
+        assert_eq!((db.light.len(), db.runs.len()), (1, 1));
+        assert!(db.get(&doc("00200").key).unwrap().is_some());
+        // One over the limit takes the rows of the log along.
+        db.commit((300..429).map(|id| Ok(put(id)))).unwrap();
         assert!(db.light.is_empty());
-        assert_eq!(db.stats().unwrap().documents, 3);
+        db.commit([Ok(put(201))]).unwrap();
+        db.flush().unwrap();
+        assert!(db.light.is_empty());
+        assert_eq!(db.stats().unwrap().documents, 260);
     }
     #[test]
     fn volatile_filter_never_rejects_a_real_substring_and_short_ascii_is_exact() {
@@ -219,7 +221,6 @@ mod tests {
     fn wal_layer_survives_reopen_flush_and_owned_overwrite_without_payload_retention() {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
-        db.set_streamed_wal_layer(true).unwrap();
         let reader = db.snapshot_reader().unwrap();
         db.commit((0..20).map(|id| Ok(put(id)))).unwrap();
         assert_eq!(db.light.len(), 20);
@@ -284,7 +285,6 @@ mod tests {
     fn chunks_report_partial_success_and_do_not_claim_atomicity() {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
-        db.set_streamed_wal_layer(true).unwrap();
         let result = db
             .commit_chunked((0..80).map(|id| {
                 if id == 65 {
@@ -310,7 +310,6 @@ mod tests {
     fn small_commit_does_not_drain_blocked_normal_worker() {
         let t = Temp::new();
         let mut db = Database::open(&t.0).unwrap();
-        db.set_streamed_wal_layer(true).unwrap();
         for _ in 0..2 {
             db.commit(vec![put(0)]).unwrap();
             db.flush().unwrap();
@@ -340,7 +339,6 @@ mod tests {
         };
         let mode = std::env::var("FDB_LIGHT_MODE").unwrap();
         let mut db = Database::open(path).unwrap();
-        db.set_streamed_wal_layer(true).unwrap();
         let reader = db.snapshot_reader().unwrap();
         let old = reader.acquire().unwrap();
         db.commit((0..2).map(|id| {
@@ -440,15 +438,6 @@ impl std::fmt::Display for ChunkedCommitError {
 }
 impl std::error::Error for ChunkedCommitError {}
 impl Database {
-    /// `Options::streamed_wal_layer` of an open database. Disabling affects future commits; pending WAL rows stay readable.
-    pub(crate) fn set_streamed_wal_layer(&mut self, enabled: bool) -> Result<()> {
-        self.healthy()?;
-        if !enabled {
-            self.light_flush_ready(true)?;
-        }
-        self.streamed_wal_layer = enabled;
-        Ok(())
-    }
     /// Non-atomic convenience: <=32 operations and <=512KiB encoded entries
     /// per chunk. Reports every acknowledged sequence on any later failure.
     /// Duplicate keys in different chunks are separate, sequential mutations.

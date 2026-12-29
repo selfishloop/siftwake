@@ -76,7 +76,7 @@ impl Run<'_> {
         // A full disk never closes the handle, as what it refuses was not
         // published; only a log frame whose sync failed is in doubt.
         let sync = self.failed.as_ref().is_some_and(|f| f.contains("sync"));
-        if !usable && self.kind == Kind::Full && !(self.options.streamed_wal_layer && sync) {
+        if !usable && self.kind == Kind::Full && !sync {
             return Err(format!(
                 "{what}: a full disk poisoned the handle at {:?}",
                 self.failed
@@ -176,11 +176,12 @@ fn attempt(
 }
 
 fn faults(options: Options, kind: Kind) {
-    faults_with(options, kind, super::streamed::part_rows());
+    faults_with(options, kind, super::streamed::part_rows(), true);
 }
-/// `faults` with commits written as runs of `rows`.
-fn faults_with(options: Options, kind: Kind, rows: usize) {
+/// `faults` with commits written as runs of `rows`, or kept in the log.
+fn faults_with(options: Options, kind: Kind, rows: usize, runs: bool) {
     let attempt = |options: &Options, steps, kind, at| {
+        let _runs = runs.then(super::streamed::RunCommits::new);
         super::streamed::with_part_rows(rows, || attempt(options, steps, kind, at))
     };
     let (clean, seen, _) = attempt(&options, ordinary(), kind, usize::MAX);
@@ -225,10 +226,7 @@ fn faults_with(options: Options, kind: Kind, rows: usize) {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 fn light() -> Options {
-    Options {
-        streamed_wal_layer: true,
-        ..Options::with_delta_limits(6, 16 * 1024 * 1024)
-    }
+    Options::with_delta_limits(6, 16 * 1024 * 1024)
 }
 
 #[test]
@@ -246,13 +244,13 @@ fn a_failed_read_is_reported_as_one() {
 #[test]
 fn disk_faults_during_commits_of_many_parts_lose_nothing() {
     for kind in [Kind::Full, Kind::Write, Kind::Read] {
-        faults_with(Options::default(), kind, 2);
+        faults_with(Options::default(), kind, 2, true);
     }
 }
 #[test]
 fn disk_faults_with_the_light_wal_layer_lose_nothing() {
     for kind in [Kind::Full, Kind::Write, Kind::Read] {
-        faults(light(), kind);
+        faults_with(light(), kind, super::streamed::part_rows(), false);
     }
 }
 
@@ -298,6 +296,7 @@ fn caches_are_built_once_a_full_disk_has_space_again() {
 /// commit that has room is not refused for it.
 #[test]
 fn a_failed_merge_does_not_refuse_the_next_commit() {
+    let _runs = super::streamed::RunCommits::new();
     let temp = Temp::new();
     let mut db = Database::open_with_options(&temp.0, Options::default()).unwrap();
     let dir = temp.0.canonicalize().unwrap();
@@ -336,11 +335,7 @@ fn a_failed_merge_does_not_refuse_the_next_commit() {
 #[test]
 fn a_failed_light_flush_does_not_refuse_commits() {
     let temp = Temp::new();
-    let options = Options {
-        streamed_wal_layer: true,
-        ..Options::default()
-    };
-    let mut db = Database::open_with_options(&temp.0, options).unwrap();
+    let mut db = Database::open(&temp.0).unwrap();
     let dir = temp.0.canonicalize().unwrap();
     // Every document is read back and found by the search.
     let count = |db: &Database| {
@@ -407,14 +402,7 @@ fn a_failed_light_flush_does_not_refuse_commits() {
                 // Refused by the frame itself.
                 Err(_) => {
                     drop(db);
-                    db = Database::open_with_options(
-                        &temp.0,
-                        Options {
-                            streamed_wal_layer: true,
-                            ..Options::default()
-                        },
-                    )
-                    .unwrap();
+                    db = Database::open(&temp.0).unwrap();
                     // A frame that was written but whose sync failed is in
                     // doubt: there or not, and the handle was closed for it.
                     n = count(&db);
@@ -435,6 +423,7 @@ fn a_failed_light_flush_does_not_refuse_commits() {
 /// Commits refused by a full disk must not use up what is left of it.
 #[test]
 fn refused_commits_leave_no_files() {
+    let _runs = super::streamed::RunCommits::new();
     refused_commit(1);
     // In parts, some merged before the publication.
     super::streamed::with_part_rows(2, || refused_commit(12));

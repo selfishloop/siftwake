@@ -110,7 +110,6 @@ fn a_sound_database_is_reported_sound_while_it_is_written() {
 fn a_check_covers_documents_still_in_the_log() {
     let temp = Temp::new();
     let options = Options {
-        streamed_wal_layer: true,
         ..Options::default()
     };
     let mut db = Database::open_with_options(&temp.0, options).unwrap();
@@ -120,10 +119,7 @@ fn a_check_covers_documents_still_in_the_log() {
     let report = db.check_now().unwrap();
     assert!(report.is_sound() && report.total_bytes >= db.log.metadata().unwrap().len());
     let row = db.light.get(&key(7)).unwrap().location;
-    flip(
-        &crate::manifest::path(&temp.0, db.active.id, "fdb"),
-        row.offset + 9,
-    );
+    flip(&db.active.file(&temp.0), row.offset + 9);
     let report = db.check_now().unwrap();
     let named: Vec<_> = report.damaged.iter().map(|d| (&d.key, d.live)).collect();
     assert_eq!(named, [(&key(7), true)]);
@@ -159,7 +155,7 @@ fn damage_bytes(part: usize, parts: usize) -> [usize; 3] {
         .map(|slot| index.stored(slot).unwrap())
         .map(|s| (s.key, s.offset..s.offset + u64::from(s.len)))
         .collect();
-    let path = db.runs[0].source.path(&temp.0, "fdb");
+    let path = db.runs[0].source.file(&temp.0);
     let end = db.runs[0].source.end;
     drop(db);
     let (mut named, mut between, mut refused) = (0, 0, 0);
@@ -265,6 +261,7 @@ fn a_damaged_old_version_is_no_loss() {
     let mut db = open(&temp.0).unwrap();
     db.commit((0..24).map(|n| put(n, 0)).collect::<Vec<_>>())
         .unwrap();
+    db.flush().unwrap();
     db.commit(vec![
         put(1, 1),
         Mutation::Delete {
@@ -273,6 +270,7 @@ fn a_damaged_old_version_is_no_loss() {
         },
     ])
     .unwrap();
+    db.flush().unwrap();
     // Sealed: an open without a seal reads every document and refuses.
     tick(&mut db);
     assert_eq!(db.runs.len(), 2);
@@ -285,7 +283,7 @@ fn a_damaged_old_version_is_no_loss() {
         .to_vec();
     drop(db);
     for at in spots {
-        flip(&source.path(&temp.0, "fdb"), at);
+        flip(&source.file(&temp.0), at);
     }
     let mut db = open(&temp.0).unwrap();
     let report = db.check_now().unwrap();
@@ -338,7 +336,6 @@ fn a_read_error_is_reported_and_does_not_end_the_check() {
 fn a_damaged_log_document_is_named() {
     let temp = Temp::new();
     let options = Options {
-        streamed_wal_layer: true,
         ..Options::default()
     };
     let mut db = Database::open_with_options(&temp.0, options).unwrap();
@@ -347,7 +344,7 @@ fn a_damaged_log_document_is_named() {
     assert!(!db.light.is_empty());
     assert!(db.check_now().unwrap().is_sound());
     let at = db.light[&key(2)].wal.location.offset + 9;
-    flip(&manifest::path(&temp.0, db.active.id, "fdb"), at);
+    flip(&db.active.file(&temp.0), at);
     let report = db.check_now().unwrap();
     assert_eq!((report.damaged_sources, report.damaged_documents), (1, 1));
     assert_eq!(report.damaged[0].key, key(2));

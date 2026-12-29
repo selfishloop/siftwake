@@ -1,0 +1,15 @@
+09:17:07 == safety
+09:17:28 clippy PASS
+09:32:13 tests PASS 556 passed 0 failed
+09:33:50 kill-light PASS
+09:34:50 full-light PASS
+09:35:48 correct-light PASS
+09:36:21 merge PASS
+09:36:21 == speed-scale
+09:59:15 scale-light PASS
+09:59:15 == soak
+10:59:52 soak-fixed-light PASS
+10:59:52 soak-fixed-light pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 88 ms
+10:59:52 soak-grow-light PASS
+10:59:52 soak-grow-light pauses: of 179 slices, longest commit over 300 ms in 0, search p99 over 150 ms in 0; longest commit 76 ms
+10:59:52 FINISHED PASS

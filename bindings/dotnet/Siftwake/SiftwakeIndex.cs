@@ -69,7 +69,7 @@ public sealed unsafe class SiftwakeIndex : IDisposable
         var native = new Native.OpenOptions
         {
             StructSize = (uint)sizeof(Native.OpenOptions),
-            Flags = (options.DirectCommits ? 1u : 0) | (options.StoreTitles ? 2u : 0) | (options.LargeMerges ? 0 : 4u),
+            Flags = (options.StoreTitles ? 2u : 0) | (options.LargeMerges ? 0 : 4u),
         };
         ulong handle;
         fixed (byte* p = path)

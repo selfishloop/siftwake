@@ -58,8 +58,10 @@ fn two_runs(dir: &Path) -> Model {
     let mut db = Database::open(dir).unwrap();
     db.commit((0..24).map(|n| put(n, 0)).collect::<Vec<_>>())
         .unwrap();
+    db.flush().unwrap();
     db.commit(vec![put(1, 1), put(6, 1), put(30, 1), delete(2), delete(3)])
         .unwrap();
+    db.flush().unwrap();
     tick(&mut db);
     assert_eq!(db.runs.len(), 2);
     let snapshot = db.snapshot_reader().unwrap().acquire().unwrap();
@@ -68,14 +70,12 @@ fn two_runs(dir: &Path) -> Model {
 
 #[test]
 fn a_backup_is_the_snapshot_while_writes_and_merges_go_on() {
-    for layer in [false, true] {
+    // Each commit a run, then the usual small commits in the log.
+    for runs in [true, false] {
+        let _runs = runs.then(super::streamed::RunCommits::new);
         let temp = Temp::new();
         let out = Temp::new();
-        let options = Options {
-            streamed_wal_layer: layer,
-            ..Options::default()
-        };
-        let mut db = Database::open_with_options(&temp.0, options).unwrap();
+        let mut db = Database::open(&temp.0).unwrap();
         let reader = db.snapshot_reader().unwrap();
         for round in 0..8 {
             db.commit(vec![
@@ -99,7 +99,7 @@ fn a_backup_is_the_snapshot_while_writes_and_merges_go_on() {
             });
             assert_eq!(report.documents, expected.len() as u64);
             assert_eq!(report.sequence, snapshot.sequence());
-            assert!(same(&content(&to), &expected), "round {round} {layer}");
+            assert!(same(&content(&to), &expected), "round {round} {runs}");
         }
         // The backup is a database: it takes writes.
         let mut copy = Database::open(out.0.join("backup/7")).unwrap();
@@ -166,7 +166,7 @@ fn a_refused_backup_leaves_nothing_and_an_unpublished_one_does_not_open() {
     assert!(matches!(Database::open(&to), Err(Error::Corrupt(_))));
 
     // A damaged source is refused; the database goes on.
-    let source = db.runs[0].source.path(&temp.0, "fdb");
+    let source = db.runs[0].source.file(&temp.0);
     let slot = db.runs[0].index.find(&key(4)).unwrap().unwrap();
     let at = db.runs[0].index.stored(slot).unwrap().offset + 9;
     drop((snapshot, db));
@@ -223,7 +223,7 @@ fn damage_anywhere_loses_only_what_is_reported() {
         }
         let mut spots = Vec::new();
         for (name, bytes) in files(&temp.0) {
-            if name.ends_with(".fdb") {
+            if name.ends_with(".swdb") {
                 // The heads of the files, then a sample of the rest.
                 spots.extend((0..40).map(|at| (name.clone(), at)));
                 spots.extend((40..bytes.len()).step_by(397).map(|at| (name.clone(), at)));
@@ -315,7 +315,7 @@ fn a_damaged_dictionary_loses_its_documents_by_name() {
     db.maintain_idle().unwrap();
     let expected = model(&db.snapshot_reader().unwrap().acquire().unwrap());
     let path = (db.runs.iter())
-        .map(|run| run.source.path(&temp.0, "fdb"))
+        .map(|run| run.source.file(&temp.0))
         .find(|path| std::fs::read(path).unwrap().starts_with(format::MAGIC_V7))
         .expect("a run with a dictionary");
     drop(db);
@@ -325,7 +325,7 @@ fn a_damaged_dictionary_loses_its_documents_by_name() {
     assert!(report.is_complete(), "{report:?}");
     flip(&path, 7);
     // Another source with the same dictionary stands in for a damaged one.
-    let twin = temp.0.join("run-0000000000ffffff.fdb");
+    let twin = temp.0.join("run-0000000000ffffff.swdb");
     std::fs::copy(&path, &twin).unwrap();
     flip(&path, 40);
     let report = check_recovery(&temp.0, &to, &expected, "twin");
@@ -349,7 +349,6 @@ fn commits_in_the_log_are_recovered() {
     let out = Temp::new();
     let to = out.0.join("new");
     let options = Options {
-        streamed_wal_layer: true,
         ..Options::default()
     };
     let mut db = Database::open_with_options(&temp.0, options).unwrap();
@@ -359,7 +358,7 @@ fn commits_in_the_log_are_recovered() {
     }
     assert!(!db.light.is_empty());
     let expected = model(&db.snapshot_reader().unwrap().acquire().unwrap());
-    let path = manifest::path(&temp.0, db.active.id, "fdb");
+    let path = db.active.file(&temp.0);
     drop(db);
     assert!(check_recovery(&temp.0, &to, &expected, "sound").is_complete());
     let size = std::fs::metadata(&path).unwrap().len();
@@ -432,16 +431,18 @@ fn a_damaged_document_does_not_stop_maintenance() {
     let mut db = Database::open(&temp.0).unwrap();
     db.commit((0..20).map(|n| put(n, 0)).collect::<Vec<_>>())
         .unwrap();
+    db.flush().unwrap();
     let source = db.runs[0].source.clone();
     let slot = db.runs[0].index.find(&key(4)).unwrap().unwrap();
     let at = db.runs[0].index.stored(slot).unwrap().offset + 9;
     tick(&mut db);
     drop(db);
-    flip(&source.path(&temp.0, "fdb"), at);
+    flip(&source.file(&temp.0), at);
     let mut db = Database::open(&temp.0).unwrap();
     for part in 1..12 {
         let batch: Vec<_> = (part * 20..part * 20 + 20).map(|n| put(n, 0)).collect();
         db.commit(batch).unwrap();
+        db.flush().unwrap();
         tick(&mut db);
     }
     assert_eq!(db.damaged_runs(), 1);
@@ -521,7 +522,7 @@ fn maintenance_reports_damage_in_any_new_run() {
     db.maintain_idle().unwrap();
     assert_eq!(db.runs.len(), 5);
     let paths: Vec<_> = (db.runs.iter())
-        .map(|run| run.source.path(&temp.0, "fdb"))
+        .map(|run| run.source.file(&temp.0))
         .collect();
     let seals: Vec<_> = (db.runs.iter())
         .map(|run| run.source.path(&temp.0, crate::segment::seal::SUFFIX))

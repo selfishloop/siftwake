@@ -42,7 +42,6 @@ fn oracle(db: &Database) {
 }
 fn seed(t: &Temp) -> Database {
     let mut db = Database::open(&t.0).unwrap();
-    db.set_streamed_wal_layer(true).unwrap();
     db.commit([Ok(put("a", "oldmarker")), Ok(put("b", "oldmarker"))])
         .unwrap();
     db
@@ -52,7 +51,6 @@ fn seed(t: &Temp) -> Database {
 fn hundred_entry_streamed_epochs_use_wal_proofs_without_resident_payloads() {
     let t = Temp::new();
     let mut db = Database::open(&t.0).unwrap();
-    db.set_streamed_wal_layer(true).unwrap();
     let reader = db.snapshot_reader().unwrap();
     for revision in ["oldmarker", "newmarker東京"] {
         let seq = db
@@ -96,7 +94,7 @@ fn frozen_prefix_tail_relocation_and_last_snapshot_wal_pin() {
     let mut db = seed(&t);
     let reader = db.snapshot_reader().unwrap();
     let old = reader.acquire().unwrap();
-    let old_path = manifest::path(&t.0, db.active.id, "fdb");
+    let old_path = db.active.file(&t.0);
     let block = test_jobs::pause(&t.0);
     assert!(db.start_light_flush().unwrap());
     block.wait_entered();
